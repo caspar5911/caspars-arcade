@@ -5,8 +5,12 @@ import {
   DISHES, INGREDIENTS, STATIONS, UPGRADES, DECOR, menuFor, newOn, kitchenFor, schedule,
   goals, starsFor, createShift, dishOf, couldBe, placeBase, addIngredient, cook, binBurnt,
   binDish, serve, servingFor, step, progress, speedTime, act, replay, daily, dayKey, speedRun, upgradeCost,
-  WAVES, WALK_IN, EARLY_BONUS, seatsFor, prepFor, readyToCook, cookDish, flip, takeOut,
+  WAVES, WALK_IN, EARLY_BONUS, seatsFor, prepFor, readyToCook, cookDish, flip, takeOut, STALLS, poolFor,
 } from '../games/hawker-rush/public/engine.mjs';
+
+const CLASSIC = Object.keys(DISHES).filter(id => DISHES[id].day); // (the mixed menu of the Daily Rush and Speed Run)
+/** A stall a dish is made at (or none: the mixed menu). */
+const stallWith = id => Object.keys(STALLS).find(st => STALLS[st].menu[id]) ?? null;
 
 function advance(s, seconds) {
   for (let i = 0; i < Math.ceil(seconds / TICK); i++) step(s);
@@ -49,9 +53,11 @@ test('menu and kitchen unlock the recipes over fifteen days', () => {
   assert.deepEqual(newOn(2), ['kopiO', 'toast']);
   assert.deepEqual(newOn(15), []);
   assert.deepEqual(kitchenFor(1), { bases: ['cup'], ingredients: ['kopi', 'milk'], stations: [] });
-  assert.deepEqual(new Set(menuFor(DAYS)), new Set(Object.keys(DISHES)));
+  assert.deepEqual(new Set(menuFor(DAYS)), new Set(CLASSIC)); // (the mixed menu: the original thirteen)
+  assert.equal(CLASSIC.length, 13);
   for (const [id, dish] of Object.entries(DISHES)) {
-    assert.ok(menuFor(dish.day).includes(id));
+    if (dish.day) assert.ok(menuFor(dish.day).includes(id));
+    else assert.ok(stallWith(id), `${id} is made at some stall`);
     for (const ing of dish.has) assert.equal(INGREDIENTS[ing].base, dish.base);
   }
 });
@@ -86,7 +92,7 @@ test('every recipe matches exactly in either order; extra and missing ingredient
 
 test('each recipe can be assembled through actual kitchen actions', () => {
   for (const id of Object.keys(DISHES)) {
-    const s = customers([[id]]);
+    const s = customers([[id]], DISHES[id].day ? {} : { stall: stallWith(id) });
     const spot = build(s, id);
     assert.equal(dishOf(s.prep[spot]), id);
     assert.equal(serve(s, spot, 0), true);
@@ -197,7 +203,7 @@ test('speed run has a weekly seed, all dishes, 15 customers and loss penalties',
   assert.notEqual(a.key, c.key);
   const s = createShift(a.spec);
   assert.equal(s.arrivals.length, SPEED_CUSTOMERS);
-  assert.deepEqual(new Set(s.kitchen.stations), new Set(Object.keys(STATIONS)));
+  assert.deepEqual(new Set(s.kitchen.stations), new Set(['toaster', 'pot', 'grill', 'wok', 'griddle'])); // (the mixed menu's)
   while (s.phase === 'running') step(s);
   assert.equal(s.lost, SPEED_CUSTOMERS);
   assert.equal(s.passed, 0);
@@ -343,7 +349,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '6fa1e4c18f926e3cd3cbff997549cccf0d9672cca9897f7838751f84eaa135af');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '4db8bd2d2404fda51cca932127b9c1aa0bde8bf28bdf732d6b0f617d48cdc41f');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -562,7 +568,8 @@ test('endless days: streets of ten, every twist once a street, a menu of the day
     }
     if (street > 0) assert.ok(days[3].busy >= endless(DAYS + 1 + (street - 1) * STREET + 3).busy); // (streets only get busier…)
   }
-  assert.equal(endless(DAYS + 10).menu.length, Object.keys(DISHES).length); // (a festival night: the whole menu)
+  assert.equal(endless(DAYS + 10).menu.length, CLASSIC.length); // (a festival night: the whole menu)
+  for (const st of Object.keys(STALLS)) assert.deepEqual(endless(DAYS + 10, st).menu, poolFor(st)); // (at every stall)
   for (const day of [DAYS + 1, 100, 1000, 100000]) {
     const people = schedule({ day, seed: 'x' });
     assert.ok(people.length <= 32, `day ${day}: ${people.length} customers`); // (…up to a ceiling)
@@ -575,4 +582,45 @@ test('endless days: streets of ten, every twist once a street, a menu of the day
   assert.ok(Object.values(gas.stations).every(st => st.slots.length === 1));
   assert.deepEqual(createShift({ day: find('fierce'), seed: 1 }).heat, [.7, .65]);
   assert.equal(createShift({ day: 12, seed: 1 }).heat, undefined); // (story days are as they were)
+});
+
+test('stalls: six stories of 15 days, each its own dishes and kitchen, opening one after another', async () => {
+  const { OPEN_AT, REGULARS, favOf, stallOf, endless, twistsFor } = await import('../games/hawker-rush/public/engine.mjs');
+  const { canPlay, clearDay } = await import('../games/hawker-rush/public/progress.mjs');
+  assert.deepEqual(Object.keys(STALLS), ['kopitiam', 'drinks', 'prata', 'chickenrice', 'banmian', 'ckt']);
+  assert.equal(OPEN_AT, 5);
+  assert.equal(stallOf('nope'), null);
+  // every recipe is its own (a dish on the counter is exactly one dish)
+  const recipes = Object.values(DISHES).map(d => `${d.base}|${[...d.has].sort()}|${Boolean(d.cook)}`);
+  assert.equal(new Set(recipes).size, recipes.length);
+  for (const [st, stall] of Object.entries(STALLS)) {
+    assert.deepEqual(menuFor(1, st), newOn(1, st));
+    assert.ok(newOn(1, st).length >= 1);
+    for (let day = 2; day <= 11; day++) assert.ok(newOn(day, st).length >= 1, `${st} day ${day}: something new`);
+    assert.deepEqual(newOn(12, st), []);
+    assert.deepEqual(menuFor(DAYS, st), Object.keys(stall.menu));
+    const k = kitchenFor(DAYS, st);
+    assert.ok(k.ingredients.length <= 15 && k.stations.length <= 5 && k.bases.length <= 4, `${st}: the kitchen fits`);
+    for (const r of REGULARS) assert.ok(stall.menu[favOf(r, st)], `${st}: ${r.id}'s favourite is on the menu`);
+    for (const t of twistsFor(st)) assert.ok(t, st);
+    // a stall's shifts only order its dishes, and differ from the mixed menu's
+    for (const day of [1, 6, 15, 37]) {
+      const menu = menuFor(day, st);
+      for (const p of schedule({ day, seed: 'x', stall: st })) assert.ok(p.order.every(d => menu.includes(d)), `${st} day ${day}`);
+    }
+    assert.equal(createShift({ day: 3, seed: 'x', stall: st }).stall, st);
+    assert.ok(endless(DAYS + 3, st));
+  }
+  assert.equal(createShift({ day: 3, seed: 'x' }).stall, undefined); // (no stall: the mixed menu, as before)
+  assert.equal(createShift({ day: 3, seed: 'x', stall: 'nope' }).stall, undefined);
+  // a dish of another stall can't be started on this stall's counter
+  const s = customers([['kopi']], { stall: 'kopitiam' });
+  assert.equal(placeBase(s, 'glass', 0), false);
+  assert.deepEqual(couldBe({ base: 'cup', has: ['kopi', 'teh'] }, poolFor(null)), []); // (no yuan yang on the mixed menu)
+  assert.deepEqual(couldBe({ base: 'cup', has: ['kopi', 'teh'] }, poolFor('kopitiam')), ['yuanyang']);
+  // progress per stall: days in a row, cleared ahead with friends
+  const prog = { day: 1, best: {} };
+  for (let d = 1; d <= OPEN_AT; d++) clearDay(prog, d, 1);
+  assert.equal(prog.day, OPEN_AT + 1);
+  assert.ok(canPlay(prog, OPEN_AT + 1) && !canPlay(prog, OPEN_AT + 2));
 });
