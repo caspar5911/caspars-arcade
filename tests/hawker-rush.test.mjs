@@ -343,7 +343,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'd11d00e8605be7daeda79ee48c7047c39def244c30a92db18e777f5d4217831f');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '6fa1e4c18f926e3cd3cbff997549cccf0d9672cca9897f7838751f84eaa135af');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -390,10 +390,12 @@ test('co-op pay: what the shift would pay one cook, plus a teamwork bonus (+50% 
 
 test('bonus goals: one for every story day, counted from what the shift served', async () => {
   const { bonusGoal, goalProgress } = await import('../games/hawker-rush/public/goals.mjs');
-  for (let day = 1; day <= DAYS + 10; day++) {
+  const { endless } = await import('../games/hawker-rush/public/engine.mjs');
+  for (let day = 1; day <= DAYS + 200; day++) {
     const goal = bonusGoal(day);
-    assert.ok(goal.text && goal.reward >= 15 && goal.reward <= 45, `day ${day}`);
-    if (goal.kind === 'dish' && day <= DAYS) assert.ok(menuFor(day).includes(goal.dish), `day ${day}: ${goal.dish} is on the menu`);
+    const festival = endless(day)?.twist === 'festival';
+    assert.ok(goal.text && goal.reward >= 15 && goal.reward <= (festival ? 90 : 45), `day ${day}`);
+    if (goal.kind === 'dish') assert.ok(menuFor(day).includes(goal.dish), `day ${day}: ${goal.dish} is on the menu`);
   }
   const base = { served: 8, burnt: 0, lost: 0, passed: 0, bestCombo: 3, tips: 10, early: 0, dishes: { curryPuff: 2 }, perfect: 1 };
   assert.deepEqual(goalProgress(bonusGoal(3), base), { done: false, short: '2/3' });
@@ -540,4 +542,37 @@ test('the stall level: XP from every shift, levels at 30, 90, 180…, decoration
   assert.deepEqual(decorAt(4), { bunting: true });
   assert.deepEqual(Object.keys(decorAt(12)), ['bunting', 'fairy', 'flowers', 'star']);
   assert.equal(levelPay(20), 100);
+});
+
+test('endless days: streets of ten, every twist once a street, a menu of the day, and a ceiling on how busy', async () => {
+  const { endless, TWISTS, STREET, schedule, createShift, menuFor, DISHES, DAYS } = await import('../games/hawker-rush/public/engine.mjs');
+  assert.equal(endless(DAYS), null);
+  assert.deepEqual(endless(DAYS + 1), endless(DAYS + 1)); // (built from the day's number alone)
+  for (let street = 0; street < 60; street++) {
+    const days = Array.from({ length: STREET }, (_, k) => endless(DAYS + 1 + street * STREET + k));
+    assert.equal(days[0].twist, 'opening');
+    assert.equal(days[STREET - 1].twist, 'festival');
+    const middle = days.slice(1, -1).map(d => d.twist);
+    assert.equal(new Set(middle).size, middle.length, `street ${street + 1}: no twist twice`);
+    for (const d of days) {
+      assert.ok(TWISTS[d.twist] && d.busy >= 0 && d.busy <= 1);
+      assert.ok(d.menu.length >= 6 && d.menu.every(id => DISHES[id]));
+      assert.ok(d.special.every(id => d.menu.includes(id)));
+      assert.ok((TWISTS[d.twist].menu ?? []).every(id => d.menu.includes(id)), `${d.twist} has its own dishes`);
+    }
+    if (street > 0) assert.ok(days[3].busy >= endless(DAYS + 1 + (street - 1) * STREET + 3).busy); // (streets only get busier…)
+  }
+  assert.equal(endless(DAYS + 10).menu.length, Object.keys(DISHES).length); // (a festival night: the whole menu)
+  for (const day of [DAYS + 1, 100, 1000, 100000]) {
+    const people = schedule({ day, seed: 'x' });
+    assert.ok(people.length <= 32, `day ${day}: ${people.length} customers`); // (…up to a ceiling)
+    assert.ok(people.every(p => p.order.every(d => menuFor(day).includes(d))));
+  }
+  // the kitchen twists change the stall itself
+  const find = twist => { for (let d = DAYS + 1; ; d++) if (endless(d).twist === twist) return d; };
+  assert.equal(createShift({ day: find('tiny'), seed: 1 }).prep.length, 2);
+  const gas = createShift({ day: find('gas'), seed: 1 });
+  assert.ok(Object.values(gas.stations).every(st => st.slots.length === 1));
+  assert.deepEqual(createShift({ day: find('fierce'), seed: 1 }).heat, [.7, .65]);
+  assert.equal(createShift({ day: 12, seed: 1 }).heat, undefined); // (story days are as they were)
 });

@@ -282,7 +282,7 @@ function home({ focus = true } = {}) {
   adoptWhenSafe(); // (newer progress from another phone goes in here, never mid-shift)
   $('homeStall').innerHTML = stall(save.decor) +
     `<div class="home-portraits">${Art.person('auntie', 'happy')}${Art.cat('cheer', theme)}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
-  $('play').textContent = save.day > E.DAYS ? `Play endless day ${save.day}` : `Play day ${save.day}`;
+  $('play').textContent = `Play day ${save.day}`;
   $('wallet').textContent = money(save.wallet);
   const today = E.daily();
   const dailyBest = save.records.daily[today.key];
@@ -290,23 +290,44 @@ function home({ focus = true } = {}) {
   $('dailyBest').textContent = dailyBest === undefined ? 'A new shift every day' : `Best ${scoreText('daily', dailyBest)}`;
   $('speedBest').textContent = speedBest === undefined ? `Serve ${E.SPEED_CUSTOMERS} customers` : `Best ${scoreText('speed', speedBest)}`;
   const grid = $('days');
-  grid.replaceChildren();
-  // Keep all story days and a bounded window of unlocked endless days.
-  const count = Math.max(E.DAYS, save.day);
-  const days = Array.from({ length: E.DAYS }, (_, index) => index + 1);
-  for (let d = Math.max(E.DAYS + 1, count - 9); d <= count; d++) days.push(d);
-  for (const day of days) {
-    const unlocked = canPlay(save, day); // (a day cleared with friends can be played again, even ahead of your own progress)
-    const stars = save.best[day] ?? 0;
-    const item = button('');
-    item.disabled = !unlocked;
-    item.classList.toggle('next', day === save.day);
-    item.innerHTML = `<span>${day}</span><small>${unlocked ? starsText(stars) : 'Locked'}</small>`;
-    item.setAttribute('aria-label', `Day ${day}, ${unlocked ? stars + ' of 3 stars' : 'locked'}`);
-    item.addEventListener('click', () => prepare('day', day));
-    grid.append(item);
-  }
+  grid.replaceChildren(...Array.from({ length: E.DAYS }, (_, index) => dayButton(index + 1)));
+  streetPage = streetOf(Math.max(E.DAYS + 1, save.day));
+  renderStreet();
   if (focus) focusHeading($('homeTitle'));
+}
+
+function dayButton(day) {
+  const unlocked = canPlay(save, day); // (a day cleared with friends can be played again, even ahead of your own progress)
+  const stars = save.best[day] ?? 0;
+  const far = E.endless(day);
+  const item = button('');
+  item.disabled = !unlocked;
+  item.classList.toggle('next', day === save.day);
+  item.classList.toggle('festival', far?.twist === 'festival');
+  const icon = far ? `<i aria-hidden="true">${E.TWISTS[far.twist].icon}</i>` : '';
+  item.innerHTML = `${icon}<span>${day}</span><small>${unlocked ? starsText(stars) : 'Locked'}</small>`;
+  item.setAttribute('aria-label', `Day ${day}${far ? ', ' + E.TWISTS[far.twist].name : ''}, ${unlocked ? stars + ' of 3 stars' : 'locked'}`);
+  item.addEventListener('click', () => prepare('day', day));
+  return item;
+}
+
+// ♾️ the endless streets: ten days a street, one street at a time (up to one street past where you've got to)
+let streetPage = 1;
+const streetOf = day => Math.floor((day - E.DAYS - 1) / E.STREET) + 1;
+const furthestStreet = () => streetOf(Math.max(E.DAYS + 1, save.day, ...Object.keys(save.best).map(Number).filter(d => d > E.DAYS))) + 1;
+
+function renderStreet() {
+  streetPage = Math.max(1, Math.min(furthestStreet(), streetPage));
+  const first = E.DAYS + 1 + (streetPage - 1) * E.STREET;
+  const far = E.endless(first);
+  $('streetName').textContent = far.name + (far.round > 1 ? ` ${'I'.repeat(Math.min(3, far.round))}${far.round > 3 ? '+' : ''}` : '');
+  $('streetRange').textContent = `Street ${streetPage} · days ${first}–${first + E.STREET - 1}`;
+  $('streetPrev').disabled = streetPage <= 1;
+  $('streetNext').disabled = streetPage >= furthestStreet();
+  $('streetDays').replaceChildren(...Array.from({ length: E.STREET }, (_, k) => dayButton(first + k)));
+  $('streetNote').textContent = save.day <= E.DAYS
+    ? `Clear day ${E.DAYS} to open the streets: a new twist every day, and they never run out.`
+    : 'Every street ends with a festival night 🏮: the busiest shift, for a double bonus.';
 }
 
 const dishArt = (id, opts = {}) => Art.dish(E.DISHES[id].base, E.DISHES[id].has, { cooked: Boolean(E.DISHES[id].cook), ...opts });
@@ -323,6 +344,17 @@ function recipeCard(id) {
     <div><strong>${recipe.name}</strong><span>${E.BASES[recipe.base].name} · ${steps.join(' · ')}</span></div></article>`;
 }
 
+/** An endless day on the intro page: the street, the day's twist, its special and its menu. */
+function endlessCard(far) {
+  const twist = E.TWISTS[far.twist];
+  return `<p class="street-line">📍 ${far.name} · day ${far.place} of ${E.STREET}</p>
+    <article class="twist-card${far.twist === 'festival' ? ' festival' : ''}"><span class="twist-icon" aria-hidden="true">${twist.icon}</span>
+      <div><strong>${twist.name}</strong><span>${twist.what}</span></div></article>
+    ${far.special.length ? `<h3>Today’s special</h3>${far.special.map(recipeCard).join('')}` : ''}
+    <h3>On the menu today</h3>
+    <div class="menu-row">${far.menu.map(d => `<span title="${E.DISHES[d].name}">${dishArt(d)}<small>${E.DISHES[d].name}</small></span>`).join('')}</div>`;
+}
+
 function prepare(mode, day = save.day, challenge = null, previous = null) {
   closeDialog('results');
   stopShift();
@@ -334,7 +366,7 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   };
   const title = mode === 'speed' ? 'Speed Run'
     : mode === 'daily' ? `Daily Rush #${E.daily(key).number}`
-      : day > E.DAYS ? `Endless day ${day}` : `Day ${day}`;
+      : `Day ${day}`;
   pending = { mode, spec, title, day, key, challenge };
   show('intro', title, key ?? '');
   $('introTitle').textContent = title;
@@ -345,15 +377,17 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   const bonus = mode === 'day' ? bonusGoal(day) : null;
   $('introBonus').hidden = !bonus;
   if (bonus) $('introBonus').textContent = `🎯 Bonus goal: ${bonus.text} · ` + (save.goalsDone[day] ? 'done ✓' : `+${money(bonus.reward)} the first time`);
-  $('introNew').hidden = !fresh.length;
-  $('introNew').innerHTML = fresh.length ? `<h3>${day === 1 ? 'Your first order' : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
+  const far = mode === 'day' ? E.endless(day) : null;
+  $('introNew').hidden = !fresh.length && !far;
+  $('introNew').innerHTML = far ? endlessCard(far)
+    : fresh.length ? `<h3>${day === 1 ? 'Your first order' : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
   const orders = E.schedule(spec);
   $('introGoals').textContent = mode === 'speed'
     ? `${E.SPEED_CUSTOMERS} customers · 10 s penalty per missed customer`
-    : E.goals(orders).map((goal, index) => `${'★'.repeat(index + 1)} ${money(goal)}`).join('   ·   ');
+    : E.createShift(spec).goal.map((goal, index) => `${'★'.repeat(index + 1)} ${money(goal)}`).join('   ·   ');
   $('introTip').textContent = mode === 'day'
     ? day === 1 ? 'Build a kopi from scratch and serve it to your first customer.'
-      : `${orders.length} customers in this shift. Earn one star to unlock the next day.`
+      : `${orders.length} customers in this shift. Earn one star to ${day >= E.DAYS ? 'open' : 'unlock'} the next day.`
     : mode === 'daily' ? 'Two minutes, the full menu and a standard stall. Earn as much as you can.'
       : 'Clear the orders as quickly as you can. Everyone gets the same queue this week.';
   focusHeading($('introTitle'));
@@ -596,6 +630,8 @@ function startShift() {
   render();
   run.frame = requestAnimationFrame(tick);
   $('pause').focus({ preventScroll: true });
+  const far = config.mode === 'day' ? E.endless(config.day) : null;
+  if (far) banner(`${E.TWISTS[far.twist].icon} ${E.TWISTS[far.twist].name}`); // (an endless day: what's different today)
 }
 
 // ---------------------------------------------------------------------------------------------------- 👫 co-op
@@ -903,6 +939,8 @@ function achievementFacts(stars) {
     gift7: (save.gift?.streak ?? 0) >= 7, album: E.PEOPLE.every(p => (save.collection.people[p.id] ?? 0) > 0),
     fever: (shift.fevers ?? 0) > 0, critic: (shift.reviews ?? 0) > 0,
     family: Object.values(save.regulars).some(n => n >= 5), allRegulars: E.REGULARS.every(r => (save.regulars[r.id] ?? 0) > 0),
+    festival: run.mode === 'day' && stars > 0 && E.endless(run.day)?.twist === 'festival',
+    day50: save.day > 50, day100: save.day > 100,
   };
 }
 
@@ -1772,7 +1810,9 @@ function renderResults() {
   const { stars, coins, tips, served, lost, passed, burnt, wasted } = summary;
   const story = mode === 'day';
   $('resTitle').textContent = story
-    ? (day === E.DAYS && stars ? 'Story complete!' : stars ? `${done.title} complete` : `${done.title} results`)
+    ? (day === E.DAYS && stars ? 'Story complete!'
+      : stars && E.endless(day)?.twist === 'festival' ? `${E.endless(day).name} complete!`
+        : stars ? `${done.title} complete` : `${done.title} results`)
     : done.title;
   $('resStars').hidden = mode === 'speed';
   $('resStars').textContent = starsText(stars);
@@ -1799,7 +1839,7 @@ function renderResults() {
   $('resList').innerHTML = rows.map(([label, amount]) => `<li><span>${label}</span><b>${amount}</b></li>`).join('');
   $('resNext').hidden = !story || day >= save.day;
   // (on to your next day still to clear: days you already cleared with friends are skipped)
-  $('resNext').textContent = save.day > E.DAYS && day >= E.DAYS ? 'Play the next endless day' : `Play day ${save.day}`;
+  $('resNext').textContent = `Play day ${save.day}`;
   $('resChallenge').hidden = story;
   $('resShop').hidden = !story;
   $('resRetry').textContent = story ? 'Replay day' : 'Play again';
@@ -2052,6 +2092,8 @@ $('results').addEventListener('cancel', event => {
 });
 
 $('play').addEventListener('click', () => prepare('day', save.day));
+$('streetPrev').addEventListener('click', () => { streetPage--; renderStreet(); });
+$('streetNext').addEventListener('click', () => { streetPage++; renderStreet(); });
 $('openDaily').addEventListener('click', () => prepare('daily'));
 $('openSpeed').addEventListener('click', () => prepare('speed'));
 $('openShop').addEventListener('click', () => shop());
