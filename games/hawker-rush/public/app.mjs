@@ -9,10 +9,14 @@ import { teamPay, teamBonus } from './rewards.mjs';
 import { bonusGoal, goalProgress } from './goals.mjs';
 import { ACHIEVEMENTS, MASTERY, REGULAR_HEARTS, STICKER_GOLD, collect, masteryOf, newAchievements } from './collection.mjs';
 import { GIFTS, claimGift, localDay } from './gift.mjs';
+import { sendStat, setStats, statsOn } from './stats.mjs';
+import { resultPicture, sharePicture } from './share.mjs';
+import * as Acct from './account.mjs';
+import { ALL_DONE_BONUS, LEVEL_DECOR, decorAt, levelAt, levelPay, missionsFor, progress, xpFor, xpForLevel } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'hawker-rush-save';
-const pages = ['home', 'intro', 'shift', 'shop', 'boards', 'coop', 'collection'];
+const pages = ['home', 'intro', 'shift', 'shop', 'boards', 'coop', 'collection', 'account'];
 const stationActions = { toaster: 'Toast bread', pot: 'Boil eggs', grill: 'Grill satay' };
 const people = Object.fromEntries(E.PEOPLE.map(person => [person.id, person.name]));
 const regulars = Object.fromEntries(E.REGULARS.map(r => [r.id, r]));
@@ -25,6 +29,17 @@ const cents = value => Math.round(value * 100);
 const money = value => '$' + (value % 1 ? value.toFixed(2) : value.toFixed(0));
 const duration = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
 const scoreText = (mode, value) => mode === 'speed' ? `${(value / 100).toFixed(2)} s` : money(value / 100);
+// 💡 first-time tips: each new thing is explained the first time it happens (once per phone)
+const TIPS = {
+  fever: { icon: '🔥', title: 'Fever time!', text: 'You served 5 in a row: tips are doubled for 8 seconds. Keep going! If someone storms off, Fever ends.' },
+  critic: { icon: '📝', title: 'A food critic!', text: 'Critics are less patient. Serve them quickly for a glowing review (worth the dishes again). If they storm off, you lose $5.' },
+  group: { icon: '👥', title: 'A big group', text: 'They order three dishes at once, wait a bit longer, and tip big.' },
+  regular: { icon: '♥', title: 'A regular!', text: 'Regulars always order their favourite. Every visit you serve fills a heart: see them on the Collection page.' },
+  cookdish: { icon: '🔥', title: 'Cook it whole', text: 'This dish is built first, then cooked: tap it to send it to the wok or the griddle, then tap the cooker to take it out when it’s done.' },
+  flip: { icon: '🫓', title: 'Flip it!', text: 'Prata needs flipping halfway. When the griddle says Flip!, tap it, or it burns.' },
+  burnt: { icon: '💨', title: 'Burnt!', text: 'Food left on the fire too long burns. Tap the cooker to bin it, and keep an eye on the timers.' },
+};
+
 const starsText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
 
 function boundedInt(value, min, max, fallback = min) {
@@ -68,6 +83,18 @@ function loadSave() {
   const collection = { dishes: counts(raw?.collection?.dishes), people: counts(raw?.collection?.people) };
   const achievements = {};
   for (const a of ACHIEVEMENTS) if (raw?.achievements?.[a.id] === true) achievements[a.id] = true;
+  // (the day's missions: only in their checked shape)
+  const missionKinds = ['served', 'dish', 'fevers', 'perfect', 'combo', 'shifts', 'threeStars', 'regulars'];
+  const m = raw?.missions;
+  const missions = m && /^\d{4}-\d{2}-\d{2}$/.test(m.date ?? '') && Array.isArray(m.list) && m.list.length === 3 &&
+    m.list.every(x => missionKinds.includes(x?.kind) && Number.isSafeInteger(x.need) && x.need >= 1 && x.need <= 100 &&
+      Number.isSafeInteger(x.have) && x.have >= 0 && x.have <= x.need && typeof x.done === 'boolean' &&
+      typeof x.text === 'string' && x.text.length <= 80 && Number.isSafeInteger(x.pay) && x.pay >= 0 && x.pay <= 50 &&
+      (x.dish === undefined || Object.hasOwn(E.DISHES, x.dish)))
+    ? { date: m.date, bonus: m.bonus === true, list: m.list.map(x => ({ kind: x.kind, need: x.need, have: x.have, done: x.done,
+      text: x.text, pay: x.pay, ...(x.dish ? { dish: x.dish } : {}) })) } : null;
+  const seen = {};
+  for (const id of Object.keys(TIPS)) if (raw?.seen?.[id] === true) seen[id] = true;
   const regularHearts = {};
   for (const r of E.REGULARS) {
     const n = boundedInt(raw?.regulars?.[r.id], 0, REGULAR_HEARTS);
@@ -78,7 +105,8 @@ function loadSave() {
   const gift = /^\d{4}-\d{2}-\d{2}$/.test(raw?.gift?.last ?? '')
     ? { last: raw.gift.last, streak: boundedInt(raw.gift.streak, 1, 100000, 1) } : null;
   return {
-    version: 2, day, best, upgrades, decor, records, collection, achievements, goalsDone, gift, regulars: regularHearts,
+    version: 2, day, best, upgrades, decor, records, collection, achievements, goalsDone, gift, regulars: regularHearts, seen, missions,
+    xp: boundedInt(raw?.xp, 0, Number.MAX_SAFE_INTEGER),
     wallet: Number.isFinite(raw?.wallet) && raw.wallet > 0 ? raw.wallet : 0,
     guided: raw?.guided === true || day > 1,
     nickname: typeof raw?.nickname === 'string' ? raw.nickname.slice(0, 16) : '',
@@ -107,6 +135,7 @@ function persist() {
   } catch {
     // Storage can be disabled. The current visit still retains progress.
   }
+  cloudSoon(); // (and to the account, when signed in)
 }
 
 function button(label, className = '') {
@@ -175,8 +204,29 @@ function stopShift() {
 }
 
 function stall(decor, w) {
-  return Art.stallTop(decor, w) + (decor.plants
+  return Art.stallTop({ ...decor, ...decorAt(levelAt(save.xp)) }, w) + (decor.plants
     ? '<span class="plant left">🪴</span><span class="plant right">🪴</span>' : '');
+}
+
+/** 🏪 The stall level and 📋 today's missions, on the home page. */
+function renderToday() {
+  const fresh = missionsFor(save.missions, localDay(), save.day);
+  if (fresh !== save.missions) {
+    save.missions = fresh;
+    persist();
+  }
+  const level = levelAt(save.xp), from = xpForLevel(level), to = xpForLevel(level + 1);
+  const next = LEVEL_DECOR.find(d => d.level > level);
+  setText($('levelNum'), String(level));
+  $('xpFill').style.width = `${Math.round(100 * (save.xp - from) / (to - from))}%`;
+  setText($('xpNote'), `${save.xp - from} / ${to - from} XP` + (next ? ` · ${next.name} at level ${next.level}` : ''));
+  $('missionList').innerHTML = save.missions.list.map(m =>
+    `<li class="${m.done ? 'done' : ''}"><span class="mission-check" aria-hidden="true">${m.done ? '✓' : '○'}</span>` +
+    `<span class="mission-text">${m.text}<small>${m.done ? 'Done!' : `${m.have} / ${m.need}`} · +${money(m.pay)}</small></span>` +
+    `<span class="mission-bar" aria-hidden="true"><i style="width:${Math.round(100 * m.have / m.need)}%"></i></span></li>`).join('');
+  const left = save.missions.list.filter(m => !m.done).length;
+  setText($('missionBonus'), save.missions.bonus ? 'All three done today: see you tomorrow! 🎉'
+    : `Finish all three for +${money(ALL_DONE_BONUS)} more` + (left < 3 ? ` (${left} to go)` : ''));
 }
 
 /** 🎁 The day's gift, once a day, on the home page. */
@@ -209,6 +259,7 @@ function activeKey(mode) {
 }
 
 function home({ focus = true } = {}) {
+  if (run && shift?.phase === 'running' && page === 'shift') shiftStat(true); // (left part-way)
   if (Co.current()) {
     stopListening?.();
     Co.leave();
@@ -226,9 +277,12 @@ function home({ focus = true } = {}) {
   setTimeout(() => applyUpdate?.(), 0); // (a release that came out mid-shift goes in now)
   setTimeout(offerGift, 500);
   $('collectionNote').textContent = `${ACHIEVEMENTS.filter(a => save.achievements[a.id]).length} of ${ACHIEVEMENTS.length} achievements`;
+  renderToday();
+  renderAccountTile();
+  adoptWhenSafe(); // (newer progress from another phone goes in here, never mid-shift)
   $('homeStall').innerHTML = stall(save.decor) +
-    `<div class="home-portraits">${Art.person('auntie', 'happy')}${Art.cat('cheer')}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
-  $('play').textContent = save.day > E.DAYS ? `Play endless day ${save.day}` : `Play day ${save.day}`;
+    `<div class="home-portraits">${Art.person('auntie', 'happy')}${Art.cat('cheer', theme)}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
+  $('play').textContent = `Play day ${save.day}`;
   $('wallet').textContent = money(save.wallet);
   const today = E.daily();
   const dailyBest = save.records.daily[today.key];
@@ -236,23 +290,44 @@ function home({ focus = true } = {}) {
   $('dailyBest').textContent = dailyBest === undefined ? 'A new shift every day' : `Best ${scoreText('daily', dailyBest)}`;
   $('speedBest').textContent = speedBest === undefined ? `Serve ${E.SPEED_CUSTOMERS} customers` : `Best ${scoreText('speed', speedBest)}`;
   const grid = $('days');
-  grid.replaceChildren();
-  // Keep all story days and a bounded window of unlocked endless days.
-  const count = Math.max(E.DAYS, save.day);
-  const days = Array.from({ length: E.DAYS }, (_, index) => index + 1);
-  for (let d = Math.max(E.DAYS + 1, count - 9); d <= count; d++) days.push(d);
-  for (const day of days) {
-    const unlocked = canPlay(save, day); // (a day cleared with friends can be played again, even ahead of your own progress)
-    const stars = save.best[day] ?? 0;
-    const item = button('');
-    item.disabled = !unlocked;
-    item.classList.toggle('next', day === save.day);
-    item.innerHTML = `<span>${day}</span><small>${unlocked ? starsText(stars) : 'Locked'}</small>`;
-    item.setAttribute('aria-label', `Day ${day}, ${unlocked ? stars + ' of 3 stars' : 'locked'}`);
-    item.addEventListener('click', () => prepare('day', day));
-    grid.append(item);
-  }
+  grid.replaceChildren(...Array.from({ length: E.DAYS }, (_, index) => dayButton(index + 1)));
+  streetPage = streetOf(Math.max(E.DAYS + 1, save.day));
+  renderStreet();
   if (focus) focusHeading($('homeTitle'));
+}
+
+function dayButton(day) {
+  const unlocked = canPlay(save, day); // (a day cleared with friends can be played again, even ahead of your own progress)
+  const stars = save.best[day] ?? 0;
+  const far = E.endless(day);
+  const item = button('');
+  item.disabled = !unlocked;
+  item.classList.toggle('next', day === save.day);
+  item.classList.toggle('festival', far?.twist === 'festival');
+  const icon = far ? `<i aria-hidden="true">${E.TWISTS[far.twist].icon}</i>` : '';
+  item.innerHTML = `${icon}<span>${day}</span><small>${unlocked ? starsText(stars) : 'Locked'}</small>`;
+  item.setAttribute('aria-label', `Day ${day}${far ? ', ' + E.TWISTS[far.twist].name : ''}, ${unlocked ? stars + ' of 3 stars' : 'locked'}`);
+  item.addEventListener('click', () => prepare('day', day));
+  return item;
+}
+
+// ♾️ the endless streets: ten days a street, one street at a time (up to one street past where you've got to)
+let streetPage = 1;
+const streetOf = day => Math.floor((day - E.DAYS - 1) / E.STREET) + 1;
+const furthestStreet = () => streetOf(Math.max(E.DAYS + 1, save.day, ...Object.keys(save.best).map(Number).filter(d => d > E.DAYS))) + 1;
+
+function renderStreet() {
+  streetPage = Math.max(1, Math.min(furthestStreet(), streetPage));
+  const first = E.DAYS + 1 + (streetPage - 1) * E.STREET;
+  const far = E.endless(first);
+  $('streetName').textContent = far.name + (far.round > 1 ? ` ${'I'.repeat(Math.min(3, far.round))}${far.round > 3 ? '+' : ''}` : '');
+  $('streetRange').textContent = `Street ${streetPage} · days ${first}–${first + E.STREET - 1}`;
+  $('streetPrev').disabled = streetPage <= 1;
+  $('streetNext').disabled = streetPage >= furthestStreet();
+  $('streetDays').replaceChildren(...Array.from({ length: E.STREET }, (_, k) => dayButton(first + k)));
+  $('streetNote').textContent = save.day <= E.DAYS
+    ? `Clear day ${E.DAYS} to open the streets: a new twist every day, and they never run out.`
+    : 'Every street ends with a festival night 🏮: the busiest shift, for a double bonus.';
 }
 
 const dishArt = (id, opts = {}) => Art.dish(E.DISHES[id].base, E.DISHES[id].has, { cooked: Boolean(E.DISHES[id].cook), ...opts });
@@ -269,6 +344,17 @@ function recipeCard(id) {
     <div><strong>${recipe.name}</strong><span>${E.BASES[recipe.base].name} · ${steps.join(' · ')}</span></div></article>`;
 }
 
+/** An endless day on the intro page: the street, the day's twist, its special and its menu. */
+function endlessCard(far) {
+  const twist = E.TWISTS[far.twist];
+  return `<p class="street-line">📍 ${far.name} · day ${far.place} of ${E.STREET}</p>
+    <article class="twist-card${far.twist === 'festival' ? ' festival' : ''}"><span class="twist-icon" aria-hidden="true">${twist.icon}</span>
+      <div><strong>${twist.name}</strong><span>${twist.what}</span></div></article>
+    ${far.special.length ? `<h3>Today’s special</h3>${far.special.map(recipeCard).join('')}` : ''}
+    <h3>On the menu today</h3>
+    <div class="menu-row">${far.menu.map(d => `<span title="${E.DISHES[d].name}">${dishArt(d)}<small>${E.DISHES[d].name}</small></span>`).join('')}</div>`;
+}
+
 function prepare(mode, day = save.day, challenge = null, previous = null) {
   closeDialog('results');
   stopShift();
@@ -280,7 +366,7 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   };
   const title = mode === 'speed' ? 'Speed Run'
     : mode === 'daily' ? `Daily Rush #${E.daily(key).number}`
-      : day > E.DAYS ? `Endless day ${day}` : `Day ${day}`;
+      : `Day ${day}`;
   pending = { mode, spec, title, day, key, challenge };
   show('intro', title, key ?? '');
   $('introTitle').textContent = title;
@@ -291,15 +377,17 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   const bonus = mode === 'day' ? bonusGoal(day) : null;
   $('introBonus').hidden = !bonus;
   if (bonus) $('introBonus').textContent = `🎯 Bonus goal: ${bonus.text} · ` + (save.goalsDone[day] ? 'done ✓' : `+${money(bonus.reward)} the first time`);
-  $('introNew').hidden = !fresh.length;
-  $('introNew').innerHTML = fresh.length ? `<h3>${day === 1 ? 'Your first order' : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
+  const far = mode === 'day' ? E.endless(day) : null;
+  $('introNew').hidden = !fresh.length && !far;
+  $('introNew').innerHTML = far ? endlessCard(far)
+    : fresh.length ? `<h3>${day === 1 ? 'Your first order' : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
   const orders = E.schedule(spec);
   $('introGoals').textContent = mode === 'speed'
     ? `${E.SPEED_CUSTOMERS} customers · 10 s penalty per missed customer`
-    : E.goals(orders).map((goal, index) => `${'★'.repeat(index + 1)} ${money(goal)}`).join('   ·   ');
+    : E.createShift(spec).goal.map((goal, index) => `${'★'.repeat(index + 1)} ${money(goal)}`).join('   ·   ');
   $('introTip').textContent = mode === 'day'
     ? day === 1 ? 'Build a kopi from scratch and serve it to your first customer.'
-      : `${orders.length} customers in this shift. Earn one star to unlock the next day.`
+      : `${orders.length} customers in this shift. Earn one star to ${day >= E.DAYS ? 'open' : 'unlock'} the next day.`
     : mode === 'daily' ? 'Two minutes, the full menu and a standard stall. Earn as much as you can.'
       : 'Clear the orders as quickly as you can. Everyone gets the same queue this week.';
   focusHeading($('introTitle'));
@@ -498,8 +586,9 @@ function dressStall() {
   const w = scene.clientWidth, h = scene.clientHeight;
   const sideways = w > 1.8 * h && w > 500;
   const key = sideways ? `${Math.round(w / 40)}:${Math.round(h / 20)}` : 'upright';
-  if (scene.dataset.dressed === key + JSON.stringify(save.decor)) return;
-  scene.dataset.dressed = key + JSON.stringify(save.decor);
+  const dressed = key + JSON.stringify(save.decor) + levelAt(save.xp);
+  if (scene.dataset.dressed === dressed) return;
+  scene.dataset.dressed = dressed;
   $('awning').innerHTML = stall(save.decor, sideways ? Math.max(400, Math.round(w * 1.55)) : 400);
   // (drawn no bigger than 1.2×, so on a big screen the hawker centre keeps a sensible size behind the customers)
   $('backdrop').innerHTML = Art.backdrop(sideways ? Math.max(400, Math.round(w / Math.min(1.2, Math.max(.3, h / 160)))) : 400);
@@ -519,6 +608,7 @@ function startShift() {
       ? startRankedRun(config.mode, config.key) : Promise.resolve(null),
   };
   hintOverride = null;
+  tipQueue.length = 0; // (a tip left waiting from a shift that was quit doesn't pop up later at a random moment)
   // (what this shift served: for the bonus goal, dish mastery and customer stickers)
   run.stats = { dishes: {}, people: {}, perfect: 0, regulars: {} };
   run.bonus = config.mode === 'day' ? bonusGoal(config.day) : null; // (story days, solo or with friends)
@@ -540,6 +630,8 @@ function startShift() {
   render();
   run.frame = requestAnimationFrame(tick);
   $('pause').focus({ preventScroll: true });
+  const far = config.mode === 'day' ? E.endless(config.day) : null;
+  if (far) banner(`${E.TWISTS[far.twist].icon} ${E.TWISTS[far.twist].name}`); // (an endless day: what's different today)
 }
 
 // ---------------------------------------------------------------------------------------------------- 👫 co-op
@@ -556,7 +648,7 @@ function coopPage(code = '') {
   pending = null;
   $('team').hidden = true;
   show('coop', 'Play with friends');
-  if (!$('coopName').value) $('coopName').value = save.nickname;
+  if (!$('coopName').value) $('coopName').value = save.nickname || Acct.current()?.username || '';
   if (code) $('coopCode').value = code;
   coopNote('');
   renderRoom();
@@ -824,6 +916,17 @@ function showEmote(seat, e) {
   sayTimer = setTimeout(() => say.classList.remove('show'), 2600);
 }
 
+/** 📊 One shift, for the anonymous stats (finished, or quit part-way). */
+function shiftStat(quit = false) {
+  if (!run || !shift) return;
+  sendStat({
+    event: 'shift', mode: run.coop ? 'coop' : run.mode, level: Math.max(1, Math.min(99999, run.day ?? E.DAYS)),
+    stars: run.mode === 'speed' ? 0 : E.starsFor(shift.coins, shift.goal), served: Math.min(500, shift.served),
+    lost: Math.min(500, shift.lost + shift.passed), seconds: Math.min(3600, Math.round(shift.t)), quit,
+    players: shift.players ?? 1, theme,
+  });
+}
+
 /** What's true after this shift, for the achievements. */
 function achievementFacts(stars) {
   const total = save.totals.served;
@@ -836,6 +939,8 @@ function achievementFacts(stars) {
     gift7: (save.gift?.streak ?? 0) >= 7, album: E.PEOPLE.every(p => (save.collection.people[p.id] ?? 0) > 0),
     fever: (shift.fevers ?? 0) > 0, critic: (shift.reviews ?? 0) > 0,
     family: Object.values(save.regulars).some(n => n >= 5), allRegulars: E.REGULARS.every(r => (save.regulars[r.id] ?? 0) > 0),
+    festival: run.mode === 'day' && stars > 0 && E.endless(run.day)?.twist === 'festival',
+    day50: save.day > 50, day100: save.day > 100,
   };
 }
 
@@ -870,6 +975,32 @@ function settle(stars) {
     pay(10 * golds.length);
     rows.push(['🌟 Gold stickers', golds.map(n => people[n.id] ?? n.id).join(', ') + ` +${money(10 * golds.length)}`]);
   }
+  // 📋 the day's missions
+  save.missions = missionsFor(save.missions, localDay(), save.day);
+  const mission = progress(save.missions, {
+    served: shift.served, dishes: run.stats.dishes, fevers: shift.fevers ?? 0, perfect: run.stats.perfect,
+    bestCombo: shift.bestCombo, threeStars: run.mode === 'day' && stars === 3,
+    regulars: Object.values(run.stats.regulars).reduce((n, k) => n + k, 0),
+  });
+  for (const m of mission.done) {
+    pay(m.pay);
+    rows.push(['📋 Mission done', `${m.text} +${money(m.pay)}`]);
+  }
+  if (mission.bonus) {
+    pay(ALL_DONE_BONUS);
+    rows.push(['📋 All three missions!', '+' + money(ALL_DONE_BONUS)]);
+  }
+  // 🏪 the stall level
+  const before = levelAt(save.xp);
+  save.xp += xpFor({ served: shift.served, stars: run.mode === 'speed' ? 0 : stars, missions: mission.done.length });
+  const after = levelAt(save.xp);
+  if (after > before) {
+    let amount = 0;
+    for (let n = before + 1; n <= after; n++) amount += levelPay(n);
+    pay(amount);
+    const unlocked = LEVEL_DECOR.filter(d => d.level > before && d.level <= after).map(d => d.name);
+    rows.push([`🏪 Stall level ${after}!`, `+${money(amount)}` + (unlocked.length ? ` · ${unlocked.join(', ')} for your stall` : '')]);
+  }
   const earned = newAchievements(save.achievements, achievementFacts(stars));
   for (const a of earned) {
     save.achievements[a.id] = true;
@@ -895,6 +1026,7 @@ function finishCoop() {
   save.totals.served += shift.served;
   save.totals.shifts++;
   const rewards = settle(stars);
+  shiftStat();
   persist();
   result = { coop: true, mode: 'day', title: run.title, day: run.day };
   F.sfx.stars(stars);
@@ -1003,7 +1135,7 @@ async function goFullscreen() {
 
 function playing() {
   if (run?.coop?.role === 'guest') return Boolean(shift?.phase === 'running' && !document.hidden); // (the host keeps time)
-  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !document.hidden;
+  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !document.hidden;
 }
 
 function tutorialWaiting() {
@@ -1328,7 +1460,7 @@ function render() {
   renderStations();
   renderNext();
   renderHint();
-  setContent($('cat'), Art.cat(catMood()));
+  setContent($('cat'), Art.cat(catMood(), theme));
   const wave = E.WAVES[shift.wave]?.[2];
   $('shift').classList.toggle('rush', wave === 'lunch' || wave === 'dinner');
   const fever = shift.t < shift.feverUntil;
@@ -1411,6 +1543,32 @@ function burst(anchor, char, n, kind) {
   }
 }
 
+const tipQueue = [];
+/** The first time something new happens: explain it (solo: the shift waits; co-op: a quick note, the host keeps time). */
+function teach(id) {
+  if (!TIPS[id] || save.seen[id] || !run) return;
+  save.seen[id] = true;
+  persist();
+  if (run.coop) {
+    banner(`${TIPS[id].icon} ${TIPS[id].title}`);
+    transient(TIPS[id].text);
+    return;
+  }
+  tipQueue.push(id);
+  showTip();
+}
+function showTip() {
+  if ($('tipCard').open || !tipQueue.length || !run || page !== 'shift') return;
+  if ($('paused').open || $('recipes').open || $('results').open) return; // (after those close)
+  const tip = TIPS[tipQueue.shift()];
+  clearDrag();
+  F.musicPause(true);
+  setText($('tipIcon'), tip.icon);
+  setText($('tipTitle'), tip.title);
+  setText($('tipText'), tip.text);
+  openDialog('tipCard');
+}
+
 function banner(text, tone = '') {
   const b = document.createElement('div');
   b.className = 'banner ' + tone;
@@ -1425,9 +1583,12 @@ function handleEvents() {
     const station = run.stations.find(view => view.id === event.station)?.el;
     const spot = run.prep[event.spot]?.wrap;
     switch (event.type) {
-      case 'arrive':
+      case 'arrive': {
         F.sfx.arrive();
+        const c = shift.seats[event.seat];
+        if (c?.kind) teach(c.kind);
         break;
+      }
       case 'wave': {
         const text = { lunch: 'Lunch rush!', breather: 'Phew… a breather', dinner: 'Dinner rush!', closing: 'Last orders!' }[event.wave];
         if (text) banner(text, event.wave === 'breather' ? '' : 'bad');
@@ -1439,9 +1600,13 @@ function handleEvents() {
         banner(`Closed early! +${money(event.amount)}`);
         run.cheerUntil = shift.t + 3;
         break;
-      case 'base': F.sfx.base(); break;
+      case 'base':
+        F.sfx.base();
+        if (E.readyToCook(shift.prep[event.spot])) teach('cookdish');
+        break;
       case 'add':
         F.sfx.add(E.INGREDIENTS[event.ingredient]?.base === 'cup' && event.ingredient !== 'ice');
+        if (E.readyToCook(shift.prep[event.spot])) teach('cookdish');
         if (event.dish) {
           float(E.DISHES[event.dish].name + ' ✓', spot, 'good');
           burst(spot, '✦', 6, 'spark');
@@ -1452,7 +1617,7 @@ function handleEvents() {
         F.sfx.cook();
         fly(run.prep[event.spot]?.wrap, station, dishArt(event.dish, { cooked: false }).replace(/<svg/, '<svg style="opacity:.95"'));
         break;
-      case 'flip-me': F.sfx.ready(); float('Flip!', station, 'bad'); break;
+      case 'flip-me': F.sfx.ready(); float('Flip!', station, 'bad'); teach('flip'); break;
       case 'flip': F.sfx.base(); float('Flipped!', station, 'good'); break;
       case 'take':
         F.sfx.base();
@@ -1471,10 +1636,14 @@ function handleEvents() {
         F.sfx.paid(event.combo);
         float('+' + money(event.amount) + (event.fever ? ' 🔥' : ''), seat, 'good');
         if (event.review === 'great') {
+          F.sfx.review();
           banner('★★★★★ A glowing review!');
           run.cheerUntil = shift.t + 3;
         }
-        if (event.regular) window.setTimeout(() => float(`♥ ${regulars[event.regular]?.name ?? ''}`, seat, 'good'), 450);
+        if (event.regular) {
+          F.sfx.regular();
+          window.setTimeout(() => float(`♥ ${regulars[event.regular]?.name ?? ''}`, seat, 'good'), 450);
+        }
         coins(seat, Math.ceil(event.amount));
         burst(seat, '♥', 7, 'heart');
         if (event.combo >= 3 || event.perfect) run.cheerUntil = shift.t + 1.6;
@@ -1484,7 +1653,8 @@ function handleEvents() {
       }
       case 'fever':
         banner('🔥 FEVER! Double tips!');
-        F.sfx.start();
+        F.sfx.fever();
+        teach('fever');
         burst($('money'), '🔥', 8, 'spark');
         break;
       case 'fever-end': float('Fever over', $('money'), 'bad'); break;
@@ -1497,7 +1667,7 @@ function handleEvents() {
         void $('shift').offsetWidth;
         $('shift').classList.add('shake');
         break;
-      case 'burnt': F.sfx.burnt(); float('Burnt!', station, 'bad'); run.worryUntil = shift.t + 1.5; break;
+      case 'burnt': F.sfx.burnt(); float('Burnt!', station, 'bad'); run.worryUntil = shift.t + 1.5; teach('burnt'); break;
       case 'bin-burnt': F.sfx.trash(); float('Binned', station, 'bad'); break;
       case 'bin-dish': F.sfx.trash(); float('Binned', spot, 'bad'); break;
       case 'counter-full': F.sfx.nope(); transient('Pick an empty prep spot first.'); break;
@@ -1627,6 +1797,7 @@ function finish() {
   }
   result.rewards = settle(stars);
   persist();
+  shiftStat();
   F.sfx.stars(run.mode === 'speed' ? (shift.served === E.SPEED_CUSTOMERS ? 3 : 0) : stars);
   renderResults();
   openDialog('results');
@@ -1639,7 +1810,9 @@ function renderResults() {
   const { stars, coins, tips, served, lost, passed, burnt, wasted } = summary;
   const story = mode === 'day';
   $('resTitle').textContent = story
-    ? (day === E.DAYS && stars ? 'Story complete!' : stars ? `${done.title} complete` : `${done.title} results`)
+    ? (day === E.DAYS && stars ? 'Story complete!'
+      : stars && E.endless(day)?.twist === 'festival' ? `${E.endless(day).name} complete!`
+        : stars ? `${done.title} complete` : `${done.title} results`)
     : done.title;
   $('resStars').hidden = mode === 'speed';
   $('resStars').textContent = starsText(stars);
@@ -1666,14 +1839,14 @@ function renderResults() {
   $('resList').innerHTML = rows.map(([label, amount]) => `<li><span>${label}</span><b>${amount}</b></li>`).join('');
   $('resNext').hidden = !story || day >= save.day;
   // (on to your next day still to clear: days you already cleared with friends are skipped)
-  $('resNext').textContent = save.day > E.DAYS && day >= E.DAYS ? 'Play the next endless day' : `Play day ${save.day}`;
+  $('resNext').textContent = `Play day ${save.day}`;
   $('resChallenge').hidden = story;
   $('resShop').hidden = !story;
   $('resRetry').textContent = story ? 'Replay day' : 'Play again';
   $('saveScore').hidden = true;
   $('saveBtn').disabled = false;
   $('name').disabled = false;
-  $('name').value = save.nickname;
+  $('name').value = save.nickname || Acct.current()?.username || '';
   $('saveNote').textContent = '';
   $('shareNote').textContent = '';
   $('shareLink').hidden = true;
@@ -1868,18 +2041,59 @@ function pause() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
 });
+// 📐 the height the phone really shows (some browsers count the address bar in 100vh, so the stall came out one bar
+// too tall and the page scrolled): measured, and measured again whenever the bars, the size or the way round change
+function measureScreen() {
+  const h = Math.round(window.innerHeight);
+  if (h > 0) {
+    document.documentElement.style.setProperty('--app-h', h + 'px');
+    document.documentElement.dataset.appH = '';
+  }
+}
+for (const type of ['resize', 'orientationchange']) addEventListener(type, measureScreen);
+window.visualViewport?.addEventListener('resize', measureScreen);
+document.addEventListener('fullscreenchange', () => setTimeout(measureScreen, 150));
+measureScreen();
+// 📊 the game closed mid-shift (the tab, or the app swiped away): counted as a shift left part-way
+addEventListener('pagehide', () => {
+  if (run && shift?.phase === 'running' && page === 'shift') shiftStat(true);
+});
 $('recipes').addEventListener('close', () => {
   if (!$('paused').open && page === 'shift') F.musicPause(false);
 });
 $('paused').addEventListener('close', () => {
   if (!$('recipes').open) F.musicPause(false);
+  showTip();
 });
+$('tipOk').addEventListener('click', () => closeDialog('tipCard'));
+$('tipCard').addEventListener('close', () => {
+  if (tipQueue.length) showTip();
+  else if (!$('paused').open && !$('recipes').open && page === 'shift') F.musicPause(false);
+});
+$('resetTips').addEventListener('click', () => {
+  save.seen = {};
+  persist();
+  $('resetTips').textContent = 'Done: you’ll see them again';
+});
+// 📳 the phone's buzz, on or off
+function showBuzz() {
+  for (const b of document.querySelectorAll('[data-buzz]')) b.setAttribute('aria-pressed', String((b.dataset.buzz === 'on') === F.isBuzzOn()));
+}
+for (const b of document.querySelectorAll('[data-buzz]')) b.addEventListener('click', () => { F.setBuzz(b.dataset.buzz === 'on'); showBuzz(); });
+showBuzz();
+function showStats() {
+  for (const b of document.querySelectorAll('[data-stats]')) b.setAttribute('aria-pressed', String((b.dataset.stats === 'on') === statsOn()));
+}
+for (const b of document.querySelectorAll('[data-stats]')) b.addEventListener('click', () => { setStats(b.dataset.stats === 'on'); showStats(); });
+showStats();
 $('results').addEventListener('cancel', event => {
   event.preventDefault();
   home();
 });
 
 $('play').addEventListener('click', () => prepare('day', save.day));
+$('streetPrev').addEventListener('click', () => { streetPage--; renderStreet(); });
+$('streetNext').addEventListener('click', () => { streetPage++; renderStreet(); });
 $('openDaily').addEventListener('click', () => prepare('daily'));
 $('openSpeed').addEventListener('click', () => prepare('speed'));
 $('openShop').addEventListener('click', () => shop());
@@ -1891,6 +2105,28 @@ $('resRetry').addEventListener('click', () => result?.coop ? coopPage() : prepar
 $('resShop').addEventListener('click', () => shop('results'));
 $('resHome').addEventListener('click', () => home());
 $('resChallenge').addEventListener('click', shareChallenge);
+$('resPicture').addEventListener('click', async () => {
+  // 📸 a picture of this result, in the player's theme
+  const css = getComputedStyle(document.documentElement);
+  const v = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+  const colours = { ground: v('--ground', '#241d15'), panel: v('--panel', '#372820'), ink: v('--ink', '#fff2de'),
+    muted: v('--muted', '#ccbba0'), accent: v('--accent', v('--gold', '#ffcc6f')), line: v('--line', '#78583c'), glow: v('--glow', '#6a442b') };
+  const lines = [['Customers served', shift?.served ?? 0]];
+  if ((shift?.tips ?? 0) > 0) lines.push(['Tips and combos', money(shift.tips)]);
+  if ((shift?.bestCombo ?? 0) > 1) lines.push(['Best combo', `×${shift.bestCombo}`]);
+  if ((shift?.fevers ?? 0) > 0) lines.push(['Fever times', shift.fevers]);
+  if ((shift?.reviews ?? 0) > 0) lines.push(['Glowing reviews', shift.reviews]);
+  const title = (result?.title ?? run?.title ?? 'Hawker Rush').replace(/\s*👫/, ' with friends');
+  const big = $('resMoney').textContent.replace(/ earned( together)?$/, '');
+  $('resPicture').disabled = true;
+  setText($('shareNote'), 'Making your picture…');
+  const blob = await resultPicture({ title, stars: $('resStars').hidden ? null : $('resStars').textContent, big, lines,
+    cat: Art.cat('cheer', theme), colours, link: 'caspar5911.github.io/caspars-arcade',
+    dishes: Object.entries(run?.stats?.dishes ?? {}).sort((a, b) => b[1] - a[1]).map(([id]) => dishArt(id, { face: true })) });
+  const how = await sharePicture(blob, `I got ${big} on ${title} in Hawker Rush! 🍜 Can you beat it? ${location.origin + location.pathname}`);
+  $('resPicture').disabled = false;
+  setText($('shareNote'), how === 'saved' ? 'Picture saved: share it from your photos or downloads.' : how === 'shared' ? 'Shared! 🎉' : '');
+});
 $('saveScore').addEventListener('submit', saveScore);
 $('shopBack').addEventListener('click', () => {
   if (shopReturn === 'results') {
@@ -1945,7 +2181,7 @@ function stepBack() {
     else if (!$('results').open) home();
     return;
   }
-  const backs = { intro: 'introBack', shop: 'shopBack', boards: 'boardsBack', coop: 'coopBack', collection: 'collectionBack' };
+  const backs = { intro: 'introBack', shop: 'shopBack', boards: 'boardsBack', coop: 'coopBack', collection: 'collectionBack', account: 'accountBack' };
   if (backs[page]) $(backs[page]).click();
 }
 $('back').addEventListener('click', event => {
@@ -2017,6 +2253,47 @@ $('startShift').addEventListener('click', goFullscreen);
 $('coopGo').addEventListener('click', goFullscreen);
 $('coopJoin').addEventListener('click', goFullscreen);
 $('upright').addEventListener('click', () => setScreen('upright'));
+
+// 🎨 colour themes: bright, cute pastels (and the classic dark kopi), each with its own pattern, drifting petals/leaves/
+// bubbles/stars, awning colours and an outfit for Mochi the cat. The food and the people stay as they are.
+const THEMES = ['latte', 'pandan', 'ocean', 'sakura', 'lavender', 'classic'];
+let theme = 'latte';
+function setTheme(pick, remember = true) {
+  theme = THEMES.includes(pick) ? pick : 'latte';
+  const root = document.documentElement;
+  if (theme === 'classic') {
+    delete root.dataset.theme;
+    delete root.dataset.tone;
+  } else Object.assign(root.dataset, { theme, tone: 'light' });
+  for (const b of document.querySelectorAll('[data-theme-pick]')) b.setAttribute('aria-pressed', String(b.dataset.themePick === theme));
+  F.setMusicStyle(theme); // (each theme has its own tune)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--ground').trim());
+  // the drifting things behind the menus: a dozen, each with its own place, size and pace
+  const sky = $('ambience');
+  if (!sky.children.length) {
+    for (let k = 0; k < 12; k++) {
+      const p = document.createElement('span');
+      p.style.cssText = `--x:${(k * 37 + 11) % 100}%;--y:${(k * 53 + 7) % 90}vh;--size:${14 + (k * 7) % 12}px;` +
+        `--dur:${9 + (k * 5) % 9}s;--delay:-${(k * 2.3).toFixed(1)}s`;
+      sky.append(p);
+    }
+  }
+  if (remember && page === 'home') home({ focus: false }); // (Mochi on the home page changes outfit)
+  if (remember) {
+    try {
+      localStorage.setItem('hawker-rush-theme', theme);
+    } catch {
+      // (just for this visit)
+    }
+  }
+}
+for (const b of document.querySelectorAll('[data-theme-pick]')) b.addEventListener('click', () => setTheme(b.dataset.themePick));
+try {
+  const saved = localStorage.getItem('hawker-rush-theme');
+  setTheme({ kopi: 'latte', night: 'lavender' }[saved] ?? saved ?? 'latte', false);
+} catch {
+  setTheme('latte', false);
+}
 // (menus held sideways where the phone can't be held upright for us: ask, but it can be waved away for this visit)
 $('keepSideways').addEventListener('click', () => document.body.classList.add('menus-sideways'));
 if (installed()) lockScreen(); // (the installed app opens on the menus: upright)
@@ -2044,6 +2321,239 @@ for (const b of $('team').querySelectorAll('[data-emote]')) {
 const challenge = parseChallenge(location.href);
 // (a newer release reloads itself in, but only from the home page with no co-op stall open)
 const applyUpdate = keepUpdated(() => page === 'home' && !Co.current() && !document.querySelector('dialog[open]'));
+// ---------------------------------------------------------------------------------------------------- 🏪 the account
+// Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
+// checked when the game opens. If another phone saved newer progress, this phone takes it, on the home page only.
+let cloudTimer = null, cloudBusy = false, cloudNewer = null, edits = 0;
+const hasProgress = s => (s?.day ?? 1) > 1 || (s?.wallet ?? 0) > 0 || (s?.totals?.shifts ?? 0) > 0 || (s?.xp ?? 0) > 0;
+function describe(s) {
+  return `Day ${Math.max(1, Number(s?.day) || 1)} · ${money(Number(s?.wallet) || 0)} · stall level ${levelAt(Number(s?.xp) || 0)}`;
+}
+function setSync(text) {
+  setText($('acctSync'), text);
+}
+
+function cloudSoon() {
+  const a = Acct.current();
+  if (!a) return;
+  edits++;
+  if (!a.dirty) Acct.remember({ ...a, dirty: true });
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(cloudSave, 1500);
+}
+
+async function cloudSave() {
+  const a = Acct.current();
+  if (!a || !a.dirty || cloudBusy) return;
+  cloudBusy = true;
+  const at = edits;
+  setSync('Saving to your account…');
+  try {
+    const data = localStorage.getItem(SAVE_KEY) ?? JSON.stringify(save);
+    const r = await Acct.store(a.token, data, a.rev);
+    const now = Acct.current();
+    if (now?.token === a.token) Acct.remember({ ...now, rev: r.rev, dirty: edits !== at });
+    setSync('✓ Your progress is saved to your account.');
+    if (edits !== at) cloudTimer = setTimeout(cloudSave, 1500); // (changed again while saving)
+  } catch (error) {
+    if (error.status === 409) {
+      // (another phone saved newer progress)
+      const cloud = await Acct.load(a.token).catch(() => null);
+      if (cloud?.data) {
+        cloudNewer = cloud;
+        setSync('Newer progress from your other phone: it loads on the home page.');
+        adoptWhenSafe();
+      }
+    } else if (error.status === 401) {
+      Acct.remember(null);
+      setSync('');
+      renderAccountTile();
+      banner('You were signed out. Sign in again to keep saving.');
+    } else setSync('Offline: your progress will be saved when you’re back online.');
+  } finally {
+    cloudBusy = false;
+  }
+}
+
+/** Take the account's progress (reloads the game with it). */
+function adopt(cloud, message = 'Progress loaded from your account ✓') {
+  const a = Acct.current();
+  if (!a || !cloud?.data) return;
+  try {
+    localStorage.setItem(SAVE_KEY, cloud.data);
+    Acct.remember({ ...a, rev: cloud.rev, dirty: false });
+    sessionStorage.setItem('hawker-rush-synced', message);
+  } catch {
+    return;
+  }
+  location.reload();
+}
+
+function adoptWhenSafe() {
+  if (cloudNewer && page === 'home' && !document.querySelector('dialog[open]')) {
+    const cloud = cloudNewer;
+    cloudNewer = null;
+    adopt(cloud, 'Progress loaded from your other phone ✓');
+  }
+}
+
+/** When the game opens: is the account's progress newer than this phone's? */
+async function cloudCheck() {
+  const a = Acct.current();
+  if (!a) return;
+  try {
+    const cloud = await Acct.load(a.token);
+    if (!cloud.data) {
+      Acct.remember({ ...a, rev: cloud.rev, dirty: true }); // (an empty account: this phone's progress goes up)
+      cloudSave();
+    } else if (cloud.rev > a.rev) {
+      if (a.dirty && hasProgress(save)) askWhich(cloud);   // (both changed: the player picks)
+      else {
+        cloudNewer = cloud;
+        adoptWhenSafe();
+      }
+    } else if (a.dirty) cloudSave();
+    else setSync('✓ Your progress is saved to your account.');
+  } catch (error) {
+    if (error.status === 401) {
+      Acct.remember(null);
+      renderAccountTile();
+    } else setSync('Offline: your progress will be saved when you’re back online.');
+  }
+}
+
+/** Both the account and this phone have progress: which one to keep? */
+function askWhich(cloud) {
+  let theirs = null;
+  try {
+    theirs = JSON.parse(cloud.data);
+  } catch {
+    // (unreadable: it just shows as day 1)
+  }
+  setText($('pickAccount'), `☁️ My account: ${describe(theirs)}`);
+  setText($('pickPhone'), `📱 This phone: ${describe(save)}`);
+  $('pickAccount').onclick = () => { closeDialog('pickSave'); adopt(cloud); };
+  $('pickPhone').onclick = () => {
+    closeDialog('pickSave');
+    const a = Acct.current();
+    if (a) Acct.remember({ ...a, rev: cloud.rev, dirty: true });
+    cloudSave();
+    renderAccount();
+  };
+  openDialog('pickSave');
+}
+
+/** Just signed in (or up): bring the progress together. */
+async function signedIn(result, fresh) {
+  Acct.keepGuestCopy(localStorage.getItem(SAVE_KEY)); // (this phone's own progress, back on logging out)
+  const cloud = fresh ? { data: null, rev: 0 } : await Acct.load(result.token);
+  Acct.remember({ token: result.token, username: result.username, rev: cloud.rev, dirty: !cloud.data });
+  if (!cloud.data) await cloudSave();                // (a new or empty account: this phone's progress goes up)
+  else if (!hasProgress(save)) return adopt(cloud);   // (a new phone: the account's progress comes down)
+  else askWhich(cloud);
+  renderAccount();
+}
+
+function renderAccountTile() {
+  const a = Acct.current();
+  $('accountTileText').firstChild.textContent = a ? `Signed in as ${a.username}` : 'Sign in';
+  setText($('accountTileNote'), a ? 'Your progress is kept on any phone' : 'Keep your progress on any phone');
+}
+
+let accountTab = 'login';
+function renderAccount() {
+  const a = Acct.current();
+  $('accountOut').hidden = Boolean(a);
+  $('accountIn').hidden = !a;
+  if (a) setText($('acctName'), a.username);
+  for (const b of document.querySelectorAll('[data-acct-tab]')) b.setAttribute('aria-pressed', String(b.dataset.acctTab === accountTab));
+  setText($('acctGo'), accountTab === 'signup' ? 'Create my account' : 'Sign in');
+  $('acctPass').autocomplete = accountTab === 'signup' ? 'new-password' : 'current-password';
+  renderAccountTile();
+}
+
+function accountPage() {
+  show('account', 'Account');
+  setText($('acctNote'), '');
+  renderAccount();
+  focusHeading($('accountTitle'));
+}
+
+$('openAccount').addEventListener('click', accountPage);
+$('accountBack').addEventListener('click', () => home());
+for (const b of document.querySelectorAll('[data-acct-tab]')) b.addEventListener('click', () => { accountTab = b.dataset.acctTab; setText($('acctNote'), ''); renderAccount(); });
+$('accountForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const username = $('acctUser').value.trim(), password = $('acctPass').value;
+  $('acctGo').disabled = true;
+  setText($('acctNote'), accountTab === 'signup' ? 'Creating your account…' : 'Signing in…');
+  try {
+    const result = accountTab === 'signup' ? await Acct.signup(username, password) : await Acct.login(username, password);
+    $('acctPass').value = '';
+    setText($('acctNote'), '');
+    await signedIn(result, accountTab === 'signup');
+  } catch (error) {
+    setText($('acctNote'), error.message);
+  } finally {
+    $('acctGo').disabled = false;
+  }
+});
+$('acctLogout').addEventListener('click', async () => {
+  const a = Acct.current();
+  if (!a) return;
+  if (a.dirty) await cloudSave(); // (the last changes go up first)
+  await Acct.logout(a.token);
+  Acct.remember(null);
+  // the account's progress leaves this phone; the phone's own (from before signing in) comes back
+  const guest = Acct.takeGuestCopy();
+  try {
+    if (guest) localStorage.setItem(SAVE_KEY, guest);
+    else localStorage.removeItem(SAVE_KEY);
+    sessionStorage.setItem('hawker-rush-synced', 'Logged out. Your progress is safe in your account.');
+  } catch {
+    // (nothing to change)
+  }
+  location.reload();
+});
+$('acctChange').addEventListener('click', async () => {
+  const a = Acct.current();
+  if (!a) return;
+  try {
+    await Acct.changePassword(a.token, $('acctOld').value, $('acctNew').value);
+    $('acctOld').value = $('acctNew').value = '';
+    setText($('acctNote'), '✓ Password changed. Other phones will need to sign in again.');
+  } catch (error) {
+    setText($('acctNote'), error.message);
+  }
+});
+$('acctDelete').addEventListener('click', async () => {
+  const a = Acct.current();
+  if (!a) return;
+  try {
+    await Acct.deleteAccount(a.token, $('acctDelPass').value);
+    Acct.remember(null);
+    Acct.takeGuestCopy(); // (this phone keeps the progress it has now)
+    $('acctDelPass').value = '';
+    renderAccount();
+    setText($('acctNote'), 'Your account is deleted. The progress on this phone stays.');
+  } catch (error) {
+    setText($('acctNote'), error.message);
+  }
+});
+addEventListener('online', () => cloudSave());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && Acct.current()?.dirty) cloudSave();
+});
+try {
+  const synced = sessionStorage.getItem('hawker-rush-synced');
+  sessionStorage.removeItem('hawker-rush-synced');
+  if (synced) setTimeout(() => banner(synced), 700);
+} catch {
+  // (no message)
+}
+cloudCheck();
+
+sendStat({ event: 'open', level: Math.max(1, Math.min(99999, save.day)), theme }); // 📊 (anonymous; see stats.mjs)
 const roomLink = new URL(location.href).searchParams.get('room');
 if (challenge) prepare(challenge.mode, challenge.spec.day, challenge);
 else if (roomLink && /^[A-Za-z0-9]{5}$/.test(roomLink)) coopPage(roomLink.toUpperCase());
