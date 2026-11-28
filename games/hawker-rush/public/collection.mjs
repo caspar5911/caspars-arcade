@@ -23,6 +23,9 @@ export const ACHIEVEMENTS = [
   { id: 'critic', name: 'Five stars', what: 'Win a glowing review from the food critic', pay: 20 },
   { id: 'family', name: 'Like family', what: 'Get 5 hearts with a regular', pay: 25 },
   { id: 'allRegulars', name: 'Everybody knows you', what: 'Meet all six regulars', pay: 30 },
+  { id: 'festival', name: 'Festival night', what: 'Clear a festival night (the last day of a street)', pay: 30 },
+  { id: 'day50', name: 'Down the road', what: 'Clear day 50', pay: 50 },
+  { id: 'day100', name: 'Hawker legend', what: 'Clear day 100', pay: 100 },
 ];
 
 export const masteryOf = n => MASTERY.filter(t => n >= t.at).length; // (0 none, 1 bronze, 2 silver, 3 gold)

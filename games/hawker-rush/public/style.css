@@ -155,6 +155,28 @@ h2 small { color: var(--gold); font-size: .92rem; margin-left: 6px; }
 .days button:disabled { opacity: .52; }
 .days button:disabled small { color: var(--muted); }
 .days button.next { border-color: var(--gold); background: var(--raised); }
+.days button { position: relative; }
+.days button i { position: absolute; top: 2px; right: 3px; font-size: .7rem; font-style: normal; line-height: 1; }
+.days button.festival:not(:disabled) { border-color: #f0a24a; background: linear-gradient(180deg, color-mix(in srgb, #f0a24a 30%, var(--soft)), var(--soft)); }
+/* ♾️ the endless streets */
+.street { padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.street-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
+.street-bar > div { flex: 1; text-align: center; line-height: 1.15; }
+.street-bar b { display: block; font-size: 1.08rem; }
+.street-bar small { color: var(--muted); font-size: .72rem; font-weight: 700; }
+.street-arrow { width: 40px; height: 40px; flex: none; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); font-size: 1.4rem; font-weight: 800; line-height: 1; }
+.street-arrow:disabled { opacity: .35; }
+.street-note { margin: 9px 2px 0; color: var(--muted); font-size: .76rem; font-weight: 650; }
+.street-line { margin: 0 0 6px; color: var(--muted); font-size: .82rem; font-weight: 750; }
+.twist-card { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 12px; border: 2px solid var(--gold); border-radius: 14px; background: var(--raised); }
+.twist-card.festival { border-color: #f0a24a; background: linear-gradient(135deg, color-mix(in srgb, #f0a24a 30%, var(--raised)), var(--raised)); }
+.twist-icon { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 12px; background: var(--soft); font-size: 1.7rem; }
+.twist-card strong { display: block; font-size: 1.05rem; }
+.twist-card span:not(.twist-icon) { color: var(--muted); font-size: .82rem; }
+.menu-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+.menu-row span { display: grid; justify-items: center; gap: 2px; padding: 5px 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); text-align: center; }
+.menu-row svg { width: 40px; height: 36px; }
+.menu-row small { color: var(--muted); font-size: .62rem; font-weight: 700; line-height: 1.1; }
 .challenge, .goals { margin: 12px 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); font-size: .91rem; font-weight: 780; }
 .challenge { color: var(--gold); }
 #introNew { margin-top: 14px; }

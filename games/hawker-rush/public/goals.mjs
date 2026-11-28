@@ -1,6 +1,6 @@
 // 🎯 A bonus goal for every story day: something to chase besides the stars. Its reward goes to your wallet the first
 // time you manage it (solo or with friends). Daily Rush and Speed Run have none (their scores are leaderboard scores).
-import { DAYS, DISHES } from './engine.mjs';
+import { DAYS, DISHES, endless } from './engine.mjs';
 
 const TABLE = {
   1: { kind: 'dish', dish: 'kopi', n: 5 },
@@ -19,13 +19,16 @@ const TABLE = {
   14: { kind: 'noBurn' },
   15: { kind: 'noLeave' },
 };
-// (endless days take turns through these)
-const ENDLESS = [{ kind: 'combo', n: 10 }, { kind: 'noBurn' }, { kind: 'perfect', n: 8 }, { kind: 'noLeave' },
-  { kind: 'tips', n: 40 }, { kind: 'dish', dish: 'rotiTelur', n: 4 }, { kind: 'early' }, { kind: 'dish', dish: 'satay', n: 5 }];
+// (endless days take turns through these; 'special' is the day's special dish. A festival night's reward is double.)
+const ENDLESS = [{ kind: 'combo', n: 10 }, { kind: 'noBurn' }, { kind: 'perfect', n: 8 }, { kind: 'dish', dish: 'special', n: 4 },
+  { kind: 'noLeave' }, { kind: 'tips', n: 40 }, { kind: 'early' }, { kind: 'dish', dish: 'special', n: 5 }];
 
 /** The day's bonus goal: { kind, n?, dish?, text, reward }. */
 export function bonusGoal(day) {
-  const goal = TABLE[day] ?? ENDLESS[(day - DAYS - 1) % ENDLESS.length];
+  const far = endless(day);
+  let goal = TABLE[day] ?? ENDLESS[(day - DAYS - 1) % ENDLESS.length];
+  // (a festival night has no special: the whole menu is on, so it goes for a big combo instead)
+  if (goal.dish === 'special') goal = far?.special.length ? { ...goal, dish: far.special[0] } : { kind: 'combo', n: 12 };
   const text = {
     dish: () => `Serve ${goal.n} ${DISHES[goal.dish].name}${/puff$/i.test(DISHES[goal.dish].name) ? 's' : ''}`,
     noBurn: () => 'Burn nothing all shift',
@@ -35,7 +38,7 @@ export function bonusGoal(day) {
     tips: () => `Earn $${goal.n} in tips`,
     early: () => 'Serve everyone and close early',
   }[goal.kind]();
-  return { ...goal, text, reward: 15 + 2 * Math.min(day, DAYS) };
+  return { ...goal, text, reward: (15 + 2 * Math.min(day, DAYS)) * (far?.twist === 'festival' ? 2 : 1) };
 }
 
 /**
