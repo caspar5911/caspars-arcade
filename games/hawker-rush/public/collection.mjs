@@ -16,7 +16,7 @@ export const ACHIEVEMENTS = [
   { id: 'daily', name: 'Daily regular', what: 'Play a Daily Rush', pay: 10 },
   { id: 'speed', name: 'Speedy', what: 'Finish a Speed Run', pay: 10 },
   { id: 'goals5', name: 'Goal getter', what: 'Complete 5 bonus goals', pay: 20 },
-  { id: 'allDays', name: 'Hawker master', what: 'Clear all 15 story days', pay: 50 },
+  { id: 'allDays', name: 'Hawker master', what: 'Clear all 15 story days of a stall', pay: 50 },
   { id: 'gift7', name: 'Every day', what: 'Open the daily gift 7 days in a row', pay: 20 },
   { id: 'album', name: 'Know your customers', what: 'Serve every kind of customer', pay: 15 },
   { id: 'fever', name: 'Fever time!', what: 'Serve 5 in a row to start Fever', pay: 10 },
@@ -26,6 +26,7 @@ export const ACHIEVEMENTS = [
   { id: 'festival', name: 'Festival night', what: 'Clear a festival night (the last day of a street)', pay: 30 },
   { id: 'day50', name: 'Down the road', what: 'Clear day 50', pay: 50 },
   { id: 'day100', name: 'Hawker legend', what: 'Clear day 100', pay: 100 },
+  { id: 'allStalls', name: 'Hawker centre', what: 'Open every stall', pay: 50 },
 ];
 
 export const masteryOf = n => MASTERY.filter(t => n >= t.at).length; // (0 none, 1 bronze, 2 silver, 3 gold)
