@@ -877,6 +877,12 @@ function coopGo() {
 function startCoopShift(spec) {
   const room = Co.current();
   if (!room) return;
+  if (spec.rules === E.RULES && !E.stallOf(spec.stall)) {
+    // (these rules always name a stall: without one, the game server is still on the old version, mid-update)
+    if (page !== 'coop') coopPage();
+    coopNote('The game server is updating. Try again in a minute.', true);
+    return;
+  }
   if (spec.rules !== E.RULES) {
     // (two versions of the game would play two different shifts: the older one has to reload)
     if (page !== 'coop') coopPage();
@@ -2470,9 +2476,17 @@ const applyUpdate = keepUpdated(() => page === 'home' && !Co.current() && !docum
 // Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
 // checked when the game opens. If another phone saved newer progress, this phone takes it, on the home page only.
 let cloudTimer = null, cloudBusy = false, cloudNewer = null, edits = 0;
-const hasProgress = s => (s?.day ?? 1) > 1 || (s?.wallet ?? 0) > 0 || (s?.totals?.shifts ?? 0) > 0 || (s?.xp ?? 0) > 0;
+/** A save's furthest story day, at any stall (or in the old mixed story, for a save from before the stalls). */
+function storyOf(s) {
+  const stalls = s?.stalls && typeof s.stalls === 'object' ? Object.entries(s.stalls).filter(([id]) => Object.hasOwn(E.STALLS, id)) : [];
+  if (!stalls.length) return { day: Math.max(1, Number(s?.day) || 1), stall: null };
+  const [id, p] = stalls.reduce((a, b) => ((Number(b[1]?.day) || 1) > (Number(a[1]?.day) || 1) ? b : a));
+  return { day: Math.max(1, Number(p?.day) || 1), stall: id, open: stalls.filter(([, q]) => (Number(q?.day) || 1) > 1).length };
+}
+const hasProgress = s => storyOf(s).day > 1 || (s?.wallet ?? 0) > 0 || (s?.totals?.shifts ?? 0) > 0 || (s?.xp ?? 0) > 0;
 function describe(s) {
-  return `Day ${Math.max(1, Number(s?.day) || 1)} · ${money(Number(s?.wallet) || 0)} · stall level ${levelAt(Number(s?.xp) || 0)}`;
+  const story = storyOf(s);
+  return `${story.stall ? `${E.STALLS[story.stall].name} day` : 'Day'} ${story.day} · ${money(Number(s?.wallet) || 0)} · stall level ${levelAt(Number(s?.xp) || 0)}`;
 }
 function setSync(text) {
   setText($('acctSync'), text);
