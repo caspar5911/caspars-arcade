@@ -135,7 +135,7 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   else puzzle = currentLevels()[level];
   game = E.createGame(puzzle);
   const trayRows = puzzle.pieces.length > 4 ? 2 : 1;
-  canvas.parentElement.style.minHeight = Math.max(320, puzzle.rows * 30 + 64 + trayRows * 104) + 'px';
+  canvas.parentElement.style.minHeight = Math.max(320, puzzle.rows * 40 + 76 + trayRows * 120) + 'px';
   dailyDate = isDaily() ? game.puzzle.id.replace(/^daily2?-/, '') : undefined;
   if (mode === 'campaign') campaignLevel = level;
   if (mode === 'legacy') legacyLevel = level;
