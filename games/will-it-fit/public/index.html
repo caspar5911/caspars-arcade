@@ -3,54 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#f4f2ea">
+  <meta name="theme-color" content="#123b3a">
   <meta name="will-it-fit-build" content="development">
-  <meta name="description" content="One tiny suitcase. A wildly optimistic packing list. Rotate, rearrange, and see if you can make it all fit.">
+  <meta name="description" content="Big adventures start with a clever little pack. Fit illustrated travel essentials into your suitcase, earn passport stamps, and take on a new daily departure.">
   <title>Will It Fit? · Caspar’s Arcade</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div class="game">
-    <header>
+  <div class="app-shell">
+    <aside class="journey">
       <a href="../../" class="arcade">Caspar’s Arcade</a>
-      <button id="sound" class="icon" type="button" aria-label="Turn sound off">Sound on</button>
-    </header>
-    <div class="title-row">
-      <h1>Will it <em>fit?</em></h1>
-      <button id="levels" class="level-button" type="button">Bag 1 / 12</button>
-    </div>
-    <div class="trip-row">
-      <h2 id="trip">The weekend bag</h2>
-      <button id="daily" type="button" class="daily">Daily bag</button>
-    </div>
-    <div class="stage">
-      <canvas id="canvas" tabindex="0" role="application" aria-label="Packing board" aria-describedby="boardInstructions"></canvas>
-    </div>
-    <p id="boardInstructions" class="sr-only">Choose an item using the buttons after the status message. On the board, arrow keys move its top-left corner, R rotates, Enter packs, and Delete unpacks. Escape cancels selection. The table after the item buttons describes the current contents of each bag cell.</p>
-    <p id="status" role="status">Pick an item. Rotate it. Make a little room.</p>
-    <div id="itemButtons" class="item-buttons" aria-label="Choose an item to pack"></div>
-    <div class="sr-only"><table id="boardAccess"></table></div>
-    <div class="tools">
-      <button id="undo" type="button">Undo</button>
-      <button id="rotate" type="button">Rotate <kbd>R</kbd></button>
-      <button id="hint" type="button">A little help</button>
-      <button id="reset" type="button" aria-label="Empty the suitcase and start this bag again">Reset</button>
-    </div>
-    <button id="close" class="close-button" type="button">Close it <span id="count">0 / 3 packed</span></button>
+      <div class="brand-row">
+        <h1>Will it<br><em>fit?</em></h1>
+        <button id="sound" class="sound-button" type="button" aria-label="Turn sound off">Sound on</button>
+      </div>
+      <button id="levels" class="passport-button" type="button">
+        <span>Your passport</span><strong id="starTotal">0 ★</strong>
+        <small id="journeyProgress">30 trips to make your own</small>
+        <span class="passport-lines" aria-hidden="true"></span>
+      </button>
+      <div class="destination-card" id="destinationCard">
+        <div class="destination-art coast" id="destinationArt" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div><span id="chapterName">The coast is calling</span><strong id="chapterProgress">Your first getaway</strong></div>
+      </div>
+      <button id="daily" class="daily-button" type="button"><span>Daily departure</span><strong id="dailyDate"></strong><small id="dailyStatus">A fresh bag for everyone</small></button>
+      <p class="journey-note" id="nextDestination"></p>
+    </aside>
+    <main class="game">
+      <header class="departure">
+        <div><span class="trip-number" id="tripNumber">TRIP 01</span><span class="trip-tag" id="tripTag">A coast escape</span></div>
+        <button id="help" type="button" class="text-button" aria-label="How to play">How to play</button>
+      </header>
+      <div class="trip-heading"><h2 id="trip"></h2><p id="story"></p></div>
+      <div class="pack-meta"><span id="packedSummary">0 / 4 packed</span><span id="moves">0 moves</span><span id="ratingPreview">★★★</span></div>
+      <div class="stage"><canvas id="canvas" tabindex="0" role="application" aria-label="Packing board" aria-describedby="boardInstructions"></canvas></div>
+      <p id="boardInstructions" class="sr-only">Choose an item using the buttons after the status message. On the board, arrow keys move its top-left corner, R rotates, Enter packs, and Delete unpacks. Escape cancels selection. The table after the item buttons describes the current contents of each bag cell.</p>
+      <p id="status" role="status">Pick something up. Find its little corner.</p>
+      <div id="itemButtons" class="item-buttons" aria-label="Choose an item to pack"></div>
+      <div class="sr-only"><table id="boardAccess"></table></div>
+      <div class="tools">
+        <button id="undo" type="button"><span aria-hidden="true">↶</span> Undo</button>
+        <button id="rotate" type="button"><span aria-hidden="true">⟳</span> Rotate <kbd>R</kbd></button>
+        <button id="hint" type="button"><span aria-hidden="true">✦</span> Hint</button>
+        <button id="unpack" type="button">Unpack</button>
+        <button id="reset" type="button" aria-label="Empty this suitcase and start again">Reset</button>
+      </div>
+      <button id="close" class="close-button" type="button"><span>Zip it up</span><small id="count">Everything in its place?</small><span class="zip-icon" aria-hidden="true">▥</span></button>
+    </main>
   </div>
   <dialog id="win" aria-labelledby="winTitle">
-    <div class="win-art" aria-hidden="true">IT FITS.</div>
-    <h2 id="winTitle">Room for everything.</h2>
-    <p id="winDetail"></p>
-    <button id="next" class="close-button" type="button">Pack the next bag</button>
-    <button id="share" class="secondary" type="button">Share your packing</button>
-    <button id="again" class="text-button" type="button">Try this bag again</button>
-    <p id="shareStatus" role="status"></p>
+    <div class="boarding-pass">
+      <span class="ticket-kicker">PACKED & READY</span>
+      <div class="win-stars" id="winStars" aria-label="3 stars">★★★</div>
+      <h2 id="winTitle">Oh, that’s a good fit.</h2>
+      <p id="winDetail"></p>
+      <div class="passport-stamp" id="winStamp">COAST<br>ESCAPE</div>
+      <p id="winReward" class="win-reward"></p>
+      <button id="next" class="close-button" type="button">Next departure</button>
+      <button id="share" class="secondary" type="button">Challenge your overpacking friend</button>
+      <button id="again" class="text-button" type="button">One more go</button>
+      <p id="shareStatus" role="status"></p>
+    </div>
   </dialog>
   <dialog id="levelPicker" aria-labelledby="pickerTitle">
-    <div class="dialog-heading"><h2 id="pickerTitle">Where next?</h2><button id="pickerClose" type="button" class="text-button">Done</button></div>
-    <p>Twelve little trips. One suitcase.</p>
+    <div class="dialog-heading"><div><span class="ticket-kicker">30 TRIPS · 3 DESTINATIONS</span><h2 id="pickerTitle">Your passport</h2></div><button id="pickerClose" type="button" class="text-button">Done</button></div>
+    <p id="passportSummary"></p>
     <div id="levelGrid"></div>
+    <button id="classicTrips" type="button" class="text-button">Original bags & saved records</button>
+  </dialog>
+  <dialog id="instructions" aria-labelledby="instructionTitle">
+    <h2 id="instructionTitle">A little packing instinct.</h2>
+    <p>Drag an object into your suitcase. Tap Rotate to turn it. You can also tap an object, then tap a space to pack it.</p>
+    <p>Move a packed object whenever you like. Unpack returns it to the table. Undo gives you another try.</p>
+    <p>Pack in one move per item, with no hints, for three stars. Then zip up and collect your passport stamp.</p>
+    <button id="helpClose" class="close-button" type="button">Let’s make it fit</button>
   </dialog>
   <script type="module" src="./app.mjs"></script>
 </body>

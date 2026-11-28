@@ -15,7 +15,7 @@ const assetUrl = './assets/' + version;
 const manifest = JSON.stringify({ build }) + '\n';
 const statuses = { prototype: 'Playable prototype', playable: 'Playable', archived: 'Shelved prototype' };
 const versioned = new Map([
-  ['will-it-fit', { modules: '', meta: 'will-it-fit-build' }],
+  ['will-it-fit', { modules: '', meta: 'will-it-fit-build', files: ['objects.png'] }],
   ['rulereaper', { modules: 'src', meta: 'rulereaper-build' }],
   ['snap-ruler', { modules: '', meta: 'snap-ruler-build' }],
   ['ceiling-punch', { modules: '', meta: 'ceiling-punch-build' }], // (each release gets new file addresses: phones never keep an old copy)
@@ -32,7 +32,7 @@ async function hasFile(path) {
   }
 }
 
-async function buildVersionedGame(publicFiles, target, { modules, meta }) {
+async function buildVersionedGame(publicFiles, target, { modules, meta, files = [] }) {
   const assets = join(target, 'assets', version);
   await mkdir(assets, { recursive: true });
   const moduleDirectory = join(publicFiles, modules);
@@ -41,6 +41,9 @@ async function buildVersionedGame(publicFiles, target, { modules, meta }) {
     await copyFile(join(moduleDirectory, entry.name), join(assets, entry.name));
   }
   await copyFile(join(publicFiles, 'style.css'), join(assets, 'style.css'));
+  for (const file of files) {
+    await copyFile(join(publicFiles, file), join(assets, file));
+  }
 
   const index = await readFile(join(publicFiles, 'index.html'), 'utf8');
   const app = modules ? './' + modules + '/app.mjs' : './app.mjs';

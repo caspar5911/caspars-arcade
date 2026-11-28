@@ -80,6 +80,14 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   for (const asset of ['app.mjs', 'art.mjs', 'competition.mjs', 'engine.mjs', 'feel.mjs', 'style.css']) {
     assert.ok((await readFile(join(hawker, 'assets', '42', asset))).length > 0, asset);
   }
+  const fit = join(output, 'games', 'will-it-fit');
+  assert.match(hub, /href="\.\/games\/will-it-fit\/"/);
+  assert.match(await readFile(join(fit, 'index.html'), 'utf8'), /src="\.\/assets\/42\/app\.mjs"/);
+  for (const asset of ['app.mjs', 'campaign.mjs', 'draw.mjs', 'engine.mjs', 'feel.mjs', 'style.css', 'objects.png']) {
+    const actual = await readFile(join(fit, 'assets', '42', asset));
+    const source = await readFile(join('games', 'will-it-fit', 'public', asset));
+    assert.deepEqual(actual, source, asset + ' is published with the same release as its importing modules');
+  }
 });
 
 test('the leaderboard server comes from the build, never the repo', async t => {
