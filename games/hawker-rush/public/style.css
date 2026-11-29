@@ -297,7 +297,10 @@ h2 small { color: var(--gold); font-size: .92rem; margin-left: 6px; }
 .prep-item, .stock, .station { touch-action: none; }
 .prep-art { display: grid; place-items: center; width: 100%; height: clamp(38px, 7vh, 62px); }
 .prep-art svg { width: min(100%, 78px); height: 100%; }
-.prep-name { display: block; min-height: 1.1em; font-size: clamp(.63rem, 2.6vw, .84rem); font-weight: 780; line-height: 1.05; }
+.prep-name { display: block; min-height: 1.1em; font-size: clamp(.63rem, 2.6vw, .84rem); font-weight: 780; line-height: 1.05;
+  /* (always one line: a long dish name wrapping made the counter taller, and pushed the customers up) */
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.prep-name.long { font-size: clamp(.56rem, 2.2vw, .74rem); letter-spacing: -.01em; }
 .prep-dash { font-size: 1.3rem; color: #ffe1b39c; }
 .prep-bin {
   /* a small badge on the corner: it must never cover the dish (on a narrow co-op counter it did, and a tap meant
@@ -533,8 +536,9 @@ input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--lin
 .emotes button:active { transform: scale(.9); }
 .team-say { position: absolute; z-index: 6; left: 50%; top: 100%; transform: translate(-50%, -6px); padding: 4px 12px; border-radius: 12px; border: 2px solid var(--c, #fff); background: #241812f2; font-weight: 850; font-size: .9rem; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .team-say.show { opacity: 1; transform: translate(-50%, 4px); }
-.pop.team { padding: 1px 7px; border-radius: 9px; color: #241812; font-size: .78rem; }
-.pop.team-0 { background: #ffcc6f; } .pop.team-1 { background: #7fd0ff; } .pop.team-2 { background: #ff8fb8; } .pop.team-3 { background: #9ce0a1; }
+/* (a friend's move: their name, floating where it landed) */
+.pop.mate { padding: 1px 7px; border-radius: 9px; color: #241812; font-size: .78rem; }
+.pop.mate-0 { background: #ffcc6f; } .pop.mate-1 { background: #7fd0ff; } .pop.mate-2 { background: #ff8fb8; } .pop.mate-3 { background: #9ce0a1; }
 
 /* ------------------------------------------------ the kitchen: one row per dish */
 .lines { display: flex; flex-wrap: wrap; gap: 6px; }
