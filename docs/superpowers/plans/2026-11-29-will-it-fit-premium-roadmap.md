@@ -8,6 +8,8 @@ Latest owner feedback: group secondary features into menus. The first page must 
 
 Premium quality is the product target, not a revenue or valuation forecast. Prioritize observable improvements to play before content volume or commercialization.
 
+Further owner feedback: menu simplification did not explain how to play. The first bag must now demonstrate one action at a time with persistent item and placement highlights. Do not dismiss a guide merely because the learner selected an item. Keep the goal literal, and teach interactions through play before revealing extra controls. Menu/Help must provide a safe interactive practice with no effect on real progress. See `docs/status/will-it-fit-learn-by-playing.md`.
+
 ## Current evidence
 
 - Thirty campaign trips, three illustrated destinations, nine object illustrations, deterministic rules, solver hints, touch and keyboard controls, postcards and daily challenges exist.

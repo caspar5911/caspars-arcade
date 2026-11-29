@@ -105,6 +105,8 @@ export function createJourney(actions) {
   };
   $('brandHome').addEventListener('click', actions.home);
   $('navHome').addEventListener('click', fromMenu(actions.home));
+  $('navLearn').addEventListener('click', fromMenu(actions.learn));
+  $('navSound').addEventListener('click', fromMenu(() => $('sound').click()));
   $('packHome').addEventListener('click', actions.home);
   $('navPassport').addEventListener('click', fromMenu(actions.passport));
   $('navAccount').addEventListener('click', fromMenu(actions.account));
@@ -146,7 +148,7 @@ export function createJourney(actions) {
     const partial = active && Object.keys(active.placements ?? {}).length > 0;
     $('homeScene').src = new URL(`./destination-${chapter.id}.webp`, import.meta.url).href;
     $('homeScene').alt = `An illustrated journey to ${chapter.title}`;
-    $('homeTitle').textContent = summary.count === 30 ? 'A world of memories.' : 'Make a little room.';
+    $('homeTitle').textContent = 'Pack everything into the suitcase.';
     $('continueLabel').textContent = partial ? 'Continue' : 'Play';
     $('continueDetail').textContent = current.title;
     $('homeTrips').textContent = summary.count;

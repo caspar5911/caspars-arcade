@@ -9,6 +9,8 @@ import { createJourney } from './journey.mjs';
 import { createAccountUI } from './account-ui.mjs';
 import { completionMessage, contextGuidance, initialView, placementFeedback } from './guidance.mjs';
 import { dailyDeparture, singaporeDay } from './daily.mjs';
+import { openingStep } from './opening.mjs';
+import { createLearn } from './learn.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
@@ -56,6 +58,7 @@ let coachFrame = null;
 let coach = null;
 let postcard = null;
 let firstJourneyResult = false;
+let openingBag = false;
 let initializing = true;
 
 function snapshot() {
@@ -148,13 +151,11 @@ function dismissCoach() {
   stopCoach();
 }
 
-function startCoach() {
+function startCoach(step = openingStep(game, selected)) {
   stopCoach();
-  const piece = game.puzzle.pieces.find(item => item.kind === 'camera');
-  const solution = game.puzzle.solution.find(move => move.id === piece?.id);
-  if (!solution) return;
-  coach = { piece, solution, began: performance.now() };
-  if (!reducedMotion) {
+  if (!step?.solution) return;
+  coach = { piece: step.piece, solution: step.solution, began: performance.now() };
+  if (!reducedMotion && !$('playView').hidden) {
     const animate = () => {
       draw();
       coachFrame = requestAnimationFrame(animate);
@@ -179,6 +180,8 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   else if (mode === 'daily') puzzle = E.dailyPuzzle(date ?? new Date());
   else puzzle = currentLevels()[level];
   game = E.createGame(puzzle);
+  openingBag = mode === 'campaign' && level === 0 && !completed[puzzle.id];
+  $('playView').classList.toggle('opening-bag', openingBag);
   const trayRows = puzzle.pieces.length > 4 ? 2 : 1;
   canvas.parentElement.style.minHeight = Math.max(320, puzzle.rows * 40 + 76 + trayRows * 120) + 'px';
   dailyDate = isDaily() ? game.puzzle.id.replace(/^daily[23]?-/, '') : undefined;
@@ -198,7 +201,6 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   $('story').textContent = game.puzzle.story ?? 'A little trip down memory lane. Your original packing puzzle.';
   $('tripNumber').textContent = isDaily() ? 'DAILY DEPARTURE' : mode === 'legacy' ? `ORIGINAL BAG ${level + 1}` : `TRIP ${String(level + 1).padStart(2, '0')}`;
   $('tripTag').textContent = chapterFor(game.puzzle).place;
-  if (level === 0 && mode === 'campaign' && !coachDismissed && !completed[puzzle.id]) startCoach();
   message(coach
     ? 'Drag the camera to the outlined space, or tap the camera and then the space.'
     : mode === 'campaign' && level === 1 ? 'A tall bottle. A shallow case. Give it a turn.'
@@ -220,6 +222,7 @@ function refresh() {
   zip.firstElementChild.textContent = complete ? 'Zip it up' : 'Pack your bag';
   zip.classList.toggle('ready', complete && !closing);
   zip.disabled = !complete || closing > 0;
+  zip.hidden = openingBag && !complete;
   $('undo').disabled = game.history.length === 0 || closing > 0;
   $('rotate').disabled = !selected || closing > 0;
   $('unpack').disabled = !selected || !game.placements[selected.id] || closing > 0;
@@ -234,6 +237,7 @@ function refresh() {
   for (const piece of game.puzzle.pieces) {
     const button = document.createElement('button');
     button.type = 'button';
+    if (openingBag) button.disabled = !coach || piece.id !== coach.piece.id;
     button.textContent = piece.name + (game.placements[piece.id] ? ', packed' : '');
     const shape = E.cellsFor(piece, selected?.id === piece.id ? selected.rotation : 0);
     button.setAttribute('aria-label', piece.name + '. Occupies relative column and row cells '
@@ -253,6 +257,20 @@ function refresh() {
 }
 
 function updateGuidance() {
+  $('lessonGoal').hidden = !openingBag;
+  $('lessonReset').hidden = true;
+  if (openingBag) {
+    const step = openingStep(game, selected);
+    startCoach(step);
+    $('packingGuide').hidden = false;
+    $('guideStep').textContent = `${step.packed} / ${step.total} packed`;
+    $('guideTitle').textContent = step.title;
+    $('guideBody').textContent = step.body;
+    $('lessonReset').hidden = step.phase !== 'reset';
+    message(step.title + ' ' + step.body);
+    return;
+  }
+  stopCoach();
   const guidance = contextGuidance(game, selected, completed);
   $('packingGuide').hidden = !guidance;
   if (guidance) {
@@ -348,7 +366,9 @@ function draw() {
   ctx.textAlign = 'center';
   ctx.fillText(E.isComplete(game) ? 'READY FOR A LITTLE ADVENTURE' : 'YOUR PACKING LIST', width / 2, trayTop - 15);
   for (const slot of slots) {
+    ctx.save();
     const piece = game.puzzle.pieces.find(item => item.id === slot.id);
+    if (openingBag && coach && piece.id !== coach.piece.id && !game.placements[piece.id]) ctx.globalAlpha = .28;
     const packed = Boolean(game.placements[slot.id]);
     if (!packed) {
       if (!(pointer?.moved && pointer.id === piece.id)) {
@@ -369,19 +389,16 @@ function draw() {
     if (selected?.id === piece.id) ctx.fillStyle = '#174b49';
     ctx.font = selected?.id === piece.id ? '700 14px "DM Sans", system-ui' : '500 13px "DM Sans", system-ui';
     ctx.textAlign = 'center';
-    const shortNames = {
-      shoe: 'Trainers', book: 'Book', camera: 'Camera', headphones: 'Headphones',
-      shirt: 'Tee', bottle: 'Bottle', mug: 'Mug', keys: 'Keys', brush: 'Brush',
-    };
-    ctx.fillText(shortNames[piece.kind] ?? piece.name, slot.labelX, slot.labelY, slot.width - 7);
+    ctx.fillText(piece.name, slot.labelX, slot.labelY, slot.width - 7);
+    ctx.restore();
   }
   if (coach) {
     const slot = slots.find(item => item.id === coach.piece.id);
     const phase = reducedMotion ? .5 : (performance.now() - coach.began) / 1800 % 1;
-    drawCoach(ctx, board, coach.piece, coach.solution, slot, phase);
+    drawCoach(ctx, board, coach.piece, coach.solution, slot, phase, selected?.id === coach.piece.id);
   }
   let conflicts = [];
-  if (selected && aim && !closing) {
+  if (selected && aim && !closing && !openingBag) {
     const piece = game.puzzle.pieces.find(item => item.id === selected.id);
     conflicts = conflictingCells(piece, selected.rotation, aim);
     drawPiece(ctx, piece, selected.rotation, board.x + aim.x * board.cell,
@@ -442,6 +459,18 @@ function draw() {
 
 function select(id, fromPointer = false) {
   clearPointer();
+  if (openingBag) {
+    const step = openingStep(game, selected);
+    if (!step?.piece || id !== step.piece.id) {
+      message(step.title);
+      return false;
+    }
+    selected = { id, rotation: step.solution.rotation };
+    aim = { x: step.solution.x, y: step.solution.y };
+    sound('pick');
+    refresh();
+    return true;
+  }
   const example = fromPointer && coach?.piece.id === id ? coach.solution : null;
   dismissCoach();
   const placement = game.placements[id];
@@ -452,6 +481,7 @@ function select(id, fromPointer = false) {
   const piece = game.puzzle.pieces.find(item => item.id === id);
   message(`${piece.name} selected. Choose a space, or rotate it for a different fit.`);
   refresh();
+  return true;
 }
 
 function position(event) {
@@ -577,6 +607,13 @@ function hitItem(point) {
 
 function placeSelected(target) {
   if (!selected || !target) return false;
+  if (openingBag && coach && (selected.id !== coach.piece.id || target.x !== coach.solution.x || target.y !== coach.solution.y || selected.rotation !== coach.solution.rotation)) {
+    aim = { x: coach.solution.x, y: coach.solution.y };
+    message('Tap the green space. We’ll try packing freely after this bag.');
+    $('guideBody').textContent = 'Use the green space for this first bag.';
+    draw();
+    return false;
+  }
   const { id, rotation } = selected;
   if (!E.place(game, id, target.x, target.y, rotation)) {
     sound('wrong');
@@ -629,7 +666,7 @@ canvas.addEventListener('pointerdown', event => {
     return;
   }
   const slot = layout.slots.find(item => item.id === id);
-  select(id, true);
+  if (!select(id, true)) return;
   const piece = game.puzzle.pieces.find(item => item.id === id);
   const placement = game.placements[id];
   const { board } = layout;
@@ -696,7 +733,7 @@ canvas.addEventListener('pointercancel', cancelPointer);
 canvas.addEventListener('lostpointercapture', cancelPointer);
 
 function rotate() {
-  if (!selected || closing) return;
+  if (!selected || closing || openingBag) return;
   selected.rotation = (selected.rotation + 1) % 4;
   const placement = game.placements[selected.id];
   if (placement && !aim) aim = { x: placement.x, y: placement.y };
@@ -767,6 +804,13 @@ $('reset').addEventListener('click', () => {
   selected = null;
   aim = null;
   message('Fresh start. Try the biggest thing first.');
+  refresh();
+});
+$('lessonReset').addEventListener('click', () => {
+  E.reset(game);
+  selected = null;
+  aim = null;
+  clearPointer();
   refresh();
 });
 $('hint').addEventListener('click', () => {
@@ -961,8 +1005,8 @@ function openPassport(nextMode = 'campaign') {
 $('levels').addEventListener('click', () => openPassport());
 $('classicTrips').addEventListener('click', () => openPassport(pickerMode === 'legacy' ? 'campaign' : 'legacy'));
 $('pickerClose').addEventListener('click', () => $('levelPicker').close());
-$('help').addEventListener('click', () => $('instructions').showModal());
-$('helpClose').addEventListener('click', () => $('instructions').close());
+const learn = createLearn();
+$('help').addEventListener('click', () => learn.open());
 $('sound').addEventListener('click', () => {
   muted = !muted;
   updateSound();
@@ -972,8 +1016,10 @@ $('sound').addEventListener('click', () => {
 
 function updateSound() {
   Feel.setMuted(muted);
-  $('sound').textContent = muted ? 'Sound off' : 'Sound on';
-  $('sound').setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+  for (const id of ['sound', 'navSound']) {
+    $(id).textContent = muted ? 'Sound off' : 'Sound on';
+    $(id).setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+  }
 }
 
 function challengeUrl() {
@@ -1074,12 +1120,13 @@ function showHome() {
 
 function showPlay() {
   journey.view('play');
-  if (mode === 'campaign' && level === 0 && !coachDismissed && !completed[game.puzzle.id] && !game.moves) startCoach();
+  if (openingBag) refresh();
   syncPuzzleUrl();
   resize();
   window.scrollTo({ top: 0, behavior: 'instant' });
-  $('trip').setAttribute('tabindex', '-1');
-  $('trip').focus({ preventScroll: true });
+  const heading = openingBag ? $('lessonGoal') : $('trip');
+  heading.setAttribute('tabindex', '-1');
+  heading.focus({ preventScroll: true });
 }
 
 function openDaily(date) {
@@ -1202,6 +1249,7 @@ journey = createJourney({
     });
   },
   account() { accountUI.open(); },
+  learn() { learn.open(); },
   backup() { accountUI.open('backup'); },
 });
 accountUI = createAccountUI({ sync, getProgress: snapshot, applyProgress });
@@ -1210,6 +1258,7 @@ const startView = initialView(saved, { explicitPuzzle, signedIn: Boolean(sync.cu
 persist();
 journey.view(startView);
 if (startView === 'home') stopCoach();
+else if (openingBag) startCoach();
 if (startView === 'play') syncPuzzleUrl();
 else {
   const homeUrl = new URL(location.href);
@@ -1239,3 +1288,10 @@ function scheduleDailyRollover() {
 scheduleDailyRollover();
 loadArt().then(() => draw());
 if (document.fonts) document.fonts.ready.then(() => resize());
+if (params.get('learn') === '1') {
+  const welcomeUrl = new URL(location.href);
+  welcomeUrl.searchParams.delete('learn');
+  history.replaceState(null, '', welcomeUrl);
+  $('menuToggle').focus({ preventScroll: true });
+  learn.open();
+}
