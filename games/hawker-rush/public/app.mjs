@@ -1213,6 +1213,7 @@ function renderPartyFriends(room) {
   const signedIn = Boolean(Acct.current());
   const st = Social.current();
   const here = new Set((room.players ?? []).map(p => p.user?.toLowerCase()).filter(Boolean));
+  for (const name of here) invitedAt.delete(name); // (they came: if they leave again, they can be invited again)
   const on = (st?.friends ?? []).filter(f => f.online && !here.has(f.name.toLowerCase()));
   if (!signedIn) {
     $('coopFriendList').replaceChildren(friendRow('Sign in to invite friends', 'from your friends list, in one tap', btn('Sign in', accountPage)));
