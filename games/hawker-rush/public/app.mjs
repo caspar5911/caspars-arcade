@@ -858,6 +858,15 @@ function startShift() {
   pending = null;
   F.unlock();
   shift = E.createShift(config.spec);
+  // 👫 a friend's phone keeps the host's shift as it's confirmed (`conf`), and shows it with its own taps already on
+  // (so they feel instant, a round trip sooner): see guestTick and action
+  if (config.coop?.role === 'guest') {
+    try {
+      config.coop.conf = structuredClone(shift);
+    } catch {
+      config.coop.conf = null; // (then as before: taps show once the host has them)
+    }
+  }
   run = {
     ...config, actions: [], frame: 0, last: null, acc: 0, selected: -1,
     // 🧭 a stall's first day is guided, step by step, until its day 1 is cleared (the Kopitiam's: until the first kopi)
@@ -1062,7 +1071,7 @@ function startCoopShift(spec) {
   pending = {
     mode: 'day', spec, title: `${E.STALLS[E.stallOf(spec.stall) ?? 'kopitiam'].icon} Day ${spec.day} 👫`, day: spec.day, key: null, challenge: null,
     coop: { role: room.seat === 0 ? 'host' : 'guest', seat: room.seat, out: [], incoming: [], remote: [],
-      upTo: 0, sentAt: 0, sentTicks: -1, heard: performance.now() },
+      upTo: 0, sentAt: 0, sentTicks: -1, heard: performance.now(), conf: null, pending: [] },
   };
   startShift();
 }
@@ -1125,37 +1134,66 @@ function remoteAct(m) {
 
 function hostFrame(now, force = false) {
   const c = run.coop;
-  if (!force && now - c.sentAt < 150) return;
+  if (!force && now - c.sentAt < 70) return; // (as often as the connection carries them: they're merged while one is on its way)
   if (!force && !c.out.length && c.sentTicks === shift.ticks) return;
   c.sentAt = now;
   c.sentTicks = shift.ticks;
   Co.send({ t: 'frames', upTo: shift.ticks, actions: c.out.splice(0) });
 }
 
-/** A friend's phone: replay the host's shift, never ahead of it (and catch up quickly when behind). */
+/** A friend's phone: replay the host's shift, never ahead of it (and catch up quickly when behind). With its own taps
+ * shown at once: `conf` is the host's shift as confirmed so far, and what's on screen is `conf` with the taps still on
+ * their way put on top. When one of them comes back from the host, it's confirmed (its effects were already shown);
+ * one the host refused (a friend got there first) drops away when later ones come back, or after 3 seconds. */
 function guestTick(now) {
   const c = run.coop;
+  const live = c.conf ?? shift;
   const dt = run.last === null ? 0 : Math.min(.25, (now - run.last) / 1000);
   run.last = now;
-  const behind = c.upTo - shift.ticks;
+  const behind = c.upTo - live.ticks;
   const quiet = behind > 60; // (far behind: jump to the present without every sound on the way)
-  // (catch up briskly, especially when a move is waiting to be shown)
-  const keen = c.incoming.length ? 3 : 6;
-  const budget = quiet ? behind : Math.ceil(dt * 30 * (1 + Math.max(0, behind - keen) / 8));
-  const target = Math.min(c.upTo, shift.ticks + budget);
-  const before = shift.ticks;
-  while (shift.ticks < target && shift.phase === 'running') {
-    while (c.incoming.length && c.incoming[0][0] <= shift.ticks) {
+  // (catch up briskly; and when a move has arrived, straight to it: it shows as soon as it's here)
+  const keen = 6;
+  const budget = quiet ? behind : c.incoming.length ? Math.max(c.incoming[0][0] - live.ticks + 1, Math.ceil(dt * 30))
+    : Math.ceil(dt * 30 * (1 + Math.max(0, behind - keen) / 8));
+  const target = Math.min(c.upTo, live.ticks + budget);
+  const before = live.ticks;
+  const confirmed = []; // (events of this phone's own moves, coming back: counted, not shown again)
+  let changed = false;
+  while (live.ticks < target && live.phase === 'running') {
+    while (c.incoming.length && c.incoming[0][0] <= live.ticks) {
       const [, kind, a, b, who] = c.incoming.shift();
-      const mark = shift.events.length;
-      if (E.act(shift, kind, a, b) && !quiet) tagMoves(who, mark);
+      const mark = live.events.length;
+      const mine = c.conf && who === c.seat && settlePending(c, kind, a, b);
+      if (E.act(live, kind, a, b)) {
+        if (mine) confirmed.push(...live.events.splice(mark));
+        else if (!quiet) tagMoves(who, mark, live.events);
+      }
+      changed = true;
     }
-    E.step(shift);
+    E.step(live);
   }
-  if (quiet) shift.events.length = 0;
-  if (before !== shift.ticks) {
+  if (c.conf && c.pending.length && now - c.pending[0].at > 3000) {
+    c.pending = c.pending.filter(p => now - p.at <= 3000); // (the host never played it: refused)
+    changed = true;
+  }
+  if (quiet) {
+    live.events.length = 0;
+    confirmed.length = 0;
+  }
+  if (before !== live.ticks || changed) {
+    if (c.conf) {
+      const events = live.events.splice(0);
+      shift = structuredClone(c.conf);
+      for (const p of c.pending) E.act(shift, p.kind, p.a, p.b);
+      shift.events = events;
+    }
     render();
     handleEvents();
+    if (confirmed.length) {
+      shift.events = confirmed;
+      handleEvents('books');
+    }
   }
   const waiting = performance.now() - c.heard > 1500;
   if (waiting !== c.waiting) {
@@ -1163,17 +1201,27 @@ function guestTick(now) {
     hintOverride = waiting ? { text: '📶 Waiting for the host’s phone…', until: Infinity } : null;
     renderHint();
   }
-  if (shift.phase === 'over') {
+  if (live.phase === 'over') {
+    if (c.conf) shift = c.conf; // (the results are the host's, as confirmed)
     finish();
     return;
   }
   run.frame = requestAnimationFrame(tick);
 }
 
+/** One of this phone's own moves came back from the host: it's confirmed (true). Moves sent before it that never came
+ * back were refused by the host (they go in order), so they're dropped. */
+function settlePending(c, kind, a, b) {
+  const k = c.pending.findIndex(p => p.kind === kind && p.a === a && p.b === b);
+  if (k < 0) return false;
+  c.pending.splice(0, k + 1);
+  return true;
+}
+
 /** Show who did what: a little name tag in their colour where a friend's move landed. */
-function tagMoves(who, mark) {
+function tagMoves(who, mark, events = shift.events) {
   if (who === run.coop?.seat) return;
-  for (const e of shift.events.slice(mark)) {
+  for (const e of events.slice(mark)) {
     const anchor = e.spot >= 0 && run.prep[e.spot] ? run.prep[e.spot].wrap
       : e.seat >= 0 && run.seats[e.seat] ? run.seats[e.seat].el
         : e.station ? run.stations.find(view => view.id === e.station)?.el : null;
@@ -1490,16 +1538,34 @@ function tick(now) {
 function action(kind, a, b = -1) {
   if (!playing()) return false;
   if (run.coop?.role === 'guest') {
-    // a friend's tap goes to the host's phone, which plays it; it shows here a moment later
-    Co.send({ t: 'act', kind, a, b });
-    if ((kind === 'bin-dish' || kind === 'serve') && a === run.selected) run.selected = -1;
+    const c = run.coop;
+    if (!c.conf) {
+      // a friend's tap goes to the host's phone, which plays it; it shows here a moment later
+      Co.send({ t: 'act', kind, a, b });
+      if ((kind === 'bin-dish' || kind === 'serve') && a === run.selected) run.selected = -1;
+      render();
+      return true;
+    }
+    // (shown here at once; the host's phone plays it too, in the place chosen here, and confirms it)
+    const place = placeFor(kind, a, b);
+    const ok = E.act(shift, kind, a, place);
+    if (ok) {
+      c.pending.push({ kind, a, b: place, at: performance.now() });
+      Co.send({ t: 'act', kind, a, b: place });
+      if ((kind === 'bin-dish' || kind === 'serve') && a === run.selected) run.selected = -1;
+    }
     render();
-    return true;
+    handleEvents('effects'); // (its stats count once the host confirms it)
+    renderHint();
+    return ok;
   }
   const ok = E.act(shift, kind, a, b);
   if (ok) {
     run.actions.push([shift.ticks, kind, a, b]);
-    run.coop?.out.push([shift.ticks, kind, a, b, 0]);
+    if (run.coop) {
+      run.coop.out.push([shift.ticks, kind, a, b, 0]);
+      hostFrame(performance.now(), true); // (the host's own move, out to the friends at once)
+    }
     hintOverride = null;
     if (run.guided && shift.served > 0) {
       run.guided = false;
@@ -1515,6 +1581,19 @@ function action(kind, a, b = -1) {
   handleEvents();
   renderHint();
   return ok;
+}
+
+/** Where a move lands, chosen now (the host's phone plays it in the same place): the spot, or the seat. A friend's new
+ * dish takes the last free spot (the host's take the first), so two phones rarely reach for the same one at once. */
+function placeFor(kind, a, b) {
+  if (b >= 0) return b;
+  if (kind === 'base' || kind === 'take') return shift.prep.lastIndexOf(null);
+  if (kind === 'add') return E.autoSpot(shift, a);
+  if (kind === 'serve') {
+    const dish = E.dishOf(shift.prep[a]);
+    return dish ? E.servingFor(shift, dish, -1) : -1;
+  }
+  return b;
 }
 
 function useStock(kind, id) {
@@ -2011,8 +2090,23 @@ function banner(text, tone = '') {
   window.setTimeout(() => b.remove(), 1300);
 }
 
-function handleEvents() {
+/** The shift's stats, from what happened (dishes served, who was served, perfect serves, regulars). */
+function countEvent(event) {
+  if (event.type === 'serve' && event.dish) run.stats.dishes[event.dish] = (run.stats.dishes[event.dish] ?? 0) + 1;
+  if (event.type === 'paid') {
+    const who = event.who ?? shift.seats[event.seat]?.who; // (still in the seat, enjoying it)
+    if (who) run.stats.people[who] = (run.stats.people[who] ?? 0) + 1;
+    if (event.perfect) run.stats.perfect++;
+    if (event.regular) run.stats.regulars[event.regular] = (run.stats.regulars[event.regular] ?? 0) + 1;
+  }
+}
+
+/** What happened, shown (sounds, effects, tips) and counted (the shift's stats). `mode`: 'effects' (a friend's phone's
+ * own tap, shown at once: counted when the host confirms it), 'books' (that confirmation: counted, not shown again). */
+function handleEvents(mode = 'all') {
   for (const event of shift.events.splice(0)) {
+    if (mode !== 'effects') countEvent(event);
+    if (mode === 'books') continue;
     const seat = run.seats[event.seat]?.el;
     const station = run.stations.find(view => view.id === event.station)?.el;
     const spot = run.prep[event.spot]?.wrap;
@@ -2069,13 +2163,8 @@ function handleEvents() {
       case 'ready': F.sfx.ready(); float('Ready!', station, 'good'); break;
       case 'serve':
         F.sfx.serve();
-        if (event.dish) run.stats.dishes[event.dish] = (run.stats.dishes[event.dish] ?? 0) + 1;
         break;
       case 'paid': {
-        const who = shift.seats[event.seat]?.who; // (still in the seat, enjoying it)
-        if (who) run.stats.people[who] = (run.stats.people[who] ?? 0) + 1;
-        if (event.perfect) run.stats.perfect++;
-        if (event.regular) run.stats.regulars[event.regular] = (run.stats.regulars[event.regular] ?? 0) + 1;
         F.sfx.paid(event.combo);
         float('+' + money(event.amount) + (event.fever ? ' 🔥' : ''), seat, 'good');
         if (event.review === 'great') {
