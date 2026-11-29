@@ -1293,3 +1293,11 @@ body.in-shift .hud-sub { display: none; }
 :root[data-tone="light"] .say-menu { box-shadow: 0 8px 24px #0003; }
 #coopSay { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 #coopSay button { flex: none; white-space: nowrap; }
+.coop-friends { margin: 4px 0 12px; }
+.coop-friends h3 { margin: 4px 0; font-size: .95rem; }
+.coop-friends .friend-list { margin: 4px 0; }
+.coop-players .cook-friend { margin-top: 4px; padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--raised); color: var(--cream); font-size: .7rem; font-weight: 800; }
+.coop-players button.cook-friend.add { border-color: var(--gold); background: var(--gold); color: #3a2414; box-shadow: 0 2px 0 #b8862e; }
+.coop-players button.cook-friend:disabled { opacity: .6; }
+.coop-players small.cook-friend { background: none; border-color: transparent; color: var(--muted); }
+:root[data-tone="light"] .coop-players button.cook-friend:not(.add) { color: #fff7ee; }

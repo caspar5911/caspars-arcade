@@ -1118,8 +1118,11 @@ function renderRoom() {
   const host = Co.leading();
   setText($('coopCodeShow'), room.code);
   const list = $('coopPlayers');
-  list.replaceChildren();
-  for (const p of room.players ?? []) {
+  // (only redrawn when something changed: each card pops in when it's drawn)
+  const st = Social.current();
+  const key = JSON.stringify([room.seat, Co.leader(), room.players, Boolean(Acct.current()), st?.friends.map(f => f.name), st?.sent, st?.asked, st?.blocked]);
+  if (list.dataset.key !== key) list.replaceChildren();
+  for (const p of list.dataset.key === key ? [] : room.players ?? []) {
     const li = document.createElement('li');
     li.style.setProperty('--c', Co.COLOURS[p.seat]);
     li.innerHTML = Art.person(AVATARS[p.seat], 'happy');
@@ -1127,8 +1130,12 @@ function renderRoom() {
     label.textContent = p.name + (p.seat === Co.leader() ? ' · leader' : '') + (p.seat === room.seat ? ' (you)' : '') + (p.away ? ' · away' : '');
     li.classList.toggle('away', Boolean(p.away));
     li.append(label);
+    const add = cookFriendButton(p, room);
+    if (add) li.append(add);
     list.append(li);
   }
+  list.dataset.key = key;
+  renderPartyFriends(room);
   $('coopHost').hidden = !host;
   if (host && !$('coopStall').options.length) {
     for (const id of STALL_IDS.filter(stallOpen)) {
@@ -1144,6 +1151,62 @@ function renderRoom() {
   setText($('coopWait'), host
     ? (n < 2 ? 'Waiting for friends to join… (send them the code)' : `${n} cooks ready. Start when everyone is here!`)
     : `Waiting for ${nameOf(Co.leader())} to start the shift…` + (coopDay ? ` (${coopStallName ? coopStallName + ', ' : ''}Day ${coopDay})` : ''));
+}
+
+/** 👋 On a cook in your party who's signed in: add them as a friend (or how you stand). */
+function cookFriendButton(p, room) {
+  const st = Social.current();
+  if (!p.user || p.seat === room.seat || !Acct.current() || !st) return null;
+  const key = p.user.toLowerCase();
+  const has = list => list.some(n => n.toLowerCase() === key);
+  if (has(st.blocked)) return null;
+  if (st.friends.some(f => f.name.toLowerCase() === key)) return el('small', { className: 'cook-friend', textContent: '👋 Friend' });
+  if (has(st.sent)) return el('small', { className: 'cook-friend', textContent: 'Asked ✓' });
+  const b = el('button', { type: 'button', className: 'cook-friend add', textContent: has(st.asked) ? '✓ Say yes' : '+ Friend',
+    ariaLabel: `Add ${p.name} as a friend` });
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    try {
+      const out = await Social.add(p.user);
+      setText($('coopFriendNote'), out.state === 'friends' ? `You and ${out.name} are friends now!` : `Asked ${out.name} to be friends.`);
+    } catch (error) {
+      setText($('coopFriendNote'), error.message);
+    }
+    socialNow();
+  });
+  return b;
+}
+
+/** 👋 On the party page: your friends who are on, to invite in one tap (not the ones here already). */
+const invitedAt = new Map();
+function renderPartyFriends(room) {
+  const signedIn = Boolean(Acct.current());
+  const st = Social.current();
+  const here = new Set((room.players ?? []).map(p => p.user?.toLowerCase()).filter(Boolean));
+  const on = (st?.friends ?? []).filter(f => f.online && !here.has(f.name.toLowerCase()));
+  if (!signedIn) {
+    $('coopFriendList').replaceChildren(friendRow('Sign in to invite friends', 'from your friends list, in one tap', btn('Sign in', accountPage)));
+    return;
+  }
+  if (!st) {
+    $('coopFriendList').replaceChildren();
+    return;
+  }
+  const rows = on.map(f => {
+    const recently = Date.now() - (invitedAt.get(f.name.toLowerCase()) ?? 0) < 120000;
+    const b = btn(recently ? 'Invited ✓' : 'Invite', async () => {
+      b.disabled = true;
+      await inviteFriend(f.name);
+      invitedAt.set(f.name.toLowerCase(), Date.now());
+      renderRoom();
+    });
+    b.disabled = recently;
+    return friendRow(f.name, friendStatus(f), b);
+  });
+  $('coopFriendList').replaceChildren(...(rows.length ? rows
+    : [st.friends.some(f => f.online)
+      ? friendRow('Your friends who are on are all here 🎉', 'Tap “+ Friend” on a cook to add them too')
+      : friendRow(st.friends.length ? 'None of your friends are on right now' : 'No friends yet', st.friends.length ? 'Send them the code instead' : 'Tap “+ Friend” on a cook here, or add friends in 👋 Friends', ...(st.friends.length ? [] : [btn('Friends', friendsPage)]))]));
 }
 
 /** The host's days to pick from, at the stall picked (the story days you can play there). */
@@ -3551,9 +3614,11 @@ async function inviteFriend(name) {
     await Social.invite(name, room);
     const msg = `Invited ${name} to your party.`;
     if (page === 'friends') setText($('friendsNoteLine'), msg);
+    if (page === 'coop') setText($('coopFriendNote'), msg);
     if ($('chat').open) setText($('chatNote'), msg);
   } catch (error) {
     if (page === 'friends') setText($('friendsNoteLine'), error.message);
+    if (page === 'coop') setText($('coopFriendNote'), error.message);
     if ($('chat').open) setText($('chatNote'), error.message);
   }
 }
@@ -3673,6 +3738,7 @@ $('fInviteLater').addEventListener('click', () => closeDialog('friendInvite'));
 socialNow = Social.start({
   update() {
     renderFriends();
+    if (page === 'coop') renderRoom();
     renderChat();
     showFriendInvite();
   },
