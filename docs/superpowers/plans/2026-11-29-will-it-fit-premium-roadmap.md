@@ -2,6 +2,8 @@
 
 ## Product direction
 
+**Latest approved direction overrides the earlier travel roadmap:** this is a simple cozy packing puzzle. Keep Will It Fit?, the literal goal Fit everything in the bag, numbered bags and Everything fits! completion. Remove journey/passport/destination/souvenir systems from player-facing screens. Menu groups Choose a bag, Daily puzzle and Settings. Keep the guided packing lesson and preserve all historical saves/links through immutable internal identifiers. Evidence is in `docs/status/will-it-fit-cozy-packing.md`. Earlier travel concepts below are historical proposals, not future implementation instructions.
+
 Build a tactile, collectible travel puzzle: a satisfying little getaway in which every object has a place and every finished suitcase becomes a memory. Target short phone sessions, with deeper optional mastery. Preserve the distinctive illustrated travel setting and deterministic packing rules.
 
 Latest owner feedback: group secondary features into menus. The first page must contain only an illustrated welcome, Play/Continue and Menu. This is also the normal entry for new guests; explicit puzzle links still enter play directly. Menu contains Passport, Daily bags, saves/accounts and arcade navigation. Progress, collections and weekly catch-up stay inside those destinations. During packing, keep Undo, Rotate and Hint visible; put infrequent actions elsewhere. Each result should have one clear way forward. Future features must not accumulate new competing Home cards. Test discoverability as well as functionality. Evidence is in `docs/status/will-it-fit-menu-home.md`, following the earlier `docs/status/will-it-fit-simple-play.md` pass.

@@ -2,7 +2,7 @@
 
 [Open the arcade](https://caspar5911.github.io/caspars-arcade/). GitHub Pages builds the hub and its games from this repository after tests pass on main.
 
-[Play Will It Fit?](https://caspar5911.github.io/caspars-arcade/games/will-it-fit/), a travel packing game with thirty trips, three illustrated destinations and a guided opening. Your journey collects passport stamps, keepsakes and weekly rewards from a separate 28-bag daily collection. Share a friend challenge or a finished postcard. Play as a guest, download a journey backup, or use your arcade account to sync across devices. The same login works in Hawker Rush; each game keeps its own progress. Original challenge links and saved records remain supported.
+[Play Will It Fit?](https://caspar5911.github.io/caspars-arcade/games/will-it-fit/), a cozy packing puzzle: fit everything in the bag. Learn by tapping an object and its highlighted space, then solve thirty numbered bags or try the daily puzzle. Menu contains Choose a bag, Daily puzzle and Settings. Share a finished pack or a friend challenge. Guest progress, downloadable backups and shared arcade accounts are supported, along with original saved records and challenge links.
 
 [Play Ceiling Punch](https://caspar5911.github.io/caspars-arcade/games/ceiling-punch/), an endless one-tap climber: the robot never stops, so punch through cracks, risk gold double smashes, and stay ahead of the rising flood. [Implementation plan](docs/superpowers/plans/2026-11-27-ceiling-punch.md).
 

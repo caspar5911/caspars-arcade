@@ -82,10 +82,15 @@ test('completion celebrates the same achievement at every rating and keeps maste
   const three = completionMessage(TRIPS[0], { ...options, stars: 3 });
   assert.equal(one.title, three.title);
   assert.equal(one.body, three.body);
-  assert.match(one.mastery, /optional/);
+  assert.match(one.mastery, /Optional/);
   assert.match(three.mastery, /earned/);
-  assert.match(completionMessage(TRIPS[4]).body, /Tidepool Kit/);
-  assert.match(completionMessage(TRIPS[9], { chapterComplete: true }).body, /destination stamp/);
-  assert.match(completionMessage(TRIPS[29], { allComplete: true, chapterComplete: true }).body, /thirty/);
-  assert.match(completionMessage(dailyTrip('2026-11-29'), { isDaily: true }).body, /daily suitcase/);
+  assert.equal(one.title, 'Everything fits!');
+  assert.equal(one.body, 'All the items are inside the bag.');
+  for (const options of [{}, { firstCompletion: true }, { chapterComplete: true }, { allComplete: true }, { isDaily: true }]) {
+    assert.equal(completionMessage(TRIPS[4], options).title, 'Everything fits!');
+    assert.equal(completionMessage(TRIPS[4], options).body, 'All the items are inside the bag.');
+  }
+  for (const puzzle of TRIPS.slice(0, 5)) {
+    assert.doesNotMatch(JSON.stringify(introductionFor(puzzle)), /journey|travel|passport|stamp|destination/i);
+  }
 });

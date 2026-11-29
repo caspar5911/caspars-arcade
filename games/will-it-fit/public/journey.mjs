@@ -1,7 +1,10 @@
 import { CHAPTERS, TRIPS, dailyTrip } from './campaign.mjs';
 import { LEVELS, dailyPuzzle } from './engine.mjs';
 import { dailyDeparture, singaporeDay } from './daily.mjs';
-import { weeklyItinerary, weeklyStamps } from './weekly.mjs';
+import { weeklyItinerary } from './weekly.mjs';
+import { bagLabel } from './bag-labels.mjs';
+import { paintHome } from './home-art.mjs';
+import { loadArt } from './draw.mjs';
 
 const dayMillis = 86400000;
 const $ = id => document.getElementById(id);
@@ -81,35 +84,42 @@ export function journeySummary(save, now = new Date()) {
 }
 
 export function saveMessage(state) {
-  if (!state) return { short: 'Checking save', detail: 'Checking your saved journey.', warning: false };
+  if (!state) return { short: 'Checking save', detail: 'Checking your saved progress.', warning: false };
   if (state.local === 'blocked') return { short: 'Save unavailable', detail: 'This browser is blocking saves. Download a backup before closing this page.', warning: true };
-  if (state.cloud === 'conflict') return { short: 'Choose your bag', detail: 'Both devices have an unfinished bag. Open your account to choose which to continue. Your completed trips are kept.', warning: true };
+  if (state.cloud === 'conflict') return { short: 'Choose your bag', detail: 'Both devices have an unfinished bag. Open your account to choose which to continue. Your completed bags are kept.', warning: true };
   if (state.cloud === 'expired') return { short: 'Sign in to sync', detail: 'Your progress is saved on this device. Sign in again to sync it across devices.', warning: true };
   if (state.cloud === 'offline') return { short: 'Saved on device', detail: 'You’re offline. Your latest progress is on this device and will sync when you reconnect.', warning: false };
   if (state.cloud === 'error') return { short: 'Sync needs a retry', detail: 'Your progress is on this device. The account save could not be reached; retry when you’re connected.', warning: true };
-  if (state.cloud === 'loading') return { short: 'Checking cloud save', detail: 'Checking the latest journey in your account.', warning: false };
+  if (state.cloud === 'loading') return { short: 'Checking cloud save', detail: 'Checking the latest progress in your account.', warning: false };
   if (state.cloud === 'saving') return { short: 'Syncing progress', detail: 'Your latest progress is saved here and is being sent to your account.', warning: false };
-  if (state.local === 'recovered') return { short: 'Save recovered', detail: 'A previous local backup recovered your journey. Download a fresh backup for safekeeping.', warning: true };
+  if (state.local === 'recovered') return { short: 'Save recovered', detail: 'A previous local backup recovered your progress. Download a fresh backup for safekeeping.', warning: true };
   if (state.local === 'corrupt') return { short: 'Save needs recovery', detail: 'This device’s save could not be read. You can restore a downloaded backup from Save & account.', warning: true };
-  if (state.cloud === 'synced') return { short: 'Journey synced', detail: 'Your journey is saved on this device and in your arcade account.', warning: false };
+  if (state.cloud === 'synced') return { short: 'Progress synced', detail: 'Your progress is saved on this device and in your arcade account.', warning: false };
   return { short: 'Saved on device', detail: 'Guest progress stays in this browser. Sign in for a copy you can open on another device, or download a backup.', warning: false };
 }
 
 export function createJourney(actions) {
   const menu = $('mainMenu');
   const toggle = $('menuToggle');
+  const settings = $('settingsDialog');
   const fromMenu = action => event => {
     menu.open = false;
     toggle.focus({ preventScroll: true });
     action(event);
   };
+  const fromSettings = action => event => {
+    settings.close();
+    action(event);
+  };
   $('brandHome').addEventListener('click', actions.home);
   $('navHome').addEventListener('click', fromMenu(actions.home));
-  $('navLearn').addEventListener('click', fromMenu(actions.learn));
-  $('navSound').addEventListener('click', fromMenu(() => $('sound').click()));
+  $('navSettings').addEventListener('click', fromMenu(() => settings.showModal()));
+  $('settingsClose').addEventListener('click', () => settings.close());
+  $('navLearn').addEventListener('click', fromSettings(actions.learn));
+  $('navSound').addEventListener('click', () => $('sound').click());
   $('packHome').addEventListener('click', actions.home);
   $('navPassport').addEventListener('click', fromMenu(actions.passport));
-  $('navAccount').addEventListener('click', fromMenu(actions.account));
+  $('navAccount').addEventListener('click', fromSettings(actions.account));
   $('navDaily').addEventListener('click', fromMenu(() => $('dailyPicker').showModal()));
   $('dailyPickerClose').addEventListener('click', () => $('dailyPicker').close());
   document.addEventListener('pointerdown', event => {
@@ -124,6 +134,9 @@ export function createJourney(actions) {
   });
   $('homeContinue').addEventListener('click', actions.continue);
   $('homeDaily').addEventListener('click', actions.daily);
+  const paint = () => paintHome($('homeScene'));
+  window.addEventListener('resize', paint);
+  loadArt().then(paint);
 
   function view(name) {
     menu.open = false;
@@ -131,182 +144,66 @@ export function createJourney(actions) {
     $('homeView').hidden = !home;
     $('playView').hidden = home;
     document.body.dataset.view = home ? 'home' : 'play';
-    if (home) $('navHome').setAttribute('aria-current', 'page');
-    else $('navHome').removeAttribute('aria-current');
+    if (home) {
+      $('navHome').setAttribute('aria-current', 'page');
+      paint();
+    } else $('navHome').removeAttribute('aria-current');
   }
 
   function render(progress, state) {
-    const summary = journeySummary(progress);
-    const firstUnfinished = TRIPS.find(trip => !progress.completed[trip.id]) ?? TRIPS.at(-1);
     const active = progress.active;
-    const current = active?.mode === 'campaign' ? TRIPS.find(trip => trip.id === active.id) ?? firstUnfinished
+    const next = TRIPS.find(bag => !progress.completed[bag.id]) ?? TRIPS.at(-1);
+    const current = active?.mode === 'campaign' ? TRIPS.find(bag => bag.id === active.id) ?? next
       : active?.mode === 'legacy' ? LEVELS[active.index]
       : active?.mode === 'daily3' ? dailyDeparture(active.date)
       : active?.mode === 'daily2' ? dailyTrip(active.date)
-      : active?.mode === 'daily' ? dailyPuzzle(active.date) : firstUnfinished;
-    const chapter = CHAPTERS.find(item => item.id === current.chapter) ?? CHAPTERS[0];
-    const partial = active && Object.keys(active.placements ?? {}).length > 0;
-    $('homeScene').src = new URL(`./destination-${chapter.id}.webp`, import.meta.url).href;
-    $('homeScene').alt = `An illustrated journey to ${chapter.title}`;
-    $('homeTitle').textContent = 'Pack everything into the suitcase.';
+      : active?.mode === 'daily' ? dailyPuzzle(active.date) : next;
+    const partial = active && (Object.keys(active.placements ?? {}).length > 0 || active.moves > 0 || active.hints > 0);
+    $('homeTitle').textContent = 'Fit everything in the bag.';
     $('continueLabel').textContent = partial ? 'Continue' : 'Play';
-    $('continueDetail').textContent = current.title;
-    $('homeTrips').textContent = summary.count;
-    $('homeStars').textContent = summary.stars;
-    $('homeDailyCount').textContent = summary.dailyCount;
-    $('homeDailyDate').textContent = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date());
-    $('homeDailyState').textContent = summary.departureDone ? 'Packed for today. Play again anytime.' : 'A fresh puzzle every day. No time limit.';
-    const weekly = weeklyItinerary(progress);
+    $('continueDetail').textContent = bagLabel(current);
+    $('homeDailyDate').textContent = new Intl.DateTimeFormat('en-SG', {
+      day: 'numeric', month: 'short', timeZone: 'Asia/Singapore',
+    }).format(new Date());
+    const today = singaporeDay();
+    $('homeDailyState').textContent = progress.completed['daily3-' + today]
+      ? 'Completed. You can play again.' : 'One new bag each day. No time limit.';
+    const week = weeklyItinerary(progress);
+    $('weeklyMini').textContent = week.count ? week.count + ' packed' : '';
+    $('weeklyWeek').textContent = 'Choose a day';
     const days = $('weeklyDays');
-    if (days) {
-      $('weeklyProgress').textContent = `${weekly.count} / 5 departures packed`;
-      if ($('weeklyMini')) $('weeklyMini').textContent = weekly.count ? `${weekly.count} packed` : '';
-      $('weeklyReward').textContent = weekly.earned ? 'WEEKLY STAMP COLLECTED · Five little getaways, one lovely memory.'
-        : 'Pack any five departures this week to collect your weekly stamp. Earlier days are yours to catch up.';
-      $('weeklyReward').dataset.earned = String(weekly.earned);
-      const collected = weeklyStamps(progress);
-      const collection = $('weeklyCollection');
-      if (collection) {
-        collection.hidden = collected.length === 0;
-        collection.textContent = `${collected.length} weekly stamp${collected.length === 1 ? '' : 's'} in your collection. Earlier weeks stay yours.`;
-      }
-      const start = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-        .format(new Date(weekly.weekId + 'T00:00:00Z'));
-      $('weeklyWeek').textContent = `Week of ${start}`;
-      days.replaceChildren();
-      for (const day of weekly.days) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.disabled = !day.available;
-        button.className = 'weekly-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
-        if (day.today) button.setAttribute('aria-current', 'date');
-        const label = document.createElement('span');
-        label.textContent = day.label;
-        const number = document.createElement('strong');
-        number.textContent = day.date.slice(-2);
-        const state = document.createElement('small');
-        state.textContent = day.complete ? 'Packed' : day.today ? 'Today' : day.available ? 'Catch up' : 'Soon';
-        button.append(label, number, state);
-        button.setAttribute('aria-label', `${day.date}. ${state.textContent}. ${day.available ? dailyDeparture(day.date).title : 'Opens on this day.'}`);
-        button.addEventListener('click', () => actions.daily(day.date));
-        days.append(button);
-      }
-    }
-    const route = $('homeRoute');
-    if (route) {
-      route.replaceChildren();
-      for (const stop of routePreview(progress)) {
-        const item = document.createElement('li');
-        item.className = 'route-stop' + (stop.complete ? ' complete' : stop.current ? ' current' : '');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.disabled = stop.locked;
-        if (stop.current) button.setAttribute('aria-current', 'step');
-        const number = document.createElement('span');
-        number.className = 'route-number';
-        number.textContent = stop.complete ? '✓' : String(stop.index + 1).padStart(2, '0');
-        const name = document.createElement('strong');
-        name.textContent = stop.title;
-        const state = document.createElement('small');
-        state.textContent = stop.complete ? 'Packed · Play again' : stop.current ? 'Next departure' : 'Further along';
-        button.append(number, name, state);
-        button.setAttribute('aria-label', `Trip ${stop.index + 1}, ${stop.title}. ${stop.complete ? 'Packed. Play again.' : stop.current ? 'Next departure.' : 'Locked.'}`);
-        button.addEventListener('click', () => actions.trip?.(stop.index));
-        item.append(button);
-        route.append(item);
-      }
-    }
-    const keepsakes = $('homeSouvenirs');
-    if (keepsakes) {
-      keepsakes.replaceChildren();
-      for (const souvenir of souvenirs(progress)) {
-        const card = document.createElement('div');
-        card.className = 'souvenir-card';
-        card.dataset.earned = String(souvenir.earned);
-        const stamp = document.createElement('span');
-        stamp.className = 'souvenir-stamp';
-        stamp.textContent = souvenir.stamp;
-        stamp.setAttribute('aria-hidden', 'true');
-        const name = document.createElement('strong');
-        name.textContent = souvenir.title;
-        const detail = document.createElement('small');
-        detail.textContent = `${souvenir.earned ? 'Collected' : 'To discover'} · ${souvenir.detail}`;
-        card.append(stamp, name, detail);
-        keepsakes.append(card);
-      }
-    }
-    const destinations = $('homeDestinations');
-    destinations?.replaceChildren();
-    for (const item of destinations ? summary.chapters : []) {
+    days.replaceChildren();
+    for (const day of week.days) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.className = 'destination-card' + (item.unlocked ? '' : ' destination-locked');
-      const image = document.createElement('img');
-      image.src = new URL(`./destination-${item.id}.webp`, import.meta.url).href;
-      image.alt = '';
-      image.loading = 'lazy';
-      const copy = document.createElement('span');
-      copy.className = 'destination-copy';
-      const name = document.createElement('strong');
-      name.className = 'destination-name';
-      name.textContent = item.title;
-      const detail = document.createElement('small');
-      detail.className = 'destination-detail';
-      detail.textContent = item.unlocked ? `${item.done} / 10 trips packed` : `Complete ${summary.chapters[summary.chapters.indexOf(item) - 1].title} to unlock`;
-      const track = document.createElement('span');
-      track.className = 'destination-track';
-      const fill = document.createElement('span');
-      fill.style.width = `${item.done * 10}%`;
-      track.append(fill);
-      const stamp = document.createElement('span');
-      stamp.className = 'destination-stamp';
-      stamp.textContent = item.done === 10 ? 'STAMPED' : item.unlocked ? 'EXPLORE' : 'LOCKED';
-      copy.append(name, detail, track);
-      button.append(image, stamp, copy);
-      button.setAttribute('aria-label', `${item.title}. ${detail.textContent}. Open passport.`);
-      button.addEventListener('click', () => actions.passport(item.id));
-      destinations.append(button);
-    }
-    const milestones = $('homeMilestones');
-    const milestonesSection = milestones.closest('section');
-    if (milestonesSection) milestonesSection.hidden = summary.count === 0 && summary.dailyCount === 0;
-    milestones.replaceChildren();
-    for (const item of summary.milestones) {
-      const card = document.createElement('div');
-      card.className = 'milestone-card' + (item.earned ? ' earned' : '');
-      const icon = document.createElement('span');
-      icon.className = 'milestone-icon';
-      icon.textContent = item.icon;
-      icon.setAttribute('aria-hidden', 'true');
-      const copy = document.createElement('span');
-      copy.className = 'milestone-copy';
-      const name = document.createElement('strong');
-      name.className = 'milestone-name';
-      name.textContent = item.name;
-      const detail = document.createElement('small');
-      detail.className = 'milestone-detail';
-      detail.textContent = `${item.earned ? 'Collected' : item.progress} · ${item.detail}`;
-      copy.append(name, detail);
-      card.append(icon, copy);
-      milestones.append(card);
+      button.disabled = !day.available;
+      button.className = 'weekly-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
+      if (day.today) button.setAttribute('aria-current', 'date');
+      const label = document.createElement('span');
+      label.textContent = day.label;
+      const number = document.createElement('strong');
+      number.textContent = day.date.slice(-2);
+      const status = document.createElement('small');
+      status.textContent = day.complete ? 'Packed' : day.today ? 'Today' : day.available ? 'Play' : 'Soon';
+      button.append(label, number, status);
+      button.setAttribute('aria-label', day.date + '. ' + status.textContent + '.');
+      button.addEventListener('click', () => actions.daily(day.date));
+      days.append(button);
     }
     updateSave(state);
   }
 
   function updateSave(state) {
     const message = saveMessage(state);
-    $('accountLabel').textContent = state?.session?.username ?? 'Save & account';
-    $('navAccount').setAttribute('aria-label', `Save and account. ${message.detail}`);
+    $('accountLabel').textContent = 'Save & account';
+    $('navAccount').setAttribute('aria-label', 'Save and account. ' + message.detail);
     $('navAccount').title = message.detail;
     for (const id of ['saveLabel', 'packSaveLabel']) {
       $(id).textContent = message.short;
       $(id).dataset.warning = String(message.warning);
     }
-    const note = $('homeSaveNote');
-    if (note) {
-      note.textContent = message.warning ? message.detail : message.short;
-      note.dataset.warning = String(message.warning);
-    }
+    $('homeSaveNote').textContent = message.warning ? message.detail : message.short;
+    $('homeSaveNote').dataset.warning = String(message.warning);
   }
   return { render, updateSave, view };
 }

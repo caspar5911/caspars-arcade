@@ -18,7 +18,7 @@ const versioned = new Map([
   ['will-it-fit', {
     modules: '',
     meta: 'will-it-fit-build',
-    files: ['objects.png', 'destination-coast.webp', 'destination-city.webp', 'destination-alpine.webp'],
+    files: ['objects.png'],
   }],
   ['rulereaper', { modules: 'src', meta: 'rulereaper-build' }],
   ['snap-ruler', { modules: '', meta: 'snap-ruler-build' }],

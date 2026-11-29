@@ -168,6 +168,13 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
   pointer-events: none;
   content: '';
 }
+.home-hero::after { display: none; }
+.home-hero { background: #e4dfc7; border-color: #c7bea1; }
+.home-scene { pointer-events: none; }
+.settings-options { display: grid; gap: 8px; }
+.settings-options .nav-account { display: grid; text-align: left; }
+.settings-options .nav-account small { display: block; white-space: normal; }
+.packed-check { display: grid; place-content: center; width: 76px; height: 76px; margin: 8px auto 20px; border: 2px solid #a7c398; border-radius: 50%; background: #e5f0dd; color: var(--green); font-size: 2.75rem; }
 .departure-ticket {
   width: min(100%, 390px);
   border: 1px solid #fffefaed;
@@ -398,11 +405,11 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
 .arcade:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .app-shell {
-  display: grid;
+  display: block;
   grid-template-columns: 248px minmax(0, 690px);
   justify-content: center;
   gap: 28px;
-  width: min(100%, 1040px);
+  width: min(100%, 740px);
   margin-inline: auto;
   padding: 24px 24px 30px;
 }
@@ -525,12 +532,13 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
   content: '';
 }
 .trip-heading h2 {
-  max-width: 76%;
+  max-width: 100%;
   margin: 0;
   font: 800 clamp(1.65rem, 4vw, 2.375rem)/1 var(--display);
   letter-spacing: -.05em;
 }
-.trip-heading p { max-width: 73%; margin: 6px 0 0; color: #3d5b4a; font-size: .9375rem; line-height: 1.35; }
+.trip-heading p { max-width: 100%; margin: 6px 0 0; color: #3d5b4a; font-size: .9375rem; line-height: 1.35; }
+.trip-heading::after { display: none; }
 .trip-scene { position: absolute; z-index: -2; inset: 0 0 0 auto; display: block; width: 58%; height: 100%; object-fit: cover; }
 .pack-meta {
   display: flex;
@@ -921,7 +929,7 @@ dialog p { color: var(--muted); font-size: .9375rem; line-height: 1.5; }
   .home-hero::after { display: none; }
   .home-scene {
     position: static;
-    height: clamp(166px, 45vw, 263px);
+    height: clamp(300px, 70vw, 420px);
     background: #b1c8bc;
   }
   .departure-ticket {
