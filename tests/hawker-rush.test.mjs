@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'fdcba8b7667c55ca564b7da339d1e17b8d143c3d95f542586b852a96ce01cd69');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'e93b67464106a678811ad7664e548841fd64f06c22463c69a8723b71b8cb8a97');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -656,7 +656,7 @@ test('the new stalls: every station has a drawing of its own, and every tray an 
 });
 
 
-test('the menu of the day: small story menus with every dish on its debut day; the boards change only from December', async () => {
+test('the menu of the day: small story menus with every dish on its debut day; the boards change only from 30 Nov', async () => {
   const { servedMenu, newOn, daily, speedRun, kitchenOf } = await import('../games/hawker-rush/public/engine.mjs');
   for (const [st, stall] of Object.entries(STALLS)) {
     for (let day = 1; day <= DAYS; day++) {
@@ -670,10 +670,10 @@ test('the menu of the day: small story menus with every dish on its debut day; t
     for (const d of Object.keys(stall.menu)) assert.ok(servedMenu({ day: stall.menu[d], stall: st }).includes(d));
   }
   // the Daily Rush and Speed Run: the whole mixed menu until the cutover, six dishes after (the same for everyone)
-  assert.equal(servedMenu(daily('2026-11-30').spec).length, 13);
-  assert.equal(servedMenu(daily('2026-12-01').spec).length, 6);
-  assert.equal(servedMenu(speedRun(new Date(Date.UTC(2026, 10, 30))).spec).length, 13);
-  assert.equal(servedMenu(speedRun(new Date(Date.UTC(2026, 11, 7))).spec).length, 6);
+  assert.equal(servedMenu(daily('2026-11-29').spec).length, 13);
+  assert.equal(servedMenu(daily('2026-11-30').spec).length, 6);
+  assert.equal(servedMenu(speedRun(new Date(Date.UTC(2026, 10, 29))).spec).length, 13);
+  assert.equal(servedMenu(speedRun(new Date(Date.UTC(2026, 10, 30))).spec).length, 6);
   const today = servedMenu(daily('2026-12-01').spec);
   assert.deepEqual(createShift(daily('2026-12-01').spec).kitchen, kitchenOf(today));
   for (const p of schedule(daily('2026-12-01').spec)) assert.ok(p.order.every(d => today.includes(d)));
