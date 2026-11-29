@@ -1,12 +1,12 @@
 // 👋 Friends (for players with an account): who's on and what they're cooking, party invites, and chat between
-// friends. The phone checks in every 15 seconds while the game is open (every 2 while a chat is open); the server keeps
-// the friendships and the last week of messages, and cleans every message before anyone sees it.
+// friends. While the game is open the phone keeps a check-in waiting at the server, which answers the moment something
+// reaches this player (an invite, a message, a request, a friend coming on) or after a few seconds; then it asks again.
+// The server keeps the friendships and the last week of messages, and cleans every message before anyone sees it.
 import { arcadeServer } from './competition.mjs';
 import * as Acct from './account.mjs';
 
 const READ_KEY = 'hawker-rush-chat-read';
-const EVERY = 15000;
-const CHATTING = 2000;
+const RETRY = 4000; // (after a failed check-in)
 
 let state = null;      // { me, friends, asked, sent, blocked }
 let messages = new Map(); // friend name (lower case) -> [{ id, from, to, text, at }]
@@ -14,9 +14,12 @@ let cursor = 0;
 let user = null;       // (whose friends these are: logging out or in as someone else starts afresh)
 let timer = 0;
 let busy = false;
+let version = null;   // (the news this phone has: the server waits until there's newer)
+let waiting = null;   // (the check-in waiting at the server: stopped to check in at once)
 let chattingWith = null;
 let statusOf = () => ({ state: 'home' });
 const heard = new Set();
+const shownInvites = new Set();
 
 export class SocialError extends Error {
   constructor(message, status = 0) {
@@ -25,7 +28,16 @@ export class SocialError extends Error {
   }
 }
 
-async function call(what, body = {}) {
+/** A signal that stops a request after `ms`, or when `outer` is stopped (works on older phones too). */
+function within(ms, outer) {
+  const c = new AbortController();
+  const timer = setTimeout(() => c.abort(), ms);
+  outer?.signal.addEventListener('abort', () => c.abort(), { once: true });
+  c.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  return c.signal;
+}
+
+async function call(what, body = {}, wait = null) {
   const a = Acct.current();
   if (!a) throw new SocialError('Sign in to have friends.', 401);
   const server = await arcadeServer().catch(() => null);
@@ -34,10 +46,11 @@ async function call(what, body = {}) {
   try {
     response = await fetch(server + '/ai/arcade/hawker-rush/social/' + what, {
       method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + a.token },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(10000),
+      body: JSON.stringify(body),
+      signal: within(wait ? 25000 : 10000, wait),
     });
-  } catch {
-    throw new SocialError('Can’t reach the game server right now.');
+  } catch (error) {
+    throw Object.assign(new SocialError('Can’t reach the game server right now.'), { stopped: wait?.signal.aborted });
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new SocialError(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Try again.', response.status);
@@ -89,23 +102,33 @@ async function check(on) {
     reset();
     user = a.username.toLowerCase();
   }
-  if (busy || document.hidden) return;
+  if (busy) return false;
+  if (document.hidden) return true;
   busy = true;
+  waiting = new AbortController();
   try {
     const fresh = cursor === 0;
-    const data = await call('poll', { status: statusOf(), after: cursor });
+    const data = await call('poll', { status: statusOf(), after: cursor, ...(version === null ? {} : { v: version }) }, waiting);
+    version = data.v;
     state = { me: data.me, friends: data.friends, asked: data.asked, sent: data.sent, blocked: data.blocked };
     take(data.messages);
     cursor = data.cursor;
     if (!fresh) for (const m of data.messages) if (m.from !== data.me && !heard.has(m.id)) on.message?.(m);
     for (const m of data.messages) heard.add(m.id);
     if (chattingWith) markRead(chattingWith);
-    for (const i of data.invites) on.invite?.(i);
+    for (const i of data.invites) {
+      if (shownInvites.has(i.id)) continue; // (each invite once)
+      shownInvites.add(i.id);
+      on.invite?.(i);
+    }
     on.update?.(state);
+    return true;
   } catch (error) {
     if (error.status === 401) on.update?.(null);
+    return Boolean(error.stopped); // (stopped on purpose: straight on; a real failure: try again shortly)
   } finally {
     busy = false;
+    waiting = null;
   }
 }
 
@@ -114,19 +137,35 @@ function reset() {
   messages = new Map();
   cursor = 0;
   user = null;
+  version = null;
   heard.clear();
 }
 
 /** Start checking in (`status()`: what this phone is doing now, as known words only). */
 export function start(on, status) {
   statusOf = status;
+  let looping = false;
   const loop = async () => {
-    await check(on);
+    if (looping) return;
+    looping = true;
     clearTimeout(timer);
-    timer = setTimeout(loop, chattingWith ? CHATTING : EVERY);
+    try {
+      // (one check-in after another while the game is in view; signed out or hidden, it rests)
+      while (!document.hidden && Acct.current()) {
+        if (!(await check(on))) break;
+      }
+      if (!Acct.current()) await check(on);
+    } finally {
+      looping = false;
+    }
+    if (!document.hidden && Acct.current()) timer = setTimeout(loop, RETRY);
+  };
+  // (now: something changed here, e.g. a shift started; the waiting check-in stops and a new one goes with the news)
+  const now = () => {
+    if (waiting) waiting.abort();
+    else if (!looping) loop();
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) now(); });
-  const now = () => { clearTimeout(timer); timer = setTimeout(loop, 0); };
   loop();
   return now;
 }

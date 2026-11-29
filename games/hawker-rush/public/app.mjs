@@ -1137,15 +1137,22 @@ function renderRoom() {
   list.dataset.key = key;
   renderPartyFriends(room);
   $('coopHost').hidden = !host;
-  if (host && !$('coopStall').options.length) {
+  // (the stalls and days you can play: built again whenever they change, e.g. a day just cleared opens the next one,
+  // which is then picked)
+  const opened = host ? JSON.stringify(STALL_IDS.filter(stallOpen).map(id => [id, progOf(id).day, Object.keys(progOf(id).best).length])) : '';
+  if (host && $('coopStall').dataset.key !== opened) {
+    const keep = $('coopStall').value || save.stall;
+    $('coopStall').replaceChildren();
     for (const id of STALL_IDS.filter(stallOpen)) {
       const option = document.createElement('option');
       option.value = id;
       option.textContent = `${E.STALLS[id].icon} ${E.STALLS[id].name}`;
       $('coopStall').append(option);
     }
-    $('coopStall').value = stallOpen(save.stall) ? save.stall : 'kopitiam';
+    $('coopStall').value = stallOpen(keep) ? keep : 'kopitiam';
+    $('coopStall').dataset.key = opened;
     coopDays();
+    coopPickSent(); // (friends see the day picked)
   }
   const n = room.players?.length ?? 1;
   setText($('coopWait'), host
@@ -1655,6 +1662,7 @@ function settle(stars) {
 
 function finishCoop() {
   clearDrag();
+  setTimeout(showFriendInvite, 1200); // (an invite that came mid-shift: now, over the results)
   F.musicStop();
   if (run.coop.role === 'host') {
     hostFrame(performance.now(), true);
@@ -2598,6 +2606,7 @@ function finish() {
     return;
   }
   clearDrag();
+  setTimeout(showFriendInvite, 1200); // (an invite that came mid-shift: now, over the results)
   F.musicStop();
   const stars = E.starsFor(shift.coins, shift.goal);
   const time = E.speedTime(shift);
@@ -3720,7 +3729,8 @@ $('friendsBack').addEventListener('click', () => home());
 $('friendsSignIn').addEventListener('click', accountPage);
 function showFriendInvite() {
   const i = friendInvite;
-  if (!i || page === 'shift' || document.querySelector('dialog[open]')) return;
+  // (anywhere but mid-shift: over the results, a menu or another page too; one invite at a time)
+  if (!i || (page === 'shift' && shift?.phase === 'running') || $('friendInvite').open || $('partyInvite').open) return;
   friendInvite = null;
   if (Co.current()?.code === i.code) return; // (already in it)
   $('fInviteJoin').dataset.code = i.code;
@@ -3729,7 +3739,7 @@ function showFriendInvite() {
   openDialog('friendInvite');
 }
 $('fInviteJoin').addEventListener('click', () => {
-  closeDialog('friendInvite');
+  for (const d of document.querySelectorAll('dialog[open]')) d.close(); // (whatever was open under the invite too)
   const code = $('fInviteJoin').dataset.code;
   coopPage(code);
   coopOpen(code);
