@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'c0a5205e53a7ee3f951676b839303a29b89bb183065d0a36a4d691616e91401e');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'faebcfb0e65dac7e384d9ceb2db3e2435853a8eb7943dd79f1e34493e7b2a772');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {

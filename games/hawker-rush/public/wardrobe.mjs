@@ -2,22 +2,24 @@
 // festive sets. Looks only: none of them changes a shift (that's the Upgrades tab). Prices are in the wallet's dollars.
 
 // 🏮 Each stall's makeover (bought per stall): an awning in new colours, a fancier signboard, things to hang up.
+// (each its own pattern too: a theme only changes the plain awning's colours)
 export const AWNINGS = {
-  mint: { name: 'Mint awning', colours: ['#3fbf9a', '#effff8', '#23896c'], cost: 250 },
-  ocean: { name: 'Ocean awning', colours: ['#3a8fd8', '#f0f8ff', '#1f5f9a'], cost: 250 },
-  sunset: { name: 'Sunset awning', colours: ['#ff8a3a', '#fff3dc', '#d9601a'], cost: 250 },
-  grape: { name: 'Grape awning', colours: ['#8a5ad0', '#f6f0ff', '#5f3a9a'], cost: 250 },
-  gold: { name: 'Golden awning', colours: ['#f0b020', '#fff8dc', '#b07a0a'], cost: 400 },
+  mint: { name: 'Mint polka-dot awning', colours: ['#3fbf9a', '#effff8', '#23896c'], pattern: 'dots', cost: 250 },
+  ocean: { name: 'Sailor-stripe awning', colours: ['#1f5f9a', '#f0f8ff', '#123c63'], pattern: 'sailor', cost: 250 },
+  sunset: { name: 'Sunset two-tone awning', colours: ['#ff8a3a', '#ffd23f', '#d9601a'], pattern: 'twotone', cost: 250 },
+  grape: { name: 'Grape awning with tassels', colours: ['#8a5ad0', '#f6f0ff', '#5f3a9a'], pattern: 'tassels', cost: 300 },
+  gold: { name: 'Golden awning with tassels', colours: ['#f0b020', '#fff8dc', '#b07a0a'], pattern: 'tassels', cost: 400 },
 };
 export const SIGNS = {
   goldSign: { name: 'Gold-lettered signboard', cost: 500 },
   neonSign: { name: 'Neon signboard', cost: 800 },
 };
+// (none of them the stall level's free decorations, or the every-stall ones; the ids from before, kept for whoever has them)
 export const STALL_PROPS = {
-  hangLanterns: { name: 'Paper lanterns', cost: 300 },
-  flowerBoxes: { name: 'Flower boxes', cost: 300 },
-  fairyLights: { name: 'Fairy lights', cost: 450 },
-  flagBunting: { name: 'Bunting flags', cost: 350 },
+  hangLanterns: { name: 'Paper fans', icon: '🪭', cost: 300 },
+  flowerBoxes: { name: 'Wind chimes', icon: '🎐', cost: 300 },
+  fairyLights: { name: 'Hanging plants', icon: '🌿', cost: 450 },
+  flagBunting: { name: 'Chilli garland', icon: '🌶️', cost: 350 },
 };
 
 // 👕 Your cook (what friends see on your card in a party): a hat, an apron, and one extra.

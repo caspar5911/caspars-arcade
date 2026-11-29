@@ -266,11 +266,11 @@ function stopShift() {
 }
 
 /** The stall's awning: what's bought for everywhere, the stall level's, and this stall's own makeover; festive sets. */
-const MAKEOVER_PROPS = { hangLanterns: 'lanterns', flowerBoxes: 'flowers', fairyLights: 'fairy', flagBunting: 'bunting' };
+const MAKEOVER_PROPS = { hangLanterns: 'fans', flowerBoxes: 'chimes', fairyLights: 'vines', flagBunting: 'chillies' };
 function stall(decor, w, at = save.stall) {
   const m = save.wardrobe.stalls[at] ?? {};
   const own = Object.fromEntries((m.props ?? []).map(id => [MAKEOVER_PROPS[id], true]));
-  return Art.stallTop({ ...decor, ...decorAt(levelAt(save.xp)), ...own }, w, W.AWNINGS[m.awning]?.colours ?? null, save.wardrobe.festiveOn) +
+  return Art.stallTop({ ...decor, ...decorAt(levelAt(save.xp)), ...own }, w, W.AWNINGS[m.awning] ?? null, save.wardrobe.festiveOn) +
     (decor.plants ? '<span class="plant left">🪴</span><span class="plant right">🪴</span>' : '');
 }
 /** 🎁 On a story day's page: the boosts you have, each tapped on or off for this shift. */
@@ -3132,9 +3132,10 @@ function showShopItems() {
     section(`${only}: to hang up`);
     for (const [id, item] of Object.entries(W.STALL_PROPS)) {
       const on = m.props.includes(id);
-      shopRow(list, has(id) ? { name: item.name, label: on ? 'Up ✓' : 'Hang up', using: on,
+      const icon = `<span class="shop-emoji">${item.icon}</span>`;
+      shopRow(list, has(id) ? { icon, name: item.name, label: on ? 'Up ✓' : 'Hang up', using: on,
         onUse: () => { m.props = on ? m.props.filter(x => x !== id) : [...m.props, id]; } }
-        : { name: item.name, cost: item.cost, onBuy: () => { m.owned.push(id); m.props.push(id); } });
+        : { icon, name: item.name, cost: item.cost, onBuy: () => { m.owned.push(id); m.props.push(id); } });
     }
   } else if (shopTab === 'outfits') {
     preview.innerHTML = `<div class="shop-people">${['auntie', 'office', 'student', 'tourist'].map(a => Art.person(a, 'happy', myLook())).join('')}</div>`;
