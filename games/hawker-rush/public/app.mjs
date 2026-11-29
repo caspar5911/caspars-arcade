@@ -1178,7 +1178,7 @@ function tagMoves(who, mark) {
       : e.seat >= 0 && run.seats[e.seat] ? run.seats[e.seat].el
         : e.station ? run.stations.find(view => view.id === e.station)?.el : null;
     if (anchor) {
-      float(nameOf(who), anchor, `team team-${who}`);
+      float(nameOf(who), anchor, `mate mate-${who}`); // (not "team": that's the team bar's class, which would pull it into the layout)
       return;
     }
   }
@@ -1663,6 +1663,7 @@ function renderPrep() {
     setContent(art, item ? Art.dish(item.base, item.has, { face: Boolean(dish), cooked: item.cooked }) +
       (toCook ? `<span class="cook-badge">🔥 ${VERB[E.DISHES[toCook].cook]}</span>` : '') : '<span class="prep-dash">+</span>');
     setText(name, ready ? `${label} ✓` : label);
+    name.classList.toggle('long', name.textContent.length > 13); // (smaller print, so it still fits on one line)
     bin.hidden = !item;
   });
 }
