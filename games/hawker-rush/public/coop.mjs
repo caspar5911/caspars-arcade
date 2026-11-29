@@ -193,11 +193,18 @@ async function openSocket(on, id) {
         return;
       }
       socket = ws;
-      ws.beat = setInterval(() => { if (ws.readyState === 1 && !document.hidden) ws.send('{"ping":1}'); }, 5000);
+      ws.heardAt = performance.now();
+      ws.beat = setInterval(() => {
+        if (ws.readyState === 1 && !document.hidden) ws.send('{"ping":1}');
+        // (the server says something at least every 15 s: silence for 20 means the connection died without closing,
+        // e.g. the signal went; drop it and connect again)
+        if (ws === socket && performance.now() - ws.heardAt > 20000) dropSocket();
+      }, 5000);
       resolve(true);
     };
     ws.onmessage = event => {
       if (ws !== socket) return;
+      ws.heardAt = performance.now();
       let data;
       try {
         data = JSON.parse(event.data);
@@ -237,10 +244,18 @@ async function openSocket(on, id) {
  * Over the WebSocket where it can (news pushed the moment it's here); else short long-polls, one after another, while
  * it keeps trying the WebSocket again now and then.
  */
+// (the phone's connection is back, or the game is in view again: try the live connection now, not at the next turn)
+let retryNow = () => {};
+if (typeof window !== 'undefined') {
+  addEventListener('online', () => { dropSocket(); retryNow(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !socket) retryNow(); });
+}
+
 export function listen(on) {
   const id = ++listening;
   (async () => {
     let failures = 0, nextTry = 0;
+    retryNow = () => { nextTry = 0; failures = 0; };
     while (room && id === listening) {
       if (socket) { // (live: wait while it lasts)
         await new Promise(done => setTimeout(done, 250));
