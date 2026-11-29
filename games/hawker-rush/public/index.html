@@ -58,6 +58,7 @@
     <div id="stallPick" class="stall-pick" role="group" aria-label="Your stall"></div>
     <p id="stallWhat" class="stall-what"></p>
     <button id="play" class="big" type="button">Play day 1</button>
+    <button id="howToOpen" class="link how-link" type="button">❓ How to play</button>
     <button id="openAccount" class="tile account-tile" type="button"><span aria-hidden="true" class="mode-icon">👤</span><span id="accountTileText">Sign in<small id="accountTileNote">Keep your progress on any phone</small></span></button>
     <div class="screen-pick" role="group" aria-label="Screen">
       <span>Screen</span>
@@ -133,6 +134,7 @@
   </section>
 
   <section id="shift" aria-label="Stall" hidden>
+    <div id="orderCard" class="order-card" role="status" aria-live="polite" hidden></div>
     <div class="topline">
       <span class="money" id="money">$0</span>
       <span id="bonusChip" class="bonus-chip" hidden></span>
@@ -316,6 +318,7 @@
       <h2 id="pauseTitle" class="res-title">Stall paused</h2>
       <button id="resume" class="big" type="button" autofocus>Resume shift</button>
       <button id="pausedRecipes" class="ghost" type="button">Recipes</button>
+      <button id="pausedHowTo" class="ghost" type="button">How to play</button>
       <div class="screen-pick" role="group" aria-label="Screen">
         <span>Screen</span>
         <button type="button" data-screen="upright" aria-pressed="true"><i class="tall" aria-hidden="true"></i>Upright</button>
@@ -341,6 +344,18 @@
       <button id="pickAccount" class="big" type="button"></button>
       <button id="pickPhone" class="ghost" type="button"></button>
       <p class="note">The other one is replaced.</p>
+    </div>
+  </dialog>
+  <dialog id="howTo" class="overlay" aria-labelledby="howTitle">
+    <div class="card how-card">
+      <div id="howArt" class="how-art" aria-hidden="true"></div>
+      <h2 class="res-title" id="howTitle">How to play</h2>
+      <p id="howText" class="intro"></p>
+      <div class="how-dots" aria-hidden="true"><span id="howDots"></span><small id="howCount"></small></div>
+      <div class="how-nav">
+        <button id="howBack" class="ghost" type="button">Back</button>
+        <button id="howNext" class="big" type="button" autofocus>Next</button>
+      </div>
     </div>
   </dialog>
   <dialog id="tipCard" class="overlay" aria-labelledby="tipTitle">

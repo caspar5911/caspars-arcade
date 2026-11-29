@@ -1153,3 +1153,41 @@ body.in-shift .hud-sub { display: none; }
 :root[data-tone="light"] .stall-card[aria-pressed="true"] { border-color: var(--accent); background: #fff1c9; box-shadow: 0 3px 0 var(--line), 0 0 0 2px var(--accent); }
 .station-art .fall { animation: shave .6s linear infinite; }
 @keyframes shave { from { transform: translateY(-4px); opacity: 1; } to { transform: translateY(6px); opacity: 0; } }
+
+/* 🧾 tap a customer: their order's recipe, beside them for a few seconds (taps pass straight through it) */
+.order-card {
+  position: fixed; z-index: 40; max-width: min(340px, calc(100vw - 12px)); padding: 7px 9px 5px; border-radius: 14px;
+  border: 2px solid var(--gold); background: #fffaf0f5; color: #3a2a1f; box-shadow: 0 6px 18px #0006; pointer-events: none;
+}
+.order-card.pop { animation: oc-pop .18s ease-out; }
+@keyframes oc-pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.oc-row + .oc-row { margin-top: 5px; padding-top: 5px; border-top: 1px dashed #d8c8a8; }
+.oc-row b { display: block; font-size: .8rem; line-height: 1.15; }
+.oc-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; margin-top: 2px; }
+.oc-steps > i { font-style: normal; font-weight: 900; color: #b08a5a; font-size: .8rem; }
+.oc-chip { display: grid; justify-items: center; min-width: 38px; }
+.oc-chip .oc-art svg { width: 30px; height: 30px; }
+.oc-chip small { font-size: .58rem; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.oc-chip.hot .oc-art { border-radius: 8px; box-shadow: 0 0 0 2px #ff8a3a; background: #fff1e2; }
+.oc-cook { padding: 2px 6px; border-radius: 8px; background: #ff6a2a; color: #fff; font-size: .66rem; font-weight: 900; white-space: nowrap; }
+.oc-note { margin: 4px 0 0; color: #8a6a4a; font-size: .56rem; font-weight: 700; text-align: right; }
+
+/* ❓ how to play */
+.how-link { margin-top: 6px; font-weight: 800; }
+.how-card { text-align: center; max-width: 360px; }
+.how-art { display: flex; align-items: center; justify-content: center; gap: 4px; height: 112px; margin-bottom: 4px; }
+.how-art span svg { width: clamp(38px, 11.5vw, 54px); height: clamp(38px, 11.5vw, 54px); display: block; }
+.how-art span:not(.wide):not(.person):not(.how-stars):not(.how-icons) { padding: 4px; border-radius: 12px; background: linear-gradient(#8a6a52, #6e523e); box-shadow: inset 0 -3px 0 #00000033; }
+.how-art span.wide svg { width: 150px; height: 109px; }
+.how-art span.person svg { width: 84px; height: 84px; }
+.how-art i { font-style: normal; font-weight: 900; color: var(--gold); font-size: 1.2rem; }
+.how-stars { color: #ffc53a; font-size: 3.4rem; letter-spacing: .08em; text-shadow: 0 3px 0 #b07a1a; }
+.how-icons { font-size: 1.7rem; line-height: 1.35; max-width: 300px; }
+.how-card .intro { margin: 4px 0 10px; color: var(--ink); min-height: 6.6em; }
+.how-dots { display: grid; justify-items: center; gap: 2px; margin-bottom: 10px; }
+.how-dots i { display: inline-block; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: var(--line); }
+.how-dots i.on { background: var(--gold); }
+.how-dots small { color: var(--muted); font-size: .7rem; }
+.how-nav { display: flex; gap: 8px; }
+.how-nav button { flex: 1; margin: 0; }
+.how-nav .ghost[hidden] + .big { flex: 1; }
