@@ -294,12 +294,30 @@ function renderIntroBoosts(allowed) {
 }
 
 /** A stall's own equipment level, for a shift's upgrades. */
-const gearFor = at => (save.wardrobe.gear[at] ? { gear: save.wardrobe.gear[at] } : {});
+const gearFor = at => ({
+  ...(save.wardrobe.gear[at] ? { gear: save.wardrobe.gear[at] } : {}),
+  ...(save.wardrobe.tables.includes(at) ? { table: 1 } : {}),
+  ...(save.wardrobe.sig[at] ? { sig: save.wardrobe.sig[at] } : {}),
+});
 
 /** The stall cat's outfit: the shop's, or the theme's own. */
 const catWear = () => save.wardrobe.on.cat ?? theme;
 /** Your cook's outfit (what friends see in a party). */
-const myLook = () => W.lookOf(save.wardrobe);
+const myLook = () => W.lookOf(save.wardrobe, shownTitle());
+/** 🏅 Whether a title is yours: bought, or earned (a stall's story done; all of them; every achievement). */
+function hasTitle(id) {
+  const t = W.TITLES[id];
+  if (!t) return false;
+  if (t.cost) return save.wardrobe.owned.includes(id);
+  const done = st => (progOf(st)?.best?.[E.DAYS] ?? 0) > 0 || (progOf(st)?.day ?? 1) > E.DAYS;
+  if (t.stall) return done(t.stall);
+  if (id === 'tHero') return STALL_IDS.every(done);
+  if (id === 'tCollector') return ACHIEVEMENTS.every(a => save.achievements[a.id]);
+  return false;
+}
+const shownTitle = () => (hasTitle(save.wardrobe.on.title) ? save.wardrobe.on.title : null);
+/** 🎵 The tune on the menus: one bought in the shop, or the theme's. */
+const menuTune = () => save.wardrobe.on.music ?? theme;
 Co.setLook(myLook);
 
 /** 🏪 The stall level and 📋 today's missions, on the home page. */
@@ -368,7 +386,7 @@ function home({ focus = true } = {}) {
   result = null;
   pending = null;
   if (F.musicPlaying() && !F.musicCalm()) F.musicStop();
-  F.setMusicStyle(theme);
+  F.setMusicStyle(menuTune());
   F.musicStart(true);
   show('home', 'Hawker Rush');
   setTimeout(() => applyUpdate?.(), 0); // (a release that came out mid-shift goes in now)
@@ -530,7 +548,7 @@ let musicByStall = (() => {
     return true;
   }
 })();
-const shiftTune = () => (musicByStall && E.stallOf(shift?.stall) ? shift.stall : theme);
+const shiftTune = () => save.wardrobe.on.music ?? (musicByStall && E.stallOf(shift?.stall) ? shift.stall : theme);
 
 function recipeCard(id) {
   const recipe = E.DISHES[id];
@@ -919,7 +937,8 @@ function wallMarkup(fit) {
   const far = at ? E.endless(shift.day, at) : null;
   const specials = far?.special ?? [];
   const dishes = [...run.menu].sort((a, b) => specials.includes(b) - specials.includes(a)).slice(0, fit);
-  return sign + `<div class="wall-menu">${dishes.map(id => `<span class="wm-item${specials.includes(id) ? ' special' : ''}">` +
+  const signature = E.sigDish(shift.upgrades, shift.stall);
+  return sign + `<div class="wall-menu">${dishes.map(id => `<span class="wm-item${specials.includes(id) ? ' special' : ''}${id === signature ? ' signature' : ''}">` +
     `${dishArt(id)}<b>${money(E.DISHES[id].price)}</b></span>`).join('')}</div>`;
 }
 function placeWall() {
@@ -1234,6 +1253,8 @@ function renderRoom() {
     label.textContent = p.name + (p.seat === Co.leader() ? ' · leader' : '') + (p.seat === room.seat ? ' (you)' : '') + (p.away ? ' · away' : '');
     li.classList.toggle('away', Boolean(p.away));
     li.append(label);
+    const title = W.titleName(p.seat === room.seat ? shownTitle() : p.look?.title);
+    if (title) li.append(el('small', { className: 'cook-title', textContent: `🏅 ${title}` }));
     const add = cookFriendButton(p, room);
     if (add) li.append(add);
     list.append(li);
@@ -3008,6 +3029,9 @@ const SHOP_TABS = [
   ['outfits', '👕', 'Outfits', 'Your cook’s look. Friends see it in a party.'],
   ['cat', '🐱', 'Cat', 'Outfits for the stall cat (it wears one at a time).'],
   ['festive', '🎉', 'Festive', 'Festival decorations: on sale in their season, yours to hang up all year.'],
+  ['titles', '🏅', 'Titles', 'A title under your name, on your party card and in your friends’ lists. Most are earned.'],
+  ['music', '🎵', 'Music', 'New tunes for the menus and your shifts.'],
+  ['angpao', '🧧', 'Ang pao', 'Open an ang pao for a look you don’t have yet: never one you already own.'],
 ];
 let shopTab = 'upgrades';
 let shopStall = null;
@@ -3089,15 +3113,27 @@ function showShopItems() {
   } else if (shopTab === 'gear') {
     const at = shopStall && STALL_IDS.includes(shopStall) ? shopStall : save.stall;
     fillShopStalls(at);
-    for (const id of STALL_IDS) {
-      const level = w.gear[id] ?? 0;
-      const cost = W.GEAR_COSTS[level] ?? null;
-      const noStove = !E.kitchenFor(E.DAYS, id).stations.length;
-      shopRow(list, { icon: `<span class="shop-emoji">${E.STALLS[id].icon}</span>`, name: W.GEAR[id],
-        what: `${E.STALLS[id].name}: ${noStove ? 'customers wait 6% longer' : 'stoves 8% faster, food burns 1 s later'}, each level`,
-        note: `Level ${level} of ${W.GEAR_COSTS.length}`, cost, ...(cost === null ? { label: 'Max level' } : { onBuy: () => { w.gear[id] = level + 1; } }) });
+    const level = w.gear[at] ?? 0;
+    const cost = W.GEAR_COSTS[level] ?? null;
+    const noStove = !E.kitchenFor(E.DAYS, at).stations.length;
+    section(`${E.STALLS[at].icon} ${E.STALLS[at].name}`);
+    shopRow(list, { icon: '<span class="shop-emoji">🔧</span>', name: W.GEAR[at],
+      what: noStove ? 'Customers wait 6% longer, each level' : 'Its stoves cook 8% faster and food burns 1 s later, each level',
+      note: `Level ${level} of ${W.GEAR_COSTS.length}`, cost, ...(cost === null ? { label: 'Max level' } : { onBuy: () => { w.gear[at] = level + 1; } }) });
+    shopRow(list, { icon: '<span class="shop-emoji">🪑</span>', name: 'Extra table', what: 'One more seat: more customers at once (and more to serve)',
+      cost: W.TABLE_COST, ...(w.tables.includes(at) ? { label: 'Owned ✓' } : { onBuy: () => { w.tables.push(at); } }) });
+    const menu = Object.keys(E.STALLS[at].menu);
+    const sig = w.sig[at] ? menu[w.sig[at] - 1] : null;
+    shopRow(list, { icon: '<span class="shop-emoji">⭐</span>', name: 'Signature dish', what: 'One dish sells for 30% more, and customers order it more often (starred on your menu board)',
+      note: sig ? `Yours: ${E.DISHES[sig].name}` : '', cost: W.SIG_COST,
+      ...(w.sig[at] ? { label: 'Owned ✓' } : { onBuy: () => { w.sig[at] = 1; } }) });
+    if (w.sig[at]) {
+      const pickDish = el('select', { className: 'field', ariaLabel: 'Signature dish' });
+      pickDish.append(...menu.map((d, i) => el('option', { value: String(i + 1), textContent: `Day ${E.STALLS[at].menu[d]}: ${E.DISHES[d].name}` })));
+      pickDish.value = String(w.sig[at] ?? 1);
+      pickDish.addEventListener('change', () => { w.sig[at] = Number(pickDish.value); persist(); showShopItems(); });
+      list.append(el('label', { className: 'field-label', textContent: '⭐ Choose the signature dish' }), pickDish);
     }
-    $('shopStallRow').hidden = true;
   } else if (shopTab === 'boosts') {
     for (const [id, b] of Object.entries(E.BOOSTS)) {
       const have = w.boosts[id] ?? 0;
@@ -3157,6 +3193,35 @@ function showShopItems() {
       shopRow(list, W_OWN(id) ? { icon, name: item.name, onUse: () => { w.on.cat = id; }, using: w.on.cat === id, label: w.on.cat === id ? 'Wearing ✓' : 'Wear' }
         : { icon, name: item.name, cost: item.cost, onBuy: () => { w.owned.push(id); w.on.cat = id; } });
     }
+  } else if (shopTab === 'titles') {
+    shopRow(list, { name: 'No title', onUse: () => { delete w.on.title; }, using: !shownTitle() });
+    section('Earned');
+    for (const [id, t] of Object.entries(W.TITLES).filter(([, t]) => !t.cost)) {
+      const yours = hasTitle(id);
+      shopRow(list, { icon: `<span class="shop-emoji">${t.stall ? E.STALLS[t.stall].icon : '🏅'}</span>`, name: t.name,
+        what: t.stall ? `Finish the ${E.STALLS[t.stall].name} story (all ${E.DAYS} days)` : t.earn,
+        ...(yours ? { onUse: () => { w.on.title = id; }, using: shownTitle() === id, label: shownTitle() === id ? 'Showing ✓' : 'Show' } : { locked: 'Not yet' }) });
+    }
+    section('To buy');
+    for (const [id, t] of Object.entries(W.TITLES).filter(([, t]) => t.cost)) {
+      shopRow(list, { icon: '<span class="shop-emoji">🏅</span>', name: t.name,
+        ...(hasTitle(id) ? { onUse: () => { w.on.title = id; }, using: shownTitle() === id, label: shownTitle() === id ? 'Showing ✓' : 'Show' }
+          : { cost: t.cost, onBuy: () => { w.owned.push(id); w.on.title = id; } }) });
+    }
+  } else if (shopTab === 'music') {
+    shopRow(list, { name: 'The usual tunes', what: 'Your theme’s on the menus, each stall’s in a shift (see Settings)', onUse: () => { delete w.on.music; applyTune(); }, using: !w.on.music });
+    for (const [id, m] of Object.entries(W.MUSIC)) {
+      const icon = '<span class="shop-emoji">🎵</span>';
+      shopRow(list, W_OWN(id) ? { icon, name: m.name, what: m.what, onUse: () => { w.on.music = id; applyTune(); }, using: w.on.music === id, label: w.on.music === id ? 'Playing ✓' : 'Play' }
+        : { icon, name: m.name, what: m.what, cost: m.cost, onBuy: () => { w.owned.push(id); w.on.music = id; applyTune(); } });
+    }
+  } else if (shopTab === 'angpao') {
+    const left = W.ANGPAO_POOL.filter(id => !W_OWN(id));
+    preview.innerHTML = `<div class="angpao-machine"><span class="angpao-big" aria-hidden="true">🧧</span><b>${left.length} of ${W.ANGPAO_POOL.length} left to win</b></div>`;
+    shopRow(list, { icon: '<span class="shop-emoji">🧧</span>', name: 'Open an ang pao', what: 'A hat, an apron, an extra, a cat outfit or a title you don’t have yet',
+      ...(left.length ? { cost: W.ANGPAO_COST, onBuy: () => openAngpao(left) } : { label: 'All won! 🎉' }) });
+    section('Still inside');
+    list.append(el('p', { className: 'note', textContent: left.map(id => angpaoName(id)).join(' · ') || 'Nothing: you have them all.' }));
   } else if (shopTab === 'festive') {
     const today = localDay();
     const now = W.seasonOn(today), next = W.nextSeason(today);
@@ -3206,10 +3271,37 @@ function renderShopDot() {
   $('shopDot').hidden = page === 'shop' || !affordableNew();
 }
 
+// 🧧 What an ang pao gave, by name; and opening one (the prize is yours, and put on)
+function angpaoName(id) {
+  for (const slot of Object.keys(W.OUTFITS)) if (W.OUTFITS[slot][id]) return W.OUTFITS[slot][id].name;
+  return W.CAT_OUTFITS[id]?.name ?? (W.TITLES[id] ? `Title: ${W.TITLES[id].name}` : id);
+}
+function openAngpao(left) {
+  const w = save.wardrobe;
+  const id = left[Math.floor(Math.random() * left.length)];
+  w.owned.push(id);
+  const slot = W.slotOf(id);
+  if (slot) w.on[slot] = id;
+  else if (W.CAT_OUTFITS[id]) w.on.cat = id;
+  else if (W.TITLES[id]) w.on.title = id;
+  const art = slot ? Art.person('auntie', 'happy', { [slot]: id }) : W.CAT_OUTFITS[id] ? Art.cat('cheer', id) : '<span class="angpao-title">🏅</span>';
+  $('angpaoPrize').innerHTML = art;
+  setText($('angpaoName'), angpaoName(id));
+  $('angpaoCard').classList.remove('opened');
+  openDialog('angpao');
+  F.sfx.buy();
+  setTimeout(() => { $('angpaoCard').classList.add('opened'); F.sfx.stars?.(3); }, 450);
+}
+/** The tune playing now follows the shop's choice. */
+function applyTune() {
+  F.setMusicStyle(page === 'shift' ? shiftTune() : menuTune());
+}
+
 /** 📒 Me: your cook and the cat, your account, collection, leaderboards and settings. */
 function mePage() {
   show('me', 'Me');
   $('meCook').innerHTML = Art.person('auntie', 'happy', myLook()) + Art.cat('cheer', catWear());
+  setText($('meTitleBadge'), shownTitle() ? `🏅 ${W.titleName(shownTitle())}` : 'No title yet: earn one by finishing a stall’s story');
   $('collectionNote').textContent = `${ACHIEVEMENTS.filter(a => save.achievements[a.id]).length} of ${ACHIEVEMENTS.length} achievements`;
   renderAccountTile();
   focusHeading($('meTitle'));
@@ -3397,6 +3489,7 @@ const TABS = { play: () => home(), party: () => coopPage(), shop: () => shop(), 
 for (const b of document.querySelectorAll('#tabbar [data-tab]')) b.addEventListener('click', () => TABS[b.dataset.tab]());
 $('meShop').addEventListener('click', () => shop('me', 'outfits'));
 $('meBack').addEventListener('click', () => home());
+$('angpaoClose').addEventListener('click', () => closeDialog('angpao'));
 $('openBoards').addEventListener('click', () => boards());
 $('startShift').addEventListener('click', startShift);
 $('introBack').addEventListener('click', () => home());
@@ -3527,7 +3620,7 @@ for (const type of ['pointerup', 'click', 'keydown']) {
   window.addEventListener(type, () => {
     F.unlock();
     if (page !== 'shift') {
-      F.setMusicStyle(theme);
+      F.setMusicStyle(menuTune());
       F.musicStart(true);
     }
   }, { capture: true, passive: true });
@@ -3586,7 +3679,7 @@ function setTheme(pick, remember = true) {
     delete root.dataset.tone;
   } else Object.assign(root.dataset, { theme, tone: 'light' });
   for (const b of document.querySelectorAll('[data-theme-pick]')) b.setAttribute('aria-pressed', String(b.dataset.themePick === theme));
-  F.setMusicStyle(theme); // (each theme has its own tune)
+  F.setMusicStyle(menuTune()); // (each theme has its own tune, unless one's bought in the shop)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--ground').trim());
   // the drifting things behind the menus: a dozen, each with its own place, size and pace
   const sky = $('ambience');
@@ -3935,10 +4028,11 @@ function friendStatus(f) {
   return f.state === 'party' ? '👫 In a party' : '🟢 Online';
 }
 function myStatus() {
+  const title = shownTitle() ? { title: shownTitle() } : {};
   if (page === 'shift' && run && shift?.phase === 'running') {
-    return { state: 'shift', stall: shift.stall, ...(Number.isInteger(run.day) ? { day: run.day } : {}), together: Boolean(run.coop) };
+    return { state: 'shift', stall: shift.stall, ...(Number.isInteger(run.day) ? { day: run.day } : {}), together: Boolean(run.coop), ...title };
   }
-  return Co.current() ? { state: 'party' } : { state: 'home' };
+  return { state: Co.current() ? 'party' : 'home', ...title };
 }
 function friendsPage() {
   show('friends', 'Friends');
@@ -3980,7 +4074,8 @@ function renderFriends() {
     const n = Social.unread(f.name);
     const chat = btn('💬 Chat', () => openChat(f.name));
     if (n) chat.append(el('b', { className: 'count-badge', textContent: String(n) }));
-    const li = friendRow(f.name, friendStatus(f), ...(Co.current() && f.online ? [btn('Invite', () => inviteFriend(f.name))] : []), chat);
+    const title = W.titleName(f.title);
+    const li = friendRow(f.name + (title ? ` · 🏅 ${title}` : ''), friendStatus(f), ...(Co.current() && f.online ? [btn('Invite', () => inviteFriend(f.name))] : []), chat);
     li.classList.toggle('off', !f.online);
     return li;
   }));

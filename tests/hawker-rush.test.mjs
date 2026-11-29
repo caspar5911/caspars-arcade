@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'faebcfb0e65dac7e384d9ceb2db3e2435853a8eb7943dd79f1e34493e7b2a772');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '0d83a17ec110c35a06947d41877cce8694adc47dd6ab1eafb0a305834365787d');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -700,4 +700,25 @@ test('a stall\'s equipment and boosts: they help at a stall, and never in the Da
     assert.equal(JSON.stringify(a), JSON.stringify(b));
   }
   assert.deepEqual(upgradesFor({ fan: 2, ...extra }, null), { fan: 2 });
+});
+
+test('a stall\'s signature dish sells for more and is ordered more; an extra table seats one more', async () => {
+  const { sigDish, SIG_BONUS, daily } = await import('../games/hawker-rush/public/engine.mjs');
+  const menu = Object.keys(STALLS.laksa.menu);
+  assert.equal(sigDish({ sig: 1 }, 'laksa'), menu[0]);
+  assert.equal(sigDish({ sig: 1 }, null), null);
+  // ordered more often (over many shifts), and only that stall's dish
+  const { servedMenu } = await import('../games/hawker-rush/public/engine.mjs');
+  const pick = servedMenu({ day: 15, stall: 'laksa' })[1], sig = menu.indexOf(pick) + 1;
+  let plain = 0, starred = 0;
+  for (let k = 0; k < 40; k++) {
+    plain += schedule({ day: 15, seed: 's' + k, stall: 'laksa' }).flatMap(p => p.order).filter(d => d === pick).length;
+    starred += schedule({ day: 15, seed: 's' + k, stall: 'laksa', upgrades: { sig } }).flatMap(p => p.order).filter(d => d === pick).length;
+  }
+  assert.ok(starred > plain * 1.2, `${plain} -> ${starred}`);
+  assert.ok(SIG_BONUS > 1);
+  // a table: one more seat at a stall; never in the Daily Rush
+  assert.equal(createShift({ day: 5, seed: 't', stall: 'laksa', upgrades: { table: 1 } }).seats.length, createShift({ day: 5, seed: 't', stall: 'laksa' }).seats.length + 1);
+  const d = daily('2026-12-02').spec;
+  assert.equal(JSON.stringify(createShift({ ...d, upgrades: { table: 1, sig: 2 } })), JSON.stringify(createShift(d)));
 });

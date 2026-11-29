@@ -239,7 +239,8 @@
     <h2 id="meTitle">Me</h2>
     <div class="me-cook">
       <div id="meCook" class="me-portraits" aria-hidden="true"></div>
-      <p class="intro">Your cook and the stall cat. Friends see your outfit in a party.</p>
+      <p id="meTitleBadge" class="me-title"></p>
+      <p class="intro">Your cook and the stall cat. Friends see your outfit and title in a party.</p>
       <button id="meShop" class="ghost" type="button">🛍️ Dress them up in the Shop</button>
     </div>
     <button id="openAccount" class="tile account-tile" type="button"><span aria-hidden="true" class="mode-icon">👤</span><span id="accountTileText">Sign in<small id="accountTileNote">Keep your progress on any phone</small></span></button>
@@ -438,6 +439,17 @@
         <button id="chatBlock" class="link" type="button">🚫 Block</button>
         <button id="chatRemove" class="link" type="button">Remove friend</button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="angpao" class="overlay" aria-labelledby="angpaoTitle">
+    <div class="card tip-card">
+      <div id="angpaoCard" class="angpao-card">
+        <span class="angpao-envelope" aria-hidden="true">🧧</span>
+        <div id="angpaoPrize" class="angpao-prize" aria-hidden="true"></div>
+      </div>
+      <h2 class="res-title" id="angpaoTitle">Huat ah! 🎉</h2>
+      <p class="intro">You got <b id="angpaoName"></b>. It’s on now (change it in the shop).</p>
+      <button id="angpaoClose" class="big" type="button" autofocus>Shiok!</button>
     </div>
   </dialog>
   <dialog id="friendInvite" class="overlay" aria-labelledby="fInviteTitle">

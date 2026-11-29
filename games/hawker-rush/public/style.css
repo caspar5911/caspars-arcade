@@ -1391,3 +1391,20 @@ body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .intro-boosts-label { font-weight: 800; color: var(--muted); font-size: .85rem; }
 .boost-chip { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); color: var(--ink); font: inherit; font-size: .82rem; font-weight: 800; }
 .boost-chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #3a2414; }
+
+/* 🏅 a title under the cook */
+.me-title { margin: 2px 0 0; font-weight: 900; color: var(--gold); }
+.coop-players .cook-title { margin-top: 2px; font-size: .64rem; font-weight: 800; color: var(--muted); }
+/* ⭐ the signature dish on the wall menu */
+.wm-item.signature { position: relative; outline: 2px solid var(--gold); border-radius: 8px; }
+.wm-item.signature::after { content: '⭐'; position: absolute; top: -8px; right: -6px; font-size: .8rem; }
+/* 🧧 the ang pao machine, and opening one */
+.angpao-machine { display: flex; flex-direction: column; align-items: center; padding: 10px; gap: 4px; }
+.angpao-big { font-size: 3.2rem; animation: popin .5s; }
+.angpao-card { position: relative; height: 130px; display: grid; place-items: center; }
+.angpao-envelope { font-size: 5rem; transition: transform .45s, opacity .45s; }
+.angpao-prize { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: scale(.4); transition: transform .45s cubic-bezier(.3, 1.6, .5, 1), opacity .3s; }
+.angpao-prize svg { width: 110px; height: 120px; }
+.angpao-prize .angpao-title { font-size: 4rem; }
+.angpao-card.opened .angpao-envelope { transform: translateY(-30px) scale(.6); opacity: 0; }
+.angpao-card.opened .angpao-prize { opacity: 1; transform: scale(1); }
