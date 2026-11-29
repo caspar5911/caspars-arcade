@@ -85,6 +85,16 @@ export function nextSeason(day) {
   return SEASONS.find(s => s.from > day) ?? null;
 }
 
+// 🔧 Each stall's own equipment (3 levels; the rules' `gear`): what it's called at each stall.
+export const GEAR = {
+  kopitiam: 'Big kettle and kopi socks', drinks: 'Faster cane press', prata: 'Wider griddle', chickenrice: 'Bigger roast oven',
+  banmian: 'Bigger noodle pot', ckt: 'Bigger wok', nasilemak: 'Deep fryer', laksa: 'Bigger noodle basket', dimsum: 'Taller steamer',
+  claypot: 'Hotter charcoal', western: 'Bigger grill', dessert: 'Second tau huay pail', caifan: 'Extra serving spoons',
+};
+export const GEAR_COSTS = [300, 800, 1600];
+// ⚡ Boosts: one for one story shift (chosen on the day's page before you open the stall).
+export const BOOST_COSTS = { calm: 40, lucky: 50, spot: 60 };
+
 const ALL_OUTFITS = Object.values(OUTFITS).flatMap(slot => Object.keys(slot));
 const KNOWN = new Set([...ALL_OUTFITS, ...Object.keys(CAT_OUTFITS), ...Object.keys(FESTIVE)]);
 const slotOf = id => Object.keys(OUTFITS).find(slot => Object.hasOwn(OUTFITS[slot], id)) ?? null;
@@ -110,7 +120,17 @@ export function cleanWardrobe(raw, stallIds) {
     stalls[st] = { owned: got, ...(AWNINGS[m.awning] && got.includes(m.awning) ? { awning: m.awning } : {}),
       ...(SIGNS[m.sign] && got.includes(m.sign) ? { sign: m.sign } : {}), props: [...new Set(props)] };
   }
-  return { owned, on, festiveOn: festive, stalls };
+  const gear = {};
+  for (const st of stallIds) {
+    const n = raw?.gear?.[st];
+    if (Number.isSafeInteger(n) && n > 0) gear[st] = Math.min(GEAR_COSTS.length, n);
+  }
+  const boosts = {};
+  for (const id of Object.keys(BOOST_COSTS)) {
+    const n = raw?.boosts?.[id];
+    if (Number.isSafeInteger(n) && n > 0) boosts[id] = Math.min(99, n);
+  }
+  return { owned, on, festiveOn: festive, stalls, gear, boosts };
 }
 
 /** What a phone tells its party about its cook (only ids; a friend's phone draws only ids it knows). */

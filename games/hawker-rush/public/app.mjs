@@ -273,6 +273,29 @@ function stall(decor, w, at = save.stall) {
   return Art.stallTop({ ...decor, ...decorAt(levelAt(save.xp)), ...own }, w, W.AWNINGS[m.awning]?.colours ?? null, save.wardrobe.festiveOn) +
     (decor.plants ? '<span class="plant left">🪴</span><span class="plant right">🪴</span>' : '');
 }
+/** 🎁 On a story day's page: the boosts you have, each tapped on or off for this shift. */
+function renderIntroBoosts(allowed) {
+  const box = $('introBoosts');
+  const have = Object.keys(E.BOOSTS).filter(id => (save.wardrobe.boosts[id] ?? 0) > 0);
+  box.hidden = !allowed || !have.length;
+  if (box.hidden) return;
+  const ups = pending.spec.upgrades ??= {};
+  box.replaceChildren(el('span', { className: 'intro-boosts-label', textContent: 'Boosts:' }), ...have.map(id => {
+    const b = button('', 'boost-chip');
+    const draw = () => {
+      b.textContent = `${E.BOOSTS[id].icon} ${E.BOOSTS[id].name} (${save.wardrobe.boosts[id]})${ups[id] ? ' ✓' : ''}`;
+      b.setAttribute('aria-pressed', String(Boolean(ups[id])));
+      b.title = E.BOOSTS[id].what;
+    };
+    b.addEventListener('click', () => { if (ups[id]) delete ups[id]; else ups[id] = 1; draw(); });
+    draw();
+    return b;
+  }));
+}
+
+/** A stall's own equipment level, for a shift's upgrades. */
+const gearFor = at => (save.wardrobe.gear[at] ? { gear: save.wardrobe.gear[at] } : {});
+
 /** The stall cat's outfit: the shop's, or the theme's own. */
 const catWear = () => save.wardrobe.on.cat ?? theme;
 /** Your cook's outfit (what friends see in a party). */
@@ -538,7 +561,7 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   const competition = mode === 'daily' ? E.daily(challenge?.key) : mode === 'speed' ? E.speedRun() : null;
   const key = challenge?.key ?? previous?.key ?? competition?.key;
   const spec = challenge?.spec ?? previous?.spec ?? competition?.spec ?? {
-    day, seed: `day-${day}`, mode: 'day', upgrades: { ...save.upgrades }, stall: save.stall,
+    day, seed: `day-${day}`, mode: 'day', upgrades: { ...save.upgrades, ...gearFor(save.stall) }, stall: save.stall,
   };
   const at = mode === 'day' ? E.stallOf(spec.stall) : null; // (the stall it's at: none for the Daily Rush and Speed Run)
   const title = mode === 'speed' ? 'Speed Run'
@@ -555,6 +578,7 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   $('introBonus').hidden = !bonus;
   if (bonus) $('introBonus').textContent = `🎯 Bonus goal: ${bonus.text} · ` + (progOf(at).goals[day] ? 'done ✓' : `+${money(bonus.reward)} the first time`);
   const far = mode === 'day' ? E.endless(day, at) : null;
+  renderIntroBoosts(mode === 'day' && at && !challenge);
   $('introStall').hidden = !at;
   if (at) $('introStall').textContent = `${E.STALLS[at].icon} ${E.STALLS[at].name}`;
   // (a story day's menu of the day: the new dish(es) and a few from before; the Daily Rush and Speed Run their own)
@@ -929,6 +953,16 @@ function startShift() {
   if (!pending || (page !== 'intro' && !pending.coop)) return;
   const config = pending;
   pending = null;
+  // (the boosts chosen for this shift: used up now)
+  if (!config.coop && config.mode === 'day' && config.spec.stall) {
+    for (const id of Object.keys(E.BOOSTS)) {
+      if (!config.spec.upgrades?.[id]) continue;
+      const left = (save.wardrobe.boosts[id] ?? 0) - 1;
+      if (left > 0) save.wardrobe.boosts[id] = left;
+      else delete save.wardrobe.boosts[id];
+    }
+    persist();
+  }
   F.unlock();
   shift = E.createShift(config.spec);
   // 👫 a friend's phone keeps the host's shift as it's confirmed (`conf`), and shows it with its own taps already on
@@ -1358,6 +1392,7 @@ function coopGo() {
   if (!room || !Co.leading()) return;
   const upgrades = {};
   for (const [id, level] of Object.entries(save.upgrades)) if (level) upgrades[id] = level;
+  Object.assign(upgrades, gearFor(E.stallOf($('coopStall').value) ?? 'kopitiam')); // (the leader's equipment at that stall)
   const spec = {
     day: Number($('coopDay').value) || 1, seed: 'coop-' + Math.random().toString(36).slice(2, 10),
     mode: 'day', upgrades, players: Math.max(1, Math.min(E.MAX_PLAYERS, room.players.length)), rules: E.RULES,
@@ -2967,6 +3002,8 @@ async function shareChallenge() {
 // festive sets in their season. A row: what it is, and Buy (or, once yours, use / put away).
 const SHOP_TABS = [
   ['upgrades', '⚡', 'Upgrades', 'Help in every shift: they’re yours for good.'],
+  ['gear', '🔧', 'Equipment', 'Each stall’s own kit: its stoves cook faster and burn later (at cai fan, customers wait longer).'],
+  ['boosts', '🎁', 'Boosts', 'A helping hand for one story shift: choose them on the day’s page before you open the stall.'],
   ['makeovers', '🏮', 'Makeovers', 'Dress up each stall: its own awning, signboard and things to hang up.'],
   ['outfits', '👕', 'Outfits', 'Your cook’s look. Friends see it in a party.'],
   ['cat', '🐱', 'Cat', 'Outfits for the stall cat (it wears one at a time).'],
@@ -3023,6 +3060,13 @@ function showShopTabs() {
 }
 
 const W_OWN = id => save.wardrobe.owned.includes(id);
+function fillShopStalls(at) {
+  const pick = $('shopStall');
+  if (pick.options.length !== STALL_IDS.length) {
+    pick.replaceChildren(...STALL_IDS.map(id => el('option', { value: id, textContent: `${E.STALLS[id].icon} ${E.STALLS[id].name}` })));
+  }
+  pick.value = at;
+}
 function showShopItems() {
   showShopTabs();
   $('shopWallet').textContent = money(save.wallet);
@@ -3030,7 +3074,7 @@ function showShopItems() {
   setText($('shopIntro'), intro);
   const list = $('shopList');
   list.replaceChildren();
-  $('shopStallRow').hidden = shopTab !== 'makeovers';
+  $('shopStallRow').hidden = shopTab !== 'makeovers' && shopTab !== 'gear';
   const preview = $('shopPreview');
   preview.innerHTML = '';
   const section = text => list.append(el('h3', { className: 'shop-head', textContent: text }));
@@ -3047,13 +3091,27 @@ function showShopItems() {
       shopRow(list, { name: item.name, what: 'Hangs up at all your stalls', cost: item.cost,
         ...(save.decor[id] ? { label: 'Owned ✓' } : { onBuy: () => { save.decor[id] = true; } }) });
     }
+  } else if (shopTab === 'gear') {
+    const at = shopStall && STALL_IDS.includes(shopStall) ? shopStall : save.stall;
+    fillShopStalls(at);
+    for (const id of STALL_IDS) {
+      const level = w.gear[id] ?? 0;
+      const cost = W.GEAR_COSTS[level] ?? null;
+      const noStove = !E.kitchenFor(E.DAYS, id).stations.length;
+      shopRow(list, { icon: `<span class="shop-emoji">${E.STALLS[id].icon}</span>`, name: W.GEAR[id],
+        what: `${E.STALLS[id].name}: ${noStove ? 'customers wait 6% longer' : 'stoves 8% faster, food burns 1 s later'}, each level`,
+        note: `Level ${level} of ${W.GEAR_COSTS.length}`, cost, ...(cost === null ? { label: 'Max level' } : { onBuy: () => { w.gear[id] = level + 1; } }) });
+    }
+    $('shopStallRow').hidden = true;
+  } else if (shopTab === 'boosts') {
+    for (const [id, b] of Object.entries(E.BOOSTS)) {
+      const have = w.boosts[id] ?? 0;
+      shopRow(list, { icon: `<span class="shop-emoji">${b.icon}</span>`, name: b.name, what: b.what, note: have ? `You have ${have}` : '',
+        cost: W.BOOST_COSTS[id], onBuy: () => { w.boosts[id] = Math.min(99, have + 1); } });
+    }
   } else if (shopTab === 'makeovers') {
     const at = shopStall && STALL_IDS.includes(shopStall) ? shopStall : save.stall;
-    const pick = $('shopStall');
-    if (pick.options.length !== STALL_IDS.length) {
-      pick.replaceChildren(...STALL_IDS.map(id => el('option', { value: id, textContent: `${E.STALLS[id].icon} ${E.STALLS[id].name}` })));
-    }
-    pick.value = at;
+    fillShopStalls(at);
     const m = (w.stalls[at] ??= { owned: [], props: [] });
     const has = id => m.owned.includes(id);
     preview.innerHTML = `<div class="shop-awning">${stall(save.decor, 400, at)}</div>`;

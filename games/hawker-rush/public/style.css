@@ -1385,3 +1385,9 @@ body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .wall-sign.neon b { color: #fff; text-shadow: 0 0 6px #ff5ad6, 0 0 12px #ff5ad6; }
 .shop-item > div { flex: 1; min-width: 0; }
 .shop-icon svg.person { width: 40px; height: 50px; }
+
+/* 🎁 boosts for this shift, on the day's page */
+.intro-boosts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; }
+.intro-boosts-label { font-weight: 800; color: var(--muted); font-size: .85rem; }
+.boost-chip { padding: 6px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); color: var(--ink); font: inherit; font-size: .82rem; font-weight: 800; }
+.boost-chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #3a2414; }
