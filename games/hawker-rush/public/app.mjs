@@ -806,7 +806,51 @@ function dressStall() {
   // (drawn no bigger than 1.2×, so on a big screen the hawker centre keeps a sensible size behind the customers)
   $('backdrop').innerHTML = Art.backdrop(sideways ? Math.max(400, Math.round(w / Math.min(1.2, Math.max(.3, h / 160)))) : 400);
 }
-addEventListener('resize', () => { if (run) dressStall(); });
+addEventListener('resize', () => { if (run) { dressStall(); requestAnimationFrame(placeWall); } });
+
+// 🪧 The wall behind the customers (upright, where there's room): the stall's lit signboard and its menu board, today's
+// dishes with their prices (the day's specials starred). It only goes where it can't cover a customer or an order.
+const STALL_COLOUR = { kopitiam: '#7a4a2a', drinks: '#d84f7e', prata: '#c9781a', chickenrice: '#c03a2a', banmian: '#2b6a63',
+  ckt: '#a8331f', nasilemak: '#3f8a3a', laksa: '#d9682a', dimsum: '#b03a2a', claypot: '#8a4426', western: '#34507a', dessert: '#8a5ab8' };
+function wallMarkup(fit) {
+  const at = E.stallOf(shift.stall);
+  const st = at ? E.STALLS[at] : null;
+  const unit = `#01-${String(2 + (at ? STALL_IDS.indexOf(at) : 0) * 3).padStart(2, '0')}`; // (a hawker centre unit number)
+  const sign = `<div class="wall-sign" style="--sign:${at ? STALL_COLOUR[at] : '#7a4a2a'}"><span aria-hidden="true">${st?.icon ?? '🏮'}</span>` +
+    `<b>${(st?.name ?? 'Hawker Rush').toUpperCase()}</b><small>${unit}</small></div>`;
+  if (!fit) return sign;
+  const far = at ? E.endless(shift.day, at) : null;
+  const specials = far?.special ?? [];
+  const dishes = [...run.menu].sort((a, b) => specials.includes(b) - specials.includes(a)).slice(0, fit);
+  return sign + `<div class="wall-menu">${dishes.map(id => `<span class="wm-item${specials.includes(id) ? ' special' : ''}">` +
+    `${dishArt(id)}<b>${money(E.DISHES[id].price)}</b></span>`).join('')}</div>`;
+}
+function placeWall() {
+  const wall = $('wall');
+  if (!wall || !run || page !== 'shift') return;
+  const scene = $('shift').querySelector('.scene').getBoundingClientRect();
+  const awning = $('awning').getBoundingClientRect();
+  const portrait = run.seats[0]?.portrait.getBoundingClientRect();
+  const sideways = document.body.classList.contains('menus-sideways') || scene.width > 1.8 * scene.height;
+  // (room from under the awning and the bar over the scene, to above the customers less what a group's three-dish
+  // order needs)
+  const over = [awning, $('shift').querySelector('.topline').getBoundingClientRect(), $('queue').getBoundingClientRect(),
+    ...(!$('team').hidden ? [$('team').getBoundingClientRect()] : [])];
+  const top = Math.max(8, ...over.filter(r => r.height && r.top < scene.top + scene.height / 2).map(r => r.bottom - scene.top + 6));
+  const room = portrait ? portrait.top - scene.top - 112 - top : 0;
+  if (sideways || room < 46) {
+    wall.hidden = true;
+    return;
+  }
+  const cols = Math.max(1, Math.floor((scene.width - 28) / 52));
+  const rows = Math.floor((room - 50) / 60);
+  const fit = rows >= 1 ? Math.min(run.menu.length, cols * Math.min(rows, 2)) : 0;
+  setContent(wall, wallMarkup(fit));
+  wall.style.top = top + 'px';
+  wall.hidden = false;
+  // (in the middle of the free space, a little high: like a sign above a real stall)
+  wall.style.top = top + Math.max(0, room - wall.offsetHeight) * .4 + 'px';
+}
 
 function startShift() {
   if (!pending || (page !== 'intro' && !pending.coop)) return;
@@ -844,6 +888,7 @@ function startShift() {
   buildGoals();
   F.musicStop();
   F.setMusicStyle(shiftTune());
+  requestAnimationFrame(placeWall); // (once the stall is laid out)
   F.sfx.start();
   render();
   run.frame = requestAnimationFrame(tick);
@@ -1323,6 +1368,7 @@ function finishCoop() {
   setText($('saveNote'), '');
   setText($('shareNote'), '');
   openDialog('results');
+  celebrate();
 }
 
 // ⬅ the phone's own back (gesture or button) does the same as ←: while inside the game, one extra history entry
@@ -1380,6 +1426,7 @@ function setScreen(pref, remember = true) {
     }
     if (page === 'shift' && (document.fullscreenElement || installed())) lockScreen(); // (from the pause card; menus stay upright)
   }
+  if (page === 'shift') requestAnimationFrame(placeWall);
 }
 
 /** On phones: go full screen (held the chosen way) when a shift starts, where the browser allows it; iPhones don't. */
@@ -2197,7 +2244,39 @@ function finish() {
   F.sfx.stars(run.mode === 'speed' ? (shift.served === E.SPEED_CUSTOMERS ? 3 : 0) : stars);
   renderResults();
   openDialog('results');
+  celebrate();
   updateTicket(result);
+}
+
+/** 🎉 The results, the first time they open after a shift: the stars pop in with their chimes, the money counts up,
+ * and each line slides in after the one before. (Not from the shop, and not with reduced motion.) */
+function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const starsEl = $('resStars');
+  if (!starsEl.hidden) {
+    const text = starsEl.textContent;
+    // (in time with the chimes: they start at .3 s, a note every .16 s)
+    starsEl.innerHTML = [...text].map((c, i) => `<span class="${c === '★' ? 'st-on' : 'st-off'}" style="animation-delay:${(.3 + i * .16).toFixed(2)}s">${c}</span>`).join('');
+  }
+  const moneyEl = $('resMoney');
+  const found = moneyEl.textContent.match(/\$(\d+(?:\.\d+)?)/);
+  if (found) {
+    const target = Number(found[1]), whole = !found[1].includes('.'), text = moneyEl.textContent;
+    const t0 = performance.now(), span = 900;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / span), v = target * (1 - (1 - k) ** 3);
+      moneyEl.textContent = text.replace(found[0], '$' + (whole && k === 1 ? String(target) : v.toFixed(whole ? 0 : 2)));
+      if (k < 1 && $('results').open) requestAnimationFrame(step);
+      else moneyEl.textContent = text;
+    };
+    requestAnimationFrame(step);
+  }
+  const rows = [...$('resList').children];
+  const gap = Math.min(.09, 1.4 / Math.max(1, rows.length)); // (all in within about two seconds)
+  rows.forEach((li, i) => {
+    li.style.animationDelay = `${(.75 + i * gap).toFixed(2)}s`;
+    li.classList.add('slide');
+  });
 }
 
 function renderResults() {
