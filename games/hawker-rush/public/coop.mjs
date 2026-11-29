@@ -63,6 +63,37 @@ export async function join(code, name) {
   return fresh(await call('join', { code: String(code).trim().toUpperCase(), name }));
 }
 
+/** 👫 Back in a party this phone was in (after a reload or reopening the game): the same seat, if it's still there.
+ * Goes on from the last message the server had from this phone. Throws (status 404/403) if the party is gone. */
+export async function resume({ code, token }) {
+  room = { code, token, after: 0 };
+  queue = [];
+  unacked = new Map();
+  try {
+    const data = await call('replay', { code, token, after: 2 ** 31 - 1 });
+    nextId = data.lastId ?? 0;
+    room = { code, token, seat: data.seat, players: data.players, state: data.state, after: data.seq };
+    return room;
+  } catch (error) {
+    room = null;
+    throw error;
+  }
+}
+
+/** The shift in progress, from its start: every message (from everyone), for a phone joining late or coming back. */
+export async function replayShift() {
+  if (!room) return [];
+  const out = [];
+  let after = 0;
+  for (let page = 0; page < 20 && room; page++) {
+    const data = await call('replay', { code: room.code, token: room.token, after }, 15000);
+    out.push(...data.messages);
+    if (!data.more || !data.messages.length) break;
+    after = data.messages[data.messages.length - 1].seq;
+  }
+  return out;
+}
+
 /** Send a message: at once over the WebSocket, or else over HTTP, one at a time and in order (the host's frames are
  * merged while one is on its way). */
 export function send(msg) {
@@ -102,6 +133,7 @@ async function pump() {
 /** News from the server (pushed, or pulled): only what's newer than what this phone has (never twice, never skipped
  * when it changes from one way to the other). */
 function deliver(data, on) {
+  if (Number.isInteger(data.lastId)) nextId = Math.max(nextId, data.lastId); // (never below what the server has)
   const list = (data.messages ?? []).filter(m => m.seq > room.after);
   room.after = list.length ? list[list.length - 1].seq : Math.max(room.after, data.seq ?? 0);
   if (data.players) room.players = data.players;

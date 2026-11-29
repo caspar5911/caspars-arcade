@@ -1239,3 +1239,11 @@ body.in-shift .hud-sub { display: none; }
 @keyframes star-dim { from { opacity: 0; } to { opacity: .5; } }
 .res-list li.slide { animation: row-in .35s both ease-out; }
 @keyframes row-in { from { transform: translateX(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 👫 the party, on the home page */
+.party-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 8px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--soft); }
+.party-bar.live { border-color: var(--gold); box-shadow: 0 0 0 2px #ffcc6f55; }
+.party-icon { font-size: 1.4rem; }
+.party-text { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.party-text small { color: var(--muted); font-size: .74rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-bar .small-btn { flex: none; }

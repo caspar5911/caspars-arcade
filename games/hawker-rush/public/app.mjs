@@ -309,10 +309,8 @@ function activeKey(mode) {
 
 function home({ focus = true } = {}) {
   if (run && shift?.phase === 'running' && page === 'shift') shiftStat(true); // (left part-way)
-  if (Co.current()) {
-    stopListening?.();
-    Co.leave();
-  }
+  // 👫 the party stays (only "Leave the party" leaves it); the leader leaving its shift ends that shift for everyone
+  if (run?.coop?.role === 'host' && shift?.phase === 'running') Co.send({ t: 'lobby' });
   $('team').hidden = true;
   closeDialog('results');
   closeDialog('paused');
@@ -326,6 +324,7 @@ function home({ focus = true } = {}) {
   show('home', 'Hawker Rush');
   setTimeout(() => applyUpdate?.(), 0); // (a release that came out mid-shift goes in now)
   setTimeout(offerGift, 500);
+  renderPartyBar();
   $('collectionNote').textContent = `${ACHIEVEMENTS.filter(a => save.achievements[a.id]).length} of ${ACHIEVEMENTS.length} achievements`;
   renderToday();
   renderAccountTile();
@@ -908,6 +907,89 @@ function startShift() {
 
 // ---------------------------------------------------------------------------------------------------- 👫 co-op
 let stopListening = null;
+// 👫 the party this phone is in, kept on the phone: after a reload or reopening the game it's back in the same seat
+const PARTY_KEY = 'hawker-rush-party';
+function saveParty(room) {
+  try {
+    localStorage.setItem(PARTY_KEY, JSON.stringify({ code: room.code, token: room.token }));
+  } catch {
+    // (just for this visit)
+  }
+}
+function forgetParty() {
+  try {
+    localStorage.removeItem(PARTY_KEY);
+  } catch {
+    // (nothing kept)
+  }
+}
+function savedParty() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PARTY_KEY) ?? 'null');
+    return p && /^[A-Z0-9]{5}$/.test(p.code) && typeof p.token === 'string' ? p : null;
+  } catch {
+    return null;
+  }
+}
+const partyListeners = () => Co.listen({ messages: coopMessages, info: coopInfo, closed: coopClosed });
+const inPartyShift = () => Boolean(run?.coop && page === 'shift' && shift?.phase === 'running');
+
+/** The party on the home page: who's in it, and the way back in (or into its shift, when one is on). */
+function renderPartyBar() {
+  const room = Co.current();
+  $('partyBar').hidden = !room;
+  if (!room) return;
+  const names = (room.players ?? []).map(p => (p.seat === 0 ? '★ ' : '') + p.name + (p.seat === room.seat ? ' (you)' : ''));
+  const on = room.state === 'playing';
+  setText($('partyText'), `${names.join(', ') || 'Your party'}${on ? ' · a shift is on!' : ''}`);
+  setText($('partyOpen'), on && !inPartyShift() && room.seat !== 0 ? 'Join the shift' : 'Open');
+  $('partyBar').classList.toggle('live', on);
+}
+
+/** The party's leader started a shift while this phone was elsewhere: ask (the user's choice: never pulled in). */
+function partyInvite(spec) {
+  if (inPartyShift()) return;
+  const at = E.STALLS[E.stallOf(spec.stall) ?? 'kopitiam'];
+  setText($('inviteText'), `${nameOf(0)} started ${at.icon} ${at.name}, day ${spec.day}. Join the shift?`);
+  $('inviteSolo').hidden = !(page === 'shift' && run && !run.coop && shift?.phase === 'running');
+  F.sfx.ding();
+  openDialog('partyInvite');
+}
+
+// (a late joiner: the shift so far comes from the server; frames heard meanwhile wait here, so none is missed)
+let lateJoin = null;
+/** Into the party's shift in progress: everything so far replayed (quickly), then live. */
+async function joinPartyShift() {
+  if (lateJoin || !Co.current()) return;
+  lateJoin = { buffer: [] };
+  try {
+    const msgs = await Co.replayShift();
+    const start = msgs.find(m => m.t === 'start');
+    if (!start || !Co.current()) {
+      banner('That shift has just ended.');
+      renderPartyBar();
+      return;
+    }
+    if (page === 'shift' && run && !run.coop && shift?.phase === 'running') shiftStat(true); // (a solo shift, left)
+    startCoopShift(start.spec);
+    if (!run?.coop) return;
+    for (const m of [...msgs, ...lateJoin.buffer]) if (m.t === 'frames') takeFrames(m);
+  } catch {
+    banner('Couldn’t join that shift. Try again.');
+  } finally {
+    lateJoin = null;
+  }
+}
+
+/** A friend's phone: the host's frames, each once (by its number), in order. */
+function takeFrames(m) {
+  const c = run.coop;
+  if (c.role !== 'guest' || m.seq <= (c.seenSeq ?? 0)) return;
+  c.seenSeq = m.seq;
+  c.incoming.push(...m.actions);
+  c.upTo = Math.max(c.upTo, m.upTo);
+  c.heard = performance.now();
+}
 let coopDay = null; // (the day the host picked, as a friend sees it)
 let coopStallName = null; // (and at which stall)
 const AVATARS = ['auntie', 'office', 'student', 'tourist'];
@@ -994,11 +1076,17 @@ async function coopOpen(code) {
   }
   coopNote(code === null ? 'Opening your stall…' : 'Joining…');
   try {
+    if (Co.current()) { // (in another party: leave it first)
+      stopListening?.();
+      await Co.leave();
+      forgetParty();
+    }
     const room = code === null ? await Co.create(name) : await Co.join(code, name);
+    saveParty(room);
     save.nickname = room.players.find(p => p.seat === room.seat)?.name ?? save.nickname;
     persist();
     stopListening?.();
-    stopListening = Co.listen({ messages: coopMessages, info: coopInfo, closed: coopClosed });
+    stopListening = partyListeners();
     coopNote('');
     $('coopDay').replaceChildren();
     $('coopStall').replaceChildren();
@@ -1087,21 +1175,35 @@ function coopMessages(list) {
       coopDay = m.day;
       coopStallName = E.STALLS[E.stallOf(m.stall)]?.name ?? null;
       if (page === 'coop') renderRoom();
-    } else if (m.t === 'start') startCoopShift(m.spec);
-    else if (m.t === 'frames' && run?.coop) {
-      run.coop.incoming.push(...m.actions);
-      run.coop.upTo = Math.max(run.coop.upTo, m.upTo);
-      run.coop.heard = performance.now();
+    } else if (m.t === 'start') {
+      // (on the party page: straight in; anywhere else: asked)
+      if (page === 'coop') startCoopShift(m.spec);
+      else partyInvite(m.spec);
+    } else if (m.t === 'lobby') {
+      // (the leader left the shift: it ends here too, and the party goes on)
+      closeDialog('partyInvite');
+      if (inPartyShift() && run.coop.role === 'guest') {
+        coopPage();
+        coopNote('The leader left that shift, so it ended. Your party is still here.', true);
+      }
+    } else if (m.t === 'frames') {
+      if (lateJoin) lateJoin.buffer.push(m);
+      else if (run?.coop) takeFrames(m);
     }
   }
+  renderPartyBar();
 }
 
 function coopInfo() {
   if (page === 'coop') renderRoom();
   if (run?.coop) renderTeam();
+  renderPartyBar();
 }
 
 function coopClosed(reason) {
+  forgetParty();
+  closeDialog('partyInvite');
+  renderPartyBar();
   if (page === 'shift' && shift?.phase === 'running') {
     coopPage();
     coopNote(reason || 'The stall has closed.', true);
@@ -1491,7 +1593,7 @@ async function goFullscreen() {
 
 function playing() {
   if (run?.coop?.role === 'guest') return Boolean(shift?.phase === 'running' && !document.hidden); // (the host keeps time)
-  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !$('howTo').open && !document.hidden;
+  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !$('howTo').open && !$('partyInvite').open && !document.hidden;
 }
 
 function tutorialWaiting() {
@@ -2943,8 +3045,20 @@ $('coopGo').addEventListener('click', coopGo);
 $('coopLeave').addEventListener('click', async () => {
   stopListening?.();
   await Co.leave();
+  forgetParty();
+  renderPartyBar();
   coopPage();
 });
+$('partyOpen').addEventListener('click', () => {
+  const room = Co.current();
+  if (room?.state === 'playing' && room.seat !== 0 && !inPartyShift()) joinPartyShift();
+  else coopPage();
+});
+$('inviteJoin').addEventListener('click', () => {
+  closeDialog('partyInvite');
+  joinPartyShift();
+});
+$('inviteLater').addEventListener('click', () => closeDialog('partyInvite'));
 $('coopBack').addEventListener('click', () => home());
 $('coopDay').addEventListener('change', coopPickSent);
 $('coopStall').addEventListener('change', () => { coopDays(); coopPickSent(); });
@@ -3199,6 +3313,29 @@ try {
 cloudCheck();
 
 sendStat({ event: 'open', level: Math.max(1, Math.min(99999, save.day)), theme }); // 📊 (anonymous; see stats.mjs)
+// 👫 back in the party this phone was in (same seat): into its shift if one is on (a friend reloading mid-shift); the
+// leader's own shift was lost with the reload, so it's ended for everyone
+const party = savedParty();
+if (party) {
+  Co.resume(party).then(room => {
+    stopListening?.();
+    stopListening = partyListeners();
+    renderPartyBar();
+    if (page === 'coop') renderRoom();
+    if (room.state === 'playing') {
+      if (room.seat === 0) {
+        Co.send({ t: 'lobby' });
+        room.state = 'lobby';
+        renderPartyBar();
+      } else joinPartyShift();
+    }
+  }).catch(error => {
+    if (error.status === 404 || error.status === 403) {
+      forgetParty();
+      banner('Your party has closed.');
+    }
+  });
+}
 const roomLink = new URL(location.href).searchParams.get('room');
 if (challenge) prepare(challenge.mode, challenge.spec.day, challenge);
 else if (roomLink && /^[A-Za-z0-9]{5}$/.test(roomLink)) coopPage(roomLink.toUpperCase());
