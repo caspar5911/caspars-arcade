@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '13555efe86f0b3ffc5c03dc66112cb6c993879b164b6860ef54634e81df3bfa9');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'c0a5205e53a7ee3f951676b839303a29b89bb183065d0a36a4d691616e91401e');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -677,4 +677,27 @@ test('the menu of the day: small story menus with every dish on its debut day; t
   const today = servedMenu(daily('2026-12-01').spec);
   assert.deepEqual(createShift(daily('2026-12-01').spec).kitchen, kitchenOf(today));
   for (const p of schedule(daily('2026-12-01').spec)) assert.ok(p.order.every(d => today.includes(d)));
+});
+
+test('a stall\'s equipment and boosts: they help at a stall, and never in the Daily Rush or Speed Run', async () => {
+  const { upgradesFor, daily, speedRun, BOOSTS } = await import('../games/hawker-rush/public/engine.mjs');
+  // equipment: the stall's stoves faster, slower to burn; cai fan (no stoves): more patient customers
+  const plain = createShift({ day: 5, seed: 'g', stall: 'ckt' }), geared = createShift({ day: 5, seed: 'g', stall: 'ckt', upgrades: { gear: 3 } });
+  assert.deepEqual(geared.upgrades, { gear: 3 });
+  const cf = schedule({ day: 5, seed: 'g', stall: 'caifan' }), cf3 = schedule({ day: 5, seed: 'g', stall: 'caifan', upgrades: { gear: 3 } });
+  assert.ok(cf3.every((p, i) => Math.abs(p.patience / cf[i].patience - 1.18) < .01));
+  assert.ok(plain.arrivals.every((p, i) => p.patience === geared.arrivals[i].patience));   // (ckt: its stoves, not patience)
+  // boosts: one shift's help
+  const calm = schedule({ day: 5, seed: 'g', stall: 'laksa', upgrades: { calm: 1 } }), base = schedule({ day: 5, seed: 'g', stall: 'laksa' });
+  assert.ok(calm.every((p, i) => Math.abs(p.patience / base[i].patience - 1.25) < .01));
+  assert.equal(createShift({ day: 5, seed: 'g', stall: 'laksa', upgrades: { spot: 1 } }).prep.length, createShift({ day: 5, seed: 'g', stall: 'laksa' }).prep.length + 1);
+  assert.deepEqual(Object.keys(BOOSTS), ['calm', 'lucky', 'spot']);
+  // never without a stall: the Daily Rush and Speed Run the same for everyone
+  const extra = { gear: 3, calm: 1, lucky: 1, spot: 1 };
+  for (const spec of [daily('2026-12-02').spec, speedRun(new Date(Date.UTC(2026, 11, 2))).spec]) {
+    const a = createShift(spec), b = createShift({ ...spec, upgrades: extra });
+    assert.deepEqual(b.upgrades, {});
+    assert.equal(JSON.stringify(a), JSON.stringify(b));
+  }
+  assert.deepEqual(upgradesFor({ fan: 2, ...extra }, null), { fan: 2 });
 });
