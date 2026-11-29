@@ -1823,16 +1823,50 @@ function setScreen(pref, remember = true) {
     } catch {
       // (just for this visit)
     }
-    if (page === 'shift' && (document.fullscreenElement || installed())) lockScreen(); // (from the pause card; menus stay upright)
+    if (page === 'shift' && (fsElement() || installed())) lockScreen(); // (from the pause card; menus stay upright)
   }
   if (page === 'shift') requestAnimationFrame(placeWall);
 }
 
-/** On phones: go full screen (held the chosen way) when a shift starts, where the browser allows it; iPhones don't. */
-async function goFullscreen() {
-  if (!matchMedia('(pointer: coarse)').matches) return;
+// 📱 Full screen, in every browser that has it: the standard way, or Safari's older one (iPads before iPadOS 16.4).
+// iPhones have neither (Apple allows it only for videos): there, the way is Add to Home Screen.
+const fsElement = () => document.fullscreenElement ?? document.webkitFullscreenElement ?? null;
+const fsAvailable = () => Boolean((document.fullscreenEnabled || document.webkitFullscreenEnabled) &&
+  (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen));
+/** Ask for full screen at once (Safari only allows it straight from a tap, before anything else is awaited). */
+function fsEnter() {
+  const el = document.documentElement;
   try {
-    if (!document.fullscreenElement && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    return Promise.resolve(el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen?.());
+  } catch (error) {
+    return Promise.reject(error);
+  }
+}
+const fsExit = () => Promise.resolve(document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen?.()).catch(() => {});
+const FS_TIP_KEY = 'hawker-rush-fs-tip';
+
+/** On phones: go full screen (held the chosen way) when a shift starts, where the browser allows it. Where it can't
+ * (iPhones), the first time: how to play full screen by adding it to the home screen. */
+async function goFullscreen() {
+  if (!matchMedia('(pointer: coarse)').matches || installed() || fsElement()) return;
+  if (!fsAvailable()) {
+    // (once: in a solo shift it pauses for it; never over a co-op shift, which can't wait for one cook)
+    setTimeout(() => {
+      if (page === 'shift' && run?.coop) return;
+      try {
+        if (localStorage.getItem(FS_TIP_KEY) === '1') return;
+        localStorage.setItem(FS_TIP_KEY, '1');
+      } catch {
+        return; // (no memory: don't keep asking)
+      }
+      if (page === 'shift' && shift?.phase === 'running') pause();
+      openDialog('fsTip');
+    }, 600);
+    return;
+  }
+  const asked = fsEnter(); // (first, while it's still the tap)
+  try {
+    await asked;
   } catch {
     // (not allowed here)
   }
@@ -3076,6 +3110,7 @@ for (const el of [$('shift'), document.querySelector('.hud')]) {
 }
 window.visualViewport?.addEventListener('resize', measureScreen);
 document.addEventListener('fullscreenchange', () => setTimeout(measureScreen, 150));
+document.addEventListener('webkitfullscreenchange', () => setTimeout(measureScreen, 150));
 measureScreen();
 // 📊 the game closed mid-shift (the tab, or the app swiped away): counted as a shift left part-way
 addEventListener('pagehide', () => {
@@ -3273,9 +3308,9 @@ $('openCoop').addEventListener('click', () => coopPage());
 // ⛶ full screen: on Android (and computers) straight away, and sideways on phones; on iPhone, how to install it
 // (opened from the home screen: already full screen. Note: page full screen also reports display-mode fullscreen)
 const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ||
-  (matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement);
+  (matchMedia('(display-mode: fullscreen)').matches && !fsElement());
 function showFullscreen() {
-  const on = Boolean(document.fullscreenElement);
+  const on = Boolean(fsElement());
   $('fullscreen').hidden = installed();
   $('fullscreen').setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
   $('fullscreen').innerHTML = on
@@ -3284,20 +3319,22 @@ function showFullscreen() {
 }
 $('fullscreen').addEventListener('click', async () => {
   F.unlock();
-  if (document.fullscreenElement) {
-    await document.exitFullscreen().catch(() => {});
-  } else if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+  if (fsElement()) {
+    await fsExit();
+  } else if (fsAvailable()) {
+    const asked = fsEnter(); // (straight from the tap: Safari wants that)
     try {
-      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      await asked;
       await lockScreen();
     } catch {
-      // (refused: nothing changes)
+      openDialog('fsTip'); // (refused: the other way to play full screen, rather than nothing happening)
     }
   } else openDialog('fsTip');
   showFullscreen();
 });
 $('fsTipClose').addEventListener('click', () => closeDialog('fsTip'));
 document.addEventListener('fullscreenchange', showFullscreen);
+document.addEventListener('webkitfullscreenchange', showFullscreen);
 showFullscreen();
 $('startShift').addEventListener('click', goFullscreen);
 $('coopGo').addEventListener('click', goFullscreen);
