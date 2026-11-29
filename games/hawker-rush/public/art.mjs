@@ -22,6 +22,7 @@ export function cup(has = [], size = 60) {
   const level = drink ? 20 : milk || evap ? 46 : 60; // (milk alone: a little at the bottom)
   const liquid = fill
     ? `<path d="M13 ${level} L47 ${level} L44 52 Q30 56 16 52 Z" fill="${fill}"/>` +
+      (drink ? '' : `<path d="M13.4 ${level} Q30 ${level + 4} 46.6 ${level}" fill="none" stroke="${milk ? '#c9b07a' : '#cdbfa6'}" stroke-width="1.6"/>`) +
       (milk && drink ? `<path d="M16 50 Q30 54 44 50 L44 52 Q30 56 16 52 Z" fill="#f4ead3" opacity=".7"/>` : '') +
       (evap && drink ? `<path d="M17 ${level + 4} q6 -3 12 0 t12 0" fill="none" stroke="#fbf6ec" stroke-width="2.2" opacity=".75"/>` : '') +
       (drink === 'yuan' ? `<path d="M15 ${level + 9} q8 -6 15 0 t15 -1" fill="none" stroke="${milk ? '#e0a066' : '#c96a26'}" stroke-width="5" stroke-linecap="round" opacity=".9"/><path d="M17 ${level + 20} q7 -5 13 0 t13 0" fill="none" stroke="${milk ? '#e0a066' : '#c96a26'}" stroke-width="4" stroke-linecap="round" opacity=".8"/>` : '')
@@ -90,6 +91,11 @@ export function bowl(has = []) {
     food += `<g fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"><path d="M12 29 q4 -6 8 0 t8 0 t8 0 t8 0 t6 0"/><path d="M14 25 q4 -6 8 0 t8 0 t8 0 t8 0"/><path d="M19 21 q4 -5 8 0 t8 0 t7 0"/></g>`;
   }
   // toppings
+  if (on('eggs')) {
+    const y = on('noodles') ? 19 : 25; // (on top of the noodles, or alone in the bowl)
+    food += `<ellipse cx="23" cy="${y}" rx="9" ry="6" fill="#fffdf4"/><circle cx="23" cy="${y}" r="3.6" fill="#f6b21b"/>` +
+      `<ellipse cx="37" cy="${y + 1}" rx="9" ry="6" fill="#fffdf4"/><circle cx="37" cy="${y + 1}" r="3.6" fill="#f6b21b"/>`;
+  }
   if (on('scallion')) food += '<g fill="none" stroke="#5cb85c" stroke-width="1.6">' + [[20, 28], [27, 30], [36, 28], [42, 30], [31, 26]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join('') + '</g>';
   if (on('tofu')) food += [[23, 26], [33, 27]].map(([x, y]) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="7" rx="1.5" fill="#fffdf2" stroke="#e2d9bd"/>`).join('');
   if (on('mince')) food += '<g fill="#9a5a34" stroke="#6a3a1c" stroke-width=".6">' + [[22, 20], [26, 18], [30, 21], [25, 23], [33, 19], [20, 24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2"/>`).join('') + '</g>';
@@ -99,14 +105,12 @@ export function bowl(has = []) {
   if (on('mushroom')) food += [[38, 19], [44, 23]].map(([x, y]) => `<path d="M${x - 5} ${y} q5 -7 10 0 Z" fill="#8a5a36" stroke="#5a361c"/><rect x="${x - 1.5}" y="${y}" width="3" height="3.5" fill="#efe2c8"/>`).join('');
   if (on('fish')) food += [[18, 21], [26, 19]].map(([x, y]) => `<path d="M${x - 5} ${y + 2} q5 -6 11 -1 q-5 3 -11 1 Z" fill="#fbf7ef" stroke="#d9cfbf"/>`).join('');
   if (on('driedChilli')) food += [[16, 25], [43, 26], [30, 17]].map(([x, y]) => `<path d="M${x - 4} ${y} q4 -3 8 0 q-4 2 -8 0 Z" fill="#a81c12" stroke="#6a0e08" stroke-width=".7"/>`).join('');
-  if (on('peppercorn')) food += '<g fill="#7a2a18">' + [[20, 27], [24, 25], [37, 24], [40, 27], [28, 28], [33, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3"/>`).join('') + '</g>';
-  if (on('eggs')) {
-    const y = on('noodles') ? 19 : 25; // (on top of the noodles, or alone in the bowl)
-    food += `<ellipse cx="23" cy="${y}" rx="9" ry="6" fill="#fffdf4"/><circle cx="23" cy="${y}" r="3.6" fill="#f6b21b"/>` +
-      `<ellipse cx="37" cy="${y + 1}" rx="9" ry="6" fill="#fffdf4"/><circle cx="37" cy="${y + 1}" r="3.6" fill="#f6b21b"/>`;
-  }
+  if (on('peppercorn')) food += '<g fill="#7a2a18">' + [[20, 27], [24, 25], [37, 24], [40, 27], [28, 28], [33, 22], [15, 28]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.7"/>`).join('') + '</g>';
   if (on('soy')) food += '<path d="M15 28 q15 6 30 0 q-15 4 -30 0" fill="#3a2414" opacity=".85"/>';
-  if (on('pepper')) food += '<g fill="#2b2b2b">' + [[20, 24], [26, 22], [35, 25], [39, 23], [30, 27]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".9"/>`).join('') + '</g>';
+  if (on('pepper')) { // (sprinkled over the eggs, or into the empty bowl)
+    const dy = on('eggs') ? 0 : 9;
+    food += '<g fill="#2b2b2b">' + [[20, 24], [26, 22], [35, 25], [39, 23], [30, 27], [16, 27], [43, 27], [31, 21]].map(([x, y]) => `<circle cx="${x}" cy="${y + dy}" r="1.3"/>`).join('') + '</g>';
+  }
   // (the bowl first, then what's in it, sitting on top)
   return svg(60, 60,
     '<path d="M6 30 Q30 30 54 30 Q52 52 30 54 Q8 52 6 30 Z" fill="#eaf3fb" stroke="#7fa8cc" stroke-width="2"/>' +
@@ -116,23 +120,35 @@ export function bowl(has = []) {
 /** A tall glass: lime juice, bandung, sugarcane, bubble tea... (the liquid's colour from what's in it), ice and pearls. */
 export function glass(has = []) {
   const on = i => has.includes(i);
+  // the drink itself (its colour from what's in it); every ingredient also leaves its own mark, so each add shows
   let fill = '';
-  if (on('cane')) fill = on('lime') ? '#d3ea8e' : '#dfe4a2';
+  if (on('cane')) fill = on('lime') ? '#cfe37c' : '#e2e49a';
   else if (on('milkTea')) fill = '#c99a6b';
   else if (on('rose')) fill = on('freshMilk') ? '#ffb3c9' : '#ff6f9a';
   else if (on('freshMilk')) fill = '#fbf6ee';
-  else if (on('lime')) fill = '#d9f0a5';
-  else if (on('syrup')) fill = '#fff3cc';
+  else if (on('lime')) fill = '#c6e97c';
   else if (on('brownSugar')) fill = '#9a5a2a';
-  let body = fill ? `<path d="M17.4 16 L42.6 16 L40.6 53 Q30 56 19.4 53 Z" fill="${fill}"/>` : '';
+  const top = fill ? 16 : 40; // (syrup alone: a layer at the bottom)
+  let body = fill ? `<path d="M17.4 16 L42.6 16 L40.6 53 Q30 56 19.4 53 Z" fill="${fill}"/>` +
+    `<path d="M17.6 16.5 Q30 20 42.4 16.5" fill="none" stroke="${mix(fill, '#6a4a2a', .28)}" stroke-width="1.6" opacity=".8"/>` : '';
+  // syrup: a golden layer sinking to the bottom (the lime juice's sweetness)
+  if (on('syrup')) body += `<path d="M18.9 ${Math.max(top, 41)} Q30 ${Math.max(top, 41) + 3} 41.3 ${Math.max(top, 41)} L40.6 53 Q30 56 19.4 53 Z" fill="#f4b223" opacity=".92"/>` +
+    `<path d="M20 ${Math.max(top, 41) + 1.5} Q30 ${Math.max(top, 41) + 4.5} 40 ${Math.max(top, 41) + 1.5}" fill="none" stroke="#ffe08a" stroke-width="1.4" opacity=".9"/>`;
   if (on('brownSugar') && fill !== '#9a5a2a') body += '<g fill="none" stroke="#7a4320" stroke-width="3" opacity=".85" stroke-linecap="round"><path d="M19 22 q6 6 12 2 t10 2"/><path d="M19 34 q7 5 13 1 t9 3"/></g>';
+  // fresh milk: a creamy swirl through whatever it's poured into
+  if (on('freshMilk') && fill !== '#fbf6ee') body += '<path d="M20 30 q5 -4 10 0 t10 0" fill="none" stroke="#fffaf2" stroke-width="2.6" stroke-linecap="round" opacity=".85"/>';
+  if (on('freshMilk') && fill === '#fbf6ee') body += '<path d="M20 30 q5 -4 10 0 t10 0" fill="none" stroke="#e8dcc8" stroke-width="1.6" stroke-linecap="round"/>';
+  // sugarcane: fresh from the press, with a froth on top
+  if (on('cane')) body += '<path d="M17.4 16 L42.6 16 L42.3 21 Q30 23 17.7 21 Z" fill="#f7f6d6"/><g fill="#ffffff" stroke="#dfe0b0" stroke-width=".6">' +
+    [[21, 18.5, 1.8], [26, 19.5, 1.4], [31, 18.4, 2], [36, 19.6, 1.5], [40, 18.6, 1.3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('') + '</g>';
   if (on('pearls')) body += '<g fill="#2b1a14">' + [[23, 50], [29, 51], [35, 50], [26, 46], [32, 46], [38, 46], [21, 46], [29, 42], [35, 42]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6"/>`).join('') + '</g>';
-  if (on('cubes')) body += '<rect x="21" y="18" width="9" height="9" rx="2" fill="#e8f8ff" stroke="#9fd8ef" opacity=".95" transform="rotate(-12 25 22)"/><rect x="31" y="20" width="9" height="9" rx="2" fill="#e8f8ff" stroke="#9fd8ef" opacity=".95" transform="rotate(10 35 24)"/>';
+  if (on('cubes')) body += '<rect x="21" y="23" width="9" height="9" rx="2" fill="#e8f8ff" stroke="#7fc6e6" opacity=".95" transform="rotate(-12 25 27)"/><rect x="31" y="25" width="9" height="9" rx="2" fill="#e8f8ff" stroke="#7fc6e6" opacity=".95" transform="rotate(10 35 29)"/>';
   const straw = on('pearls') ? '<path d="M37 2 L31 46" stroke="#ff7aa8" stroke-width="5" stroke-linecap="round"/>'
     : fill && on('cubes') ? '<path d="M38 3 L33 40" stroke="#7fd0ff" stroke-width="2.6" stroke-linecap="round"/>' : '';
   const lime = on('lime') ? '<circle cx="44" cy="11" r="7" fill="#9bd04a" stroke="#5b8f1c" stroke-width="1.5"/><circle cx="44" cy="11" r="4.6" fill="#d9f0a5"/><path d="M44 6.4 v9.2 M39.4 11 h9.2" stroke="#9bd04a" stroke-width="1"/>' : '';
   return svg(60, 60, straw + body +
-    '<path d="M16 8 L44 8 L41 54 Q30 57 19 54 Z" fill="#ffffff22" stroke="#eef7fb" stroke-width="2.5" stroke-linejoin="round"/>' + lime, 'food');
+    '<path d="M16 8 L44 8 L41 54 Q30 57 19 54 Z" fill="#ffffff22" stroke="#eef7fb" stroke-width="2.5" stroke-linejoin="round"/>' +
+    '<path d="M16 8 L44 8 L41 54 Q30 57 19 54 Z" fill="none" stroke="#9fc3d6" stroke-width=".8" stroke-linejoin="round" opacity=".7"/>' + lime, 'food');
 }
 
 /** A bowl of shaved ice (ice kachang, chendol): the snowy mound and what goes over it. */
@@ -140,9 +156,12 @@ export function icebowl(has = []) {
   const on = i => has.includes(i);
   const ice = on('shaved');
   let food = '';
-  if (on('coconut')) food += '<ellipse cx="30" cy="35" rx="21" ry="4" fill="#fffaf0" stroke="#eee2c8"/>';
   if (ice) food += '<path d="M10 35 Q12 9 30 8 Q48 9 50 35 Z" fill="#f4fbff" stroke="#cfe6f2" stroke-width="1.5"/><g fill="#ffffff"><circle cx="22" cy="20" r="1.4"/><circle cx="37" cy="17" r="1.2"/></g>';
   const top = ice ? 0 : 22; // (no ice yet: the toppings sit in the bowl)
+  // coconut milk: poured over, pooling round the foot of the ice (or in the bowl)
+  if (on('coconut')) food += ice
+    ? '<path d="M8 35 Q10 27 18 29 Q24 25 30 29 Q37 25 42 29 Q50 27 52 35 Z" fill="#fffaf0" stroke="#d9c9a0" stroke-width="1.2"/><path d="M19 29 q1 4 0 6 M36 28 q1 4 0 7" stroke="#fffaf0" stroke-width="2.4" stroke-linecap="round"/>'
+    : '<ellipse cx="30" cy="35" rx="21" ry="4.5" fill="#fffaf0" stroke="#c9b68a" stroke-width="1.2"/>';
   if (on('colourSyrup')) food += ice
     ? '<path d="M14 30 Q18 14 26 10" stroke="#ff5a7a" stroke-width="5" fill="none" stroke-linecap="round" opacity=".85"/><path d="M30 9 Q36 18 34 32" stroke="#4fc87a" stroke-width="5" fill="none" stroke-linecap="round" opacity=".85"/><path d="M40 13 Q46 22 46 32" stroke="#ffd23f" stroke-width="5" fill="none" stroke-linecap="round" opacity=".85"/>'
     : '<ellipse cx="30" cy="34" rx="16" ry="3" fill="#ff7a9a"/>';
@@ -150,7 +169,8 @@ export function icebowl(has = []) {
   if (on('beans')) food += '<g fill="#7a1f24">' + [[16, 33], [20, 31], [41, 32], [44, 30], [25, 34]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="2.2" ry="1.6"/>`).join('') + '</g>';
   if (on('corn')) food += '<g fill="#ffd23f" stroke="#d9a400" stroke-width=".6">' + [[24, 14], [30, 12], [36, 15], [27, 18], [33, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y + top}" r="2"/>`).join('') + '</g>';
   if (on('gula')) food += `<path d="M18 ${16 + top} q6 4 12 0 t12 0" stroke="#7a3e14" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M28 ${17 + top} v6" stroke="#7a3e14" stroke-width="2.4" stroke-linecap="round"/>`;
-  if (on('sweetMilk')) food += `<path d="M17 ${22 + top} q7 -5 13 0 t13 0" stroke="#fffdf4" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+  if (on('sweetMilk')) food += `<g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M15 ${22 + top} q4 -6 8 0 t8 0 t8 0 t7 0" stroke="#c9a654" stroke-width="4.2"/>` +
+    `<path d="M15 ${22 + top} q4 -6 8 0 t8 0 t8 0 t7 0" stroke="#fff1c2" stroke-width="2.6"/></g>`;
   return svg(60, 60,
     '<path d="M6 34 Q30 34 54 34 Q50 52 30 53 Q10 52 6 34 Z" fill="#ffe3ec" stroke="#e58aa8" stroke-width="2"/>' +
     '<rect x="22" y="52" width="16" height="4" rx="2" fill="#e58aa8"/>' + food, 'food');
@@ -170,7 +190,7 @@ export function kwayteow(has = [], cooked = false, colour = null) {
   if (sauced && !cooked && !colour) food += '<path d="M16 30 q8 5 14 -1 t14 2" stroke="#3a1c0a" stroke-width="2.4" fill="none" opacity=".85"/>';
   if (on('eggK')) food += cooked || colour ? '<g fill="#ffd54a">' + [[22, 30], [36, 36], [30, 24]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3.4" ry="2.2"/>`).join('') + '</g>'
     : '<ellipse cx="38" cy="29" rx="7" ry="5" fill="#fff" stroke="#eee"/><circle cx="38" cy="29" r="3" fill="#f6b21b"/>';
-  if (on('sprouts')) food += '<g stroke="#fbfbf0" stroke-width="1.8" stroke-linecap="round">' + [[14, 36, 8, -3], [40, 40, 7, 2], [24, 22, 7, 3], [44, 30, 6, -2]].map(([x, y, w, d]) => `<path d="M${x} ${y} l${w} ${d}"/>`).join('') + '</g>';
+  if (on('sprouts')) food += '<g stroke="#fbfbf0" stroke-width="2.4" stroke-linecap="round">' + [[14, 36, 8, -3], [40, 40, 7, 2], [24, 22, 7, 3], [44, 30, 6, -2], [30, 44, 7, -2], [10, 30, 6, 2]].map(([x, y, w, d]) => `<path d="M${x} ${y} l${w} ${d}"/>`).join('') + '</g>';
   if (on('cockles')) food += '<g fill="#a9673a" stroke="#6a3a1c" stroke-width=".8">' + [[19, 38], [33, 41], [45, 35]].map(([x, y]) => `<path d="M${x - 3} ${y} q3 -5 6 0 Z"/>`).join('') + '</g>';
   if (on('sausage')) food += '<g fill="#c0392b" stroke="#7a1a10" stroke-width=".8">' + [[26, 34], [40, 26], [18, 28]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3" ry="2.4"/>`).join('') + '</g>';
   if (on('prawn')) food += '<g fill="none" stroke="#ff8a6a" stroke-width="3" stroke-linecap="round">' + [[28, 40], [44, 24]].map(([x, y]) => `<path d="M${x} ${y} a4 4 0 1 1 4 4"/>`).join('') + '</g>';
@@ -187,7 +207,7 @@ export function carrotcake(has = [], cooked = false, colour = null) {
     `<rect x="${x - 4.5}" y="${y - 4.5}" width="9" height="9" rx="${fried ? 3 : 1.5}" fill="${c}" stroke="${fried ? '#8a5a26' : '#d8cfb8'}" stroke-width="1.2" transform="rotate(${(k % 3 - 1) * 9} ${x} ${y})"/>`).join('');
   if (on('eggC')) food += fried ? '<g fill="#ffd54a" opacity=".95">' + [[22, 31], [38, 37], [30, 42]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4" ry="2.4"/>`).join('') + '</g>'
     : '<ellipse cx="44" cy="27" rx="7" ry="5" fill="#fff" stroke="#eee"/><circle cx="44" cy="27" r="3" fill="#f6b21b"/>';
-  if (on('radish')) food += '<g fill="#a5692a">' + [[20, 28], [34, 27], [28, 36], [40, 33], [16, 38]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2.6" height="2" rx=".5"/>`).join('') + '</g>';
+  if (on('radish')) food += '<g fill="#a5692a">' + [[20, 28], [34, 27], [28, 36], [40, 33], [16, 38]].map(([x, y]) => `<rect x="${x}" y="${y}" width="3.2" height="2.6" rx=".6"/>`).join('') + '</g>';
   if (on('sweetSauce') && !fried) food += '<path d="M14 40 q8 -6 16 0 t14 -2" stroke="#3a1c0a" stroke-width="2.4" fill="none"/>';
   if (on('chilliC')) food += '<g fill="#e0321f">' + [[24, 33], [31, 39], [37, 30], [19, 36]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3"/>`).join('') + '</g>';
   if (cooked && !colour) food += '<path d="M26 22 l2 -3 M36 24 l1 -3" stroke="#5cb85c" stroke-width="1.8" stroke-linecap="round"/>';
@@ -265,7 +285,8 @@ export function dough(has = [], cooked = false, colour = null) {
     (onion ? '<g stroke="#b05aa8" stroke-width="1.8" fill="none">' + [[18, 40], [40, 36], [24, 44]].map(([x, y]) => `<path d="M${x} ${y} q2.5 -3 5 0"/>`).join('') + '</g>' : '') +
     (mutton ? '<g fill="#8a3a2a" stroke="#5a2216" stroke-width=".6">' + [[20, 35], [26, 41], [39, 41], [43, 37]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.3"/>`).join('') + '</g>' : '') +
     (cheese ? '<rect x="22" y="33" width="14" height="8" rx="1.5" fill="#ffd23f" stroke="#e0a800" transform="rotate(-8 29 37)"/>' : '') +
-    (sugar ? '<ellipse cx="30" cy="37" rx="10" ry="4" fill="#ffffff" stroke="#e6e0d0"/>' : ''), 'food');
+    (sugar ? '<path d="M18 40 Q22 31 30 30 Q38 31 42 40 Z" fill="#ffffff" stroke="#c9c0aa" stroke-width="1.2"/><g fill="#dfe8f0">' +
+      [[25, 36], [31, 34], [36, 37], [28, 38.5]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" rx=".4" transform="rotate(20 ${x} ${y})"/>`).join('') + '</g>' : ''), 'food');
 }
 
 // a finished dish smiles (so you can see at a glance it's done)
