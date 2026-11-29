@@ -23,10 +23,10 @@ const KINDS = [
 ];
 export const ALL_DONE_BONUS = 25;
 
-/** The day's three missions (deterministic for the date and how far the player has got). */
-export function dailyMissions(date, day) {
+/** The day's three missions (deterministic for the date, and how far the player has got at their stall). */
+export function dailyMissions(date, day, stall = null) {
   const reach = Math.max(1, Math.min(DAYS, day));
-  const menu = menuFor(reach);
+  const menu = menuFor(reach, stall);
   const pool = KINDS.filter(k => reach >= (k.from ?? 1));
   const picks = [];
   let r = hash('missions:' + date);
@@ -43,9 +43,9 @@ export function dailyMissions(date, day) {
 }
 
 /** Today's missions in the save (kept for the day; a clock wound back keeps what's there). */
-export function missionsFor(saved, date, day) {
+export function missionsFor(saved, date, day, stall = null) {
   if (saved && typeof saved.date === 'string' && saved.date >= date && Array.isArray(saved.list)) return saved;
-  return { date, list: dailyMissions(date, day), bonus: false };
+  return { date, list: dailyMissions(date, day, stall), bonus: false };
 }
 
 /**

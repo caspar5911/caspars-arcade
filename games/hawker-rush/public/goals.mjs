@@ -1,6 +1,6 @@
 // 🎯 A bonus goal for every story day: something to chase besides the stars. Its reward goes to your wallet the first
 // time you manage it (solo or with friends). Daily Rush and Speed Run have none (their scores are leaderboard scores).
-import { DAYS, DISHES, endless } from './engine.mjs';
+import { DAYS, DISHES, STALLS, endless, newOn, stallOf } from './engine.mjs';
 
 const TABLE = {
   1: { kind: 'dish', dish: 'kopi', n: 5 },
@@ -23,15 +23,25 @@ const TABLE = {
 const ENDLESS = [{ kind: 'combo', n: 10 }, { kind: 'noBurn' }, { kind: 'perfect', n: 8 }, { kind: 'dish', dish: 'special', n: 4 },
   { kind: 'noLeave' }, { kind: 'tips', n: 40 }, { kind: 'early' }, { kind: 'dish', dish: 'special', n: 5 }];
 
-/** The day's bonus goal: { kind, n?, dish?, text, reward }. */
-export function bonusGoal(day) {
-  const far = endless(day);
-  let goal = TABLE[day] ?? ENDLESS[(day - DAYS - 1) % ENDLESS.length];
+// (each stall's story: the same rhythm, its own dishes. 'new' is the dish that joined the menu that day)
+const STALL_TABLE = {
+  1: { kind: 'dish', dish: 'new', n: 5 }, 2: { kind: 'dish', dish: 'new', n: 3 }, 3: { kind: 'dish', dish: 'new', n: 3 },
+  4: { kind: 'noBurn' }, 5: { kind: 'combo', n: 5 }, 6: { kind: 'dish', dish: 'new', n: 3 }, 7: { kind: 'noLeave' },
+  8: { kind: 'dish', dish: 'new', n: 3 }, 9: { kind: 'perfect', n: 5 }, 10: { kind: 'tips', n: 25 }, 11: { kind: 'dish', dish: 'new', n: 3 },
+  12: { kind: 'combo', n: 8 }, 13: { kind: 'early' }, 14: { kind: 'noBurn' }, 15: { kind: 'noLeave' },
+};
+
+/** The day's bonus goal (at a stall, or in the mixed story): { kind, n?, dish?, text, reward }. */
+export function bonusGoal(day, stall = null) {
+  stall = stallOf(stall);
+  const far = endless(day, stall);
+  let goal = (stall ? STALL_TABLE : TABLE)[day] ?? ENDLESS[(day - DAYS - 1) % ENDLESS.length];
+  if (goal.dish === 'new') goal = { ...goal, dish: newOn(day, stall).at(-1) ?? Object.keys(STALLS[stall].menu)[0] };
   // (a festival night has no special: the whole menu is on, so it goes for a big combo instead)
   if (goal.dish === 'special') goal = far?.special.length ? { ...goal, dish: far.special[0] } : { kind: 'combo', n: 12 };
   const text = {
     dish: () => `Serve ${goal.n} ${DISHES[goal.dish].name}${/puff$/i.test(DISHES[goal.dish].name) ? 's' : ''}`,
-    noBurn: () => 'Burn nothing all shift',
+    noBurn: () => 'Nothing burnt or spoilt all shift',
     combo: () => `Reach a ×${goal.n} combo`,
     noLeave: () => 'Nobody leaves unhappy',
     perfect: () => `${goal.n} perfect (quick) serves`,

@@ -52,8 +52,11 @@
     <div class="hero">
       <div id="homeStall" class="home-stall" aria-hidden="true"></div>
       <h1 id="homeTitle">Hawker <em>Rush</em></h1>
-      <p class="intro">Brew kopi, toast kaya bread and serve the lunch crowd at your own hawker stall.</p>
+      <p class="intro">Run the stalls of your own hawker centre: kopi, bubble tea, prata, chicken rice, ban mian and char kway teow.</p>
     </div>
+    <h2 class="stall-head">Your stall</h2>
+    <div id="stallPick" class="stall-pick" role="group" aria-label="Your stall"></div>
+    <p id="stallWhat" class="stall-what"></p>
     <button id="play" class="big" type="button">Play day 1</button>
     <button id="openAccount" class="tile account-tile" type="button"><span aria-hidden="true" class="mode-icon">👤</span><span id="accountTileText">Sign in<small id="accountTileNote">Keep your progress on any phone</small></span></button>
     <div class="screen-pick" role="group" aria-label="Screen">
@@ -103,7 +106,7 @@
       <button id="openBoards" class="tile" type="button"><span aria-hidden="true" class="mode-icon">★</span><span>Leaderboards<small>Weekly and daily scores</small></span></button>
       <button id="openCollection" class="tile wide-tile" type="button"><span aria-hidden="true" class="mode-icon">🏆</span><span>Collection<small id="collectionNote">Dishes, customers and achievements</small></span></button>
     </div>
-    <h2>Story days</h2>
+    <h2 id="daysTitle">Story days</h2>
     <div id="days" class="days"></div>
     <h2>Endless streets</h2>
     <div class="street">
@@ -118,6 +121,7 @@
   </main>
 
   <section id="intro" class="page subpage" aria-labelledby="introTitle" hidden>
+    <p id="introStall" class="intro-stall" hidden></p>
     <h2 id="introTitle">Day 1</h2>
     <p id="introChallenge" class="challenge" hidden></p>
     <p id="introTip" class="intro"></p>
@@ -209,6 +213,8 @@
       <button id="coopShare" class="ghost" type="button">Send the code to friends</button>
       <ul id="coopPlayers" class="coop-players" aria-label="Cooks"></ul>
       <div id="coopHost">
+        <label class="field-label" for="coopStall">Which stall?</label>
+        <select id="coopStall" class="field"></select>
         <label class="field-label" for="coopDay">Which day?</label>
         <select id="coopDay" class="field"></select>
         <button id="coopGo" class="big" type="button">Start the shift</button>

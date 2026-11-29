@@ -24,7 +24,13 @@ const SHORT = { huat: 'Huat', meiling: 'Mei Ling', lily: 'Lily', siti: 'Siti', r
 /** What a customer is called at the counter: a regular by name, the critic, a group, or just who they are. */
 const nameOf_ = c => c.regular ? regulars[c.regular]?.name ?? people[c.who]
   : c.kind === 'critic' ? 'Food critic' : c.kind === 'group' ? 'Big group' : people[c.who];
-const ingredientLabels = { milk: 'Milk', soy: 'Soy', peanut: 'Peanut' };
+// (short names for the kitchen trays: about seven letters fit)
+const ingredientLabels = { milk: 'Milk', soy: 'Soy', peanut: 'Peanut', evap: 'Evap', pepper: 'Pepper', ginger: 'Ginger',
+  scallion: 'Onion', blackSauce: 'Black', mince: 'Mince', driedChilli: 'Chilli', fish: 'Fish', peppercorn: 'Sichuan',
+  anchovy: 'Ikan bilis', rose: 'Rose', freshMilk: 'Milk', milkTea: 'Milk tea', brownSugar: 'Brown', colourSyrup: 'Rainbow',
+  corn: 'Corn', beans: 'Beans', jelly: 'Jelly', coconut: 'Coconut', gula: 'Gula', sweetMilk: 'Milk', darkSauce: 'Dark',
+  sprouts: 'Sprouts', sausage: 'Sausage', prawn: 'Prawns', radish: 'Chai poh', sweetSauce: 'Sweet', chilliC: 'Chilli',
+  kwayteow: 'Noodles', carrotcake: 'Cake', icebowl: 'Ice bowl' };
 const cents = value => Math.round(value * 100);
 const money = value => '$' + (value % 1 ? value.toFixed(2) : value.toFixed(0));
 const duration = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
@@ -35,9 +41,10 @@ const TIPS = {
   critic: { icon: '📝', title: 'A food critic!', text: 'Critics are less patient. Serve them quickly for a glowing review (worth the dishes again). If they storm off, you lose $5.' },
   group: { icon: '👥', title: 'A big group', text: 'They order three dishes at once, wait a bit longer, and tip big.' },
   regular: { icon: '♥', title: 'A regular!', text: 'Regulars always order their favourite. Every visit you serve fills a heart: see them on the Collection page.' },
-  cookdish: { icon: '🔥', title: 'Cook it whole', text: 'This dish is built first, then cooked: tap it to send it to the wok or the griddle, then tap the cooker to take it out when it’s done.' },
+  cookdish: { icon: '🔥', title: 'Cook it whole', text: 'This dish is built first, then cooked: tap it to send it to its cooker, then tap the cooker to take it out when it’s done.' },
   flip: { icon: '🫓', title: 'Flip it!', text: 'Prata needs flipping halfway. When the griddle says Flip!, tap it, or it burns.' },
-  burnt: { icon: '💨', title: 'Burnt!', text: 'Food left on the fire too long burns. Tap the cooker to bin it, and keep an eye on the timers.' },
+  toss: { icon: '🥢', title: 'Toss it!', text: 'Kway teow needs a toss halfway. When the big wok says Toss!, tap it, or it burns.' },
+  burnt: { icon: '💨', title: 'Left too long!', text: 'Food left too long burns (and shaved ice melts, noodles go soggy). Tap the cooker to bin it, and keep an eye on the timers.' },
 };
 
 const starsText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
@@ -53,14 +60,9 @@ function loadSave() {
   } catch {
     raw = null;
   }
-  // V1 story days, wallet, and shop ownership carry over. V1 daily scores used different rules.
-  // (story days restart for first-version players: the dishes are all new, so they get the recipe cards and the guide)
+  // V1 wallet and shop ownership carry over. V1 daily scores used different rules.
+  // (the old mixed story, from before the stalls: only how far it got, so whoever passed its day 1 skips the kopi guide)
   const day = raw?.version === 2 ? boundedInt(raw?.day, 1, Number.MAX_SAFE_INTEGER - 1) : 1;
-  const best = {};
-  for (const [id, stars] of Object.entries(raw?.version === 2 ? raw?.best ?? {} : {})) {
-    // (any day: days cleared with friends can be ahead of your own progress)
-    if (/^[1-9]\d{0,5}$/.test(id)) best[id] = boundedInt(stars, 0, 3);
-  }
   const upgrades = {};
   for (const [id, upgrade] of Object.entries(E.UPGRADES)) {
     const level = boundedInt(raw?.upgrades?.[id], 0, upgrade.costs.length);
@@ -100,15 +102,26 @@ function loadSave() {
     const n = boundedInt(raw?.regulars?.[r.id], 0, REGULAR_HEARTS);
     if (n) regularHearts[r.id] = n;
   }
-  const goalsDone = {};
-  for (const [id, done] of Object.entries(raw?.goalsDone ?? {})) if (/^[1-9]\d{0,5}$/.test(id) && done === true) goalsDone[id] = true;
+  // 🏪 each stall's own story: its next day, best stars, and the bonus goals done. (The mixed story from before the
+  // stalls isn't carried over: its dishes are split between the stalls now, so everyone starts each stall at day 1.)
+  const stalls = {};
+  for (const id of Object.keys(E.STALLS)) {
+    const st = raw?.stalls?.[id];
+    const best = {}, goals = {};
+    for (const [d, stars] of Object.entries(st?.best ?? {})) {
+      if (/^[1-9]\d{0,5}$/.test(d) && boundedInt(stars, 0, 3) > 0) best[d] = boundedInt(stars, 0, 3);
+    }
+    for (const [d, done] of Object.entries(st?.goals ?? {})) if (/^[1-9]\d{0,5}$/.test(d) && done === true) goals[d] = true;
+    stalls[id] = { day: boundedInt(st?.day, 1, Number.MAX_SAFE_INTEGER - 1, 1), best, goals };
+  }
   const gift = /^\d{4}-\d{2}-\d{2}$/.test(raw?.gift?.last ?? '')
     ? { last: raw.gift.last, streak: boundedInt(raw.gift.streak, 1, 100000, 1) } : null;
   return {
-    version: 2, day, best, upgrades, decor, records, collection, achievements, goalsDone, gift, regulars: regularHearts, seen, missions,
+    version: 2, stalls, stall: E.stallOf(raw?.stall) ?? 'kopitiam', upgrades, decor, records, collection, achievements, gift,
+    regulars: regularHearts, seen, missions,
     xp: boundedInt(raw?.xp, 0, Number.MAX_SAFE_INTEGER),
     wallet: Number.isFinite(raw?.wallet) && raw.wallet > 0 ? raw.wallet : 0,
-    guided: raw?.guided === true || day > 1,
+    guided: raw?.guided === true || day > 1 || stalls.kopitiam.day > 1,
     nickname: typeof raw?.nickname === 'string' ? raw.nickname.slice(0, 16) : '',
     totals: Object.fromEntries(['served', 'shifts'].map(key => [
       key, boundedInt(raw?.totals?.[key], 0, Number.MAX_SAFE_INTEGER),
@@ -117,6 +130,18 @@ function loadSave() {
 }
 
 const save = loadSave();
+/** A stall's story: { day, best: {day: stars}, goals: {day: true} } (the chosen stall's, without an id). */
+const progOf = (id = save.stall) => save.stalls[E.stallOf(id) ?? save.stall];
+// (save.day, save.best and save.goalsDone: the chosen stall's, for the code that only ever means that one; not saved)
+Object.defineProperties(save, {
+  day: { get: () => progOf().day, set: value => { progOf().day = value; } },
+  best: { get: () => progOf().best },
+  goalsDone: { get: () => progOf().goals },
+});
+const STALL_IDS = Object.keys(E.STALLS);
+/** Open: the first stall, and each after it once the stall before has its day OPEN_AT cleared. */
+const stallOpen = id => STALL_IDS.indexOf(id) <= 0 || (progOf(STALL_IDS[STALL_IDS.indexOf(id) - 1]).best[E.OPEN_AT] ?? 0) > 0;
+const goalsCount = () => STALL_IDS.reduce((n, id) => n + Object.keys(progOf(id).goals).length, 0);
 let page = 'home';
 let pending = null;
 let run = null;
@@ -210,7 +235,7 @@ function stall(decor, w) {
 
 /** 🏪 The stall level and 📋 today's missions, on the home page. */
 function renderToday() {
-  const fresh = missionsFor(save.missions, localDay(), save.day);
+  const fresh = missionsFor(save.missions, localDay(), save.day, save.stall);
   if (fresh !== save.missions) {
     save.missions = fresh;
     persist();
@@ -282,24 +307,57 @@ function home({ focus = true } = {}) {
   adoptWhenSafe(); // (newer progress from another phone goes in here, never mid-shift)
   $('homeStall').innerHTML = stall(save.decor) +
     `<div class="home-portraits">${Art.person('auntie', 'happy')}${Art.cat('cheer', theme)}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
-  $('play').textContent = `Play day ${save.day}`;
+  renderStory();
   $('wallet').textContent = money(save.wallet);
   const today = E.daily();
   const dailyBest = save.records.daily[today.key];
   const speedBest = save.records.speed[activeKey('speed')];
   $('dailyBest').textContent = dailyBest === undefined ? 'A new shift every day' : `Best ${scoreText('daily', dailyBest)}`;
   $('speedBest').textContent = speedBest === undefined ? `Serve ${E.SPEED_CUSTOMERS} customers` : `Best ${scoreText('speed', speedBest)}`;
-  const grid = $('days');
-  grid.replaceChildren(...Array.from({ length: E.DAYS }, (_, index) => dayButton(index + 1)));
+  if (focus) focusHeading($('homeTitle'));
+}
+
+/** The chosen stall's part of the home page: the stalls, the Play button, its story days and its streets. */
+function renderStory() {
+  renderStalls();
+  $('play').textContent = `${E.STALLS[save.stall].icon} Play day ${save.day}`;
+  $('daysTitle').textContent = `${E.STALLS[save.stall].name}: story days`;
+  $('days').replaceChildren(...Array.from({ length: E.DAYS }, (_, index) => dayButton(index + 1)));
   streetPage = streetOf(Math.max(E.DAYS + 1, save.day));
   renderStreet();
-  if (focus) focusHeading($('homeTitle'));
+}
+
+/** 🏪 The stalls on the home page: pick one (its days, streets and Play button follow); the locked ones say what opens them. */
+function renderStalls() {
+  $('stallPick').replaceChildren(...STALL_IDS.map((id, k) => {
+    const st = E.STALLS[id], open = stallOpen(id), prog = progOf(id);
+    const stars = Object.values(prog.best).reduce((n, v) => n + v, 0);
+    const item = button('', 'stall-card' + (open ? '' : ' locked'));
+    item.setAttribute('aria-pressed', String(id === save.stall));
+    item.innerHTML = `<span class="stall-icon" aria-hidden="true">${open ? st.icon : '🔒'}</span><b>${st.name}</b>` +
+      `<small>${open ? `Day ${prog.day}${stars ? ` · ${stars}★` : ''}` : `Clear day ${E.OPEN_AT} at ${E.STALLS[STALL_IDS[k - 1]].name}`}</small>`;
+    item.setAttribute('aria-label', open ? `${st.name}, day ${prog.day}` : `${st.name}, locked: clear day ${E.OPEN_AT} at ${E.STALLS[STALL_IDS[k - 1]].name}`);
+    item.addEventListener('click', () => {
+      if (!open) {
+        F.sfx.nope();
+        banner(`🔒 Clear day ${E.OPEN_AT} at the ${E.STALLS[STALL_IDS[k - 1]].name} to open the ${st.name}`);
+        return;
+      }
+      if (id === save.stall) return;
+      save.stall = id;
+      persist();
+      F.sfx.ding();
+      renderStory();
+    });
+    return item;
+  }));
+  $('stallWhat').textContent = E.STALLS[save.stall].what;
 }
 
 function dayButton(day) {
   const unlocked = canPlay(save, day); // (a day cleared with friends can be played again, even ahead of your own progress)
   const stars = save.best[day] ?? 0;
-  const far = E.endless(day);
+  const far = E.endless(day, save.stall);
   const item = button('');
   item.disabled = !unlocked;
   item.classList.toggle('next', day === save.day);
@@ -319,7 +377,7 @@ const furthestStreet = () => streetOf(Math.max(E.DAYS + 1, save.day, ...Object.k
 function renderStreet() {
   streetPage = Math.max(1, Math.min(furthestStreet(), streetPage));
   const first = E.DAYS + 1 + (streetPage - 1) * E.STREET;
-  const far = E.endless(first);
+  const far = E.endless(first, save.stall);
   $('streetName').textContent = far.name + (far.round > 1 ? ` ${'I'.repeat(Math.min(3, far.round))}${far.round > 3 ? '+' : ''}` : '');
   $('streetRange').textContent = `Street ${streetPage} · days ${first}–${first + E.STREET - 1}`;
   $('streetPrev').disabled = streetPage <= 1;
@@ -331,7 +389,15 @@ function renderStreet() {
 }
 
 const dishArt = (id, opts = {}) => Art.dish(E.DISHES[id].base, E.DISHES[id].has, { cooked: Boolean(E.DISHES[id].cook), ...opts });
-const VERB = { toaster: 'Toast', grill: 'Grill', pot: 'Boil', wok: 'Fry', griddle: 'Cook' };
+const VERB = { toaster: 'Toast', grill: 'Grill', pot: 'Boil', wok: 'Fry', griddle: 'Cook', roaster: 'Roast', noodlepot: 'Boil',
+  juicer: 'Press', pearlpot: 'Boil', shaver: 'Shave', bigwok: 'Fry', pan: 'Fry' };
+// (what an idle stove says, where two would both say Boil or Fry)
+const STOVE_LABEL = { noodlepot: 'Noodles', pot: 'Eggs', pearlpot: 'Pearls', bigwok: 'Wok', pan: 'Pan', roaster: 'Roast' };
+const FAMILY = { cup: 'cupfam', plate: 'platefam', bowl: 'bowlfam', pastry: 'pastryfam', dough: 'doughfam', glass: 'glassfam',
+  icebowl: 'icebowlfam', kwayteow: 'kwayteowfam', carrotcake: 'carrotcakefam' };
+/** What a station says when its food is left too long ('Burnt!', or 'Melted!' for shaved ice...), and when to turn it. */
+const spoiltWord = id => (E.STATIONS[id].spoils ? E.STATIONS[id].spoils[0].toUpperCase() + E.STATIONS[id].spoils.slice(1) : 'Burnt') + '!';
+const turnWord = id => (E.STATIONS[id].toss ? 'Toss!' : 'Flip!');
 
 function recipeCard(id) {
   const recipe = E.DISHES[id];
@@ -362,8 +428,9 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   const competition = mode === 'daily' ? E.daily(challenge?.key) : mode === 'speed' ? E.speedRun() : null;
   const key = challenge?.key ?? previous?.key ?? competition?.key;
   const spec = challenge?.spec ?? previous?.spec ?? competition?.spec ?? {
-    day, seed: `day-${day}`, mode: 'day', upgrades: { ...save.upgrades },
+    day, seed: `day-${day}`, mode: 'day', upgrades: { ...save.upgrades }, stall: save.stall,
   };
+  const at = mode === 'day' ? E.stallOf(spec.stall) : null; // (the stall it's at: none for the Daily Rush and Speed Run)
   const title = mode === 'speed' ? 'Speed Run'
     : mode === 'daily' ? `Daily Rush #${E.daily(key).number}`
       : `Day ${day}`;
@@ -373,20 +440,24 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   const briefing = $('introChallenge');
   briefing.hidden = !challenge;
   briefing.textContent = challenge ? `Friend’s target · ${scoreText(mode, challenge.value)}` : '';
-  const fresh = mode === 'day' ? E.newOn(day) : [];
-  const bonus = mode === 'day' ? bonusGoal(day) : null;
+  const fresh = mode === 'day' ? E.newOn(day, at) : [];
+  const bonus = mode === 'day' ? bonusGoal(day, at) : null;
   $('introBonus').hidden = !bonus;
-  if (bonus) $('introBonus').textContent = `🎯 Bonus goal: ${bonus.text} · ` + (save.goalsDone[day] ? 'done ✓' : `+${money(bonus.reward)} the first time`);
-  const far = mode === 'day' ? E.endless(day) : null;
+  if (bonus) $('introBonus').textContent = `🎯 Bonus goal: ${bonus.text} · ` + (progOf(at).goals[day] ? 'done ✓' : `+${money(bonus.reward)} the first time`);
+  const far = mode === 'day' ? E.endless(day, at) : null;
+  $('introStall').hidden = !at;
+  if (at) $('introStall').textContent = `${E.STALLS[at].icon} ${E.STALLS[at].name}`;
   $('introNew').hidden = !fresh.length && !far;
   $('introNew').innerHTML = far ? endlessCard(far)
-    : fresh.length ? `<h3>${day === 1 ? 'Your first order' : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
+    : fresh.length ? `<h3>${day === 1 ? 'Your first order' + (fresh.length > 1 ? 's' : '') : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
   const orders = E.schedule(spec);
   $('introGoals').textContent = mode === 'speed'
     ? `${E.SPEED_CUSTOMERS} customers · 10 s penalty per missed customer`
     : E.createShift(spec).goal.map((goal, index) => `${'★'.repeat(index + 1)} ${money(goal)}`).join('   ·   ');
   $('introTip').textContent = mode === 'day'
-    ? day === 1 ? 'Build a kopi from scratch and serve it to your first customer.'
+    ? day === 1 ? (at && at !== 'kopitiam'
+      ? `Your first day at the ${E.STALLS[at].name}! Build the ${fresh.map(id => E.DISHES[id].name.toLowerCase()).join(' and the ')} from scratch and serve your first customer.`
+      : 'Build a kopi from scratch and serve it to your first customer.')
       : `${orders.length} customers in this shift. Earn one star to ${day >= E.DAYS ? 'open' : 'unlock'} the next day.`
     : mode === 'daily' ? 'Two minutes, the full menu and a standard stall. Earn as much as you can.'
       : 'Clear the orders as quickly as you can. Everyone gets the same queue this week.';
@@ -438,7 +509,7 @@ function buildCounter() {
 }
 
 function stockButton(kind, id, name) {
-  const el = button('', 'stock ' + ({ cup: 'cupfam', plate: 'platefam', bowl: 'bowlfam', pastry: 'pastryfam', dough: 'doughfam' })[kind === 'base' ? id : E.INGREDIENTS[id].base]);
+  const el = button('', 'stock ' + FAMILY[kind === 'base' ? id : E.INGREDIENTS[id].base]);
   const html = Art.icon(id);
   el.dataset.stock = id;
   el.innerHTML = `${html}<span>${ingredientLabels[id] ?? name}</span>`;
@@ -483,7 +554,7 @@ function stationTap(id) {
   if (ready) {
     const item = shift.prep[run.selected];
     const fits = item && item.base === base && !item.has.includes(make) &&
-      E.couldBe({ base, has: [...item.has, make] }).length > 0;
+      E.couldBe({ base, has: [...item.has, make] }, E.poolFor(shift.stall)).length > 0;
     const spot = fits ? run.selected : E.autoSpot(shift, make);
     if (spot >= 0) return action('add', make, spot);
   }
@@ -494,7 +565,38 @@ function stationTap(id) {
   return false;
 }
 
-// The kitchen, one row per dish (like the stations of a real stall): its cup, plate or bowl first, then what goes in.
+// The kitchen, one row per kind of dish (like the stations of a real stall): its cup, plate or bowl first, then what
+// goes in. LINES: the mixed menu of the Daily Rush and Speed Run; STALL_LINES: each stall's.
+const STALL_LINES = {
+  kopitiam: [
+    { label: '☕ Drinks', family: 'cupfam', base: 'cup', dishes: ['kopi', 'kopiO', 'teh', 'kopiPeng', 'kopiC', 'tehPeng', 'yuanyang', 'tehC'] },
+    { label: '🍞 Toast', family: 'platefam', base: 'plate', dishes: ['toast', 'sugarToast'] },
+    { label: '🥚 Eggs', family: 'bowlfam', base: 'bowl', dishes: ['eggs', 'pepperEggs'] },
+  ],
+  drinks: [
+    { label: '🍹 Drinks', family: 'glassfam', base: 'glass', dishes: ['limeJuice', 'bandung', 'sugarcane', 'caneLime', 'bubbleTea', 'icedBoba', 'brownBoba', 'roseBoba'] },
+    { label: '🍧 Shaved ice', family: 'icebowlfam', base: 'icebowl', dishes: ['iceKachang', 'chendol', 'kachangSpecial'] },
+  ],
+  prata: [
+    { label: '🫓 Prata', family: 'doughfam', base: 'dough', dishes: ['prata', 'rotiTelur', 'rotiBawang', 'telurBawang', 'murtabak', 'cheesePrata', 'rotiTissue'] },
+    { label: '🥟 Puffs', family: 'pastryfam', base: 'pastry', dishes: ['curryPuff', 'sardinePuff'] },
+    { label: '☕ Teh', family: 'cupfam', base: 'cup', dishes: ['teh', 'tehPeng'] },
+  ],
+  chickenrice: [
+    { label: '🍗 Rice', family: 'platefam', base: 'plate', dishes: ['rice', 'riceChilli', 'roastRice', 'roastChilli', 'riceSpecial', 'roastSpecial'] },
+    { label: '🍢 Satay', family: 'platefam', base: 'plate', dishes: ['satay', 'satayKetupat', 'sataySet'] },
+    { label: '🍲 Soup', family: 'bowlfam', base: 'bowl', dishes: ['soup', 'tofuSoup'] },
+  ],
+  banmian: [
+    { label: '🍲 Soup noodles', family: 'bowlfam', base: 'bowl', dishes: ['banmian', 'ikanBilisMian', 'spinachMian', 'eggMian', 'fishMian'] },
+    { label: '🌶️ Dry and mala', family: 'malafam', base: 'bowl', dishes: ['dryMian', 'mushroomMian', 'malaMild', 'malaHot', 'malaEgg', 'malaExtra'] },
+  ],
+  ckt: [
+    { label: '🥢 Kway teow', family: 'kwayteowfam', base: 'kwayteow', dishes: ['ckt', 'cktEgg', 'cktSprouts', 'cktCockles', 'cktSausage', 'cktPrawn', 'cktSpecial'] },
+    { label: '🥕 Carrot cake', family: 'carrotcakefam', base: 'carrotcake', dishes: ['whiteCake', 'blackCake', 'spicyWhite', 'spicyBlack'] },
+  ],
+};
+const linesFor = stall => STALL_LINES[stall] ?? LINES;
 const LINES = [
   { label: '☕ Drinks', family: 'cupfam', base: 'cup', dishes: ['kopi', 'kopiO', 'teh', 'kopiPeng', 'tehPeng'] },
   { label: '🍞 Kaya toast', family: 'platefam', base: 'plate', dishes: ['toast'] },
@@ -512,20 +614,22 @@ function buildKitchen() {
   // the stove line: every fire and pot of the day, big, where you can see the food cooking
   const stove = $('stove');
   stove.replaceChildren();
-  for (const id of ['toaster', 'grill', 'pot', 'wok', 'griddle']) {
+  for (const id of ['toaster', 'grill', 'roaster', 'noodlepot', 'pot', 'juicer', 'pearlpot', 'shaver', 'wok', 'griddle', 'bigwok', 'pan']) {
     const view = run.stations.find(v => v.id === id);
     if (view) stove.append(view.el);
   }
   stove.hidden = !run.stations.length;
   stove.style.setProperty('--n', run.stations.length);
-  const menu = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1);
+  const menu = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1, shift.stall);
   run.menu = menu;
   let shown = 0;
-  for (const line of LINES) {
+  const placed = new Set(); // (an ingredient two rows share sits in the first of them)
+  for (const line of linesFor(shift.stall)) {
     const dishes = line.dishes.filter(d => menu.includes(d));
     if (!dishes.length) continue;
     const parts = [];
-    for (const d of dishes) for (const ing of E.DISHES[d].has) if (!parts.includes(ing)) parts.push(ing);
+    for (const d of dishes) for (const ing of E.DISHES[d].has) if (!parts.includes(ing) && !placed.has(ing)) parts.push(ing);
+    for (const ing of parts) placed.add(ing);
     const row = document.createElement('div');
     const raw = parts.filter(i => !E.INGREDIENTS[i].cooked).length;
     row.style.setProperty('--n', raw + 1);
@@ -554,7 +658,7 @@ function renderNext() {
       next.add(E.DISHES[toCook].cook);
       continue;
     }
-    const target = E.couldBe(item).find(d => wanted.includes(d));
+    const target = E.couldBe(item, E.poolFor(shift.stall)).find(d => wanted.includes(d));
     if (!target) continue;
     for (const ing of E.DISHES[target].has) if (!item.has.includes(ing)) next.add(E.INGREDIENTS[ing].cooked ?? ing);
   }
@@ -603,7 +707,7 @@ function startShift() {
   shift = E.createShift(config.spec);
   run = {
     ...config, actions: [], frame: 0, last: null, acc: 0, selected: -1,
-    guided: config.mode === 'day' && config.day === 1 && !save.guided && !config.coop, rushShown: false,
+    guided: config.mode === 'day' && config.day === 1 && config.spec.stall === 'kopitiam' && !save.guided && !config.coop, rushShown: false,
     ticket: config.mode !== 'day' && config.key === activeKey(config.mode)
       ? startRankedRun(config.mode, config.key) : Promise.resolve(null),
   };
@@ -611,7 +715,8 @@ function startShift() {
   tipQueue.length = 0; // (a tip left waiting from a shift that was quit doesn't pop up later at a random moment)
   // (what this shift served: for the bonus goal, dish mastery and customer stickers)
   run.stats = { dishes: {}, people: {}, perfect: 0, regulars: {} };
-  run.bonus = config.mode === 'day' ? bonusGoal(config.day) : null; // (story days, solo or with friends)
+  run.bonus = config.mode === 'day' ? bonusGoal(config.day, shift.stall) : null; // (story days, solo or with friends)
+  run.openBefore = STALL_IDS.filter(stallOpen); // (to tell when this shift opens a new stall)
   run.bonusShown = false;
   $('bonusChip').hidden = !run.bonus;
   $('cat').html = null;
@@ -630,13 +735,14 @@ function startShift() {
   render();
   run.frame = requestAnimationFrame(tick);
   $('pause').focus({ preventScroll: true });
-  const far = config.mode === 'day' ? E.endless(config.day) : null;
+  const far = config.mode === 'day' ? E.endless(config.day, shift.stall) : null;
   if (far) banner(`${E.TWISTS[far.twist].icon} ${E.TWISTS[far.twist].name}`); // (an endless day: what's different today)
 }
 
 // ---------------------------------------------------------------------------------------------------- 👫 co-op
 let stopListening = null;
 let coopDay = null; // (the day the host picked, as a friend sees it)
+let coopStallName = null; // (and at which stall)
 const AVATARS = ['auntie', 'office', 'student', 'tourist'];
 const nameOf = seat => Co.current()?.players?.find(p => p.seat === seat)?.name ?? `Cook ${seat + 1}`;
 
@@ -678,20 +784,39 @@ function renderRoom() {
     list.append(li);
   }
   $('coopHost').hidden = !host;
-  if (host && !$('coopDay').options.length) {
-    for (let d = 1; d <= E.DAYS; d++) {
-      if (!canPlay(save, d)) continue;
+  if (host && !$('coopStall').options.length) {
+    for (const id of STALL_IDS.filter(stallOpen)) {
       const option = document.createElement('option');
-      option.value = d;
-      option.textContent = `Day ${d}` + (E.newOn(d).length ? ` · ${E.newOn(d).map(id => E.DISHES[id].name).join(', ')}` : '');
-      $('coopDay').append(option);
+      option.value = id;
+      option.textContent = `${E.STALLS[id].icon} ${E.STALLS[id].name}`;
+      $('coopStall').append(option);
     }
-    $('coopDay').value = String(Math.min(Math.max(1, save.day), E.DAYS));
+    $('coopStall').value = stallOpen(save.stall) ? save.stall : 'kopitiam';
+    coopDays();
   }
   const n = room.players?.length ?? 1;
   setText($('coopWait'), host
     ? (n < 2 ? 'Waiting for friends to join… (send them the code)' : `${n} cooks ready. Start when everyone is here!`)
-    : `Waiting for ${nameOf(0)} to start the shift…` + (coopDay ? ` (Day ${coopDay})` : ''));
+    : `Waiting for ${nameOf(0)} to start the shift…` + (coopDay ? ` (${coopStallName ? coopStallName + ', ' : ''}Day ${coopDay})` : ''));
+}
+
+/** The host's days to pick from, at the stall picked (the story days you can play there). */
+function coopDays() {
+  const at = E.stallOf($('coopStall').value) ?? 'kopitiam';
+  const prog = progOf(at);
+  $('coopDay').replaceChildren();
+  for (let d = 1; d <= E.DAYS; d++) {
+    if (!canPlay(prog, d)) continue;
+    const option = document.createElement('option');
+    option.value = d;
+    option.textContent = `Day ${d}` + (E.newOn(d, at).length ? ` · ${E.newOn(d, at).map(id => E.DISHES[id].name).join(', ')}` : '');
+    $('coopDay').append(option);
+  }
+  $('coopDay').value = String(Math.min(Math.max(1, prog.day), E.DAYS));
+}
+
+function coopPickSent() {
+  if (Co.current()?.seat === 0) Co.send({ t: 'day', day: Number($('coopDay').value) || 1, stall: E.stallOf($('coopStall').value) ?? 'kopitiam' });
 }
 
 async function coopOpen(code) {
@@ -709,8 +834,9 @@ async function coopOpen(code) {
     stopListening = Co.listen({ messages: coopMessages, info: coopInfo, closed: coopClosed });
     coopNote('');
     $('coopDay').replaceChildren();
+    $('coopStall').replaceChildren();
     renderRoom();
-    if (room.seat === 0) Co.send({ t: 'day', day: Number($('coopDay').value) });
+    coopPickSent();
   } catch (error) {
     coopNote(error.message, true);
   }
@@ -742,6 +868,7 @@ function coopGo() {
   const spec = {
     day: Number($('coopDay').value) || 1, seed: 'coop-' + Math.random().toString(36).slice(2, 10),
     mode: 'day', upgrades, players: Math.max(1, Math.min(E.MAX_PLAYERS, room.players.length)), rules: E.RULES,
+    stall: E.stallOf($('coopStall').value) ?? 'kopitiam',
   };
   Co.send({ t: 'start', spec });
   startCoopShift(spec);
@@ -750,6 +877,12 @@ function coopGo() {
 function startCoopShift(spec) {
   const room = Co.current();
   if (!room) return;
+  if (spec.rules === E.RULES && !E.stallOf(spec.stall)) {
+    // (these rules always name a stall: without one, the game server is still on the old version, mid-update)
+    if (page !== 'coop') coopPage();
+    coopNote('The game server is updating. Try again in a minute.', true);
+    return;
+  }
   if (spec.rules !== E.RULES) {
     // (two versions of the game would play two different shifts: the older one has to reload)
     if (page !== 'coop') coopPage();
@@ -763,7 +896,7 @@ function startCoopShift(spec) {
   stopShift();
   result = null;
   pending = {
-    mode: 'day', spec, title: `Day ${spec.day} 👫`, day: spec.day, key: null, challenge: null,
+    mode: 'day', spec, title: `${E.STALLS[E.stallOf(spec.stall) ?? 'kopitiam'].icon} Day ${spec.day} 👫`, day: spec.day, key: null, challenge: null,
     coop: { role: room.seat === 0 ? 'host' : 'guest', seat: room.seat, out: [], incoming: [], remote: [],
       upTo: 0, sentAt: 0, sentTicks: -1, heard: performance.now() },
   };
@@ -779,6 +912,7 @@ function coopMessages(list) {
       if (m.t === 'act') remoteAct(m);
     } else if (m.t === 'day') {
       coopDay = m.day;
+      coopStallName = E.STALLS[E.stallOf(m.stall)]?.name ?? null;
       if (page === 'coop') renderRoom();
     } else if (m.t === 'start') startCoopShift(m.spec);
     else if (m.t === 'frames' && run?.coop) {
@@ -934,13 +1068,14 @@ function achievementFacts(stars) {
     first: total >= 1, stars3: run.mode === 'day' && stars === 3, combo10: shift.bestCombo >= 10,
     early: (shift.early ?? 0) > 0, spotless: shift.served >= 10 && shift.lost + shift.passed === 0,
     served100: total >= 100, served500: total >= 500, friends: Boolean(run.coop), daily: run.mode === 'daily',
-    speed: run.mode === 'speed' && shift.served >= E.SPEED_CUSTOMERS, goals5: Object.keys(save.goalsDone).length >= 5,
-    allDays: Array.from({ length: E.DAYS }, (_, i) => i + 1).every(d => (save.best[d] ?? 0) > 0),
+    speed: run.mode === 'speed' && shift.served >= E.SPEED_CUSTOMERS, goals5: goalsCount() >= 5,
+    allDays: STALL_IDS.some(id => Array.from({ length: E.DAYS }, (_, i) => i + 1).every(d => (progOf(id).best[d] ?? 0) > 0)),
+    allStalls: STALL_IDS.every(stallOpen),
     gift7: (save.gift?.streak ?? 0) >= 7, album: E.PEOPLE.every(p => (save.collection.people[p.id] ?? 0) > 0),
     fever: (shift.fevers ?? 0) > 0, critic: (shift.reviews ?? 0) > 0,
     family: Object.values(save.regulars).some(n => n >= 5), allRegulars: E.REGULARS.every(r => (save.regulars[r.id] ?? 0) > 0),
-    festival: run.mode === 'day' && stars > 0 && E.endless(run.day)?.twist === 'festival',
-    day50: save.day > 50, day100: save.day > 100,
+    festival: run.mode === 'day' && stars > 0 && E.endless(run.day, shift.stall)?.twist === 'festival',
+    day50: STALL_IDS.some(id => progOf(id).day > 50), day100: STALL_IDS.some(id => progOf(id).day > 100),
   };
 }
 
@@ -950,8 +1085,9 @@ function settle(stars) {
   const pay = amount => { save.wallet = (cents(save.wallet) + cents(amount)) / 100; };
   if (run.bonus) {
     const p = goalProgress(run.bonus, shiftStats(true));
-    if (p.done && !save.goalsDone[run.day]) {
-      save.goalsDone[run.day] = true;
+    const goals = progOf(shift.stall).goals;
+    if (p.done && !goals[run.day]) {
+      goals[run.day] = true;
       pay(run.bonus.reward);
       rows.push(['🎯 Bonus goal', `${run.bonus.text} ✓ +${money(run.bonus.reward)}`]);
     } else rows.push(['🎯 Bonus goal', p.done ? `${run.bonus.text} ✓ (again)` : `${run.bonus.text} · ${p.short}`]);
@@ -976,7 +1112,7 @@ function settle(stars) {
     rows.push(['🌟 Gold stickers', golds.map(n => people[n.id] ?? n.id).join(', ') + ` +${money(10 * golds.length)}`]);
   }
   // 📋 the day's missions
-  save.missions = missionsFor(save.missions, localDay(), save.day);
+  save.missions = missionsFor(save.missions, localDay(), save.day, save.stall);
   const mission = progress(save.missions, {
     served: shift.served, dishes: run.stats.dishes, fevers: shift.fevers ?? 0, perfect: run.stats.perfect,
     bestCombo: shift.bestCombo, threeStars: run.mode === 'day' && stars === 3,
@@ -1001,6 +1137,9 @@ function settle(stars) {
     const unlocked = LEVEL_DECOR.filter(d => d.level > before && d.level <= after).map(d => d.name);
     rows.push([`🏪 Stall level ${after}!`, `+${money(amount)}` + (unlocked.length ? ` · ${unlocked.join(', ')} for your stall` : '')]);
   }
+  // 🏪 a stall just opened (its day OPEN_AT cleared at the stall before it)
+  const opening = STALL_IDS.filter(id => stallOpen(id) && !run.openBefore?.includes(id));
+  if (opening.length) rows.push(['🏪 New stall open!', opening.map(id => `${E.STALLS[id].icon} ${E.STALLS[id].name}`).join(', ') + ': pick it on the home page']);
   const earned = newAchievements(save.achievements, achievementFacts(stars));
   for (const a of earned) {
     save.achievements[a.id] = true;
@@ -1021,8 +1160,9 @@ function finishCoop() {
   const stars = E.starsFor(shift.coins, shift.goal);
   const share = teamPay(shift.coins, shift.players); // (a solo shift's pay, plus the teamwork bonus)
   save.wallet = (cents(save.wallet) + cents(share)) / 100;
-  const before = save.best[run.day] ?? 0;
-  const opened = clearDay(save, run.day, stars); // (and everyone gets the day cleared on their own list)
+  const prog = progOf(shift.stall);
+  const before = prog.best[run.day] ?? 0;
+  const opened = clearDay(prog, run.day, stars); // (and everyone gets the day cleared on their own list, at that stall)
   save.totals.served += shift.served;
   save.totals.shifts++;
   const rewards = settle(stars);
@@ -1041,8 +1181,8 @@ function finishCoop() {
   if (shift.early) rows.push(['Closed early', `${shift.early} s early · +${money(shift.earlyBonus)}`]);
   if (shift.bestCombo > 1) rows.push(['Best combo', shift.bestCombo]);
   rows.push(['Your share', `${money(share)}` + (shift.players >= 2 ? ` (incl. +${Math.round(teamBonus(shift.players) * 100)}% teamwork bonus)` : '')]);
-  rows.push(['Your days', stars
-    ? `Day ${run.day} ${starsText(save.best[run.day])}${stars > before ? ' saved' : ''}` + (opened ? ` · Day ${opened} open` : '')
+  rows.push([`Your days (${E.STALLS[shift.stall ?? 'kopitiam'].name})`, stars
+    ? `Day ${run.day} ${starsText(prog.best[run.day])}${stars > before ? ' saved' : ''}` + (opened ? ` · Day ${opened} open` : '')
     : `Day ${run.day} not cleared yet`]);
   rows.push(...rewards);
   rows.push(['Your wallet', money(save.wallet)]);
@@ -1327,7 +1467,7 @@ function dishStationTap(id) {
   if (spot >= 0 && slots.includes(null)) return action('cook-dish', spot);
   if (slots.some(slot => slot?.state === 'burnt')) return action('bin-burnt', id);
   F.sfx.nope();
-  const names = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1).filter(d => E.DISHES[d].cook === id).map(d => E.DISHES[d]);
+  const names = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1, shift.stall).filter(d => E.DISHES[d].cook === id).map(d => E.DISHES[d]);
   transient(slots.includes(null) && names.length
     ? `Build it first: ${names.map(d => [E.BASES[d.base].name, ...d.has.map(i => E.INGREDIENTS[i].name)].join(' + ')).join(' / ')}`
     : `The ${E.STATIONS[id].name.toLowerCase()} is full. Wait for it.`);
@@ -1358,8 +1498,10 @@ function renderStations() {
     el.classList.toggle('needs-flip', count.flip > 0);
     const verb = VERB[id] ?? 'Cook';
     const dishes = E.STATIONS[id].dishes;
-    const [short, text] = count.flip ? ['Flip!', 'flip it now: tap'] : count.ready ? ['Ready!', dishes ? 'ready, tap to plate it' : 'ready, tap to add it']
-      : count.empty ? [verb, `tap to ${verb.toLowerCase()}`] : count.burnt ? ['Burnt!', 'burnt, tap to bin it'] : ['Cooking…', 'cooking'];
+    const [short, text] = count.flip ? [turnWord(id), `${turnWord(id).slice(0, -1).toLowerCase()} it now: tap`]
+      : count.ready ? ['Ready!', dishes ? 'ready, tap to plate it' : 'ready, tap to add it']
+        : count.empty ? [STOVE_LABEL[id] ?? verb, `tap to ${verb.toLowerCase()}`]
+          : count.burnt ? [spoiltWord(id), `${spoiltWord(id).slice(0, -1).toLowerCase()}, tap to bin it`] : ['Cooking…', 'cooking'];
     setText(info, short);
     el.setAttribute('aria-label', `${E.STATIONS[id].name}: ${text}`);
   }
@@ -1617,7 +1759,7 @@ function handleEvents() {
         F.sfx.cook();
         fly(run.prep[event.spot]?.wrap, station, dishArt(event.dish, { cooked: false }).replace(/<svg/, '<svg style="opacity:.95"'));
         break;
-      case 'flip-me': F.sfx.ready(); float('Flip!', station, 'bad'); teach('flip'); break;
+      case 'flip-me': F.sfx.ready(); float(turnWord(event.station), station, 'bad'); teach(E.STATIONS[event.station].toss ? 'toss' : 'flip'); break;
       case 'flip': F.sfx.base(); float('Flipped!', station, 'good'); break;
       case 'take':
         F.sfx.base();
@@ -1667,7 +1809,7 @@ function handleEvents() {
         void $('shift').offsetWidth;
         $('shift').classList.add('shake');
         break;
-      case 'burnt': F.sfx.burnt(); float('Burnt!', station, 'bad'); run.worryUntil = shift.t + 1.5; teach('burnt'); break;
+      case 'burnt': F.sfx.burnt(); float(spoiltWord(event.station), station, 'bad'); run.worryUntil = shift.t + 1.5; teach('burnt'); break;
       case 'bin-burnt': F.sfx.trash(); float('Binned', station, 'bad'); break;
       case 'bin-dish': F.sfx.trash(); float('Binned', spot, 'bad'); break;
       case 'counter-full': F.sfx.nope(); transient('Pick an empty prep spot first.'); break;
@@ -1787,13 +1929,13 @@ function finish() {
   };
   result = {
     mode: run.mode, title: run.title, day: run.day, key: run.key, spec: run.spec, actions: run.actions,
-    ticketPromise: run.ticket, challenge: run.challenge, value, newBest, summary,
+    ticketPromise: run.ticket, challenge: run.challenge, value, newBest, summary, stall: shift.stall ?? null,
   };
   save.totals.served += shift.served;
   save.totals.shifts++;
   if (run.mode === 'day') {
     save.wallet = (cents(save.wallet) + cents(shift.coins)) / 100;
-    clearDay(save, run.day, stars);
+    clearDay(progOf(shift.stall), run.day, stars);
   }
   result.rewards = settle(stars);
   persist();
@@ -1810,8 +1952,8 @@ function renderResults() {
   const { stars, coins, tips, served, lost, passed, burnt, wasted } = summary;
   const story = mode === 'day';
   $('resTitle').textContent = story
-    ? (day === E.DAYS && stars ? 'Story complete!'
-      : stars && E.endless(day)?.twist === 'festival' ? `${E.endless(day).name} complete!`
+    ? (day === E.DAYS && stars ? `${E.STALLS[done.stall ?? 'kopitiam'].name}: story complete!`
+      : stars && E.endless(day, done.stall)?.twist === 'festival' ? `${E.endless(day, done.stall).name} complete!`
         : stars ? `${done.title} complete` : `${done.title} results`)
     : done.title;
   $('resStars').hidden = mode === 'speed';
@@ -1837,9 +1979,10 @@ function renderResults() {
     rows.push(['Challenge', diff === 0 ? 'Tied' : beat ? 'Target beaten!' : 'Target still open']);
   }
   $('resList').innerHTML = rows.map(([label, amount]) => `<li><span>${label}</span><b>${amount}</b></li>`).join('');
-  $('resNext').hidden = !story || day >= save.day;
+  const next = progOf(done.stall).day;
+  $('resNext').hidden = !story || day >= next;
   // (on to your next day still to clear: days you already cleared with friends are skipped)
-  $('resNext').textContent = `Play day ${save.day}`;
+  $('resNext').textContent = `Play day ${next}`;
   $('resChallenge').hidden = story;
   $('resShop').hidden = !story;
   $('resRetry').textContent = story ? 'Replay day' : 'Play again';
@@ -2024,8 +2167,10 @@ async function boards(mode = boardMode) {
 
 function openBook() {
   if ($('results').open) return;
-  const showDay = page === 'shift' ? shift.day : page === 'intro' ? pending.spec.day : E.DAYS;
-  $('recipeList').innerHTML = E.menuFor(showDay).map(recipeCard).join('');
+  // (in a shift: its menu; before one: the coming shift's; on the home page: the chosen stall's whole menu)
+  const [showDay, at] = page === 'shift' ? [shift.day, shift.stall] : page === 'intro' ? [pending.spec.day, pending.mode === 'day' ? pending.spec.stall : null]
+    : [E.DAYS, save.stall];
+  $('recipeList').innerHTML = E.menuFor(showDay, E.stallOf(at)).map(recipeCard).join('');
   clearDrag();
   if (page === 'shift') F.musicPause(true);
   openDialog('recipes');
@@ -2100,7 +2245,10 @@ $('openShop').addEventListener('click', () => shop());
 $('openBoards').addEventListener('click', () => boards());
 $('startShift').addEventListener('click', startShift);
 $('introBack').addEventListener('click', () => home());
-$('resNext').addEventListener('click', () => prepare('day', save.day));
+$('resNext').addEventListener('click', () => {
+  if (E.stallOf(result?.stall)) save.stall = result.stall; // (the next day at the stall just played)
+  prepare('day', save.day);
+});
 $('resRetry').addEventListener('click', () => result?.coop ? coopPage() : prepare(result.mode, result.day, result.challenge, result.mode === 'day' ? null : result));
 $('resShop').addEventListener('click', () => shop('results'));
 $('resHome').addEventListener('click', () => home());
@@ -2149,8 +2297,10 @@ function collectionPage() {
     return `<li class="${got ? 'got' : ''}"><span class="ach-icon" aria-hidden="true">${got ? '🏆' : '🔒'}</span>` +
       `<span><b>${a.name}</b><small>${a.what}</small></span><em>${got ? 'Done' : '+' + money(a.pay)}</em></li>`;
   }).join('');
-  const known = E.menuFor(Math.min(E.DAYS, Math.max(save.day, ...Object.keys(save.best).map(Number))));
-  $('dishList').innerHTML = Object.keys(E.DISHES).map(id => {
+  // (every stall's dishes in turn: the ones on a menu you've reached, or ever served, are shown)
+  const known = STALL_IDS.flatMap(id => E.menuFor(Math.min(E.DAYS, Math.max(progOf(id).day, ...Object.keys(progOf(id).best).map(Number))), id));
+  const order = [...new Set([...STALL_IDS.flatMap(id => Object.keys(E.STALLS[id].menu)), ...Object.keys(E.DISHES)])];
+  $('dishList').innerHTML = order.map(id => {
     const n = save.collection.dishes[id] ?? 0;
     if (!known.includes(id) && !n) return `<li class="unknown"><span class="mastery-art">?</span><b>???</b><small>Not on your menu yet</small></li>`;
     const tier = masteryOf(n);
@@ -2162,7 +2312,7 @@ function collectionPage() {
   $('regularList').innerHTML = E.REGULARS.map(r => {
     const n = save.regulars[r.id] ?? 0;
     return `<li class="${n ? 'got' : ''}">` + (n ? Art.customer({ who: r.who, kind: 'regular' }, 'happy') : '<span class="unknown-face" aria-hidden="true">?</span>') +
-      `<b>${n ? r.name : '???'}</b><small>${n ? `Loves ${E.DISHES[r.fav].name}` : 'Not met yet'}</small>` +
+      `<b>${n ? r.name : '???'}</b><small>${n ? `${E.STALLS[save.stall].icon} Loves ${E.DISHES[E.favOf(r, save.stall)].name}` : 'Not met yet'}</small>` +
       `<span class="hearts" aria-label="${n} of ${REGULAR_HEARTS} hearts">${'♥'.repeat(n)}<i>${'♥'.repeat(REGULAR_HEARTS - n)}</i></span></li>`;
   }).join('');
   $('stickerList').innerHTML = E.PEOPLE.map(p => {
@@ -2310,7 +2460,8 @@ $('coopLeave').addEventListener('click', async () => {
   coopPage();
 });
 $('coopBack').addEventListener('click', () => home());
-$('coopDay').addEventListener('change', () => Co.send({ t: 'day', day: Number($('coopDay').value) }));
+$('coopDay').addEventListener('change', coopPickSent);
+$('coopStall').addEventListener('change', () => { coopDays(); coopPickSent(); });
 for (const b of $('team').querySelectorAll('[data-emote]')) {
   b.addEventListener('click', () => {
     Co.send({ t: 'emote', e: b.dataset.emote });
@@ -2325,9 +2476,17 @@ const applyUpdate = keepUpdated(() => page === 'home' && !Co.current() && !docum
 // Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
 // checked when the game opens. If another phone saved newer progress, this phone takes it, on the home page only.
 let cloudTimer = null, cloudBusy = false, cloudNewer = null, edits = 0;
-const hasProgress = s => (s?.day ?? 1) > 1 || (s?.wallet ?? 0) > 0 || (s?.totals?.shifts ?? 0) > 0 || (s?.xp ?? 0) > 0;
+/** A save's furthest story day, at any stall (or in the old mixed story, for a save from before the stalls). */
+function storyOf(s) {
+  const stalls = s?.stalls && typeof s.stalls === 'object' ? Object.entries(s.stalls).filter(([id]) => Object.hasOwn(E.STALLS, id)) : [];
+  if (!stalls.length) return { day: Math.max(1, Number(s?.day) || 1), stall: null };
+  const [id, p] = stalls.reduce((a, b) => ((Number(b[1]?.day) || 1) > (Number(a[1]?.day) || 1) ? b : a));
+  return { day: Math.max(1, Number(p?.day) || 1), stall: id, open: stalls.filter(([, q]) => (Number(q?.day) || 1) > 1).length };
+}
+const hasProgress = s => storyOf(s).day > 1 || (s?.wallet ?? 0) > 0 || (s?.totals?.shifts ?? 0) > 0 || (s?.xp ?? 0) > 0;
 function describe(s) {
-  return `Day ${Math.max(1, Number(s?.day) || 1)} · ${money(Number(s?.wallet) || 0)} · stall level ${levelAt(Number(s?.xp) || 0)}`;
+  const story = storyOf(s);
+  return `${story.stall ? `${E.STALLS[story.stall].name} day` : 'Day'} ${story.day} · ${money(Number(s?.wallet) || 0)} · stall level ${levelAt(Number(s?.xp) || 0)}`;
 }
 function setSync(text) {
   setText($('acctSync'), text);
