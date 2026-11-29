@@ -510,7 +510,46 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
   font-size: .875rem;
 }
 .pack-meta span:first-child { color: var(--green); font-weight: 750; }
-#ratingPreview { margin-left: auto; color: #9a612b; font-size: 1.0625rem; letter-spacing: .12em; }
+#ratingPreview { margin-left: auto; color: var(--muted); font-size: .8125rem; white-space: nowrap; }
+.packing-guide {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 4px 0 10px;
+  padding: 12px 14px;
+  border: 1px solid #c7d5bd;
+  border-radius: 12px;
+  background: #eff3e7;
+}
+.guide-step { flex: 0 0 auto; padding-top: 2px; font-size: .75rem; font-weight: 800; color: #55704e; }
+.packing-guide strong { font-family: var(--display); font-size: 1.0625rem; }
+.packing-guide p { margin: 4px 0 0; color: var(--muted); font-size: .875rem; line-height: 1.45; }
+.win-mastery { margin: 10px auto 16px; max-width: 32ch; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.mastery-help { margin-block: 20px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.mastery-help summary { cursor: pointer; min-height: 24px; font-weight: 700; }
+.section-heading { display: flex; gap: 16px; align-items: end; justify-content: space-between; margin-bottom: 16px; }
+.section-heading .section-kicker { margin: 0 0 6px; font-size: .6875rem; }
+.section-heading h2 { margin: 0; }
+.route-note { font-size: .875rem; color: var(--muted); }
+.route-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
+.route-preview li { min-width: 0; }
+.route-preview button {
+  width: 100%; min-height: 132px; height: 100%; display: flex; flex-direction: column; align-items: flex-start;
+  gap: 9px; text-align: left; padding: 16px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--paper); box-shadow: var(--shadow);
+}
+.route-preview button:disabled { opacity: .7; box-shadow: none; }
+.route-preview button[aria-current="step"] { background: var(--green); color: #fff9e7; border-color: var(--green); }
+.route-preview strong { font: 800 1.125rem/1.15 var(--display); }
+.route-preview small { margin-top: auto; font-size: .75rem; }
+.route-number { font-size: .75rem; font-weight: 800; letter-spacing: .08em; }
+.souvenir-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.souvenir-card { padding: 20px 16px; border: 1px dashed #c4c9b5; border-radius: 14px; background: #ececde; text-align: center; }
+.souvenir-card[data-earned="true"] { border-style: solid; border-color: #d8ba80; background: #fff5dc; box-shadow: var(--shadow); }
+.souvenir-card strong { display: block; margin: 12px 0 5px; font: 800 1.125rem/1.2 var(--display); }
+.souvenir-card small { display: block; margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+.souvenir-stamp { display: grid; place-content: center; width: 72px; height: 72px; padding: 8px; margin-inline: auto; border: 2px solid #849078; outline: 1px solid #849078; outline-offset: -6px; border-radius: 50%; color: #52634c; font-size: .6875rem; font-weight: 800; letter-spacing: .05em; }
+.souvenir-card[data-earned="true"] .souvenir-stamp { transform: rotate(-8deg); color: #98602c; border-color: #b88145; outline-color: #b88145; }
 .stage { position: relative; flex: 1; min-height: 360px; margin-inline: -8px; }
 canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; user-select: none; }
 #status {
@@ -777,6 +816,14 @@ dialog p { color: var(--muted); font-size: .9375rem; line-height: 1.5; }
 }
 
 @media (max-width: 660px) {
+  .section-heading { align-items: start; gap: 8px; }
+  .route-note { display: none; }
+  .route-preview { display: flex; overflow-x: auto; padding: 4px 4px 14px; margin-inline: -4px; scroll-snap-type: x proximity; }
+  .route-preview li { flex: 0 0 140px; scroll-snap-align: start; }
+  .route-preview button { padding: 13px; min-height: 124px; }
+  .souvenir-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .souvenir-card { padding: 16px 10px; }
+  .packing-guide { padding: 10px; gap: 8px; }
   .site-header-inner { min-height: 61px; padding-inline: 14px; gap: 5px; }
   .wordmark { font-size: 1.375rem; }
   .brand-home { gap: 7px; }

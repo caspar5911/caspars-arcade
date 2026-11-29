@@ -4,6 +4,44 @@ import { LEVELS, dailyPuzzle } from './engine.mjs';
 const dayMillis = 86400000;
 const $ = id => document.getElementById(id);
 
+/** A small window onto the route; existing completed challenge links stay replayable. */
+export function routePreview(progress = {}) {
+  const completed = progress.completed ?? {};
+  const next = TRIPS.findIndex(trip => !completed[trip.id]);
+  const start = next < 0 ? Math.max(0, TRIPS.length - 5)
+    : Math.max(0, Math.min(next - 1, TRIPS.length - 5));
+  return TRIPS.slice(start, start + 5).map((trip, offset) => {
+    const index = start + offset;
+    const complete = Boolean(completed[trip.id]);
+    return {
+      index, id: trip.id, title: trip.title, chapter: trip.chapter,
+      complete, current: index === next,
+      locked: !complete && next >= 0 && index > next,
+    };
+  });
+}
+
+/** Keepsakes are derived from records, so old saves earn the same collection. */
+export function souvenirs(progress = {}) {
+  const completed = progress.completed ?? {};
+  const first = TRIPS.find(trip => completed[trip.id]);
+  return [
+    {
+      id: 'first', title: 'Your first ticket', stamp: '01', earned: Boolean(first),
+      detail: first ? `A little memory of ${first.title}.` : 'Pack a journey trip to keep your first ticket.',
+    },
+    ...CHAPTERS.map(chapter => {
+      const trips = TRIPS.filter(trip => trip.chapter === chapter.id);
+      const earned = trips.every(trip => completed[trip.id]);
+      const names = { coast: 'A shell from Saltwind', city: 'A Lantern City ticket', alpine: 'A Pineglass trail badge' };
+      return {
+        id: chapter.id, title: names[chapter.id], stamp: chapter.stamp, earned,
+        detail: earned ? `All ten ${chapter.title} trips, remembered.` : `Pack all ten ${chapter.title} trips to collect.`,
+      };
+    }),
+  ];
+}
+
 export function journeySummary(save, now = new Date()) {
   const completed = save.completed ?? {};
   const today = dailyTrip(now).id.replace('daily2-', '');
@@ -99,6 +137,49 @@ export function createJourney(actions) {
     $('homeDailyCount').textContent = summary.dailyCount;
     $('homeDailyDate').textContent = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date());
     $('homeDailyState').textContent = summary.todayDone ? 'Today’s stamp collected. Fancy another go?' : summary.streak ? `${summary.streak}-day streak · A fresh bag is waiting` : 'One fresh bag. The same adventure for everyone.';
+    const route = $('homeRoute');
+    if (route) {
+      route.replaceChildren();
+      for (const stop of routePreview(progress)) {
+        const item = document.createElement('li');
+        item.className = 'route-stop' + (stop.complete ? ' complete' : stop.current ? ' current' : '');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.disabled = stop.locked;
+        if (stop.current) button.setAttribute('aria-current', 'step');
+        const number = document.createElement('span');
+        number.className = 'route-number';
+        number.textContent = stop.complete ? '✓' : String(stop.index + 1).padStart(2, '0');
+        const name = document.createElement('strong');
+        name.textContent = stop.title;
+        const state = document.createElement('small');
+        state.textContent = stop.complete ? 'Packed · Play again' : stop.current ? 'Next departure' : 'Further along';
+        button.append(number, name, state);
+        button.setAttribute('aria-label', `Trip ${stop.index + 1}, ${stop.title}. ${stop.complete ? 'Packed. Play again.' : stop.current ? 'Next departure.' : 'Locked.'}`);
+        button.addEventListener('click', () => actions.trip?.(stop.index));
+        item.append(button);
+        route.append(item);
+      }
+    }
+    const keepsakes = $('homeSouvenirs');
+    if (keepsakes) {
+      keepsakes.replaceChildren();
+      for (const souvenir of souvenirs(progress)) {
+        const card = document.createElement('div');
+        card.className = 'souvenir-card';
+        card.dataset.earned = String(souvenir.earned);
+        const stamp = document.createElement('span');
+        stamp.className = 'souvenir-stamp';
+        stamp.textContent = souvenir.stamp;
+        stamp.setAttribute('aria-hidden', 'true');
+        const name = document.createElement('strong');
+        name.textContent = souvenir.title;
+        const detail = document.createElement('small');
+        detail.textContent = `${souvenir.earned ? 'Collected' : 'To discover'} · ${souvenir.detail}`;
+        card.append(stamp, name, detail);
+        keepsakes.append(card);
+      }
+    }
     const destinations = $('homeDestinations');
     destinations.replaceChildren();
     for (const item of summary.chapters) {
@@ -132,6 +213,8 @@ export function createJourney(actions) {
       destinations.append(button);
     }
     const milestones = $('homeMilestones');
+    const milestonesSection = milestones.closest('section');
+    if (milestonesSection) milestonesSection.hidden = summary.count === 0 && summary.dailyCount === 0;
     milestones.replaceChildren();
     for (const item of summary.milestones) {
       const card = document.createElement('div');
