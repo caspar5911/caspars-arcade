@@ -1292,8 +1292,9 @@ body.in-shift .hud-sub { display: none; }
 .chat-tools .ghost { flex-basis: 100%; }
 :root[data-tone="light"] .say-menu { box-shadow: 0 8px 24px #0003; }
 /* (every phrase on the page in about three rows: no scrolling sideways) */
-#coopSay { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 5px 4px; }
-#coopSay button { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 1px; font-size: .68rem; letter-spacing: -.01em; text-align: center; }
+/* (each button as wide as its words, never cut short; rows filled edge to edge) */
+#coopSay { display: flex; flex-wrap: wrap; gap: 5px 4px; }
+#coopSay button { flex: 1 0 auto; white-space: nowrap; padding: 6px 6px; font-size: .72rem; text-align: center; }
 .coop-friends { margin: 4px 0 12px; }
 .coop-friends h3 { margin: 4px 0; font-size: .95rem; }
 .coop-friends .friend-list { margin: 4px 0; }
