@@ -1141,6 +1141,11 @@ body.in-shift .hud-sub { display: none; }
 .stall-card[aria-pressed="true"] { border-color: var(--gold); background: var(--raised); box-shadow: 0 0 0 2px var(--gold); }
 .stall-card.locked { opacity: .6; }
 .stall-card.locked .stall-icon { filter: grayscale(1); }
+.stall-card { position: relative; }
+.stall-level { position: absolute; top: 3px; right: 3px; padding: 0 4px; border-radius: 6px; font-size: .5rem; font-style: normal; font-weight: 850;
+  line-height: 1.5; letter-spacing: .01em; color: #fff; }
+.stall-level.easy { background: #3f9a5a; } .stall-level.medium { background: #c98a1a; } .stall-level.tricky { background: #c8402a; }
+.stall-card .stall-icon { margin-top: 6px; }
 .stall-lock { position: absolute; right: -9px; bottom: -2px; font-size: .78rem; font-style: normal; filter: none; }
 .stall-what { margin: 6px 2px 8px; color: var(--muted); font-size: .82rem; font-weight: 650; text-align: center; }
 .intro-stall { margin: 2px 0 -6px; color: var(--muted); font-size: .9rem; font-weight: 750; }
