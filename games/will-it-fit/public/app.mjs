@@ -168,6 +168,8 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   clearPointer();
   stopCoach();
   if ($('win').open) $('win').close();
+  $('resultExtras').open = false;
+  $('moreTools').open = false;
   level = index;
   mode = nextMode;
   let puzzle;
@@ -824,7 +826,7 @@ function celebrate() {
     $('winReward').textContent = 'Passport stamped. More trips await in your passport.';
   }
   $('next').textContent = firstJourneyResult ? 'See your journey' : isDaily() ? 'Back to your journey'
-    : level === currentLevels().length - 1 ? 'Open your passport' : 'Next departure';
+    : level === currentLevels().length - 1 ? 'Open your passport' : 'Next bag';
   $('shareStatus').textContent = '';
   sound('win');
   $('win').showModal();

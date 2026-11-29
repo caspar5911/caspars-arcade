@@ -101,8 +101,6 @@ export function createJourney(actions) {
   $('packHome').addEventListener('click', actions.home);
   $('navPassport').addEventListener('click', actions.passport);
   $('navAccount').addEventListener('click', actions.account);
-  $('homeAccountButton').addEventListener('click', actions.account);
-  $('homeBackup').addEventListener('click', actions.backup);
   $('homeContinue').addEventListener('click', actions.continue);
   $('homeDaily').addEventListener('click', actions.daily);
 
@@ -131,7 +129,7 @@ export function createJourney(actions) {
     $('homeChapter').textContent = chapter.title;
     $('homeTitle').textContent = summary.count === 30 ? 'Every little thing. A whole world.' : 'Your next little getaway.';
     $('homeStory').textContent = summary.count === 30 ? 'Thirty trips, a passport full of memories. Find a new daily adventure or chase those last stars.' : current.story;
-    $('continueLabel').textContent = partial ? 'Continue packing' : summary.count === 30 ? 'Pack another memory' : summary.count ? 'Next departure' : 'Let’s make it fit';
+    $('continueLabel').textContent = partial ? 'Continue packing' : summary.count === 30 ? 'Pack again' : summary.count ? 'Next bag' : 'Start packing';
     $('continueDetail').textContent = partial
       ? `${current.title} · ${Object.keys(active.placements).length} items packed`
       : `${current.title} · ${active?.mode?.startsWith('daily') ? 'Daily departure' : active?.mode === 'legacy' ? 'Original bag' : 'Trip ' + (TRIPS.indexOf(current) + 1) + ' of 30'}`;
@@ -139,11 +137,12 @@ export function createJourney(actions) {
     $('homeStars').textContent = summary.stars;
     $('homeDailyCount').textContent = summary.dailyCount;
     $('homeDailyDate').textContent = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date());
-    $('homeDailyState').textContent = summary.departureDone ? 'Today’s stamp collected. Fancy another go?' : 'A new suitcase from the daily collection. Yours to discover.';
+    $('homeDailyState').textContent = summary.departureDone ? 'Packed for today. Play again anytime.' : 'A fresh puzzle every day. No time limit.';
     const weekly = weeklyItinerary(progress);
     const days = $('weeklyDays');
     if (days) {
       $('weeklyProgress').textContent = `${weekly.count} / 5 departures packed`;
+      if ($('weeklyMini')) $('weeklyMini').textContent = weekly.count ? `${weekly.count} packed` : '';
       $('weeklyReward').textContent = weekly.earned ? 'WEEKLY STAMP COLLECTED · Five little getaways, one lovely memory.'
         : 'Pack any five departures this week to collect your weekly stamp. Earlier days are yours to catch up.';
       $('weeklyReward').dataset.earned = String(weekly.earned);
@@ -219,8 +218,8 @@ export function createJourney(actions) {
       }
     }
     const destinations = $('homeDestinations');
-    destinations.replaceChildren();
-    for (const item of summary.chapters) {
+    destinations?.replaceChildren();
+    for (const item of destinations ? summary.chapters : []) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'destination-card' + (item.unlocked ? '' : ' destination-locked');
@@ -278,14 +277,18 @@ export function createJourney(actions) {
 
   function updateSave(state) {
     const message = saveMessage(state);
-    $('accountLabel').textContent = state?.session?.username ?? 'Save & account';
+    $('accountLabel').textContent = state?.session?.username ?? 'Save';
+    $('navAccount').setAttribute('aria-label', `Save and account. ${message.detail}`);
+    $('navAccount').title = message.detail;
     for (const id of ['saveLabel', 'packSaveLabel']) {
       $(id).textContent = message.short;
       $(id).dataset.warning = String(message.warning);
     }
-    $('homeAccountTitle').textContent = state?.session ? `Travel with ${state.session.username}` : 'Take your journey with you.';
-    $('homeAccountNote').textContent = message.detail;
-    $('homeAccountButton').textContent = state?.session ? 'Manage your save' : 'Sign in & sync';
+    const note = $('homeSaveNote');
+    if (note) {
+      note.textContent = message.warning ? message.detail : message.short;
+      note.dataset.warning = String(message.warning);
+    }
   }
   return { render, updateSave, view };
 }

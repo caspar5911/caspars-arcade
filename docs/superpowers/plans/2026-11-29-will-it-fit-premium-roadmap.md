@@ -4,6 +4,8 @@
 
 Build a tactile, collectible travel puzzle: a satisfying little getaway in which every object has a place and every finished suitcase becomes a memory. Target short phone sessions, with deeper optional mastery. Preserve the distinctive illustrated travel setting and deterministic packing rules.
 
+Owner feedback after the replay-value pass: keep play simple. Home must lead with one packing action and one optional daily puzzle; progress, collections and weekly catch-up belong behind deliberate navigation or disclosures. During packing, keep Undo, Rotate and Hint visible; put infrequent actions elsewhere. Each result should have one clear way forward. Future features must not accumulate new competing Home cards. Test discoverability as well as functionality. Evidence for the simplification is in `docs/status/will-it-fit-simple-play.md`.
+
 Premium quality is the product target, not a revenue or valuation forecast. Prioritize observable improvements to play before content volume or commercialization.
 
 ## Current evidence
