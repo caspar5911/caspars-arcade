@@ -1368,8 +1368,9 @@ export function cat(mood = 'idle', wear = '') {
 
 // ---------------------------------------------------------------------------------------------------- the stall
 /** The stall's awning and front, with any decorations bought. */
-export function stallTop(decor = {}, w = 400, colours = null, festive = []) {
+export function stallTop(decor = {}, w = 400, awning = null, festive = []) {
   // (the colours follow the theme: CSS variables, with the classic red and cream as the fallback; or a makeover's)
+  const colours = Array.isArray(awning) ? awning : awning?.colours ?? null;
   const [ca, cb, ct] = colours ?? ['var(--awning-a, #ff5a5f)', 'var(--awning-b, #fff6e6)', 'var(--awning-top, #d8342a)'];
   const stripes = Array.from({ length: Math.ceil(w / 40) }, (_, i) => `<path d="M${i * 40} 0 h40 v24 q-20 16 -40 0 Z" style="fill:${i % 2 ? cb : ca}"/>`).join('') +
     `<rect x="0" y="0" width="${w}" height="6" style="fill:${ct}"/>` +
@@ -1393,7 +1394,24 @@ export function stallTop(decor = {}, w = 400, colours = null, festive = []) {
     [0, 1, 2].map(k => `<g transform="translate(${x + 9 + k * 14} 76)"><circle r="5" fill="${['#ff8fb3', '#ffd86b', '#c3a6ff'][k]}"/><circle r="2" fill="#fff6d0"/></g>`).join('') + '</g>';
   const flowers = decor.flowers ? box(6) + box(w - 52) : '';
   const star = decor.star ? `<g transform="translate(${w / 2} 16)" class="twinkle" style="animation-duration:1.6s"><path d="M0 -12 l3.5 7.5 l8.2 1 l-6 5.6 l1.6 8.1 l-7.3 -4 l-7.3 4 l1.6 -8.1 l-6 -5.6 l8.2 -1 Z" fill="#ffd23f" stroke="#c99400" stroke-width="1.4"/></g>` : '';
-  return svg(w, 92, stripes + bunting + fairy + lanterns + sign + neon + flowers + star + festive.map(f => FESTIVE_ART[f]?.(w) ?? '').join(''), 'stall-top');
+  // (a makeover's awning pattern, over its stripes)
+  const n = Math.ceil(w / 40), pattern = awning?.pattern;
+  const pat = pattern === 'dots' ? Array.from({ length: n }, (_, i) => i % 2 ? '' : [[10, 8], [24, 6], [30, 16], [14, 18], [20, 26]].map(([x, y]) => `<circle cx="${i * 40 + x}" cy="${y}" r="2.6" fill="#ffffff" opacity=".9"/>`).join('')).join('')
+    : pattern === 'sailor' ? Array.from({ length: n }, (_, i) => i % 2 ? `<path d="M${i * 40 + 4} 8 h32 M${i * 40 + 4} 16 h32" stroke="#1f5f9a" stroke-width="2.4"/>` : `<path d="M${i * 40 + 6} 10 h28" stroke="#ffffff" stroke-width="2"/>`).join('')
+      : pattern === 'twotone' ? `<rect x="0" y="6" width="${w}" height="7" fill="#ffffff" opacity=".35"/>` + Array.from({ length: n }, (_, i) => `<path d="M${i * 40} 24 q20 16 40 0" stroke="${ct}" stroke-width="2.4" fill="none"/>`).join('')
+        : pattern === 'tassels' ? Array.from({ length: n }, (_, i) => `<g transform="translate(${i * 40 + 20} 32)"><path d="M0 0 v6" stroke="${ct}" stroke-width="1.6"/><path d="M-3 6 h6 l-1.4 9 h-3.2 Z" fill="${ca}" stroke="${ct}" stroke-width="1"/><circle cy="5" r="2.4" fill="#ffd23f"/></g>`).join('') : '';
+  // (each stall's own things to hang up, bought in the shop)
+  const fans = decor.fans ? [w * .3, w * .7].map((x, k) => `<g transform="translate(${x} 58) rotate(${k ? 14 : -14})">` +
+    Array.from({ length: 7 }, (_, j) => `<path d="M0 0 L${(16 * Math.cos(Math.PI * (1 + j / 6))).toFixed(1)} ${(16 * Math.sin(Math.PI * (1 + j / 6))).toFixed(1)}" stroke="#7a4a2a" stroke-width="1"/>`).join('') +
+    `<path d="M-16 0 A16 16 0 0 1 16 0 L0 0 Z" fill="${k ? '#3a8fd8' : '#e33b3b'}" opacity=".9"/><path d="M-10 -6 q10 -8 20 0" stroke="#ffd23f" stroke-width="1.6" fill="none"/><circle r="2" fill="#7a4a2a"/></g>`).join('') : '';
+  const chimes = decor.chimes ? [w * .18, w * .82].map((x, k) => `<g class="sway" style="transform-origin:${x}px 30px;animation-delay:-${k * .6}s"><path d="M${x} 30 v8" stroke="#7a4a2a" stroke-width="1.2"/><path d="M${x - 9} 38 h18 l-3 4 h-12 Z" fill="#ffd23f" stroke="#b08a10" stroke-width="1"/>` +
+    [-6, -2, 2, 6].map((d, j) => `<rect x="${x + d - 1}" y="42" width="2" height="${10 + (j % 2) * 5}" rx="1" fill="#c9ced4" stroke="#7d858d" stroke-width=".5"/>`).join('') + `<path d="M${x} 42 v18" stroke="#7a4a2a" stroke-width=".8"/><rect x="${x - 4}" y="60" width="8" height="10" rx="1" fill="#e33b3b"/></g>`).join('') : '';
+  const vines = decor.vines ? Array.from({ length: n }, (_, i) => i % 3 ? '' : `<g transform="translate(${i * 40 + 20} 30)"><path d="M0 0 q-4 12 2 24 q-3 10 0 18" stroke="#2f7a24" stroke-width="1.6" fill="none"/>` +
+    [[-3, 8], [3, 15], [-2, 23], [3, 31], [-1, 39]].map(([x, y], j) => `<ellipse cx="${x}" cy="${y}" rx="4" ry="2.4" fill="${j % 2 ? '#3f9a2f' : '#5ab84a'}" transform="rotate(${j % 2 ? 30 : -30} ${x} ${y})"/>`).join('') + '</g>').join('') : '';
+  const chillies = decor.chillies ? '<path d="M0 46 Q' + w / 2 + ' 60 ' + w + ' 46" stroke="#7a5a2a" stroke-width="1.2" fill="none"/>' +
+    Array.from({ length: Math.floor(w / 18) }, (_, i) => { const x = 8 + i * 18, y = 46 + 14 * (1 - ((x - w / 2) / (w / 2)) ** 2) * .95;
+      return `<path d="M${x} ${y} q3 1 2 9 q-1 4 -3 5 q1 -6 -2 -10 Z" fill="#e3261b" stroke="#9a1408" stroke-width=".7"/><path d="M${x} ${y} l1 -3" stroke="#3f7a2a" stroke-width="1.4"/>`; }).join('') : '';
+  return svg(w, 92, stripes + pat + bunting + fairy + vines + chillies + lanterns + chimes + fans + sign + neon + flowers + star + festive.map(f => FESTIVE_ART[f]?.(w) ?? '').join(''), 'stall-top');
 }
 
 // 🎉 The festive sets (the shop: on sale in their season), hung on the awning.
