@@ -939,10 +939,10 @@ function renderPartyBar() {
   const room = Co.current();
   $('partyBar').hidden = !room;
   if (!room) return;
-  const names = (room.players ?? []).map(p => (p.seat === 0 ? '★ ' : '') + p.name + (p.seat === room.seat ? ' (you)' : ''));
+  const names = (room.players ?? []).map(p => (p.seat === Co.leader() ? '★ ' : '') + p.name + (p.seat === room.seat ? ' (you)' : ''));
   const on = room.state === 'playing';
   setText($('partyText'), `${names.join(', ') || 'Your party'}${on ? ' · a shift is on!' : ''}`);
-  setText($('partyOpen'), on && !inPartyShift() && room.seat !== 0 ? 'Join the shift' : 'Open');
+  setText($('partyOpen'), on && !inPartyShift() && !Co.leading() ? 'Join the shift' : 'Open');
   $('partyBar').classList.toggle('live', on);
 }
 
@@ -950,7 +950,7 @@ function renderPartyBar() {
 function partyInvite(spec) {
   if (inPartyShift()) return;
   const at = E.STALLS[E.stallOf(spec.stall) ?? 'kopitiam'];
-  setText($('inviteText'), `${nameOf(0)} started ${at.icon} ${at.name}, day ${spec.day}. Join the shift?`);
+  setText($('inviteText'), `${nameOf(Co.leader())} started ${at.icon} ${at.name}, day ${spec.day}. Join the shift?`);
   $('inviteSolo').hidden = !(page === 'shift' && run && !run.coop && shift?.phase === 'running');
   F.sfx.ding();
   openDialog('partyInvite');
@@ -979,6 +979,42 @@ async function joinPartyShift() {
   } finally {
     lateJoin = null;
   }
+}
+
+/** 👫 The leader is back after a reload, mid-shift: its shift is rebuilt exactly from the frames it had sent (the server
+ * keeps them; the rules are deterministic), and it carries on as host from there. Its friends wait a moment. */
+async function resumeLeaderShift() {
+  const room = Co.current();
+  try {
+    const msgs = await Co.replayShift();
+    const start = msgs.find(m => m.t === 'start');
+    const frames = msgs.filter(m => m.t === 'frames' && m.from === room.seat);
+    if (!start) throw new Error('no shift');
+    startCoopShift(start.spec);
+    if (!run?.coop || run.coop.role !== 'host') throw new Error('not leading');
+    // (every move at its tick, then on to the last tick sent; what happened is counted, not shown again)
+    for (const f of frames) {
+      for (const [tick, kind, a, b] of f.actions) {
+        while (shift.ticks < tick && shift.phase === 'running') E.step(shift);
+        E.act(shift, kind, a, b);
+      }
+      while (shift.ticks < f.upTo && shift.phase === 'running') E.step(shift);
+    }
+    for (const event of shift.events.splice(0)) countEvent(event);
+    run.coop.sentTicks = shift.ticks;
+    run.coop.sentAt = performance.now();
+    if (frames.length) Co.setAfter(frames[frames.length - 1].seq); // (friends' taps after it: played now)
+    render();
+    banner('Back in your shift!');
+  } catch {
+    // (can't rebuild it: it ends for everyone, and the party goes on)
+    if (page === 'shift' && run?.coop) stopShift();
+    Co.send({ t: 'lobby' });
+    room.state = 'lobby';
+    coopPage();
+    coopNote('Your shift couldn’t be picked up again after the reload, so it ended. Your party is still here.', true);
+  }
+  renderPartyBar();
 }
 
 /** A friend's phone: the host's frames, each once (by its number), in order. */
@@ -1019,7 +1055,7 @@ function renderRoom() {
   $('coopStart').hidden = Boolean(room);
   $('coopRoom').hidden = !room;
   if (!room) return;
-  const host = room.seat === 0;
+  const host = Co.leading();
   setText($('coopCodeShow'), room.code);
   const list = $('coopPlayers');
   list.replaceChildren();
@@ -1028,7 +1064,7 @@ function renderRoom() {
     li.style.setProperty('--c', Co.COLOURS[p.seat]);
     li.innerHTML = Art.person(AVATARS[p.seat], 'happy');
     const label = document.createElement('span');
-    label.textContent = p.name + (p.seat === 0 ? ' · host' : '') + (p.seat === room.seat ? ' (you)' : '');
+    label.textContent = p.name + (p.seat === Co.leader() ? ' · leader' : '') + (p.seat === room.seat ? ' (you)' : '');
     li.append(label);
     list.append(li);
   }
@@ -1046,7 +1082,7 @@ function renderRoom() {
   const n = room.players?.length ?? 1;
   setText($('coopWait'), host
     ? (n < 2 ? 'Waiting for friends to join… (send them the code)' : `${n} cooks ready. Start when everyone is here!`)
-    : `Waiting for ${nameOf(0)} to start the shift…` + (coopDay ? ` (${coopStallName ? coopStallName + ', ' : ''}Day ${coopDay})` : ''));
+    : `Waiting for ${nameOf(Co.leader())} to start the shift…` + (coopDay ? ` (${coopStallName ? coopStallName + ', ' : ''}Day ${coopDay})` : ''));
 }
 
 /** The host's days to pick from, at the stall picked (the story days you can play there). */
@@ -1065,7 +1101,7 @@ function coopDays() {
 }
 
 function coopPickSent() {
-  if (Co.current()?.seat === 0) Co.send({ t: 'day', day: Number($('coopDay').value) || 1, stall: E.stallOf($('coopStall').value) ?? 'kopitiam' });
+  if (Co.leading()) Co.send({ t: 'day', day: Number($('coopDay').value) || 1, stall: E.stallOf($('coopStall').value) ?? 'kopitiam' });
 }
 
 async function coopOpen(code) {
@@ -1117,7 +1153,7 @@ async function coopShare() {
 
 function coopGo() {
   const room = Co.current();
-  if (!room || room.seat !== 0) return;
+  if (!room || !Co.leading()) return;
   const upgrades = {};
   for (const [id, level] of Object.entries(save.upgrades)) if (level) upgrades[id] = level;
   const spec = {
@@ -1158,7 +1194,7 @@ function startCoopShift(spec) {
   result = null;
   pending = {
     mode: 'day', spec, title: `${E.STALLS[E.stallOf(spec.stall) ?? 'kopitiam'].icon} Day ${spec.day} 👫`, day: spec.day, key: null, challenge: null,
-    coop: { role: room.seat === 0 ? 'host' : 'guest', seat: room.seat, out: [], incoming: [], remote: [],
+    coop: { role: Co.leading() ? 'host' : 'guest', seat: room.seat, out: [], incoming: [], remote: [],
       upTo: 0, sentAt: 0, sentTicks: -1, heard: performance.now(), conf: null, pending: [] },
   };
   startShift();
@@ -1169,7 +1205,7 @@ function coopMessages(list) {
   if (!room) return;
   for (const m of list) {
     if (m.t === 'emote') showEmote(m.from, m.e);
-    else if (room.seat === 0) {
+    else if (Co.leading()) {
       if (m.t === 'act') remoteAct(m);
     } else if (m.t === 'day') {
       coopDay = m.day;
@@ -3051,7 +3087,7 @@ $('coopLeave').addEventListener('click', async () => {
 });
 $('partyOpen').addEventListener('click', () => {
   const room = Co.current();
-  if (room?.state === 'playing' && room.seat !== 0 && !inPartyShift()) joinPartyShift();
+  if (room?.state === 'playing' && !Co.leading() && !inPartyShift()) joinPartyShift();
   else coopPage();
 });
 $('inviteJoin').addEventListener('click', () => {
@@ -3317,18 +3353,14 @@ sendStat({ event: 'open', level: Math.max(1, Math.min(99999, save.day)), theme }
 // leader's own shift was lost with the reload, so it's ended for everyone
 const party = savedParty();
 if (party) {
-  Co.resume(party).then(room => {
+  Co.resume(party).then(async room => {
+    // (the leader rebuilds its shift before hearing anyone: then it hears its friends from its last frame on)
+    if (room.state === 'playing' && Co.leading()) await resumeLeaderShift();
     stopListening?.();
     stopListening = partyListeners();
     renderPartyBar();
     if (page === 'coop') renderRoom();
-    if (room.state === 'playing') {
-      if (room.seat === 0) {
-        Co.send({ t: 'lobby' });
-        room.state = 'lobby';
-        renderPartyBar();
-      } else joinPartyShift();
-    }
+    if (room.state === 'playing' && !Co.leading()) joinPartyShift();
   }).catch(error => {
     if (error.status === 404 || error.status === 403) {
       forgetParty();

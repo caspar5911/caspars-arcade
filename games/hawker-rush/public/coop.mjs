@@ -42,6 +42,13 @@ async function call(what, body, timeout = 8000) {
 }
 
 export const current = () => room;
+/** The seat leading the party (an older server: seat 0), and whether it's this phone. */
+export const leader = () => room?.host ?? 0;
+export const leading = () => Boolean(room) && leader() === room.seat;
+/** Hear from here on (a leader rebuilding its shift picks up its friends' taps sent after its last frame). */
+export function setAfter(seq) {
+  if (room) room.after = seq;
+}
 /** How this phone is talking to the others: 'live' (WebSocket) or 'polling' (HTTP), for a test or a status line. */
 export const link = () => (socket?.readyState === 1 ? 'live' : 'polling');
 
@@ -55,12 +62,12 @@ function fresh(data) {
 
 /** Open a stall: you're the host (seat 0). */
 export async function create(name) {
-  return fresh(await call('create', { name }));
+  return fresh(await call('create', { name, party: true })); // (party: this game can lead the party if the leader leaves)
 }
 
 /** Join a friend's stall with its code. */
 export async function join(code, name) {
-  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name }));
+  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name, party: true }));
 }
 
 /** 👫 Back in a party this phone was in (after a reload or reopening the game): the same seat, if it's still there.
@@ -72,7 +79,7 @@ export async function resume({ code, token }) {
   try {
     const data = await call('replay', { code, token, after: 2 ** 31 - 1 });
     nextId = data.lastId ?? 0;
-    room = { code, token, seat: data.seat, players: data.players, state: data.state, after: data.seq };
+    room = { code, token, seat: data.seat, players: data.players, state: data.state, host: data.host ?? 0, after: data.seq };
     return room;
   } catch (error) {
     room = null;
@@ -138,6 +145,7 @@ function deliver(data, on) {
   room.after = list.length ? list[list.length - 1].seq : Math.max(room.after, data.seq ?? 0);
   if (data.players) room.players = data.players;
   if (data.state) room.state = data.state;
+  if (Number.isInteger(data.host)) room.host = data.host;
   on.info?.(data);
   if (list.length) on.messages?.(list);
 }
