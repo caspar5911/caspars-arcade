@@ -58,6 +58,11 @@
     <div id="stallPick" class="stall-pick" role="group" aria-label="Your stall"></div>
     <p id="stallWhat" class="stall-what"></p>
     <button id="play" class="big" type="button">Play day 1</button>
+    <div id="partyBar" class="party-bar" hidden>
+      <span class="party-icon" aria-hidden="true">👫</span>
+      <span class="party-text"><b>Your party</b><small id="partyText"></small></span>
+      <button id="partyOpen" class="small-btn" type="button">Open</button>
+    </div>
     <button id="howToOpen" class="link how-link" type="button">❓ How to play</button>
     <button id="openAccount" class="tile account-tile" type="button"><span aria-hidden="true" class="mode-icon">👤</span><span id="accountTileText">Sign in<small id="accountTileNote">Keep your progress on any phone</small></span></button>
     <div class="screen-pick" role="group" aria-label="Screen">
@@ -228,7 +233,7 @@
         <button id="coopGo" class="big" type="button">Start the shift</button>
       </div>
       <p id="coopWait" class="note" role="status"></p>
-      <button id="coopLeave" class="link" type="button">Leave the stall</button>
+      <button id="coopLeave" class="link" type="button">Leave the party</button>
     </div>
     <p id="coopNote" class="note" role="status"></p>
     <button id="coopBack" class="link" type="button">Back</button>
@@ -351,6 +356,16 @@
       <button id="pickAccount" class="big" type="button"></button>
       <button id="pickPhone" class="ghost" type="button"></button>
       <p class="note">The other one is replaced.</p>
+    </div>
+  </dialog>
+  <dialog id="partyInvite" class="overlay" aria-labelledby="inviteTitle">
+    <div class="card tip-card">
+      <span class="tip-icon" aria-hidden="true">👫</span>
+      <h2 class="res-title" id="inviteTitle">Your party’s shift</h2>
+      <p id="inviteText" class="intro"></p>
+      <p id="inviteSolo" class="note">Your own shift here ends if you join.</p>
+      <button id="inviteJoin" class="big" type="button" autofocus>Join</button>
+      <button id="inviteLater" class="ghost" type="button">Not now</button>
     </div>
   </dialog>
   <dialog id="howTo" class="overlay" aria-labelledby="howTitle">
