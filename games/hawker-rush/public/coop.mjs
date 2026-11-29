@@ -5,6 +5,7 @@
 // WebSocket where it can (pushed at once), else by HTTP.
 
 import { arcadeServer } from './competition.mjs';
+import * as Acct from './account.mjs';
 
 const path = '/ai/arcade/hawker-rush/room/';
 // 👫 what this game can do in a party (2: leads when the leader leaves or goes quiet, heartbeats, rejoins its seat).
@@ -64,13 +65,17 @@ function fresh(data) {
 }
 
 /** Open a stall: you're the host (seat 0). */
+const signedIn = () => (Acct.current() ? { account: Acct.current().token } : {});
+
 export async function create(name) {
-  return fresh(await call('create', { name, party: PARTY })); // (party: this game's level; the server wants the newest)
+  // (party: this game's level, the server wants the newest; account: a signed-in player's login, so the others in the
+  // party can add them as a friend)
+  return fresh(await call('create', { name, party: PARTY, ...signedIn() }));
 }
 
 /** Join a friend's stall with its code. */
 export async function join(code, name) {
-  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name, party: PARTY }));
+  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name, party: PARTY, ...signedIn() }));
 }
 
 /** 👫 Back in a party this phone was in (after a reload or reopening the game): the same seat, if it's still there.
