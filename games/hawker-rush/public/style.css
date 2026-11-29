@@ -1319,3 +1319,5 @@ body.in-shift .hud-sub { display: none; }
 /* (a group's tickets: a little smaller, so three of them still fit above the customer) */
 #shift .orders:has(.order + .order) .order.cf-ticket .cf-dishes svg { width: calc(var(--order, 26px) * .72); height: calc(var(--order, 26px) * .54); }
 #shift .orders:has(.order + .order) .order.cf-ticket .cf-marks svg { width: calc(var(--order, 26px) * .48); height: calc(var(--order, 26px) * .48); }
+
+#resList li.story-done { background: color-mix(in srgb, var(--gold) 22%, transparent); border-radius: 8px; padding-inline: 6px; font-weight: 850; }
