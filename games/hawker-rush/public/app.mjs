@@ -55,7 +55,8 @@ const TIPS = {
   cookdish: { icon: '🔥', title: 'Cook it whole', text: 'This dish is built first, then cooked: tap it to send it to its cooker, then tap the cooker to take it out when it’s done.' },
   flip: { icon: '🫓', title: 'Flip it!', text: 'Prata needs flipping halfway. When the griddle says Flip!, tap it, or it burns.' },
   toss: { icon: '🥢', title: 'Toss it!', text: 'Kway teow needs a toss halfway. When the big wok says Toss!, tap it, or it burns.' },
-  burnt: { icon: '💨', title: 'Left too long!', text: 'Food left too long burns (and shaved ice melts, noodles go soggy). Tap the cooker to bin it, and keep an eye on the timers.' },
+  burnt: { icon: '💨', title: 'Left too long!', text: 'Food left too long burns (and shaved ice melts, noodles go soggy). Tap the burnt food to bin it, and keep an eye on the timers.' },
+  stove: { icon: '🍳', title: 'Cook it first', text: 'This order needs something from a stove (toast, eggs, fries, noodles…). Tap the stove to start cooking. When it sparkles, tap it again to add it to your dish. Don’t leave it too long, or it burns!' },
 };
 
 const starsText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
@@ -320,6 +321,7 @@ function home({ focus = true } = {}) {
   result = null;
   pending = null;
   if (F.musicPlaying() && !F.musicCalm()) F.musicStop();
+  F.setMusicStyle(theme);
   F.musicStart(true);
   show('home', 'Hawker Rush');
   setTimeout(() => applyUpdate?.(), 0); // (a release that came out mid-shift goes in now)
@@ -431,6 +433,31 @@ const FAMILY = { cup: 'cupfam', plate: 'platefam', bowl: 'bowlfam', pastry: 'pas
 /** What a station says when its food is left too long ('Burnt!', or 'Melted!' for shaved ice...), and when to turn it. */
 const spoiltWord = id => (E.STATIONS[id].spoils ? E.STATIONS[id].spoils[0].toUpperCase() + E.STATIONS[id].spoils.slice(1) : 'Burnt') + '!';
 const turnWord = id => (E.STATIONS[id].toss ? 'Toss!' : 'Flip!');
+// 🔊 what each stove sounds like (its start, and the soft bed of sound while it cooks)
+const STOVE_SOUND = { toaster: 'crackle', grill: 'crackle', roaster: 'crackle', charcoal: 'crackle', chopgrill: 'sizzle',
+  pot: 'bubble', noodlepot: 'bubble', pearlpot: 'bubble', dipper: 'bubble', steamer: 'steam', yamsteamer: 'steam',
+  wok: 'fry', bigwok: 'sizzle', griddle: 'sizzle', pan: 'sizzle', eggpan: 'sizzle', wingfryer: 'fry', fryer: 'fry', fishfryer: 'fry',
+  juicer: 'whirr', shaver: 'whirr', soypail: 'scoop' };
+/** What's cooking now, by its sound ({ sizzle: 2, bubble: 1 }): for the kitchen's sound. */
+function cookingSounds() {
+  const out = {};
+  for (const [id, st] of Object.entries(shift.stations)) {
+    const kind = STOVE_SOUND[id] ?? 'sizzle';
+    const n = st.slots.filter(slot => slot?.state === 'cooking' || slot?.state === 'flip').length;
+    if (n && kind !== 'scoop') out[kind] = (out[kind] ?? 0) + n;
+  }
+  return out;
+}
+// 🎵 in a shift, the stall's own tune (or the theme's, if the player keeps that); on the menus, the theme's
+const MUSIC_KEY = 'hawker-rush-music';
+let musicByStall = (() => {
+  try {
+    return localStorage.getItem(MUSIC_KEY) !== 'theme';
+  } catch {
+    return true;
+  }
+})();
+const shiftTune = () => (musicByStall && E.stallOf(shift?.stall) ? shift.stall : theme);
 
 function recipeCard(id) {
   const recipe = E.DISHES[id];
@@ -779,7 +806,51 @@ function dressStall() {
   // (drawn no bigger than 1.2×, so on a big screen the hawker centre keeps a sensible size behind the customers)
   $('backdrop').innerHTML = Art.backdrop(sideways ? Math.max(400, Math.round(w / Math.min(1.2, Math.max(.3, h / 160)))) : 400);
 }
-addEventListener('resize', () => { if (run) dressStall(); });
+addEventListener('resize', () => { if (run) { dressStall(); requestAnimationFrame(placeWall); } });
+
+// 🪧 The wall behind the customers (upright, where there's room): the stall's lit signboard and its menu board, today's
+// dishes with their prices (the day's specials starred). It only goes where it can't cover a customer or an order.
+const STALL_COLOUR = { kopitiam: '#7a4a2a', drinks: '#d84f7e', prata: '#c9781a', chickenrice: '#c03a2a', banmian: '#2b6a63',
+  ckt: '#a8331f', nasilemak: '#3f8a3a', laksa: '#d9682a', dimsum: '#b03a2a', claypot: '#8a4426', western: '#34507a', dessert: '#8a5ab8' };
+function wallMarkup(fit) {
+  const at = E.stallOf(shift.stall);
+  const st = at ? E.STALLS[at] : null;
+  const unit = `#01-${String(2 + (at ? STALL_IDS.indexOf(at) : 0) * 3).padStart(2, '0')}`; // (a hawker centre unit number)
+  const sign = `<div class="wall-sign" style="--sign:${at ? STALL_COLOUR[at] : '#7a4a2a'}"><span aria-hidden="true">${st?.icon ?? '🏮'}</span>` +
+    `<b>${(st?.name ?? 'Hawker Rush').toUpperCase()}</b><small>${unit}</small></div>`;
+  if (!fit) return sign;
+  const far = at ? E.endless(shift.day, at) : null;
+  const specials = far?.special ?? [];
+  const dishes = [...run.menu].sort((a, b) => specials.includes(b) - specials.includes(a)).slice(0, fit);
+  return sign + `<div class="wall-menu">${dishes.map(id => `<span class="wm-item${specials.includes(id) ? ' special' : ''}">` +
+    `${dishArt(id)}<b>${money(E.DISHES[id].price)}</b></span>`).join('')}</div>`;
+}
+function placeWall() {
+  const wall = $('wall');
+  if (!wall || !run || page !== 'shift') return;
+  const scene = $('shift').querySelector('.scene').getBoundingClientRect();
+  const awning = $('awning').getBoundingClientRect();
+  const portrait = run.seats[0]?.portrait.getBoundingClientRect();
+  const sideways = document.body.classList.contains('menus-sideways') || scene.width > 1.8 * scene.height;
+  // (room from under the awning and the bar over the scene, to above the customers less what a group's three-dish
+  // order needs)
+  const over = [awning, $('shift').querySelector('.topline').getBoundingClientRect(), $('queue').getBoundingClientRect(),
+    ...(!$('team').hidden ? [$('team').getBoundingClientRect()] : [])];
+  const top = Math.max(8, ...over.filter(r => r.height && r.top < scene.top + scene.height / 2).map(r => r.bottom - scene.top + 6));
+  const room = portrait ? portrait.top - scene.top - 112 - top : 0;
+  if (sideways || room < 46) {
+    wall.hidden = true;
+    return;
+  }
+  const cols = Math.max(1, Math.floor((scene.width - 28) / 52));
+  const rows = Math.floor((room - 50) / 60);
+  const fit = rows >= 1 ? Math.min(run.menu.length, cols * Math.min(rows, 2)) : 0;
+  setContent(wall, wallMarkup(fit));
+  wall.style.top = top + 'px';
+  wall.hidden = false;
+  // (in the middle of the free space, a little high: like a sign above a real stall)
+  wall.style.top = top + Math.max(0, room - wall.offsetHeight) * .4 + 'px';
+}
 
 function startShift() {
   if (!pending || (page !== 'intro' && !pending.coop)) return;
@@ -789,7 +860,10 @@ function startShift() {
   shift = E.createShift(config.spec);
   run = {
     ...config, actions: [], frame: 0, last: null, acc: 0, selected: -1,
-    guided: config.mode === 'day' && config.day === 1 && config.spec.stall === 'kopitiam' && !save.guided && !config.coop, rushShown: false,
+    // 🧭 a stall's first day is guided, step by step, until its day 1 is cleared (the Kopitiam's: until the first kopi)
+    guided: config.mode === 'day' && config.day === 1 && !config.coop && Boolean(E.stallOf(config.spec.stall)) &&
+      (config.spec.stall === 'kopitiam' ? !save.guided : !((progOf(config.spec.stall).best[1] ?? 0) > 0)),
+    guideDish: E.newOn(1, config.spec.stall)[0] ?? 'kopi', rushShown: false,
     ticket: config.mode !== 'day' && config.key === activeKey(config.mode)
       ? startRankedRun(config.mode, config.key) : Promise.resolve(null),
   };
@@ -813,6 +887,8 @@ function startShift() {
   $('props').innerHTML = Art.props(shift.upgrades); // (what you bought in the shop, standing in your stall)
   buildGoals();
   F.musicStop();
+  F.setMusicStyle(shiftTune());
+  requestAnimationFrame(placeWall); // (once the stall is laid out)
   F.sfx.start();
   render();
   run.frame = requestAnimationFrame(tick);
@@ -1102,7 +1178,7 @@ function tagMoves(who, mark) {
       : e.seat >= 0 && run.seats[e.seat] ? run.seats[e.seat].el
         : e.station ? run.stations.find(view => view.id === e.station)?.el : null;
     if (anchor) {
-      float(nameOf(who), anchor, `team team-${who}`);
+      float(nameOf(who), anchor, `mate mate-${who}`); // (not "team": that's the team bar's class, which would pull it into the layout)
       return;
     }
   }
@@ -1292,6 +1368,7 @@ function finishCoop() {
   setText($('saveNote'), '');
   setText($('shareNote'), '');
   openDialog('results');
+  celebrate();
 }
 
 // ⬅ the phone's own back (gesture or button) does the same as ←: while inside the game, one extra history entry
@@ -1349,6 +1426,7 @@ function setScreen(pref, remember = true) {
     }
     if (page === 'shift' && (document.fullscreenElement || installed())) lockScreen(); // (from the pause card; menus stay upright)
   }
+  if (page === 'shift') requestAnimationFrame(placeWall);
 }
 
 /** On phones: go full screen (held the chosen way) when a shift starts, where the browser allows it; iPhones don't. */
@@ -1365,11 +1443,15 @@ async function goFullscreen() {
 
 function playing() {
   if (run?.coop?.role === 'guest') return Boolean(shift?.phase === 'running' && !document.hidden); // (the host keeps time)
-  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !document.hidden;
+  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !$('howTo').open && !document.hidden;
 }
 
 function tutorialWaiting() {
   return run.guided && shift.next > 0 && shift.served === 0;
+}
+/** The guided first order: the clock waits for you, except while food is cooking (so the stove can do its work). */
+function tutorialFrozen() {
+  return tutorialWaiting() && !Object.values(shift.stations).some(st => st.slots.some(slot => slot?.state === 'cooking'));
 }
 
 function tick(now) {
@@ -1384,11 +1466,11 @@ function tick(now) {
     F.musicStart(false);
     if (run.last !== null) run.acc += Math.min(0.25, (now - run.last) / 1000);
     run.last = now;
-    while (run.acc >= E.TICK && shift.phase === 'running' && !tutorialWaiting()) {
+    while (run.acc >= E.TICK && shift.phase === 'running' && !tutorialFrozen()) {
       E.step(shift);
       run.acc -= E.TICK;
     }
-    if (tutorialWaiting()) run.acc = 0;
+    if (tutorialFrozen()) run.acc = 0;
     if (run.coop) hostFrame(now);
     if (ticks !== shift.ticks) {
       render();
@@ -1472,8 +1554,49 @@ function serveSeat(index) {
     return dish && E.servingFor(shift, dish, index) === index;
   });
   if (match !== -1) action('serve', match, index);
-  else transient('Build a dish from this order first.');
+  else showOrderRecipe(index);
 }
+
+/** 🧾 Tapping a customer with nothing to serve them: their order's recipe, step by step, for a few seconds. */
+let orderCardTimer = 0;
+function showOrderRecipe(index) {
+  const c = shift.seats[index];
+  const card = $('orderCard');
+  const dishes = [...new Set(c.order.filter((_, k) => !c.got[k]))];
+  const chip = (art, label, hot = false) => `<span class="oc-chip${hot ? ' hot' : ''}"><span class="oc-art">${art}</span><small>${label}</small></span>`;
+  const short = i => ingredientLabels[i] ?? E.INGREDIENTS[i]?.name ?? E.BASES[i].name;
+  card.innerHTML = dishes.map(id => {
+    const d = E.DISHES[id];
+    const steps = [chip(Art.icon(d.base), short(d.base)),
+      ...d.has.map(i => (E.INGREDIENTS[i].cooked
+        ? chip(Art.dish(E.INGREDIENTS[i].base, [i]), `${short(i)} 🔥`, true)
+        : chip(Art.icon(i), short(i))))];
+    if (d.cook) steps.push(`<span class="oc-cook">🔥 ${VERB[d.cook]}${E.STATIONS[d.cook].flip ? ` + ${turnWord(d.cook).slice(0, -1).toLowerCase()}` : ''}</span>`);
+    return `<div class="oc-row"><b>${d.name}</b><div class="oc-steps">${steps.join('<i aria-hidden="true">+</i>')}</div></div>`;
+  }).join('') + '<p class="oc-note">🔥 from a stove</p>';
+  card.setAttribute('aria-label', dishes.map(id => `${E.DISHES[id].name}: ${[E.BASES[E.DISHES[id].base].name, ...E.DISHES[id].has.map(i => E.INGREDIENTS[i].name)].join(', ')}`).join('. '));
+  card.hidden = false;
+  // (above the customer's face if there's room, else just below it; always inside the screen)
+  const face = run.seats[index].portrait.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  const left = Math.max(6, Math.min(innerWidth - box.width - 6, face.left + face.width / 2 - box.width / 2));
+  const above = face.top - box.height - 6;
+  const top = Math.max(6, Math.min(innerHeight - box.height - 6, above >= 6 ? above : face.bottom + 6));
+  card.style.left = left + 'px';
+  card.style.top = top + 'px';
+  card.classList.remove('pop');
+  void card.offsetWidth;
+  card.classList.add('pop');
+  clearTimeout(orderCardTimer);
+  orderCardTimer = setTimeout(hideOrderRecipe, 5000);
+}
+function hideOrderRecipe() {
+  clearTimeout(orderCardTimer);
+  if ($('orderCard')) $('orderCard').hidden = true;
+}
+addEventListener('pointerdown', event => {
+  if (!$('orderCard').hidden && !event.target.closest?.('[data-seat]')) hideOrderRecipe();
+}, true);
 
 function renderSeats() {
   run.seats.forEach(({ el, orders, portrait, patience, tag }, index) => {
@@ -1540,6 +1663,7 @@ function renderPrep() {
     setContent(art, item ? Art.dish(item.base, item.has, { face: Boolean(dish), cooked: item.cooked }) +
       (toCook ? `<span class="cook-badge">🔥 ${VERB[E.DISHES[toCook].cook]}</span>` : '') : '<span class="prep-dash">+</span>');
     setText(name, ready ? `${label} ✓` : label);
+    name.classList.toggle('long', name.textContent.length > 13); // (smaller print, so it still fits on one line)
     bin.hidden = !item;
   });
 }
@@ -1603,20 +1727,74 @@ function clearGuide() {
 
 function tutorialHint() {
   if (!shift.next) return 'Your first customer is on the way.';
-  const complete = shift.prep.findIndex(item => E.dishOf(item) === 'kopi');
-  if (complete >= 0) {
-    run.prep[complete].wrap.classList.add('guide');
-    run.seats[0].el.classList.add('guide');
-    return 'Kopi done! Tap it to serve (or drag it to the customer).';
+  const id = run.guideDish, d = E.DISHES[id];
+  const glow = el => el?.classList.add('guide');
+  const stove = st => run.stations.find(view => view.id === st)?.el;
+  const stock = st => $('kitchen').querySelector(`[data-stock="${st}"]`);
+  const has = (st, state) => shift.stations[st]?.slots.some(slot => slot?.state === state);
+  const stoveName = st => E.STATIONS[st].name.toLowerCase();
+  const ingName = i => E.INGREDIENTS[i].name.toLowerCase();
+  const many = i => /s$/.test(E.INGREDIENTS[i].name); // (the noodles are, the bee hoon is)
+  const baseName = E.BASES[d.base].name.toLowerCase();
+  const some = { dough: 'some', pastry: 'some', kwayteow: 'some', carrotcake: 'some', icebowl: 'an' }[d.base] ?? 'a';
+  const seat = shift.seats.findIndex(c => c && !c.leaving && c.order.some((o, k) => o === id && !c.got[k]));
+  const done = shift.prep.findIndex(item => E.dishOf(item) === id);
+  if (done >= 0) {
+    glow(run.prep[done].wrap);
+    if (seat >= 0) glow(run.seats[seat].el);
+    return `${d.name} done! Tap it to serve (or drag it to the customer).`;
   }
-  const cup = shift.prep.findIndex(item => item?.base === 'cup');
-  if (cup < 0) {
-    $('kitchen').querySelector('[data-stock="cup"]').classList.add('guide');
-    return 'Start with a cup. Tap Cup or drag it to an empty prep spot.';
+  // (a dish cooking whole: flip or toss it, take it out when it's done)
+  if (d.cook) {
+    const name = stoveName(d.cook);
+    if (has(d.cook, 'flip')) {
+      glow(stove(d.cook));
+      return `${turnWord(d.cook)} Tap the ${name} now, or it burns.`;
+    }
+    if (has(d.cook, 'ready')) {
+      glow(stove(d.cook));
+      return `It’s done! Tap the ${name} to take it out.`;
+    }
+    if (has(d.cook, 'cooking')) { // (nothing to tap while it cooks: no glow, so no stray taps)
+      return E.STATIONS[d.cook].flip
+        ? `Cooking… when the ${name} says ${turnWord(d.cook)} tap it (halfway through).`
+        : `Cooking… tap the ${name} when it sparkles.`;
+    }
   }
-  const id = shift.prep[cup].has.includes('kopi') ? 'milk' : 'kopi';
-  $('kitchen').querySelector(`[data-stock="${id}"]`).classList.add('guide');
-  return `Add ${E.INGREDIENTS[id].name.toLowerCase()}. Tap it or drag it onto the cup.`;
+  const spot = shift.prep.findIndex(item => item && !item.cooked && item.base === d.base && item.has.every(i => d.has.includes(i)));
+  if (spot < 0) {
+    glow(stock(d.base));
+    return `Start with ${some} ${baseName}. Tap ${E.BASES[d.base].name} or drag it to an empty prep spot.`;
+  }
+  const missing = d.has.filter(i => !shift.prep[spot].has.includes(i));
+  const fromStove = missing.filter(i => E.INGREDIENTS[i].cooked);
+  const ready = fromStove.find(i => has(E.INGREDIENTS[i].cooked, 'ready'));
+  if (ready) {
+    glow(stove(E.INGREDIENTS[ready].cooked));
+    return `The ${ingName(ready)} ${many(ready) ? 'are' : 'is'} ready! Tap the ${stoveName(E.INGREDIENTS[ready].cooked)} to add ${many(ready) ? 'them' : 'it'}.`;
+  }
+  const idle = fromStove.find(i => !has(E.INGREDIENTS[i].cooked, 'cooking'));
+  if (idle) {
+    save.seen.stove = true; // (taught here: no tip card for it later)
+    glow(stove(E.INGREDIENTS[idle].cooked));
+    const st = E.INGREDIENTS[idle].cooked;
+    const doing = { Toast: 'toasting', Boil: 'boiling', Fry: 'frying', Grill: 'grilling', Roast: 'roasting', Press: 'pressing', Shave: 'shaving',
+      Blanch: 'blanching', Steam: 'steaming', Scoop: 'scooping' }[VERB[st]] ?? 'cooking';
+    return `The ${ingName(idle)} ${many(idle) ? 'come' : 'comes'} from the ${stoveName(st)}. Tap it to start ${doing}.`;
+  }
+  const raw = missing.find(i => !E.INGREDIENTS[i].cooked);
+  if (raw) {
+    glow(stock(raw));
+    return `Add ${ingName(raw)}. Tap it or drag it onto the ${baseName}.`;
+  }
+  if (fromStove.length) {
+    return `Wait for the ${ingName(fromStove[0])}… tap the ${stoveName(E.INGREDIENTS[fromStove[0]].cooked)} when it sparkles.`;
+  }
+  if (d.cook) {
+    glow(run.prep[spot].wrap); // (tapping the dish sends it to its cooker)
+    return `${d.name} built! Tap it to ${VERB[d.cook].toLowerCase()} it in the ${stoveName(d.cook)} 🔥`;
+  }
+  return null;
 }
 
 /** Mochi the stall cat: cheers when you do well, worries when someone storms off, naps when it's quiet. */
@@ -1671,6 +1849,7 @@ function renderBonus() {
 }
 
 function render() {
+  if (playing()) F.cooking(cookingSounds()); // (the kitchen's sound: it fades by itself when this stops)
   renderBonus();
   setText($('money'), money(shift.coins));
   const time = run.mode === 'speed' ? shift.t : Math.max(0, Math.ceil(E.SHIFT - shift.t));
@@ -1737,24 +1916,47 @@ function coins(from, n) {
     }, 30 + k * 45);
     window.setTimeout(() => c.remove(), 750 + k * 45);
   }
+  // (the till jumps as the coins land)
+  window.setTimeout(() => {
+    $('money').classList.remove('bump');
+    void $('money').offsetWidth;
+    $('money').classList.add('bump');
+  }, 520);
 }
 
-/** Food flying across the kitchen (into the wok, out onto the counter). */
-function fly(fromEl, toEl, html) {
+/** A tapped ingredient (or cup, plate, bowl) hops from its tray or stove onto the dish, and the dish bounces as it lands.
+ * (Dragged ones are already there: just the bounce.) */
+function landOnCounter(spot, from, html) {
+  const view = run?.prep[spot];
+  if (!view) return;
+  const dragged = performance.now() - (run.droppedAt ?? 0) < 400;
+  const source = dragged ? null : $('shift').querySelector(`.line ${from}, #stove ${from}`);
+  if (source) fly(source, view.wrap, html, true);
+  const art = view.el.querySelector('.prep-art');
+  window.setTimeout(() => {
+    art.classList.remove('plop');
+    void art.offsetWidth;
+    art.classList.add('plop');
+  }, source ? 200 : 0);
+}
+
+/** Food flying across the kitchen (into the wok, out onto the counter; `small`: an ingredient, quickly). */
+function fly(fromEl, toEl, html, small = false) {
   if (!fromEl || !toEl || !run) return;
   const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
   const f = document.createElement('div');
-  f.className = 'flying';
+  f.className = 'flying' + (small ? ' small' : '');
   f.innerHTML = html;
-  f.style.left = a.left + a.width / 2 - 26 + 'px';
-  f.style.top = a.top + a.height / 2 - 26 + 'px';
+  const half = small ? 17 : 26;
+  f.style.left = a.left + a.width / 2 - half + 'px';
+  f.style.top = a.top + a.height / 2 - half + 'px';
   document.body.append(f);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    f.style.left = b.left + b.width / 2 - 26 + 'px';
-    f.style.top = b.top + b.height / 2 - 30 + 'px';
+    f.style.left = b.left + b.width / 2 - half + 'px';
+    f.style.top = b.top + b.height / 2 - half - 4 + 'px';
     f.style.transform = 'scale(.8) rotate(-12deg)';
   }));
-  window.setTimeout(() => f.remove(), 420);
+  window.setTimeout(() => f.remove(), small ? 280 : 420);
 }
 
 /** A little burst of hearts or sparkles. */
@@ -1819,6 +2021,8 @@ function handleEvents() {
         F.sfx.arrive();
         const c = shift.seats[event.seat];
         if (c?.kind) teach(c.kind);
+        // (the first order that needs a stove: how stoves work; a guided first shift teaches it as it goes)
+        if (!run.guided && c?.order.some(d => E.DISHES[d].has.some(i => E.INGREDIENTS[i].cooked))) teach('stove');
         break;
       }
       case 'wave': {
@@ -1834,19 +2038,26 @@ function handleEvents() {
         break;
       case 'base':
         F.sfx.base();
+        landOnCounter(event.spot, `[data-stock="${event.base}"]`, Art.icon(event.base));
         if (E.readyToCook(shift.prep[event.spot])) teach('cookdish');
         break;
-      case 'add':
+      case 'add': {
         F.sfx.add(E.INGREDIENTS[event.ingredient]?.base === 'cup' && event.ingredient !== 'ice');
+        const ing = E.INGREDIENTS[event.ingredient];
+        if (ing) {
+          landOnCounter(event.spot, ing.cooked ? `[data-station="${ing.cooked}"]` : `[data-stock="${event.ingredient}"]`,
+            ing.cooked ? Art.dish(ing.base, [event.ingredient]) : Art.icon(event.ingredient));
+        }
         if (E.readyToCook(shift.prep[event.spot])) teach('cookdish');
         if (event.dish) {
           float(E.DISHES[event.dish].name + ' ✓', spot, 'good');
           burst(spot, '✦', 6, 'spark');
         }
         break;
-      case 'cook': F.sfx.cook(); break;
+      }
+      case 'cook': F.sfx.cook(STOVE_SOUND[event.station]); break;
       case 'cook-dish':
-        F.sfx.cook();
+        F.sfx.cook(STOVE_SOUND[event.station]);
         fly(run.prep[event.spot]?.wrap, station, dishArt(event.dish, { cooked: false }).replace(/<svg/, '<svg style="opacity:.95"'));
         break;
       case 'flip-me': F.sfx.ready(); float(turnWord(event.station), station, 'bad'); teach(E.STATIONS[event.station].toss ? 'toss' : 'flip'); break;
@@ -1970,6 +2181,7 @@ window.addEventListener('pointerup', event => {
     suppressClick = drag.source;
     const target = dropTarget(event);
     if (target) {
+      run.droppedAt = performance.now(); // (it's already where it's going: no flying)
       if (drag.kind === 'dish' && target.dataset.station) action('cook-dish', drag.value);
       else if (drag.kind === 'dish') action('serve', drag.value, Number(target.dataset.seat));
       else action(drag.kind, drag.value, Number(target.dataset.prep));
@@ -2033,7 +2245,39 @@ function finish() {
   F.sfx.stars(run.mode === 'speed' ? (shift.served === E.SPEED_CUSTOMERS ? 3 : 0) : stars);
   renderResults();
   openDialog('results');
+  celebrate();
   updateTicket(result);
+}
+
+/** 🎉 The results, the first time they open after a shift: the stars pop in with their chimes, the money counts up,
+ * and each line slides in after the one before. (Not from the shop, and not with reduced motion.) */
+function celebrate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const starsEl = $('resStars');
+  if (!starsEl.hidden) {
+    const text = starsEl.textContent;
+    // (in time with the chimes: they start at .3 s, a note every .16 s)
+    starsEl.innerHTML = [...text].map((c, i) => `<span class="${c === '★' ? 'st-on' : 'st-off'}" style="animation-delay:${(.3 + i * .16).toFixed(2)}s">${c}</span>`).join('');
+  }
+  const moneyEl = $('resMoney');
+  const found = moneyEl.textContent.match(/\$(\d+(?:\.\d+)?)/);
+  if (found) {
+    const target = Number(found[1]), whole = !found[1].includes('.'), text = moneyEl.textContent;
+    const t0 = performance.now(), span = 900;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / span), v = target * (1 - (1 - k) ** 3);
+      moneyEl.textContent = text.replace(found[0], '$' + (whole && k === 1 ? String(target) : v.toFixed(whole ? 0 : 2)));
+      if (k < 1 && $('results').open) requestAnimationFrame(step);
+      else moneyEl.textContent = text;
+    };
+    requestAnimationFrame(step);
+  }
+  const rows = [...$('resList').children];
+  const gap = Math.min(.09, 1.4 / Math.max(1, rows.length)); // (all in within about two seconds)
+  rows.forEach((li, i) => {
+    li.style.animationDelay = `${(.75 + i * gap).toFixed(2)}s`;
+    li.classList.add('slide');
+  });
 }
 
 function renderResults() {
@@ -2255,6 +2499,39 @@ async function boards(mode = boardMode) {
   }
 }
 
+// ❓ How to play: five little cards (from the home page, or the pause menu)
+const HOW_TO = [
+  { title: 'Build each order', text: 'A customer shows what they want. Tap a cup, plate or bowl, then each ingredient. Not sure what goes in? Tap the customer to see the recipe.',
+    art: () => [Art.icon('cup'), Art.icon('kopi'), Art.icon('milk'), Art.dish('cup', ['kopi', 'milk'], { face: true })].map(x => `<span>${x}</span>`).join('<i>→</i>') },
+  { title: 'Cook on the stoves', text: 'Some things come from a stove. Tap it to start; when it sparkles, tap again to add it to your dish. Some dishes cook whole: build them, then tap them to cook. Tap burnt food to bin it.',
+    art: () => `<span class="wide">${Art.station('toaster', [{ state: 'cooking', p: .55 }, { state: 'ready', p: .2 }])}</span>` },
+  { title: 'Serve them quickly', text: 'Tap a finished dish to serve it (or drag it to the customer). The bar under each customer is their patience: serve them before it runs out, or they storm off.',
+    art: () => `<span>${Art.dish('plate', ['toast', 'kaya', 'butter'], { face: true })}</span><i>→</i><span class="person">${Art.person('auntie', 'happy')}</span>` },
+  { title: 'Earn your stars', text: 'Make money to reach ★, ★★ and ★★★. One star opens the next day. Quick serves earn tips, and 5 serves in a row start Fever: double tips!',
+    art: () => '<span class="how-stars">★★★</span>' },
+  { title: 'Open more stalls', text: 'Clear day 5 at the Kopitiam to open every other stall: drinks, prata, laksa, dim sum and more. Each has 15 days, then endless streets.',
+    art: () => `<span class="how-icons">${Object.values(E.STALLS).map(st => st.icon).join(' ')}</span>` },
+];
+let howStep = 0;
+function openHowTo() {
+  if ($('results').open) return;
+  clearDrag();
+  hideOrderRecipe();
+  showHowTo(0);
+  openDialog('howTo');
+}
+function showHowTo(k) {
+  howStep = Math.max(0, Math.min(HOW_TO.length - 1, k));
+  const step = HOW_TO[howStep];
+  $('howArt').innerHTML = step.art();
+  setText($('howTitle'), step.title);
+  setText($('howText'), step.text);
+  $('howDots').innerHTML = HOW_TO.map((_, i) => `<i class="${i === howStep ? 'on' : ''}"></i>`).join('');
+  setText($('howCount'), `${howStep + 1} of ${HOW_TO.length}`);
+  $('howBack').hidden = howStep === 0;
+  setText($('howNext'), howStep === HOW_TO.length - 1 ? 'Let’s cook!' : 'Next');
+}
+
 function openBook() {
   if ($('results').open) return;
   // (in a shift: its menu; before one: the coming shift's; on the home page: the chosen stall's whole menu)
@@ -2269,6 +2546,7 @@ function openBook() {
 function pause() {
   if (page !== 'shift' || shift?.phase !== 'running' || $('paused').open || $('recipes').open) return;
   clearDrag();
+  hideOrderRecipe();
   F.musicPause(true);
   openDialog('paused');
 }
@@ -2286,6 +2564,13 @@ function measureScreen() {
   }
 }
 for (const type of ['resize', 'orientationchange']) addEventListener(type, measureScreen);
+// 📱 in a shift, a finger sliding on the stall never scrolls or bounces the page (older iPhones ignore the CSS for it):
+// otherwise Safari's and Chrome's toolbars slide in and out, the screen's height changes and the customers jump
+for (const el of [$('shift'), document.querySelector('.hud')]) {
+  el?.addEventListener('touchmove', event => {
+    if (page === 'shift' && event.cancelable) event.preventDefault();
+  }, { passive: false });
+}
 window.visualViewport?.addEventListener('resize', measureScreen);
 document.addEventListener('fullscreenchange', () => setTimeout(measureScreen, 150));
 measureScreen();
@@ -2315,6 +2600,19 @@ function showBuzz() {
   for (const b of document.querySelectorAll('[data-buzz]')) b.setAttribute('aria-pressed', String((b.dataset.buzz === 'on') === F.isBuzzOn()));
 }
 for (const b of document.querySelectorAll('[data-buzz]')) b.addEventListener('click', () => { F.setBuzz(b.dataset.buzz === 'on'); showBuzz(); });
+function showMusicPick() {
+  for (const b of document.querySelectorAll('[data-music]')) b.setAttribute('aria-pressed', String((b.dataset.music === 'stall') === musicByStall));
+}
+for (const b of document.querySelectorAll('[data-music]')) b.addEventListener('click', () => {
+  musicByStall = b.dataset.music === 'stall';
+  try {
+    localStorage.setItem(MUSIC_KEY, musicByStall ? 'stall' : 'theme');
+  } catch {
+    // (just for this visit)
+  }
+  showMusicPick();
+});
+showMusicPick();
 showBuzz();
 function showStats() {
   for (const b of document.querySelectorAll('[data-stats]')) b.setAttribute('aria-pressed', String((b.dataset.stats === 'on') === statsOn()));
@@ -2358,7 +2656,9 @@ $('resPicture').addEventListener('click', async () => {
   const big = $('resMoney').textContent.replace(/ earned( together)?$/, '');
   $('resPicture').disabled = true;
   setText($('shareNote'), 'Making your picture…');
-  const blob = await resultPicture({ title, stars: $('resStars').hidden ? null : $('resStars').textContent, big, lines,
+  const at = E.stallOf(result?.stall);
+  const blob = await resultPicture({ title, subtitle: at ? `${E.STALLS[at].icon} ${E.STALLS[at].name}` : null,
+    stars: $('resStars').hidden ? null : $('resStars').textContent, big, lines,
     cat: Art.cat('cheer', theme), colours, link: 'caspar5911.github.io/caspars-arcade',
     dishes: Object.entries(run?.stats?.dishes ?? {}).sort((a, b) => b[1] - a[1]).map(([id]) => dishArt(id, { face: true })) });
   const how = await sharePicture(blob, `I got ${big} on ${title} in Hawker Rush! 🍜 Can you beat it? ${location.origin + location.pathname}`);
@@ -2433,6 +2733,10 @@ $('resume').addEventListener('click', () => closeDialog('paused'));
 $('quit').addEventListener('click', () => home());
 $('book').addEventListener('click', openBook);
 $('pausedRecipes').addEventListener('click', openBook);
+$('howToOpen').addEventListener('click', () => openHowTo());
+$('pausedHowTo').addEventListener('click', () => openHowTo());
+$('howBack').addEventListener('click', () => showHowTo(howStep - 1));
+$('howNext').addEventListener('click', () => (howStep >= HOW_TO.length - 1 ? closeDialog('howTo') : showHowTo(howStep + 1)));
 $('recipesClose').addEventListener('click', () => closeDialog('recipes'));
 $('boardsBack').addEventListener('click', () => home());
 $('openCollection').addEventListener('click', collectionPage);
@@ -2450,7 +2754,10 @@ function showSound() {
 for (const type of ['pointerup', 'click', 'keydown']) {
   window.addEventListener(type, () => {
     F.unlock();
-    if (page !== 'shift') F.musicStart(true);
+    if (page !== 'shift') {
+      F.setMusicStyle(theme);
+      F.musicStart(true);
+    }
   }, { capture: true, passive: true });
 }
 $('sound').addEventListener('click', () => {

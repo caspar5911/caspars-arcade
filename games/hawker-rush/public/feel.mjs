@@ -127,7 +127,19 @@ export const sfx = {
     if (liquid) hiss('bandpass', 1200, 500, .22, .3); // (a pour)
     else tone('sine', 380, 220, .09, .14); // (a plop)
   },
-  cook() { buzz(8); if (ready()) { tone('square', 520, 380, .06, .06); hiss('highpass', 3000, 2000, .1, .08); } },
+  // (each kind of stove starts with its own sound: oil sizzling, water bubbling, steam, a crackling fire, a deep fryer, a motor)
+  cook(kind = 'sizzle') {
+    buzz(8);
+    if (!ready()) return;
+    tone('square', 520, 380, .05, .04);
+    if (kind === 'sizzle') { hiss('highpass', 5200, 3800, .45, .2); hiss('bandpass', 2600, 1800, .3, .1, .05); }
+    else if (kind === 'fry') { hiss('highpass', 4200, 3000, .5, .18); [0, .09, .2, .3].forEach(d => tone('sine', 420 + d * 300, 260, .06, .06, .05 + d)); }
+    else if (kind === 'bubble') [0, .08, .17, .27].forEach((d, i) => tone('sine', 300 + i * 70, 560 + i * 60, .07, .1, d));
+    else if (kind === 'steam') hiss('bandpass', 1800, 3200, .55, .18);
+    else if (kind === 'crackle') { hiss('lowpass', 1400, 500, .3, .14); [0, .07, .16, .22, .31].forEach(d => tone('square', 1800, 900, .012, .07, d)); }
+    else if (kind === 'whirr') { tone('sawtooth', 110, 150, .5, .05); hiss('bandpass', 900, 1400, .5, .08); }
+    else if (kind === 'scoop') { hiss('bandpass', 900, 500, .25, .18); tone('sine', 300, 180, .12, .07, .08); }
+  },
   ready() { if (ready()) { tone('sine', 1320, 1320, .12, .12); tone('sine', 1760, 1760, .1, .08, .07); } },
   serve() { buzz(10); if (ready()) { hiss('bandpass', 1400, 500, .15, .25); tone('triangle', 660, 880, .08, .1); } },
   paid(combo = 1) {
@@ -161,6 +173,75 @@ export const sfx = {
   buy() { buzz(20); if (ready()) { tone('square', 1318, 1318, .07, .08); tone('square', 1976, 1976, .2, .08, .06); } },
 };
 
+// ---------------------------------------------------------------------------------------------------- the kitchen, cooking
+// While food cooks, a soft bed of its sound: oil sizzling, pots bubbling, steam, a crackling fire, a fryer, a motor.
+// The game tells it what's cooking every frame (`cooking({ sizzle: 2, ... })`); when it stops telling (paused, hidden,
+// the shift over), the sound fades out by itself.
+// (levels measured: each about half as loud as a note of the music, whatever its filter keeps of the noise; the
+// high, harsh sizzle a little quieter)
+const BED = { sizzle: .021, fry: .064, steam: .07, crackle: .085, bubble: .11, whirr: .09 };
+let bed = null;
+let loopBuf = null;
+function noiseLoop() {
+  if (!loopBuf) {
+    loopBuf = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    const d = loopBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = audio.createBufferSource();
+  src.buffer = loopBuf;
+  src.loop = true;
+  return src;
+}
+function startBed() {
+  const out = audio.createGain();
+  out.gain.value = 1;
+  out.connect(master);
+  const voices = {};
+  // (a noise colour for each: high and fizzy for oil, low and soft for a fire, a band in the middle for steam)
+  const colour = { sizzle: ['highpass', 4500], fry: ['bandpass', 3200], steam: ['bandpass', 2200], crackle: ['lowpass', 900],
+    bubble: ['lowpass', 500], whirr: ['bandpass', 700] };
+  for (const [kind, [type, freq]] of Object.entries(colour)) {
+    const src = noiseLoop();
+    const f = audio.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = type === 'bandpass' ? 1.2 : .7;
+    const g = audio.createGain();
+    g.gain.value = 0;
+    src.connect(f).connect(g).connect(out);
+    src.start(audio.currentTime, Math.random() * 1.5);
+    voices[kind] = { g, level: 0 };
+  }
+  bed = { out, voices, want: {}, seen: 0 };
+  // the timer: gains follow what's cooking (gently), and little pops and crackles on top
+  bed.timer = setInterval(() => {
+    if (!bed || !ready()) return;
+    const fresh = performance.now() - bed.seen < 250 && !document.hidden;
+    const t = audio.currentTime;
+    for (const [kind, v] of Object.entries(bed.voices)) {
+      const n = fresh ? Math.min(4, bed.want[kind] ?? 0) : 0;
+      const level = n ? BED[kind] * (1 + .2 * (n - 1)) : 0; // (busier, a little louder: at most 1.6×)
+      if (level !== v.level) {
+        v.g.gain.setTargetAtTime(level, t, .25);
+        v.level = level;
+      }
+    }
+    if (!fresh) return;
+    if ((bed.want.bubble ?? 0) > 0 && Math.random() < .35) tone('sine', 260 + Math.random() * 300, 520 + Math.random() * 300, .05, .035, 0, bed.out);
+    if ((bed.want.crackle ?? 0) > 0 && Math.random() < .3) tone('square', 2000, 1000, .01, .03, 0, bed.out);
+    if ((bed.want.fry ?? 0) > 0 && Math.random() < .3) tone('sine', 700 + Math.random() * 500, 400, .03, .025, 0, bed.out);
+    if ((bed.want.sizzle ?? 0) > 0 && Math.random() < .2) hiss('highpass', 7000, 5000, .05, .05, 0, bed.out);
+  }, 90);
+}
+/** What's cooking right now, by kind of sound ({ sizzle: 2, bubble: 1 }); call it every frame while playing. */
+export function cooking(kinds) {
+  if (!ready()) return;
+  if (!bed) startBed();
+  bed.want = kinds ?? {};
+  bed.seen = performance.now();
+}
+
 // ---------------------------------------------------------------------------------------------------- music
 // A cheerful, bouncy hawker-centre groove (C major: C, A minor, F, G). `rush` (0..1) speeds it up and adds
 // a busier hi-hat and a higher melody, for a full counter or the last seconds. In the phone speaker's range.
@@ -182,9 +263,47 @@ const STYLES = {
     tune: [0, 1, 2, 3, 2, 1, 2, 3], bpm: 96, voice: 'sine', bright: 5000, ring: 1.1, level: .17 },
 };
 STYLES.classic = STYLES.latte;
+// 🏪 each stall's own tune in a shift (unless the player keeps their theme's): the food's corner of the hawker centre
+const STALL_STYLES = {
+  kopitiam: STYLES.latte, // (the original: a cheerful kopitiam morning)
+  // drinks: bubbly pop in E (E, B, C#m, A)
+  drinks: { bass: [40, 47, 49, 45], chords: [[64, 68, 71, 76], [59, 63, 66, 71], [61, 64, 68, 73], [57, 61, 64, 69]],
+    tune: [0, 2, 3, 2, 1, 2, 3, 1], bpm: 124, voice: 'sine', bright: 5200, ring: .5, level: .2 },
+  // prata: a mamak groove on one drone (D, with the scale's sweet half-steps)
+  prata: { bass: [38, 38, 43, 38], chords: [[62, 63, 66, 69], [62, 66, 67, 70], [67, 70, 72, 74], [62, 63, 66, 69]],
+    tune: [0, 1, 2, 1, 3, 2, 1, 2], bpm: 116, voice: 'sawtooth', bright: 2200, ring: .4, level: .1 },
+  // chicken rice: an easy-going pentatonic pluck in G
+  chickenrice: { bass: [43, 40, 45, 38], chords: [[67, 69, 71, 74], [64, 67, 69, 71], [69, 71, 74, 76], [62, 64, 67, 69]],
+    tune: [0, 1, 2, 3, 2, 1, 2, 0], bpm: 100, voice: 'triangle', bright: 3400, ring: .6, level: .17 },
+  // ban mian: a steady, homely tune in A minor (Am, Dm, G, C)
+  banmian: { bass: [45, 38, 43, 48], chords: [[69, 72, 76, 81], [62, 65, 69, 74], [67, 71, 74, 79], [60, 64, 67, 72]],
+    tune: [0, 2, 1, 2, 3, 2, 1, 0], bpm: 108, voice: 'square', bright: 2000, ring: .6, level: .11 },
+  // char kway teow: fast and fiery in E minor (Em, C, D, B)
+  ckt: { bass: [40, 36, 38, 35], chords: [[64, 67, 71, 76], [60, 64, 67, 72], [62, 66, 69, 74], [59, 63, 66, 71]],
+    tune: [0, 1, 2, 3, 1, 2, 3, 2], bpm: 132, voice: 'square', bright: 3000, ring: .35, level: .11 },
+  // nasi lemak: a skipping morning tune in A (A, D, E, A)
+  nasilemak: { bass: [45, 50, 52, 45], chords: [[69, 73, 76, 81], [62, 66, 69, 74], [64, 68, 71, 76], [69, 73, 76, 81]],
+    tune: [0, 2, 1, 3, 0, 2, 3, 1], bpm: 120, voice: 'triangle', bright: 3800, ring: .5, level: .17 },
+  // laksa: rich and spicy in D minor (Dm, Gm, A, Dm)
+  laksa: { bass: [38, 43, 45, 38], chords: [[62, 65, 69, 74], [67, 70, 74, 79], [61, 64, 69, 73], [62, 65, 69, 74]],
+    tune: [0, 1, 2, 1, 3, 2, 0, 1], bpm: 104, voice: 'sine', bright: 3000, ring: .8, level: .19 },
+  // dim sum: a slow teahouse pentatonic, plucked like a guzheng
+  dimsum: { bass: [45, 43, 40, 45], chords: [[69, 72, 74, 76], [67, 69, 72, 74], [64, 67, 69, 72], [69, 72, 76, 79]],
+    tune: [3, 2, 1, 0, 1, 2, 3, 1], bpm: 88, voice: 'triangle', bright: 4400, ring: 1.4, level: .16 },
+  // claypot: warm and slow, by the charcoal (F, Dm, Bb, C)
+  claypot: { bass: [41, 38, 46, 48], chords: [[65, 69, 72, 77], [62, 65, 69, 74], [58, 62, 65, 70], [60, 64, 67, 72]],
+    tune: [0, 1, 2, 1, 0, 2, 3, 2], bpm: 84, voice: 'sine', bright: 2400, ring: 1.2, level: .2 },
+  // western: a diner rock'n'roll in C (C, C, F, G)
+  western: { bass: [36, 36, 41, 43], chords: [[60, 64, 67, 70], [60, 64, 67, 70], [65, 69, 72, 75], [67, 71, 74, 77]],
+    tune: [0, 1, 2, 3, 2, 1, 2, 1], bpm: 128, voice: 'square', bright: 2600, ring: .45, level: .11 },
+  // desserts: a sweet music box (C, Am, F, G), up high
+  dessert: { bass: [48, 45, 41, 43], chords: [[72, 76, 79, 84], [69, 72, 76, 81], [65, 69, 72, 77], [67, 71, 74, 79]],
+    tune: [0, 2, 3, 1, 2, 3, 1, 0], bpm: 100, voice: 'sine', bright: 6000, ring: 1.3, level: .17 },
+};
 let style = STYLES.latte;
+/** The tune: a theme's (the menus), or a stall's (in a shift). */
 export function setMusicStyle(name) {
-  style = STYLES[name] ?? STYLES.latte;
+  style = STYLES[name] ?? STALL_STYLES[name] ?? STYLES.latte;
 }
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 let music = null;

@@ -297,7 +297,10 @@ h2 small { color: var(--gold); font-size: .92rem; margin-left: 6px; }
 .prep-item, .stock, .station { touch-action: none; }
 .prep-art { display: grid; place-items: center; width: 100%; height: clamp(38px, 7vh, 62px); }
 .prep-art svg { width: min(100%, 78px); height: 100%; }
-.prep-name { display: block; min-height: 1.1em; font-size: clamp(.63rem, 2.6vw, .84rem); font-weight: 780; line-height: 1.05; }
+.prep-name { display: block; min-height: 1.1em; font-size: clamp(.63rem, 2.6vw, .84rem); font-weight: 780; line-height: 1.05;
+  /* (always one line: a long dish name wrapping made the counter taller, and pushed the customers up) */
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.prep-name.long { font-size: clamp(.56rem, 2.2vw, .74rem); letter-spacing: -.01em; }
 .prep-dash { font-size: 1.3rem; color: #ffe1b39c; }
 .prep-bin {
   /* a small badge on the corner: it must never cover the dish (on a narrow co-op counter it did, and a tap meant
@@ -533,8 +536,9 @@ input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--lin
 .emotes button:active { transform: scale(.9); }
 .team-say { position: absolute; z-index: 6; left: 50%; top: 100%; transform: translate(-50%, -6px); padding: 4px 12px; border-radius: 12px; border: 2px solid var(--c, #fff); background: #241812f2; font-weight: 850; font-size: .9rem; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; }
 .team-say.show { opacity: 1; transform: translate(-50%, 4px); }
-.pop.team { padding: 1px 7px; border-radius: 9px; color: #241812; font-size: .78rem; }
-.pop.team-0 { background: #ffcc6f; } .pop.team-1 { background: #7fd0ff; } .pop.team-2 { background: #ff8fb8; } .pop.team-3 { background: #9ce0a1; }
+/* (a friend's move: their name, floating where it landed) */
+.pop.mate { padding: 1px 7px; border-radius: 9px; color: #241812; font-size: .78rem; }
+.pop.mate-0 { background: #ffcc6f; } .pop.mate-1 { background: #7fd0ff; } .pop.mate-2 { background: #ff8fb8; } .pop.mate-3 { background: #9ce0a1; }
 
 /* ------------------------------------------------ the kitchen: one row per dish */
 .lines { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -685,6 +689,11 @@ body.in-shift { display: flex; flex-direction: column; height: 100vh; height: 10
 /* (the height the phone really shows, measured by the game: some browsers count the address bar in 100vh / 100dvh) */
 :root[data-app-h] body.in-shift { height: var(--app-h); }
 :root[data-app-h]:has(body.in-shift) { overscroll-behavior: none; }
+/* (and no page gestures at all in a shift: a tap that slides a little must not scroll or bounce the page, or the
+   phone's toolbars slide in and out, the screen's height changes, and the customers jump. The pop-ups keep their own
+   scrolling: they're not inside these.) */
+html:has(body.in-shift), body.in-shift { overflow: hidden; }
+body.in-shift > .hud, body.in-shift #shift { touch-action: none; }
 body.in-shift > .hud { flex: none; width: 100%; }
 body.in-shift #shift { flex: 1 1 auto; height: auto !important; min-height: 0; }
 body.in-shift .hud { min-height: 0; padding-block: max(2px, env(safe-area-inset-top)) 2px; }
@@ -1153,3 +1162,78 @@ body.in-shift .hud-sub { display: none; }
 :root[data-tone="light"] .stall-card[aria-pressed="true"] { border-color: var(--accent); background: #fff1c9; box-shadow: 0 3px 0 var(--line), 0 0 0 2px var(--accent); }
 .station-art .fall { animation: shave .6s linear infinite; }
 @keyframes shave { from { transform: translateY(-4px); opacity: 1; } to { transform: translateY(6px); opacity: 0; } }
+
+/* 🧾 tap a customer: their order's recipe, beside them for a few seconds (taps pass straight through it) */
+.order-card {
+  position: fixed; z-index: 40; max-width: min(340px, calc(100vw - 12px)); padding: 7px 9px 5px; border-radius: 14px;
+  border: 2px solid var(--gold); background: #fffaf0f5; color: #3a2a1f; box-shadow: 0 6px 18px #0006; pointer-events: none;
+}
+.order-card.pop { animation: oc-pop .18s ease-out; }
+@keyframes oc-pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.oc-row + .oc-row { margin-top: 5px; padding-top: 5px; border-top: 1px dashed #d8c8a8; }
+.oc-row b { display: block; font-size: .8rem; line-height: 1.15; }
+.oc-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 3px; margin-top: 2px; }
+.oc-steps > i { font-style: normal; font-weight: 900; color: #b08a5a; font-size: .8rem; }
+.oc-chip { display: grid; justify-items: center; min-width: 38px; }
+.oc-chip .oc-art svg { width: 30px; height: 30px; }
+.oc-chip small { font-size: .58rem; font-weight: 800; line-height: 1.1; white-space: nowrap; }
+.oc-chip.hot .oc-art { border-radius: 8px; box-shadow: 0 0 0 2px #ff8a3a; background: #fff1e2; }
+.oc-cook { padding: 2px 6px; border-radius: 8px; background: #ff6a2a; color: #fff; font-size: .66rem; font-weight: 900; white-space: nowrap; }
+.oc-note { margin: 4px 0 0; color: #8a6a4a; font-size: .56rem; font-weight: 700; text-align: right; }
+
+/* ❓ how to play */
+.how-link { margin-top: 6px; font-weight: 800; }
+.how-card { text-align: center; max-width: 360px; }
+.how-art { display: flex; align-items: center; justify-content: center; gap: 4px; height: 112px; margin-bottom: 4px; }
+.how-art span svg { width: clamp(38px, 11.5vw, 54px); height: clamp(38px, 11.5vw, 54px); display: block; }
+.how-art span:not(.wide):not(.person):not(.how-stars):not(.how-icons) { padding: 4px; border-radius: 12px; background: linear-gradient(#8a6a52, #6e523e); box-shadow: inset 0 -3px 0 #00000033; }
+.how-art span.wide svg { width: 150px; height: 109px; }
+.how-art span.person svg { width: 84px; height: 84px; }
+.how-art i { font-style: normal; font-weight: 900; color: var(--gold); font-size: 1.2rem; }
+.how-stars { color: #ffc53a; font-size: 3.4rem; letter-spacing: .08em; text-shadow: 0 3px 0 #b07a1a; }
+.how-icons { font-size: 1.7rem; line-height: 1.35; max-width: 300px; }
+.how-card .intro { margin: 4px 0 10px; color: var(--ink); min-height: 6.6em; }
+.how-dots { display: grid; justify-items: center; gap: 2px; margin-bottom: 10px; }
+.how-dots i { display: inline-block; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: var(--line); }
+.how-dots i.on { background: var(--gold); }
+.how-dots small { color: var(--muted); font-size: .7rem; }
+.how-nav { display: flex; gap: 8px; }
+.how-nav button { flex: 1; margin: 0; }
+.how-nav .ghost[hidden] + .big { flex: 1; }
+
+/* 🎉 feel: an ingredient hops onto the dish, the dish bounces as it lands, the till jumps when the coins arrive */
+.flying.small { width: 34px; height: 34px; transition: left .24s ease-out, top .24s cubic-bezier(.3, -.8, .7, 1), transform .24s; }
+.prep-art.plop { animation: plop .32s ease-out; }
+@keyframes plop { 0% { transform: scale(1); } 35% { transform: scale(1.12, .86) translateY(2px); } 70% { transform: scale(.95, 1.06) translateY(-2px); } 100% { transform: none; } }
+.money.bump { animation: till .35s ease-out; }
+@keyframes till { 40% { transform: scale(1.25); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .prep-art.plop, .money.bump { animation: none; } .flying.small { display: none; } }
+
+/* 🪧 the wall behind the customers: the stall's lit signboard and its menu board (upright, where there's room) */
+.wall { position: absolute; z-index: -1; left: 50%; transform: translateX(-50%); width: min(94%, 420px); display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+.wall-sign {
+  display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 5px 12px; border-radius: 10px;
+  background: var(--sign); color: #fffaf0; border: 2px solid #ffffffcc;
+  box-shadow: 0 0 0 3px #00000022, 0 0 14px color-mix(in srgb, var(--sign) 60%, transparent), inset 0 -3px 0 #00000033;
+  background-image: radial-gradient(circle, #fff6c8 1.6px, transparent 2.2px); background-size: 12px 100%; background-position: 4px -13px;
+}
+.wall-sign { background-color: var(--sign); background-repeat: repeat-x; }
+.wall-sign span { font-size: 1.15rem; line-height: 1; }
+.wall-sign b { font-size: clamp(.72rem, 3.4vw, .95rem); font-weight: 900; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #00000055; }
+.wall-sign small { padding: 1px 5px; border-radius: 5px; background: #00000033; font-size: .6rem; font-weight: 800; letter-spacing: .03em; }
+.wall-menu {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; padding: 6px 8px; border-radius: 10px;
+  background: #3a2c22e8; border: 3px solid #a0784a; box-shadow: inset 0 0 0 1px #00000055, 0 3px 6px #00000033;
+}
+.wm-item { position: relative; display: grid; justify-items: center; width: 46px; }
+.wm-item svg { width: 38px; height: 34px; }
+.wm-item b { color: #ffe9a8; font-size: .64rem; font-weight: 900; line-height: 1.1; }
+.wm-item.special::after { content: '★'; position: absolute; top: -4px; right: 0; color: #ffd23f; font-size: .78rem; text-shadow: 0 1px 2px #000; }
+
+/* 🎉 the results, the first time: stars pop in with their chimes, lines slide in one by one */
+.res-stars .st-on { display: inline-block; animation: star-pop .45s both cubic-bezier(.3, 1.8, .5, 1); }
+.res-stars .st-off { display: inline-block; animation: star-dim .4s both; opacity: .5; }
+@keyframes star-pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes star-dim { from { opacity: 0; } to { opacity: .5; } }
+.res-list li.slide { animation: row-in .35s both ease-out; }
+@keyframes row-in { from { transform: translateX(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
