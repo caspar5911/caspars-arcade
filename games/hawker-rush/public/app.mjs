@@ -30,7 +30,18 @@ const ingredientLabels = { milk: 'Milk', soy: 'Soy', peanut: 'Peanut', evap: 'Ev
   anchovy: 'Ikan bilis', rose: 'Rose', freshMilk: 'Milk', milkTea: 'Milk tea', brownSugar: 'Brown', colourSyrup: 'Rainbow',
   corn: 'Corn', beans: 'Beans', jelly: 'Jelly', coconut: 'Coconut', gula: 'Gula', sweetMilk: 'Milk', darkSauce: 'Dark',
   sprouts: 'Sprouts', sausage: 'Sausage', prawn: 'Prawns', radish: 'Chai poh', sweetSauce: 'Sweet', chilliC: 'Chilli',
-  kwayteow: 'Noodles', carrotcake: 'Cake', icebowl: 'Ice bowl' };
+  kwayteow: 'Noodles', carrotcake: 'Cake', icebowl: 'Ice bowl',
+  lemak: 'Rice', sambalL: 'Sambal', nuts: 'Ikan bilis', cucumberL: 'Cucumber', rendang: 'Rendang', kangkong: 'Kangkong', leaf: 'Leaf',
+  laksaGravy: 'Laksa', siamGravy: 'Siam', laksaLeaf: 'Leaf', calamansi: 'Lime', fishcake: 'Fishcake', taupok: 'Tau pok',
+  cockleL: 'Cockles', prawnL: 'Prawns', taukwa: 'Tau kwa', lodeh: 'Lodeh',
+  bun: 'Bun', charsiew: 'Char siew', skin: 'Skin', prawnS: 'Prawn', crystal: 'Crystal', lotus: 'Lotus', blackBean: 'Bean',
+  ribs: 'Ribs', puer: 'Pu-erh', chrys: 'Flower', basket: 'Basket', eggS: 'Egg',
+  riceC: 'Rice', chickenC: 'Chicken', lapcheongC: 'Sausage', saltfish: 'Salt fish', darkSoyC: 'Soy', ribsB: 'Ribs', bktSoup: 'Soup',
+  garlicB: 'Garlic', shiitake: 'Shroom', youtiao: 'You tiao', claypot: 'Pot',
+  coleslaw: 'Slaw', bakedBeans: 'Beans', pepperSauce: 'Pepper', mushroomSauce: 'Shroom', tartar: 'Tartar', garlicBread: 'Bread',
+  hotdog: 'Sausage', ketchup: 'Ketchup', hotplate: 'Plate',
+  syrupD: 'Syrup', gingko: 'Gingko', coconutD: 'Coconut', sweetPotato: 'Potato', blackRice: 'Pulut', dbowl: 'Bowl',
+  chocIC: 'Choco', durianIC: 'Durian', cornIC: 'Corn' };
 const cents = value => Math.round(value * 100);
 const money = value => '$' + (value % 1 ? value.toFixed(2) : value.toFixed(0));
 const duration = value => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, '0')}`;
@@ -105,7 +116,10 @@ function loadSave() {
   // 🏪 each stall's own story: its next day, best stars, and the bonus goals done. (The mixed story from before the
   // stalls isn't carried over: its dishes are split between the stalls now, so everyone starts each stall at day 1.)
   const stalls = {};
-  for (const id of Object.keys(E.STALLS)) {
+  // (a stall this version doesn't know yet, from a newer phone's save: kept as it is, so syncing never loses it)
+  const known = Object.keys(E.STALLS);
+  const later = Object.keys(raw?.stalls ?? {}).filter(id => !known.includes(id) && /^[a-z][a-z0-9]{1,23}$/.test(id)).slice(0, 40);
+  for (const id of [...known, ...later]) {
     const st = raw?.stalls?.[id];
     const best = {}, goals = {};
     for (const [d, stars] of Object.entries(st?.best ?? {})) {
@@ -329,13 +343,14 @@ function renderStory() {
 
 /** 🏪 The stalls on the home page: pick one (its days, streets and Play button follow); the locked ones say what opens them. */
 function renderStalls() {
+  const next = STALL_IDS.find(id => !stallOpen(id)); // (the next stall to open: it says what opens it)
   $('stallPick').replaceChildren(...STALL_IDS.map((id, k) => {
     const st = E.STALLS[id], open = stallOpen(id), prog = progOf(id);
     const stars = Object.values(prog.best).reduce((n, v) => n + v, 0);
     const item = button('', 'stall-card' + (open ? '' : ' locked'));
     item.setAttribute('aria-pressed', String(id === save.stall));
-    item.innerHTML = `<span class="stall-icon" aria-hidden="true">${open ? st.icon : '🔒'}</span><b>${st.name}</b>` +
-      `<small>${open ? `Day ${prog.day}${stars ? ` · ${stars}★` : ''}` : `Clear day ${E.OPEN_AT} at ${E.STALLS[STALL_IDS[k - 1]].name}`}</small>`;
+    item.innerHTML = `<span class="stall-icon" aria-hidden="true">${st.icon}${open ? '' : '<i class="stall-lock">🔒</i>'}</span><b>${st.name}</b>` +
+      `<small>${open ? `Day ${prog.day}${stars ? ` · ${stars}★` : ''}` : id === next ? `Day ${E.OPEN_AT} ${E.STALLS[STALL_IDS[k - 1]].icon}` : 'Locked'}</small>`;
     item.setAttribute('aria-label', open ? `${st.name}, day ${prog.day}` : `${st.name}, locked: clear day ${E.OPEN_AT} at ${E.STALLS[STALL_IDS[k - 1]].name}`);
     item.addEventListener('click', () => {
       if (!open) {
@@ -351,7 +366,8 @@ function renderStalls() {
     });
     return item;
   }));
-  $('stallWhat').textContent = E.STALLS[save.stall].what;
+  $('stallWhat').textContent = E.STALLS[save.stall].what +
+    (next ? ` · Next to open: ${E.STALLS[next].icon} ${E.STALLS[next].name}, after day ${E.OPEN_AT} at the ${E.STALLS[STALL_IDS[STALL_IDS.indexOf(next) - 1]].name}` : '');
 }
 
 function dayButton(day) {
@@ -390,11 +406,14 @@ function renderStreet() {
 
 const dishArt = (id, opts = {}) => Art.dish(E.DISHES[id].base, E.DISHES[id].has, { cooked: Boolean(E.DISHES[id].cook), ...opts });
 const VERB = { toaster: 'Toast', grill: 'Grill', pot: 'Boil', wok: 'Fry', griddle: 'Cook', roaster: 'Roast', noodlepot: 'Boil',
-  juicer: 'Press', pearlpot: 'Boil', shaver: 'Shave', bigwok: 'Fry', pan: 'Fry' };
+  juicer: 'Press', pearlpot: 'Boil', shaver: 'Shave', bigwok: 'Fry', pan: 'Fry', eggpan: 'Fry', wingfryer: 'Fry', dipper: 'Blanch',
+  steamer: 'Steam', charcoal: 'Cook', chopgrill: 'Grill', fryer: 'Fry', fishfryer: 'Fry', soypail: 'Scoop', yamsteamer: 'Steam' };
 // (what an idle stove says, where two would both say Boil or Fry)
-const STOVE_LABEL = { noodlepot: 'Noodles', pot: 'Eggs', pearlpot: 'Pearls', bigwok: 'Wok', pan: 'Pan', roaster: 'Roast' };
+const STOVE_LABEL = { noodlepot: 'Noodles', pot: 'Eggs', pearlpot: 'Pearls', bigwok: 'Wok', pan: 'Pan', roaster: 'Roast',
+  eggpan: 'Eggs', wingfryer: 'Wings', dipper: 'Bee hoon', chopgrill: 'Chops', fryer: 'Fries', fishfryer: 'Fish', yamsteamer: 'Yam' };
 const FAMILY = { cup: 'cupfam', plate: 'platefam', bowl: 'bowlfam', pastry: 'pastryfam', dough: 'doughfam', glass: 'glassfam',
-  icebowl: 'icebowlfam', kwayteow: 'kwayteowfam', carrotcake: 'carrotcakefam' };
+  icebowl: 'icebowlfam', kwayteow: 'kwayteowfam', carrotcake: 'carrotcakefam', leaf: 'leaffam', basket: 'basketfam', claypot: 'claypotfam',
+  hotplate: 'hotplatefam', dbowl: 'dbowlfam', wafer: 'waferfam' };
 /** What a station says when its food is left too long ('Burnt!', or 'Melted!' for shaved ice...), and when to turn it. */
 const spoiltWord = id => (E.STATIONS[id].spoils ? E.STATIONS[id].spoils[0].toUpperCase() + E.STATIONS[id].spoils.slice(1) : 'Burnt') + '!';
 const turnWord = id => (E.STATIONS[id].toss ? 'Toss!' : 'Flip!');
@@ -525,8 +544,9 @@ function buildStations() {
     const el = button('', 'station');
     el.dataset.station = id;
     el.innerHTML = `<span class="station-picture"></span><span class="station-name">${station.name}</span><span class="station-track"></span><span class="station-info"></span>`;
-    // one tap does the obvious thing: add what's ready, else start cooking, else bin what burnt
-    el.addEventListener('click', () => stationTap(id));
+    // a tap acts on the place you tapped: burnt food there is binned, an empty place starts cooking, ready food goes
+    // onto your dish (a tap without a place, from the keyboard: the obvious thing, burnt food first)
+    el.addEventListener('click', event => stationTap(id, tappedSlot(el, id, event)));
     // (ingredient stations: drag what's ready onto a dish; the wok and griddle plate up with a tap)
     bindDrag(el, () => !station.dishes && shift.stations[id].slots.some(slot => slot?.state === 'ready') && {
       kind: 'add',
@@ -544,10 +564,28 @@ function buildStations() {
   });
 }
 
-function stationTap(id) {
+/** Which of a station's places a tap landed on (they sit side by side; the satay grill's in rows), or -1. */
+function tappedSlot(el, id, event) {
+  const n = shift.stations[id]?.slots.length ?? 0;
+  if (!n || !event || event.detail === 0) return -1;
+  const svg = el.querySelector('.station-picture svg');
+  const box = svg?.getBoundingClientRect();
+  if (!box?.width || !box.height) return -1;
+  // (the drawing is 110 × 80, centred in its box: where in the drawing the tap is; the places span x 8–102)
+  const scale = Math.min(box.width / 110, box.height / 80);
+  const x = (event.clientX - box.left - (box.width - 110 * scale) / 2) / scale;
+  const y = (event.clientY - box.top - (box.height - 80 * scale) / 2) / scale;
+  const f = id === 'grill' ? (y - 4) / 36 : (x - 8) / 94;
+  return Math.max(0, Math.min(n - 1, Math.floor(f * n)));
+}
+
+function stationTap(id, k = -1) {
   if (!playing()) return false;
-  if (E.STATIONS[id].dishes) return dishStationTap(id);
   const slots = shift.stations[id].slots;
+  const burnt = slots.some(slot => slot?.state === 'burnt');
+  // (tapped right on burnt food: bin it; or on an empty place, while something else has burnt: cook there)
+  if (burnt && (k < 0 ? !slots.some(slot => slot?.state === 'ready' || slot?.state === 'flip') : slots[k]?.state === 'burnt')) return action('bin-burnt', id, k);
+  if (E.STATIONS[id].dishes) return dishStationTap(id);
   const make = E.STATIONS[id].makes;
   const base = E.INGREDIENTS[make].base;
   const ready = slots.some(slot => slot?.state === 'ready');
@@ -558,7 +596,7 @@ function stationTap(id) {
     const spot = fits ? run.selected : E.autoSpot(shift, make);
     if (spot >= 0) return action('add', make, spot);
   }
-  if (slots.includes(null)) return action('cook', id);
+  if (slots.includes(null)) return action('cook', id, slots[k] === null ? k : -1);
   if (slots.some(slot => slot?.state === 'burnt')) return action('bin-burnt', id);
   F.sfx.nope();
   transient(ready ? `Put a ${E.BASES[base].name.toLowerCase()} on the counter first.` : `The ${E.STATIONS[id].name.toLowerCase()} is full. Wait for it.`);
@@ -595,6 +633,35 @@ const STALL_LINES = {
     { label: '🥢 Kway teow', family: 'kwayteowfam', base: 'kwayteow', dishes: ['ckt', 'cktEgg', 'cktSprouts', 'cktCockles', 'cktSausage', 'cktPrawn', 'cktSpecial'] },
     { label: '🥕 Carrot cake', family: 'carrotcakefam', base: 'carrotcake', dishes: ['whiteCake', 'blackCake', 'spicyWhite', 'spicyBlack'] },
   ],
+  nasilemak: [
+    { label: '🍛 Nasi lemak', family: 'leaffam', base: 'leaf', dishes: ['nasiLemak', 'nlEgg', 'nlWing', 'nlOtah', 'nlSet', 'nlWingEgg', 'nlRendang',
+      'nlOtahEgg', 'nlKangkong', 'nlRendangEgg', 'nlDeluxe'] },
+  ],
+  laksa: [
+    { label: '🍤 Laksa', family: 'laksafam', base: 'bowl', dishes: ['laksa', 'laksaFishcake', 'laksaCockles', 'laksaPrawn', 'laksaTaupok', 'laksaSpecial'] },
+    { label: '🍋 Mee siam', family: 'malafam', base: 'bowl', dishes: ['meeSiam', 'meeSiamEgg', 'meeSiamSpecial'] },
+    { label: '🍛 Lontong', family: 'lodehfam', base: 'bowl', dishes: ['lontong', 'lontongEgg'] },
+  ],
+  dimsum: [
+    { label: '🥟 Pau', family: 'basketfam', base: 'basket', dishes: ['charSiewPau', 'lotusPau', 'custardPau', 'taiPau'] },
+    { label: '🥢 Dumplings', family: 'bktfam', base: 'basket', dishes: ['siewMai', 'harGow', 'prawnSiewMai', 'paiGu', 'roeSiewMai'] },
+    { label: '🍵 Tea', family: 'cupfam', base: 'cup', dishes: ['chineseTea', 'chrysTea'] },
+  ],
+  claypot: [
+    { label: '🍚 Claypot rice', family: 'claypotfam', base: 'claypot', dishes: ['claypotRice', 'claypotSausage', 'claypotSoy', 'saltfishRice', 'claypotSpecial'] },
+    { label: '🍖 Bak kut teh', family: 'bktfam', base: 'claypot', dishes: ['bkt', 'bktGarlic', 'bktSpecial', 'bktYoutiao'] },
+    { label: '🍵 Tea', family: 'cupfam', base: 'cup', dishes: ['chineseTea', 'chrysTea'] },
+  ],
+  western: [
+    { label: '🍗 Chops', family: 'hotplatefam', base: 'hotplate', dishes: ['friesKetchup', 'chickenChop', 'sausageBeans', 'pepperChop', 'mushroomChop',
+      'mixedGrill', 'chopBread', 'chopSet'] },
+    { label: '🐟 Fish', family: 'fishfam', base: 'hotplate', dishes: ['fishChips', 'fishSlaw', 'fishBread'] },
+  ],
+  dessert: [
+    { label: '🥣 Warm desserts', family: 'dbowlfam', base: 'dbowl', dishes: ['tauHuay', 'orhNee', 'bubur', 'chengTng', 'orhNeeCoconut', 'pulutHitam',
+      'tauHuayLongan'] },
+    { label: '🍦 Ice cream', family: 'waferfam', base: 'wafer', dishes: ['chocWafer', 'durianWafer', 'cornWafer', 'doubleWafer'] },
+  ],
 };
 const linesFor = stall => STALL_LINES[stall] ?? LINES;
 const LINES = [
@@ -614,11 +681,12 @@ function buildKitchen() {
   // the stove line: every fire and pot of the day, big, where you can see the food cooking
   const stove = $('stove');
   stove.replaceChildren();
-  for (const id of ['toaster', 'grill', 'roaster', 'noodlepot', 'pot', 'juicer', 'pearlpot', 'shaver', 'wok', 'griddle', 'bigwok', 'pan']) {
-    const view = run.stations.find(v => v.id === id);
-    if (view) stove.append(view.el);
-  }
+  // (in this order where they meet; any other stove after them, in the order the day needs them)
+  const ORDER = ['toaster', 'grill', 'roaster', 'noodlepot', 'pot', 'juicer', 'pearlpot', 'shaver', 'wok', 'griddle', 'bigwok', 'pan'];
+  const rank = id => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
+  for (const view of [...run.stations].sort((x, y) => rank(x.id) - rank(y.id))) stove.append(view.el);
   stove.hidden = !run.stations.length;
+  stove.classList.toggle('solo', run.stations.length === 1); // (a stall with one big stove: drawn bigger)
   stove.style.setProperty('--n', run.stations.length);
   const menu = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1, shift.stall);
   run.menu = menu;
@@ -877,6 +945,12 @@ function coopGo() {
 function startCoopShift(spec) {
   const room = Co.current();
   if (!room) return;
+  if (spec.rules >= E.RULES && spec.stall && !E.stallOf(spec.stall)) {
+    // (a stall this version doesn't have yet: the friend's game is newer)
+    if (page !== 'coop') coopPage();
+    coopNote('Your friend has a newer version of Hawker Rush. Close and reopen the game to update, then join again.', true);
+    return;
+  }
   if (spec.rules === E.RULES && !E.stallOf(spec.stall)) {
     // (these rules always name a stall: without one, the game server is still on the old version, mid-update)
     if (page !== 'coop') coopPage();

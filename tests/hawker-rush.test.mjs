@@ -349,7 +349,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '4db8bd2d2404fda51cca932127b9c1aa0bde8bf28bdf732d6b0f617d48cdc41f');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '5b7bbbb887d24a1e69a98d7e664922b1de2d55cf1cff1278db64c5f82bd74615');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -584,10 +584,11 @@ test('endless days: streets of ten, every twist once a street, a menu of the day
   assert.equal(createShift({ day: 12, seed: 1 }).heat, undefined); // (story days are as they were)
 });
 
-test('stalls: six stories of 15 days, each its own dishes and kitchen, opening one after another', async () => {
+test('stalls: twelve stories of 15 days, each its own dishes and kitchen, opening one after another', async () => {
   const { OPEN_AT, REGULARS, favOf, stallOf, endless, twistsFor } = await import('../games/hawker-rush/public/engine.mjs');
   const { canPlay, clearDay } = await import('../games/hawker-rush/public/progress.mjs');
-  assert.deepEqual(Object.keys(STALLS), ['kopitiam', 'drinks', 'prata', 'chickenrice', 'banmian', 'ckt']);
+  assert.deepEqual(Object.keys(STALLS), ['kopitiam', 'drinks', 'prata', 'chickenrice', 'banmian', 'ckt', 'nasilemak', 'laksa', 'dimsum', 'claypot',
+    'western', 'dessert']);
   assert.equal(OPEN_AT, 5);
   assert.equal(stallOf('nope'), null);
   // every recipe is its own (a dish on the counter is exactly one dish)
@@ -623,4 +624,31 @@ test('stalls: six stories of 15 days, each its own dishes and kitchen, opening o
   for (let d = 1; d <= OPEN_AT; d++) clearDay(prog, d, 1);
   assert.equal(prog.day, OPEN_AT + 1);
   assert.ok(canPlay(prog, OPEN_AT + 1) && !canPlay(prog, OPEN_AT + 2));
+});
+
+test('a stove tap acts on the place tapped: cook there, bin the burnt food there', () => {
+  const s = createShift({ day: 2, seed: 'x', stall: 'kopitiam' });
+  assert.ok(act(s, 'cook', 'toaster', 1));
+  assert.equal(s.stations.toaster.slots[0], null);
+  assert.equal(s.stations.toaster.slots[1].state, 'cooking');
+  assert.ok(act(s, 'cook', 'toaster', 1)); // (that place is busy: the first free one)
+  assert.equal(s.stations.toaster.slots[0].state, 'cooking');
+  s.stations.toaster.slots = [{ t: 0, state: 'burnt' }, { t: 0, state: 'burnt' }];
+  assert.ok(act(s, 'bin-burnt', 'toaster', 1));
+  assert.equal(s.stations.toaster.slots[1], null);
+  assert.equal(s.stations.toaster.slots[0].state, 'burnt');
+  assert.ok(act(s, 'bin-burnt', 'toaster', 1)); // (nothing burnt there: the first burnt one, as before)
+  assert.equal(s.stations.toaster.slots[0], null);
+  assert.equal(act(s, 'bin-burnt', 'toaster'), false);
+});
+
+test('the new stalls: every station has a drawing of its own, and every tray an icon', async () => {
+  const Art = await import('../games/hawker-rush/public/art.mjs');
+  const griddle = Art.station('griddle', [null, null]);
+  for (const id of Object.keys(STATIONS)) if (id !== 'griddle') assert.notEqual(Art.station(id, [null, null]), griddle, id);
+  const cup = Art.icon('cup');
+  for (const st of Object.keys(STALLS)) {
+    const k = kitchenFor(DAYS, st);
+    for (const id of [...k.ingredients, ...k.bases]) if (id !== 'cup') assert.notEqual(Art.icon(id), cup, `${st}: ${id}`);
+  }
 });
