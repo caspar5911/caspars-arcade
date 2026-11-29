@@ -970,8 +970,10 @@ body.in-shift .hud-sub { display: none; }
 }
 #shift.fever .money { color: #ffd23f; text-shadow: 0 0 8px #ff8a2a; }
 .seat .tag {
-  max-width: 100%; margin-top: 1px; padding: 0 6px; overflow: hidden; border-radius: 8px; background: #fffaf0; color: #3a2a1f;
-  font-size: .6rem; font-weight: 850; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis;
+  /* (over the customer's feet, not under them: a regular, a critic or a group stands as tall as everyone else) */
+  position: absolute; z-index: 1; left: 50%; bottom: 9px; transform: translateX(-50%);
+  max-width: calc(100% - 4px); padding: 0 6px; overflow: hidden; border-radius: 8px; background: #fffaf0; color: #3a2a1f;
+  font-size: .6rem; font-weight: 850; line-height: 1.5; white-space: nowrap; text-overflow: ellipsis; box-shadow: 0 1px 3px #0005;
 }
 .seat .tag[data-kind="critic"] { background: #3a2a4a; color: #f4e6ff; }
 .seat .tag[data-kind="group"] { background: #2b5a7a; color: #e6f6ff; }
@@ -1237,3 +1239,11 @@ body.in-shift .hud-sub { display: none; }
 @keyframes star-dim { from { opacity: 0; } to { opacity: .5; } }
 .res-list li.slide { animation: row-in .35s both ease-out; }
 @keyframes row-in { from { transform: translateX(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 👫 the party, on the home page */
+.party-bar { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; padding: 8px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--soft); }
+.party-bar.live { border-color: var(--gold); box-shadow: 0 0 0 2px #ffcc6f55; }
+.party-icon { font-size: 1.4rem; }
+.party-text { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
+.party-text small { color: var(--muted); font-size: .74rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.party-bar .small-btn { flex: none; }
