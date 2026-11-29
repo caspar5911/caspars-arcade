@@ -318,12 +318,6 @@ export const EMOTES = {
   again: '🔁 One more?',
   bye: '👋 Bye!',
 };
-/** The same phrases, short, for the buttons on the party page (three rows on a phone; the full phrase is what's said). */
-export const SAY_SHORT = {
-  hi: '👋 Hi', ready: '✅ Ready', wait: '✋ Wait', help: '🆘 Help', drinks: '☕ Drinks', cooking: '🍳 Cook',
-  burning: '🔥 Fire!', serve: '🍽️ Serve', hurry: '⏰ Hurry', nice: '👍 Nice', thanks: '🙏 Ta!', oops: '😅 Oops',
-  haha: '😂 Haha', gg: '🎉 GG', again: '🔁 Again', bye: '👋 Bye',
-};
 /** In the party (between shifts) and the 💬 menu in a shift: every phrase, in this order. */
 export const SAY_ORDER = ['hi', 'ready', 'wait', 'help', 'drinks', 'cooking', 'burning', 'serve', 'hurry', 'nice', 'thanks', 'oops', 'haha', 'gg', 'again', 'bye'];
 export const COLOURS = ['#ffcc6f', '#7fd0ff', '#ff8fb8', '#9ce0a1'];
