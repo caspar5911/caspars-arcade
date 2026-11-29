@@ -65,7 +65,12 @@ function fresh(data) {
 }
 
 /** Open a stall: you're the host (seat 0). */
-const signedIn = () => (Acct.current() ? { account: Acct.current().token } : {});
+const signedIn = () => ({ ...(Acct.current() ? { account: Acct.current().token } : {}), look: lookOf() });
+// (your cook's outfit, for your friends' cards: only ids; their game draws only ones it knows)
+let lookOf = () => ({});
+export function setLook(fn) {
+  lookOf = fn;
+}
 
 export async function create(name) {
   // (party: this game's level, the server wants the newest; account: a signed-in player's login, so the others in the

@@ -13,12 +13,13 @@ import { sendStat, setStats, statsOn } from './stats.mjs';
 import { resultPicture, sharePicture } from './share.mjs';
 import * as Acct from './account.mjs';
 import * as Social from './social.mjs';
+import * as W from './wardrobe.mjs';
 import { ALL_DONE_BONUS, LEVEL_DECOR, decorAt, levelAt, levelPay, missionsFor, progress, xpFor, xpForLevel } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'hawker-rush-save';
 let socialNow = null; // (check in with the friends server now: set once friends start, below)
-const pages = ['home', 'intro', 'shift', 'shop', 'boards', 'coop', 'collection', 'account', 'friends'];
+const pages = ['home', 'intro', 'shift', 'shop', 'boards', 'coop', 'collection', 'account', 'friends', 'me'];
 const stationActions = { toaster: 'Toast bread', pot: 'Boil eggs', grill: 'Grill satay' };
 const people = Object.fromEntries(E.PEOPLE.map(person => [person.id, person.name]));
 const regulars = Object.fromEntries(E.REGULARS.map(r => [r.id, r]));
@@ -133,8 +134,10 @@ function loadSave() {
   }
   const gift = /^\d{4}-\d{2}-\d{2}$/.test(raw?.gift?.last ?? '')
     ? { last: raw.gift.last, streak: boundedInt(raw.gift.streak, 1, 100000, 1) } : null;
+  // 🛍️ the shop's looks: outfits, the cat's, festive sets, each stall's makeover (only known things, checked)
+  const wardrobe = W.cleanWardrobe(raw?.wardrobe, Object.keys(E.STALLS));
   return {
-    version: 2, stalls, stall: E.stallOf(raw?.stall) ?? 'kopitiam', upgrades, decor, records, collection, achievements, gift,
+    version: 2, stalls, stall: E.stallOf(raw?.stall) ?? 'kopitiam', upgrades, decor, wardrobe, records, collection, achievements, gift,
     regulars: regularHearts, seen, missions,
     xp: boundedInt(raw?.xp, 0, Number.MAX_SAFE_INTEGER),
     wallet: Number.isFinite(raw?.wallet) && raw.wallet > 0 ? raw.wallet : 0,
@@ -200,6 +203,8 @@ function button(label, className = '') {
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h12"/></svg>';
 const ARCADE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>';
 
+// 🧭 The bottom bar: which tab each page is under (none: no bar)
+const TAB_OF = { home: 'play', coop: 'party', shop: 'shop', friends: 'friends', me: 'me', boards: 'me', collection: 'me', account: 'me' };
 function show(next, title, subtitle = '') {
   page = next;
   for (const id of pages) $(id).hidden = id !== next;
@@ -216,6 +221,12 @@ function show(next, title, subtitle = '') {
     lockScreen(); // (a shift turns the phone the chosen way; leaving it puts the menus back upright)
   }
   document.body.classList.toggle('in-shift', next === 'shift');
+  // (the bottom bar: on the menus, never in a shift or on its day's intro)
+  const tab = TAB_OF[next];
+  $('tabbar').hidden = !tab;
+  document.body.classList.toggle('has-tabbar', Boolean(tab));
+  for (const b of $('tabbar').querySelectorAll('[data-tab]')) b.setAttribute('aria-current', String(b.dataset.tab === tab));
+  if (tab) renderShopDot();
   $('pause').hidden = next !== 'shift';
   $('hudTitle').textContent = title;
   $('hudSub').textContent = subtitle;
@@ -254,10 +265,19 @@ function stopShift() {
   $('fx').replaceChildren();
 }
 
-function stall(decor, w) {
-  return Art.stallTop({ ...decor, ...decorAt(levelAt(save.xp)) }, w) + (decor.plants
-    ? '<span class="plant left">🪴</span><span class="plant right">🪴</span>' : '');
+/** The stall's awning: what's bought for everywhere, the stall level's, and this stall's own makeover; festive sets. */
+const MAKEOVER_PROPS = { hangLanterns: 'lanterns', flowerBoxes: 'flowers', fairyLights: 'fairy', flagBunting: 'bunting' };
+function stall(decor, w, at = save.stall) {
+  const m = save.wardrobe.stalls[at] ?? {};
+  const own = Object.fromEntries((m.props ?? []).map(id => [MAKEOVER_PROPS[id], true]));
+  return Art.stallTop({ ...decor, ...decorAt(levelAt(save.xp)), ...own }, w, W.AWNINGS[m.awning]?.colours ?? null, save.wardrobe.festiveOn) +
+    (decor.plants ? '<span class="plant left">🪴</span><span class="plant right">🪴</span>' : '');
 }
+/** The stall cat's outfit: the shop's, or the theme's own. */
+const catWear = () => save.wardrobe.on.cat ?? theme;
+/** Your cook's outfit (what friends see in a party). */
+const myLook = () => W.lookOf(save.wardrobe);
+Co.setLook(myLook);
 
 /** 🏪 The stall level and 📋 today's missions, on the home page. */
 function renderToday() {
@@ -336,7 +356,7 @@ function home({ focus = true } = {}) {
   renderAccountTile();
   adoptWhenSafe(); // (newer progress from another phone goes in here, never mid-shift)
   $('homeStall').innerHTML = stall(save.decor) +
-    `<div class="home-portraits">${Art.person('auntie', 'happy')}${Art.cat('cheer', theme)}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
+    `<div class="home-portraits">${Art.person('auntie', 'happy', myLook())}${Art.cat('cheer', catWear())}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
   renderStory();
   $('wallet').textContent = money(save.wallet);
   const today = E.daily();
@@ -850,10 +870,10 @@ function dressStall() {
   const w = scene.clientWidth, h = scene.clientHeight;
   const sideways = w > 1.8 * h && w > 500;
   const key = sideways ? `${Math.round(w / 40)}:${Math.round(h / 20)}` : 'upright';
-  const dressed = key + JSON.stringify(save.decor) + levelAt(save.xp);
+  const dressed = key + JSON.stringify(save.decor) + JSON.stringify(save.wardrobe) + levelAt(save.xp);
   if (scene.dataset.dressed === dressed) return;
   scene.dataset.dressed = dressed;
-  $('awning').innerHTML = stall(save.decor, sideways ? Math.max(400, Math.round(w * 1.55)) : 400);
+  $('awning').innerHTML = stall(save.decor, sideways ? Math.max(400, Math.round(w * 1.55)) : 400, shift?.stall ?? save.stall);
   // (drawn no bigger than 1.2×, so on a big screen the hawker centre keeps a sensible size behind the customers)
   $('backdrop').innerHTML = Art.backdrop(sideways ? Math.max(400, Math.round(w / Math.min(1.2, Math.max(.3, h / 160)))) : 400);
 }
@@ -868,7 +888,8 @@ function wallMarkup(fit) {
   const at = E.stallOf(shift.stall);
   const st = at ? E.STALLS[at] : null;
   const unit = `#01-${String(2 + (at ? STALL_IDS.indexOf(at) : 0) * 3).padStart(2, '0')}`; // (a hawker centre unit number)
-  const sign = `<div class="wall-sign" style="--sign:${at ? STALL_COLOUR[at] : '#7a4a2a'}"><span aria-hidden="true">${st?.icon ?? '🏮'}</span>` +
+  const style = at ? { goldSign: ' gold', neonSign: ' neon' }[save.wardrobe.stalls[at]?.sign] ?? '' : '';
+  const sign = `<div class="wall-sign${style}" style="--sign:${at ? STALL_COLOUR[at] : '#7a4a2a'}"><span aria-hidden="true">${st?.icon ?? '🏮'}</span>` +
     `<b>${(st?.name ?? 'Hawker Rush').toUpperCase()}</b><small>${unit}</small></div>`;
   if (!fit) return sign;
   const far = at ? E.endless(shift.day, at) : null;
@@ -1174,7 +1195,7 @@ function renderRoom() {
   for (const p of list.dataset.key === key ? [] : room.players ?? []) {
     const li = document.createElement('li');
     li.style.setProperty('--c', Co.COLOURS[p.seat]);
-    li.innerHTML = Art.person(AVATARS[p.seat], 'happy');
+    li.innerHTML = Art.person(AVATARS[p.seat], 'happy', p.seat === room.seat ? myLook() : W.cleanLook(p.look));
     const label = document.createElement('span');
     label.textContent = p.name + (p.seat === Co.leader() ? ' · leader' : '') + (p.seat === room.seat ? ' (you)' : '') + (p.away ? ' · away' : '');
     li.classList.toggle('away', Boolean(p.away));
@@ -2396,7 +2417,7 @@ function render() {
   renderStations();
   renderNext();
   renderHint();
-  setContent($('cat'), Art.cat(catMood(), theme));
+  setContent($('cat'), Art.cat(catMood(), catWear()));
   const wave = E.WAVES[shift.wave]?.[2];
   $('shift').classList.toggle('rush', wave === 'lunch' || wave === 'dinner');
   const fever = shift.t < shift.feverUntil;
@@ -2942,57 +2963,201 @@ async function shareChallenge() {
   }
 }
 
-function buyItem(list, item, cost, owned, purchase, level) {
+// 🛍️ The shop, in tabs: upgrades for every shift, each stall's makeover, your cook's outfit, the stall cat's, and the
+// festive sets in their season. A row: what it is, and Buy (or, once yours, use / put away).
+const SHOP_TABS = [
+  ['upgrades', '⚡', 'Upgrades', 'Help in every shift: they’re yours for good.'],
+  ['makeovers', '🏮', 'Makeovers', 'Dress up each stall: its own awning, signboard and things to hang up.'],
+  ['outfits', '👕', 'Outfits', 'Your cook’s look. Friends see it in a party.'],
+  ['cat', '🐱', 'Cat', 'Outfits for the stall cat (it wears one at a time).'],
+  ['festive', '🎉', 'Festive', 'Festival decorations: on sale in their season, yours to hang up all year.'],
+];
+let shopTab = 'upgrades';
+let shopStall = null;
+
+function shopRow(list, { icon = '', name, what = '', note = '', cost = null, label = null, onBuy = null, onUse = null, using = false, locked = '' }) {
   const row = document.createElement('div');
-  row.className = 'shop-item';
-  const info = document.createElement('div');
-  const title = document.createElement('strong');
-  title.textContent = item.name;
-  const description = document.createElement('small');
-  description.textContent = item.what ?? 'Changes the look of your stall';
-  info.append(title, description);
-  if (level) {
-    const lv = document.createElement('small');
-    lv.textContent = level;
-    info.append(lv);
+  row.className = 'shop-item' + (using ? ' using' : '');
+  if (icon) {
+    const pic = document.createElement('span');
+    pic.className = 'shop-icon';
+    pic.innerHTML = icon;
+    row.append(pic);
   }
-  const el = button(owned ?? money(cost), 'small-btn');
-  el.disabled = owned !== null || save.wallet < cost;
-  if (!owned) el.setAttribute('aria-label', `Buy ${item.name} for ${money(cost)}`);
-  el.addEventListener('click', () => {
-    if (el.disabled || save.wallet < cost) return;
-    save.wallet = (cents(save.wallet) - cents(cost)) / 100;
-    purchase();
-    persist();
-    F.sfx.buy();
-    el.disabled = true;
-    showShopItems();
-    focusHeading($('shopTitle'));
-  });
-  row.append(info, el);
+  const info = document.createElement('div');
+  info.append(el('strong', { textContent: name }), ...(what ? [el('small', { textContent: what })] : []), ...(note ? [el('small', { textContent: note })] : []));
+  const b = button('', 'small-btn');
+  if (onBuy) {
+    b.textContent = money(cost);
+    b.disabled = save.wallet < cost;
+    b.setAttribute('aria-label', `Buy ${name} for ${money(cost)}`);
+    b.addEventListener('click', () => {
+      if (save.wallet < cost) return;
+      save.wallet = (cents(save.wallet) - cents(cost)) / 100;
+      onBuy();
+      persist();
+      F.sfx.buy();
+      showShopItems();
+    });
+  } else if (onUse) {
+    b.textContent = label ?? (using ? 'In use ✓' : 'Use');
+    b.classList.toggle('on', using);
+    b.addEventListener('click', () => { onUse(); persist(); showShopItems(); });
+  } else {
+    b.textContent = label ?? locked;
+    b.disabled = true;
+  }
+  row.append(info, b);
   list.append(row);
 }
 
-function showShopItems() {
-  $('shopWallet').textContent = money(save.wallet);
-  const list = $('shopList');
-  list.replaceChildren();
-  for (const [id, item] of Object.entries(E.UPGRADES)) {
-    const level = save.upgrades[id] ?? 0;
-    const cost = E.upgradeCost(id, level);
-    buyItem(list, item, cost, cost === null ? 'Max level' : null,
-      () => { save.upgrades[id] = level + 1; }, `Level ${level} of ${item.costs.length}`);
-  }
-  const decor = $('decorList');
-  decor.replaceChildren();
-  for (const [id, item] of Object.entries(E.DECOR)) {
-    buyItem(decor, item, item.cost, save.decor[id] ? 'Owned' : null,
-      () => { save.decor[id] = true; });
-  }
+function showShopTabs() {
+  $('shopTabs').replaceChildren(...SHOP_TABS.map(([id, icon, name]) => {
+    const b = button('', 'shop-tab');
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(id === shopTab));
+    b.innerHTML = `<span aria-hidden="true">${icon}</span>${name}`;
+    b.addEventListener('click', () => { shopTab = id; showShopItems(); });
+    return b;
+  }));
 }
 
-function shop(from = 'home') {
+const W_OWN = id => save.wardrobe.owned.includes(id);
+function showShopItems() {
+  showShopTabs();
+  $('shopWallet').textContent = money(save.wallet);
+  const [, , , intro] = SHOP_TABS.find(t => t[0] === shopTab);
+  setText($('shopIntro'), intro);
+  const list = $('shopList');
+  list.replaceChildren();
+  $('shopStallRow').hidden = shopTab !== 'makeovers';
+  const preview = $('shopPreview');
+  preview.innerHTML = '';
+  const section = text => list.append(el('h3', { className: 'shop-head', textContent: text }));
+  const w = save.wardrobe;
+  if (shopTab === 'upgrades') {
+    for (const [id, item] of Object.entries(E.UPGRADES)) {
+      const level = save.upgrades[id] ?? 0;
+      const cost = E.upgradeCost(id, level);
+      shopRow(list, { name: item.name, what: item.what, note: `Level ${level} of ${item.costs.length}`, cost,
+        ...(cost === null ? { label: 'Max level' } : { onBuy: () => { save.upgrades[id] = level + 1; } }) });
+    }
+    section('Decorations for every stall');
+    for (const [id, item] of Object.entries(E.DECOR)) {
+      shopRow(list, { name: item.name, what: 'Hangs up at all your stalls', cost: item.cost,
+        ...(save.decor[id] ? { label: 'Owned ✓' } : { onBuy: () => { save.decor[id] = true; } }) });
+    }
+  } else if (shopTab === 'makeovers') {
+    const at = shopStall && STALL_IDS.includes(shopStall) ? shopStall : save.stall;
+    const pick = $('shopStall');
+    if (pick.options.length !== STALL_IDS.length) {
+      pick.replaceChildren(...STALL_IDS.map(id => el('option', { value: id, textContent: `${E.STALLS[id].icon} ${E.STALLS[id].name}` })));
+    }
+    pick.value = at;
+    const m = (w.stalls[at] ??= { owned: [], props: [] });
+    const has = id => m.owned.includes(id);
+    preview.innerHTML = `<div class="shop-awning">${stall(save.decor, 400, at)}</div>`;
+    section('Awning');
+    shopRow(list, { name: 'Classic awning', what: 'Your theme’s colours', onUse: () => { delete m.awning; }, using: !m.awning });
+    for (const [id, item] of Object.entries(W.AWNINGS)) {
+      const icon = `<svg viewBox="0 0 40 24" class="swatch"><path d="M0 0 h20 v12 q-10 8 -20 0 Z" fill="${item.colours[0]}"/><path d="M20 0 h20 v12 q-10 8 -20 0 Z" fill="${item.colours[1]}" stroke="#0002"/></svg>`;
+      shopRow(list, has(id) ? { icon, name: item.name, onUse: () => { m.awning = id; }, using: m.awning === id }
+        : { icon, name: item.name, cost: item.cost, onBuy: () => { m.owned.push(id); m.awning = id; } });
+    }
+    section('Signboard');
+    shopRow(list, { name: 'Plain signboard', onUse: () => { delete m.sign; }, using: !m.sign });
+    for (const [id, item] of Object.entries(W.SIGNS)) {
+      shopRow(list, has(id) ? { name: item.name, onUse: () => { m.sign = id; }, using: m.sign === id }
+        : { name: item.name, what: 'Over the stall in a shift', cost: item.cost, onBuy: () => { m.owned.push(id); m.sign = id; } });
+    }
+    section('To hang up');
+    for (const [id, item] of Object.entries(W.STALL_PROPS)) {
+      const on = m.props.includes(id);
+      shopRow(list, has(id) ? { name: item.name, label: on ? 'Up ✓' : 'Hang up', using: on,
+        onUse: () => { m.props = on ? m.props.filter(x => x !== id) : [...m.props, id]; } }
+        : { name: item.name, cost: item.cost, onBuy: () => { m.owned.push(id); m.props.push(id); } });
+    }
+  } else if (shopTab === 'outfits') {
+    preview.innerHTML = `<div class="shop-people">${['auntie', 'office', 'student', 'tourist'].map(a => Art.person(a, 'happy', myLook())).join('')}</div>`;
+    for (const [slot, title] of [['hat', 'Hats'], ['apron', 'Aprons and tops'], ['extra', 'Extras']]) {
+      section(title);
+      for (const [id, item] of Object.entries(W.OUTFITS[slot])) {
+        const wearing = w.on[slot] === id;
+        const icon = Art.person(slot === 'hat' ? 'office' : 'auntie', 'happy', { [slot]: id });
+        shopRow(list, W_OWN(id) ? { icon, name: item.name, label: wearing ? 'Wearing ✓' : 'Wear', using: wearing,
+          onUse: () => { if (wearing) delete w.on[slot]; else w.on[slot] = id; } }
+          : { icon, name: item.name, cost: item.cost, onBuy: () => { w.owned.push(id); w.on[slot] = id; } });
+      }
+    }
+  } else if (shopTab === 'cat') {
+    preview.innerHTML = `<div class="shop-people">${Art.cat('cheer', catWear())}</div>`;
+    shopRow(list, { name: 'The theme’s own', what: 'Changes with your colour theme', onUse: () => { delete w.on.cat; }, using: !w.on.cat });
+    for (const [id, item] of Object.entries(W.CAT_OUTFITS)) {
+      const icon = Art.cat('idle', id);
+      shopRow(list, W_OWN(id) ? { icon, name: item.name, onUse: () => { w.on.cat = id; }, using: w.on.cat === id, label: w.on.cat === id ? 'Wearing ✓' : 'Wear' }
+        : { icon, name: item.name, cost: item.cost, onBuy: () => { w.owned.push(id); w.on.cat = id; } });
+    }
+  } else if (shopTab === 'festive') {
+    const today = localDay();
+    const now = W.seasonOn(today), next = W.nextSeason(today);
+    const when = d => new Date(d + 'T00:00:00').toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
+    setText($('shopIntro'), now ? `On sale now: ${W.FESTIVE[now.set].icon} ${W.FESTIVE[now.set].name}, until ${when(now.to)}. Once yours, hang it up any time.`
+      : `Nothing in season right now${next ? `: ${W.FESTIVE[next.set].icon} ${W.FESTIVE[next.set].name} from ${when(next.from)}` : ''}. Sets you own can go up any time.`);
+    preview.innerHTML = `<div class="shop-awning">${stall(save.decor, 400, save.stall)}</div>`;
+    for (const [id, item] of Object.entries(W.FESTIVE)) {
+      const up = w.festiveOn.includes(id);
+      const season = W.SEASONS.find(x => x.set === id && x.to >= today);
+      const icon = `<span class="shop-emoji">${item.icon}</span>`;
+      shopRow(list, W_OWN(id) ? { icon, name: item.name, label: up ? 'Up ✓' : 'Hang up', using: up,
+        onUse: () => { w.festiveOn = up ? w.festiveOn.filter(x => x !== id) : [...w.festiveOn, id]; } }
+        : now?.set === id ? { icon, name: item.name, what: 'Up at all your stalls', cost: item.cost, onBuy: () => { w.owned.push(id); w.festiveOn.push(id); } }
+          : { icon, name: item.name, what: 'Up at all your stalls', locked: season ? `From ${when(season.from)}` : 'Next year' });
+    }
+  }
+  markShopSeen();
+}
+
+// (a dot on the Shop tab: something became affordable since you last looked in)
+const SHOP_SEEN_KEY = 'hawker-rush-shop-seen';
+function affordableNew() {
+  let seen = 0;
+  try {
+    seen = Number(localStorage.getItem(SHOP_SEEN_KEY) ?? 0) || 0;
+  } catch {
+    // (no memory)
+  }
+  const costs = [
+    ...Object.entries(E.UPGRADES).map(([id]) => E.upgradeCost(id, save.upgrades[id] ?? 0)),
+    ...Object.entries(E.DECOR).filter(([id]) => !save.decor[id]).map(([, d]) => d.cost),
+    ...Object.values(W.OUTFITS).flatMap(slot => Object.entries(slot)).filter(([id]) => !W_OWN(id)).map(([, d]) => d.cost),
+    ...Object.entries(W.CAT_OUTFITS).filter(([id]) => !W_OWN(id)).map(([, d]) => d.cost),
+  ].filter(c => c !== null);
+  return costs.some(c => c <= save.wallet && c > seen);
+}
+function markShopSeen() {
+  try {
+    localStorage.setItem(SHOP_SEEN_KEY, String(save.wallet));
+  } catch {
+    // (no memory)
+  }
+  renderShopDot();
+}
+function renderShopDot() {
+  $('shopDot').hidden = page === 'shop' || !affordableNew();
+}
+
+/** 📒 Me: your cook and the cat, your account, collection, leaderboards and settings. */
+function mePage() {
+  show('me', 'Me');
+  $('meCook').innerHTML = Art.person('auntie', 'happy', myLook()) + Art.cat('cheer', catWear());
+  $('collectionNote').textContent = `${ACHIEVEMENTS.filter(a => save.achievements[a.id]).length} of ${ACHIEVEMENTS.length} achievements`;
+  renderAccountTile();
+  focusHeading($('meTitle'));
+}
+
+function shop(from = 'home', tab = null) {
   shopReturn = from;
+  if (tab) shopTab = tab;
   closeDialog('results');
   show('shop', 'Shop');
   showShopItems();
@@ -3167,7 +3332,11 @@ $('streetPrev').addEventListener('click', () => { streetPage--; renderStreet(); 
 $('streetNext').addEventListener('click', () => { streetPage++; renderStreet(); });
 $('openDaily').addEventListener('click', () => prepare('daily'));
 $('openSpeed').addEventListener('click', () => prepare('speed'));
-$('openShop').addEventListener('click', () => shop());
+// (the bar's tabs)
+const TABS = { play: () => home(), party: () => coopPage(), shop: () => shop(), friends: () => friendsPage(), me: () => mePage() };
+for (const b of document.querySelectorAll('#tabbar [data-tab]')) b.addEventListener('click', () => TABS[b.dataset.tab]());
+$('meShop').addEventListener('click', () => shop('me', 'outfits'));
+$('meBack').addEventListener('click', () => home());
 $('openBoards').addEventListener('click', () => boards());
 $('startShift').addEventListener('click', startShift);
 $('introBack').addEventListener('click', () => home());
@@ -3197,14 +3366,19 @@ $('resPicture').addEventListener('click', async () => {
   const at = E.stallOf(result?.stall);
   const blob = await resultPicture({ title, subtitle: at ? `${E.STALLS[at].icon} ${E.STALLS[at].name}` : null,
     stars: $('resStars').hidden ? null : $('resStars').textContent, big, lines,
-    cat: Art.cat('cheer', theme), colours, link: 'caspar5911.github.io/caspars-arcade',
+    cat: Art.cat('cheer', catWear()), colours, link: 'caspar5911.github.io/caspars-arcade',
     dishes: Object.entries(run?.stats?.dishes ?? {}).sort((a, b) => b[1] - a[1]).map(([id]) => dishArt(id, { face: true })) });
   const how = await sharePicture(blob, `I got ${big} on ${title} in Hawker Rush! 🍜 Can you beat it? ${location.origin + location.pathname}`);
   $('resPicture').disabled = false;
   setText($('shareNote'), how === 'saved' ? 'Picture saved: share it from your photos or downloads.' : how === 'shared' ? 'Shared! 🎉' : '');
 });
 $('saveScore').addEventListener('submit', saveScore);
+$('shopStall').addEventListener('change', event => { shopStall = event.target.value; showShopItems(); });
 $('shopBack').addEventListener('click', () => {
+  if (shopReturn === 'me') {
+    mePage();
+    return;
+  }
   if (shopReturn === 'results') {
     show('shift', result.title, result.key ?? '');
     renderResults();
@@ -3259,7 +3433,7 @@ function stepBack() {
     else if (!$('results').open) home();
     return;
   }
-  const backs = { intro: 'introBack', shop: 'shopBack', boards: 'boardsBack', coop: 'coopBack', collection: 'collectionBack', account: 'accountBack', friends: 'friendsBack' };
+  const backs = { intro: 'introBack', shop: 'shopBack', boards: 'boardsBack', coop: 'coopBack', collection: 'collectionBack', account: 'accountBack', friends: 'friendsBack', me: 'meBack' };
   if (backs[page]) $(backs[page]).click();
 }
 $('back').addEventListener('click', event => {
@@ -3303,7 +3477,6 @@ $('sound').addEventListener('click', () => {
   showSound();
 });
 showSound();
-$('openCoop').addEventListener('click', () => coopPage());
 
 // ⛶ full screen: on Android (and computers) straight away, and sideways on phones; on iPhone, how to install it
 // (opened from the home screen: already full screen. Note: page full screen also reports display-mode fullscreen)
@@ -3444,7 +3617,8 @@ document.addEventListener('pointerdown', event => {
 const challenge = parseChallenge(location.href);
 // (a newer release reloads itself in, but only from the home page with no co-op stall open)
 // (a reload loses nothing on the home page now: a party comes straight back, the same seat; so it updates there too)
-const applyUpdate = keepUpdated(() => page === 'home' && !inPartyShift() && !document.querySelector('dialog[open]'));
+// (any of the menus, now that there are tabs: a player may sit on the Shop or Friends tab)
+const applyUpdate = keepUpdated(() => Boolean(TAB_OF[page]) && !inPartyShift() && !document.querySelector('dialog[open]'));
 // ---------------------------------------------------------------------------------------------------- 🏪 the account
 // Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
 // checked when the game opens. If another phone saved newer progress, this phone takes it, on the home page only.
@@ -3767,9 +3941,8 @@ function renderFriendsTile() {
   $('friendsBadge').hidden = !signedIn || !waiting;
   setText($('friendsBadge'), String(waiting));
   const on = st?.friends.filter(f => f.online).length ?? 0;
-  setText($('friendsNote'), !signedIn ? 'Sign in to add friends and chat'
-    : st ? (on ? `${on} friend${on === 1 ? '' : 's'} on now` : st.friends.length ? 'No friends on right now' : 'Add friends by username')
-      : 'See who’s on, invite them, chat');
+  $('tabbar').querySelector('[data-tab="friends"]').title = !signedIn ? 'Sign in to add friends and chat'
+    : st ? (on ? `${on} friend${on === 1 ? '' : 's'} on now` : 'Friends') : 'Friends';
 }
 async function inviteFriend(name) {
   const room = Co.current();
@@ -3879,7 +4052,6 @@ $('friendAdd').addEventListener('submit', event => {
     return out.state === 'friends' ? `You and ${out.name} are friends now!` : `Asked ${out.name}. You’ll be friends once they say yes.`;
   });
 });
-$('openFriends').addEventListener('click', friendsPage);
 $('friendsBack').addEventListener('click', () => home());
 $('friendsSignIn').addEventListener('click', accountPage);
 function showFriendInvite() {
