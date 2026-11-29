@@ -1199,3 +1199,32 @@ body.in-shift .hud-sub { display: none; }
 .money.bump { animation: till .35s ease-out; }
 @keyframes till { 40% { transform: scale(1.25); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .prep-art.plop, .money.bump { animation: none; } .flying.small { display: none; } }
+
+/* 🪧 the wall behind the customers: the stall's lit signboard and its menu board (upright, where there's room) */
+.wall { position: absolute; z-index: -1; left: 50%; transform: translateX(-50%); width: min(94%, 420px); display: grid; justify-items: center; gap: 6px; pointer-events: none; }
+.wall-sign {
+  display: flex; align-items: center; gap: 7px; max-width: 100%; padding: 5px 12px; border-radius: 10px;
+  background: var(--sign); color: #fffaf0; border: 2px solid #ffffffcc;
+  box-shadow: 0 0 0 3px #00000022, 0 0 14px color-mix(in srgb, var(--sign) 60%, transparent), inset 0 -3px 0 #00000033;
+  background-image: radial-gradient(circle, #fff6c8 1.6px, transparent 2.2px); background-size: 12px 100%; background-position: 4px -13px;
+}
+.wall-sign { background-color: var(--sign); background-repeat: repeat-x; }
+.wall-sign span { font-size: 1.15rem; line-height: 1; }
+.wall-sign b { font-size: clamp(.72rem, 3.4vw, .95rem); font-weight: 900; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 0 #00000055; }
+.wall-sign small { padding: 1px 5px; border-radius: 5px; background: #00000033; font-size: .6rem; font-weight: 800; letter-spacing: .03em; }
+.wall-menu {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; padding: 6px 8px; border-radius: 10px;
+  background: #3a2c22e8; border: 3px solid #a0784a; box-shadow: inset 0 0 0 1px #00000055, 0 3px 6px #00000033;
+}
+.wm-item { position: relative; display: grid; justify-items: center; width: 46px; }
+.wm-item svg { width: 38px; height: 34px; }
+.wm-item b { color: #ffe9a8; font-size: .64rem; font-weight: 900; line-height: 1.1; }
+.wm-item.special::after { content: '★'; position: absolute; top: -4px; right: 0; color: #ffd23f; font-size: .78rem; text-shadow: 0 1px 2px #000; }
+
+/* 🎉 the results, the first time: stars pop in with their chimes, lines slide in one by one */
+.res-stars .st-on { display: inline-block; animation: star-pop .45s both cubic-bezier(.3, 1.8, .5, 1); }
+.res-stars .st-off { display: inline-block; animation: star-dim .4s both; opacity: .5; }
+@keyframes star-pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes star-dim { from { opacity: 0; } to { opacity: .5; } }
+.res-list li.slide { animation: row-in .35s both ease-out; }
+@keyframes row-in { from { transform: translateX(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
