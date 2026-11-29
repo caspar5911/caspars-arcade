@@ -3268,7 +3268,9 @@ for (const box of [$('coopSay'), $('sayMenu')]) {
   for (const e of Co.SAY_ORDER) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.textContent = Co.EMOTES[e];
+    b.textContent = box === $('coopSay') ? Co.SAY_SHORT[e] : Co.EMOTES[e];
+    b.title = Co.EMOTES[e];
+    b.setAttribute('aria-label', Co.EMOTES[e]);
     b.addEventListener('click', () => {
       sayToParty(e);
       if (box === $('sayMenu')) toggleSayMenu(false);
