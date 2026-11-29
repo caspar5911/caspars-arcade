@@ -1,15 +1,21 @@
 // 👫 Co-op: up to four friends share one stall, live, each on their own phone.
 // One phone opens a stall (the host) and runs the shift; friends join with its code. Friends' taps go to the host;
 // several times a second the host sends every action it has applied (with the tick it happened on), so every phone
-// replays exactly the same shift. The arcade server only passes messages along (it keeps rooms in memory).
+// replays exactly the same shift. The arcade server only passes messages along (it keeps rooms in memory), over a
+// WebSocket where it can (pushed at once), else by HTTP.
 
 import { arcadeServer } from './competition.mjs';
 
 const path = '/ai/arcade/hawker-rush/room/';
-let room = null; // { code, token, seat, players, state }
+let room = null; // { code, token, seat, players, state, after }
 let listening = 0;
-let queue = [];
+let queue = []; // (messages to go over HTTP, in order: each { id, msg })
 let sending = false;
+let nextId = 0; // (every message gets a rising id: the server passes a resent one on only once)
+// 🔌 the WebSocket, when it's open: messages are pushed to this phone the moment they arrive, and this phone's go out
+// at once (`unacked` until the server says it has them: if the connection drops, they're sent again over HTTP)
+let socket = null;
+let unacked = new Map();
 
 async function call(what, body, timeout = 8000) {
   const server = await arcadeServer();
@@ -36,30 +42,44 @@ async function call(what, body, timeout = 8000) {
 }
 
 export const current = () => room;
+/** How this phone is talking to the others: 'live' (WebSocket) or 'polling' (HTTP), for a test or a status line. */
+export const link = () => (socket?.readyState === 1 ? 'live' : 'polling');
+
+function fresh(data) {
+  room = { ...data, after: 0 };
+  queue = [];
+  unacked = new Map();
+  nextId = 0;
+  return room;
+}
 
 /** Open a stall: you're the host (seat 0). */
 export async function create(name) {
-  const data = await call('create', { name });
-  room = { ...data, after: 0 };
-  return room;
+  return fresh(await call('create', { name }));
 }
 
 /** Join a friend's stall with its code. */
 export async function join(code, name) {
-  const data = await call('join', { code: String(code).trim().toUpperCase(), name });
-  room = { ...data, after: 0 };
-  return room;
+  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name }));
 }
 
-/** Send a message; messages go out one at a time, in order (the host's frames are merged while one is on its way). */
+/** Send a message: at once over the WebSocket, or else over HTTP, one at a time and in order (the host's frames are
+ * merged while one is on its way). */
 export function send(msg) {
   if (!room) return;
-  // (never into the message already on its way, and never past what the server accepts in one message)
+  if (socket?.readyState === 1 && !queue.length && !sending) {
+    const item = { id: ++nextId, msg };
+    unacked.set(item.id, item);
+    socket.send(JSON.stringify(item));
+    return;
+  }
+  // (never into the message already on its way, nor one sent before (the server may have it already, and would pass
+  // on a resent one only once: what was added to it would be lost), and never past what one message may carry)
   const last = queue.length > (sending ? 1 : 0) ? queue[queue.length - 1] : null;
-  if (msg.t === 'frames' && last?.t === 'frames' && last.actions.length + msg.actions.length <= 100) {
-    last.upTo = msg.upTo;
-    last.actions.push(...msg.actions);
-  } else queue.push(msg.t === 'frames' ? { ...msg, actions: [...msg.actions] } : msg);
+  if (msg.t === 'frames' && last?.msg.t === 'frames' && !last.sent && last.msg.actions.length + msg.actions.length <= 100) {
+    last.msg.upTo = msg.upTo;
+    last.msg.actions.push(...msg.actions);
+  } else queue.push({ id: ++nextId, msg: msg.t === 'frames' ? { ...msg, actions: [...msg.actions] } : msg });
   pump();
 }
 
@@ -67,9 +87,9 @@ async function pump() {
   if (sending) return;
   sending = true;
   while (queue.length && room) {
-    const msg = queue[0];
+    const { id, msg } = queue[0];
     try {
-      await call('send', { code: room.code, token: room.token, msg });
+      await call('send', { code: room.code, token: room.token, id, msg });
       queue.shift();
     } catch (error) {
       if (!error.offline) queue.shift(); // (a refused message is dropped; a lost connection is retried)
@@ -79,25 +99,111 @@ async function pump() {
   sending = false;
 }
 
+/** News from the server (pushed, or pulled): only what's newer than what this phone has (never twice, never skipped
+ * when it changes from one way to the other). */
+function deliver(data, on) {
+  const list = (data.messages ?? []).filter(m => m.seq > room.after);
+  room.after = list.length ? list[list.length - 1].seq : Math.max(room.after, data.seq ?? 0);
+  if (data.players) room.players = data.players;
+  if (data.state) room.state = data.state;
+  on.info?.(data);
+  if (list.length) on.messages?.(list);
+}
+
+/** Lost the WebSocket: what it hadn't confirmed goes again over HTTP (with the same ids), first. */
+function dropSocket() {
+  const ws = socket;
+  socket = null;
+  if (ws && ws.readyState < 2) ws.close();
+  if (unacked.size) {
+    queue.unshift(...[...unacked.values()].sort((a, b) => a.id - b.id).map(item => ({ ...item, sent: true })));
+    unacked = new Map();
+    pump();
+  }
+}
+
+/** Try the WebSocket: resolves true once it's open (then it delivers the news), false if it can't. */
+async function openSocket(on, id) {
+  const server = await arcadeServer().catch(() => null);
+  if (!server || !room || typeof WebSocket === 'undefined') return false;
+  const url = server.replace(/^http/, 'ws') + path + `ws?code=${encodeURIComponent(room.code)}&token=${encodeURIComponent(room.token)}&after=${room.after}`;
+  return new Promise(resolve => {
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => { ws.close(); resolve(false); }, 5000);
+    ws.onopen = () => {
+      clearTimeout(timer);
+      if (id !== listening || !room) {
+        ws.close();
+        resolve(false);
+        return;
+      }
+      socket = ws;
+      resolve(true);
+    };
+    ws.onmessage = event => {
+      if (ws !== socket) return;
+      let data;
+      try {
+        data = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if ('ack' in data) unacked.delete(data.ack);
+      if ('nack' in data) { // (too many at once: that one goes again over HTTP, in its place (in order), shortly)
+        const item = unacked.get(data.nack);
+        unacked.delete(data.nack);
+        if (item) {
+          const at = queue.findIndex((q, k) => q.id > item.id && !(k === 0 && sending));
+          queue.splice(at < 0 ? queue.length : at, 0, { ...item, sent: true });
+          setTimeout(pump, 1000);
+        }
+      }
+      if (data.closed) {
+        room = null;
+        dropSocket();
+        on.closed?.(data.closed);
+        return;
+      }
+      if ('messages' in data || data.ping) deliver(data, on);
+    };
+    ws.onclose = () => {
+      clearTimeout(timer);
+      if (ws === socket) dropSocket();
+      resolve(false);
+    };
+    ws.onerror = () => {};
+  });
+}
+
 /**
  * Hear the others: `on.messages(list)`, `on.info({players, state})`, `on.closed(reason)`. Returns a stop function.
- * Waits for news with short long-polls, one after another.
+ * Over the WebSocket where it can (news pushed the moment it's here); else short long-polls, one after another, while
+ * it keeps trying the WebSocket again now and then.
  */
 export function listen(on) {
   const id = ++listening;
   (async () => {
-    let failures = 0;
+    let failures = 0, nextTry = 0;
     while (room && id === listening) {
+      if (socket) { // (live: wait while it lasts)
+        await new Promise(done => setTimeout(done, 250));
+        continue;
+      }
+      if (performance.now() >= nextTry) {
+        nextTry = performance.now() + 8000;
+        if (await openSocket(on, id)) continue;
+      }
       try {
         const data = await call('pull', { code: room.code, token: room.token, after: room.after }, 15000);
         if (id !== listening || !room) return;
         failures = 0;
-        const list = data.messages ?? [];
-        room.after = list.length ? list[list.length - 1].seq : Math.max(room.after, data.seq ?? 0);
-        room.players = data.players;
-        room.state = data.state;
-        on.info?.(data);
-        if (list.length) on.messages?.(list);
+        deliver(data, on);
       } catch (error) {
         if (id !== listening) return;
         if (error.status === 404 || error.status === 403) {
@@ -113,6 +219,7 @@ export function listen(on) {
   })();
   return () => {
     if (id === listening) listening++;
+    dropSocket();
   };
 }
 
@@ -122,6 +229,8 @@ export async function leave() {
   room = null;
   listening++;
   queue = [];
+  unacked = new Map();
+  dropSocket();
   if (was) await call('leave', { code: was.code, token: was.token }).catch(() => {});
 }
 
