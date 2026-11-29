@@ -85,11 +85,15 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   assert.match(await readFile(join(fit, 'index.html'), 'utf8'), /src="\.\/assets\/42\/app\.mjs"/);
   for (const asset of [
     'app.mjs', 'campaign.mjs', 'draw.mjs', 'engine.mjs', 'feel.mjs', 'postcard.mjs', 'style.css',
-    'objects.png', 'destination-coast.webp', 'destination-city.webp', 'destination-alpine.webp',
+    'objects.png', 'bag-labels.mjs', 'home-art.mjs', 'opening.mjs', 'learn.mjs',
+    'daily.mjs', 'weekly.mjs', 'progress.mjs', 'sync.mjs', 'account-ui.mjs', 'journey.mjs',
   ]) {
     const actual = await readFile(join(fit, 'assets', '42', asset));
     const source = await readFile(join('games', 'will-it-fit', 'public', asset));
     assert.deepEqual(actual, source, asset + ' is published with the same release as its importing modules');
+  }
+  for (const oldScene of ['destination-coast.webp', 'destination-city.webp', 'destination-alpine.webp']) {
+    await assert.rejects(readFile(join(fit, 'assets', '42', oldScene)), { code: 'ENOENT' });
   }
 });
 

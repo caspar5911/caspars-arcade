@@ -353,19 +353,26 @@ export function drawConflicts(ctx, board, cells) {
   ctx.restore();
 }
 
-export function drawCoach(ctx, board, piece, solution, slot, progress = 0) {
+export function drawCoach(ctx, board, piece, solution, slot, progress = 0, active = false) {
   if (!slot) return;
   const phase = (Math.sin(progress * Math.PI * 2) + 1) / 2;
   const shape = dimensions(piece, solution.rotation);
   ctx.save();
   ctx.translate(board.x + solution.x * board.cell, board.y + solution.y * board.cell);
   silhouette(ctx, shape.cells, board.cell);
-  ctx.fillStyle = '#76b6a034';
+  ctx.fillStyle = active ? '#57c97dc9' : '#76b6a034';
   ctx.fill();
   ctx.setLineDash([5, 5]);
-  ctx.lineWidth = 1.8;
-  ctx.strokeStyle = '#3d8568aa';
+  ctx.lineWidth = active ? 3 : 1.8;
+  ctx.strokeStyle = active ? '#17613e' : '#3d8568aa';
   outline(ctx, shape.cells, board.cell);
+  if (active) {
+    ctx.fillStyle = '#123c29';
+    ctx.font = '800 13px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Tap here', shape.cols * board.cell / 2, shape.rows * board.cell / 2, shape.cols * board.cell - 8);
+  }
   ctx.restore();
   const source = dimensions(piece, slot.rotation ?? 0);
   const width = slot.w ?? source.cols * slot.cell;

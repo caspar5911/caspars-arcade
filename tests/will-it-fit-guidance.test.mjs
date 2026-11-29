@@ -38,13 +38,13 @@ test('guidance follows selection, packing and readiness without revealing solver
   assert.equal(contextGuidance(createGame(TRIPS[7])), null);
 });
 
-test('first visits pack immediately while returning, legacy and daily saves keep journey navigation', () => {
-  assert.equal(initialView(), 'play');
+test('normal visits use the simple welcome screen while explicit links open their puzzle', () => {
+  assert.equal(initialView(), 'home');
   assert.equal(initialView({}, { signedIn: true }), 'home');
   assert.equal(initialView({}, { signedIn: true, explicitPuzzle: true }), 'play');
-  assert.equal(initialView({ completed: {}, active: null, trip: 0, level: 0 }), 'play');
+  assert.equal(initialView({ completed: {}, active: null, trip: 0, level: 0 }), 'home');
   const first = { mode: 'campaign', id: 'trip-1', index: 0, placements: { c: { x: 0, y: 0 } }, moves: 1 };
-  assert.equal(initialView({ active: first }), 'play');
+  assert.equal(initialView({ active: first }), 'home');
   assert.equal(initialView({ active: { ...first, id: 'trip-2', index: 1 } }), 'home');
   assert.equal(initialView({ active: { ...first, mode: 'legacy' } }), 'home');
   assert.equal(initialView({ active: { ...first, mode: 'daily2' } }), 'home');
@@ -82,10 +82,15 @@ test('completion celebrates the same achievement at every rating and keeps maste
   const three = completionMessage(TRIPS[0], { ...options, stars: 3 });
   assert.equal(one.title, three.title);
   assert.equal(one.body, three.body);
-  assert.match(one.mastery, /optional/);
+  assert.match(one.mastery, /Optional/);
   assert.match(three.mastery, /earned/);
-  assert.match(completionMessage(TRIPS[4]).body, /Tidepool Kit/);
-  assert.match(completionMessage(TRIPS[9], { chapterComplete: true }).body, /destination stamp/);
-  assert.match(completionMessage(TRIPS[29], { allComplete: true, chapterComplete: true }).body, /thirty/);
-  assert.match(completionMessage(dailyTrip('2026-11-29'), { isDaily: true }).body, /daily suitcase/);
+  assert.equal(one.title, 'Everything fits!');
+  assert.equal(one.body, 'All the items are inside the bag.');
+  for (const options of [{}, { firstCompletion: true }, { chapterComplete: true }, { allComplete: true }, { isDaily: true }]) {
+    assert.equal(completionMessage(TRIPS[4], options).title, 'Everything fits!');
+    assert.equal(completionMessage(TRIPS[4], options).body, 'All the items are inside the bag.');
+  }
+  for (const puzzle of TRIPS.slice(0, 5)) {
+    assert.doesNotMatch(JSON.stringify(introductionFor(puzzle)), /journey|travel|passport|stamp|destination/i);
+  }
 });

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#123b3a">
   <meta name="will-it-fit-build" content="development">
-  <meta name="description" content="Big adventures start with a clever little pack. Fit illustrated travel essentials into your suitcase, earn passport stamps, and take on a new daily departure.">
+  <meta name="description" content="Fit everything in the bag. A cozy packing puzzle with illustrated objects, thirty bags and a daily puzzle.">
   <title>Will It Fit? · Caspar’s Arcade</title>
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -18,115 +18,78 @@
           <span>Will it <em>fit?</em></span>
         </button>
       </h1>
-      <nav class="site-nav" aria-label="Journey">
+      <details id="mainMenu" class="main-menu">
+        <summary id="menuToggle">Menu <span aria-hidden="true">☰</span></summary>
+        <nav class="site-nav menu-panel" aria-label="Game menu">
         <button id="navHome" type="button">Home</button>
-        <button id="navPassport" type="button">Passport</button>
-        <button id="navAccount" class="nav-account" type="button">
-          <span id="accountLabel">Account</span>
-          <small id="saveLabel">Guest</small>
-        </button>
-      </nav>
+        <button id="navPassport" type="button">Choose a bag</button>
+        <button id="navDaily" type="button">Daily puzzle</button>
+        <button id="navSettings" type="button">Settings</button>
+        <a href="../../" class="arcade">Back to Caspar’s Arcade</a>
+        </nav>
+      </details>
     </div>
   </header>
   <main id="homeView" class="home-view">
     <section class="home-hero" aria-labelledby="homeTitle">
-      <img id="homeScene" class="home-scene" alt="" fetchpriority="high">
+      <canvas id="homeScene" class="home-scene" role="img" aria-label="An empty suitcase and three things to pack"></canvas>
       <div class="departure-ticket">
         <div class="ticket-copy">
-          <p id="homeChapter" class="section-kicker">Saltwind Coast</p>
-          <h2 id="homeTitle">First departure</h2>
-          <p id="homeStory">Fit your travel essentials into the suitcase to start your journey.</p>
+          <h2 id="homeTitle">Fit everything in the bag.</h2>
         </div>
         <button id="homeContinue" class="continue-button" type="button">
-          <span><strong id="continueLabel">Start packing</strong><span id="continueDetail">Your next trip</span></span>
+          <span><strong id="continueLabel">Play</strong><span id="continueDetail">Bag 1</span></span>
           <span class="continue-arrow" aria-hidden="true">→</span>
         </button>
       </div>
     </section>
-    <div class="home-overview">
-      <section class="journey-stats" aria-labelledby="progressTitle">
-        <h2 id="progressTitle">Your journey</h2>
-        <dl>
-          <div><dt>Trips packed</dt><dd id="homeTrips">0</dd></div>
-          <div><dt>Stars earned</dt><dd id="homeStars">0</dd></div>
-          <div><dt>Dailies packed</dt><dd id="homeDailyCount">0</dd></div>
-        </dl>
-      </section>
+    <p id="homeSaveNote" class="home-save-note" role="status"></p>
+  </main>
+  <dialog id="dailyPicker" aria-labelledby="dailyPickerTitle">
+    <div class="dialog-heading"><h2 id="dailyPickerTitle">Daily puzzle</h2><button id="dailyPickerClose" class="text-button" type="button">Done</button></div>
+    <section class="home-secondary" aria-label="Daily packing">
       <button id="homeDaily" class="home-daily" type="button">
         <span class="daily-copy">
           <span id="homeDailyDate" class="section-kicker">Today</span>
-          <strong>Daily departure</strong>
+          <strong>Today’s bag</strong>
           <span id="homeDailyState">A fresh bag for everyone</span>
         </span>
         <span class="daily-arrow" aria-hidden="true">→</span>
       </button>
+      <details id="weeklyDetails" class="quiet-disclosure">
+        <summary>More daily bags <span id="weeklyMini"></span></summary>
+        <section class="weekly-section" aria-labelledby="weeklyTitle">
+      <div class="section-heading"><div><p id="weeklyWeek" class="section-kicker">Choose a day</p><h2 id="weeklyTitle">This week’s puzzles</h2></div></div>
+      <div id="weeklyDays" class="weekly-days" role="group" aria-label="This week’s daily puzzles"></div>
+        </section>
+      </details>
+    </section>
+  </dialog>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="dialog-heading"><h2 id="settingsTitle">Settings</h2><button id="settingsClose" class="text-button" type="button">Done</button></div>
+    <div class="settings-options">
+      <button id="navLearn" class="secondary" type="button">Show me how to play</button>
+      <button id="navSound" class="secondary" type="button">Sound on</button>
+      <button id="navAccount" class="secondary nav-account" type="button"><span id="accountLabel">Save &amp; account</span><small id="saveLabel">Guest</small></button>
     </div>
-    <section class="home-section weekly-section" aria-labelledby="weeklyTitle">
-      <div class="section-heading"><div><p id="weeklyWeek" class="section-kicker">THIS WEEK’S LITTLE ESCAPE</p><h2 id="weeklyTitle">Seven little getaways</h2></div><span id="weeklyProgress" class="weekly-progress">0 / 5 departures packed</span></div>
-      <div id="weeklyDays" class="weekly-days" role="group" aria-label="This week’s daily departures"></div>
-      <p id="weeklyReward" class="weekly-reward"></p>
-      <p id="weeklyCollection" class="weekly-reward" hidden></p>
-    </section>
-    <section class="home-section route-section" aria-labelledby="routeTitle">
-      <div class="section-heading"><div><p class="section-kicker">ONE LITTLE STOP AT A TIME</p><h2 id="routeTitle">Your next departures</h2></div><span class="route-note">Every bag takes you somewhere.</span></div>
-      <ol id="homeRoute" class="route-preview"></ol>
-    </section>
-    <section class="home-section" aria-labelledby="destinationsTitle">
-      <h2 id="destinationsTitle">Destinations</h2>
-      <div id="homeDestinations" class="home-destinations"></div>
-    </section>
-    <section class="home-section" aria-labelledby="souvenirTitle">
-      <div class="section-heading"><div><p class="section-kicker">LITTLE THINGS, LOVELY MEMORIES</p><h2 id="souvenirTitle">Your keepsakes</h2></div></div>
-      <div id="homeSouvenirs" class="souvenir-grid"></div>
-    </section>
-    <div class="home-details">
-      <section class="home-section" aria-labelledby="milestonesTitle">
-        <h2 id="milestonesTitle">Milestones</h2>
-        <div id="homeMilestones" class="home-milestones"></div>
-      </section>
-      <section id="homeAccount" class="home-account" aria-labelledby="homeAccountTitle">
-        <h2 id="homeAccountTitle">Your saved progress</h2>
-        <p id="homeAccountNote">Sign in to take your progress to another device.</p>
-        <div class="home-account-actions">
-          <button id="homeAccountButton" class="quiet-button" type="button">Sign in</button>
-          <button id="homeBackup" class="text-button" type="button">Backup &amp; restore</button>
-        </div>
-      </section>
-    </div>
-    <footer class="home-footer">
-      <a href="../../" class="arcade">← Back to Caspar’s Arcade</a>
-    </footer>
-  </main>
+  </dialog>
   <div id="playView" class="app-shell" hidden>
-    <aside class="journey">
-      <a href="../../" class="arcade">Caspar’s Arcade</a>
-      <button id="levels" class="passport-button" type="button">
-        <span>Your passport</span><strong id="starTotal">0 ★</strong>
-        <small id="journeyProgress">30 trips to make your own</small>
-        <span class="passport-lines" aria-hidden="true"></span>
-      </button>
-      <div class="sidebar-destination" id="destinationCard">
-        <img class="destination-art coast" id="destinationArt" alt="Saltwind Coast" decoding="async">
-        <div><span id="chapterName">The coast is calling</span><strong id="chapterProgress">Your first getaway</strong></div>
-      </div>
-      <button id="daily" class="daily-button" type="button"><span>Daily departure</span><strong id="dailyDate"></strong><small id="dailyStatus">A fresh bag for everyone</small></button>
-      <p class="journey-note" id="nextDestination"></p>
-    </aside>
     <main class="game">
       <div class="packing-bar">
         <button id="packHome" class="text-button" type="button"><span aria-hidden="true">←</span> Home</button>
         <span id="packSaveLabel" class="packing-save" role="status">Guest</span>
       </div>
       <header class="departure">
-        <div><span class="trip-number" id="tripNumber">TRIP 01</span><span class="trip-tag" id="tripTag">A coast escape</span></div>
+        <div><span class="trip-number" id="tripNumber">BAG 1</span></div>
         <div class="packing-actions">
           <button id="sound" class="text-button" type="button" aria-label="Turn sound off">Sound on</button>
           <button id="help" type="button" class="text-button" aria-label="How to play">How to play</button>
         </div>
       </header>
-      <div class="trip-heading"><img id="tripScene" class="trip-scene" alt="" decoding="async"><h2 id="trip"></h2><p id="story"></p></div>
+      <div class="trip-heading"><h2 id="trip"></h2><p id="story"></p></div>
       <div class="pack-meta"><span id="packedSummary">0 / 4 packed</span><span id="moves">0 moves</span><span id="ratingPreview">Take your time</span></div>
-      <aside id="packingGuide" class="packing-guide" aria-labelledby="guideTitle" hidden><span id="guideStep" class="guide-step" aria-hidden="true"></span><div><strong id="guideTitle"></strong><p id="guideBody"></p></div></aside>
+      <h2 id="lessonGoal" class="lesson-goal" hidden>Put all 3 things in the suitcase.</h2>
+      <aside id="packingGuide" class="packing-guide" aria-labelledby="guideTitle" hidden><span id="guideStep" class="guide-step" aria-hidden="true"></span><div><strong id="guideTitle"></strong><p id="guideBody"></p><button id="lessonReset" class="secondary" type="button" hidden>Start this bag again</button></div></aside>
       <div class="stage"><canvas id="canvas" tabindex="0" role="application" aria-label="Packing board" aria-describedby="boardInstructions"></canvas></div>
       <p id="boardInstructions" class="sr-only">Choose an item using the buttons after the status message. On the board, arrow keys move its top-left corner, R rotates, Enter packs, and Delete unpacks. Escape cancels selection. The table after the item buttons describes the current contents of each bag cell.</p>
       <p id="status" role="status">Pick something up. Find its little corner.</p>
@@ -136,44 +99,51 @@
         <button id="undo" type="button"><span aria-hidden="true">↶</span> Undo</button>
         <button id="rotate" type="button"><span aria-hidden="true">⟳</span> Rotate <kbd>R</kbd></button>
         <button id="hint" type="button"><span aria-hidden="true">✦</span> Hint</button>
+      </div>
+      <details id="moreTools" class="quiet-disclosure packing-more">
+        <summary>More tools</summary>
+        <div class="extra-tools">
         <button id="unpack" type="button">Unpack</button>
         <button id="reset" type="button" aria-label="Empty this suitcase and start again">Reset</button>
-      </div>
+        </div>
+      </details>
       <button id="close" class="close-button" type="button"><span>Zip it up</span><small id="count">Everything in its place?</small><span class="zip-icon" aria-hidden="true">▥</span></button>
     </main>
   </div>
   <dialog id="win" aria-labelledby="winTitle">
     <div class="boarding-pass">
-      <img id="winScene" class="win-scene" alt="" decoding="async">
-      <div class="result-location"><span id="winLocation"></span><span class="ticket-kicker">PACKED & READY</span></div>
-      <div class="win-stars" id="winStars" aria-label="3 stars">★★★</div>
-      <h2 id="winTitle">Oh, that’s a good fit.</h2>
+      <span class="packed-check" aria-hidden="true">✓</span>
+      <h2 id="winTitle">Everything fits!</h2>
       <p id="winDetail"></p>
-      <div class="passport-stamp" id="winStamp">COAST<br>ESCAPE</div>
       <p id="winReward" class="win-reward"></p>
+      <button id="next" class="close-button" type="button">Next bag</button>
+      <details id="resultExtras" class="quiet-disclosure result-extras">
+        <summary>Share, save or play again</summary>
+      <div class="win-stars" id="winStars" aria-label="3 stars">★★★</div>
       <p id="winMastery" class="win-mastery"></p>
-      <div class="next-destination"><span>Next departure</span><strong id="winNextDestination"></strong></div>
-      <button id="next" class="close-button" type="button">Next departure</button>
-      <button id="share" class="secondary" type="button">Share your postcard</button>
+      <button id="share" class="secondary" type="button">Share your packed bag</button>
       <button id="challengeFriend" class="secondary" type="button">Challenge a friend</button>
-      <button id="savePostcard" class="text-button" type="button" disabled>Preparing postcard…</button>
+      <button id="savePostcard" class="text-button" type="button" disabled>Preparing image…</button>
       <button id="again" class="text-button" type="button">One more go</button>
       <p id="shareStatus" role="status"></p>
+      </details>
     </div>
   </dialog>
   <dialog id="levelPicker" aria-labelledby="pickerTitle">
-    <div class="dialog-heading"><div><span class="ticket-kicker">30 TRIPS · 3 DESTINATIONS</span><h2 id="pickerTitle">Your passport</h2></div><button id="pickerClose" type="button" class="text-button">Done</button></div>
+    <div class="dialog-heading"><h2 id="pickerTitle">Choose a bag</h2><button id="pickerClose" type="button" class="text-button">Done</button></div>
     <p id="passportSummary"></p>
     <div id="levelGrid"></div>
     <button id="classicTrips" type="button" class="text-button">Original bags & saved records</button>
   </dialog>
   <dialog id="instructions" aria-labelledby="instructionTitle">
-    <h2 id="instructionTitle">A little packing instinct.</h2>
-    <p>Drag an object into your suitcase. Tap Rotate to turn it. You can also tap an object, then tap a space to pack it.</p>
-    <p>Move a packed object whenever you like. Unpack returns it to the table. Undo gives you another try.</p>
-    <p>Take your time. Every finished bag earns its passport stamp, and every trip can be replayed.</p>
-    <details class="mastery-help"><summary>Fancy an extra challenge?</summary><p>Pack in one move per item, with no hints, for three stars. Your best rating is always kept. Hints and extra moves never block your journey.</p></details>
-    <button id="helpClose" class="close-button" type="button">Let’s make it fit</button>
+    <h2 id="instructionTitle">Let’s try together.</h2>
+    <p class="learn-goal">Put the things in the suitcase. This practice won’t change your saved bag.</p>
+    <h3 id="learnTitle"></h3>
+    <p id="learnPrompt" role="status"></p>
+    <div id="learnBoard" class="learn-board" role="group" aria-label="Practice suitcase"></div>
+    <button id="learnItem" class="learn-item" type="button"></button>
+    <button id="helpClose" class="close-button" type="button">Back to my bag</button>
+    <button id="learnRestart" class="text-button" type="button">Try again</button>
   </dialog>
   <dialog id="accountDialog" aria-labelledby="accountTitle">
     <div class="dialog-heading">

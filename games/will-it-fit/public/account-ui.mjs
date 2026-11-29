@@ -3,7 +3,7 @@ import { journeySummary, saveMessage } from './journey.mjs';
 
 const $ = id => document.getElementById(id);
 
-function download(text, name = 'will-it-fit-journey.json') {
+function download(text, name = 'will-it-fit-progress.json') {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
@@ -18,7 +18,7 @@ function bagDescription(progress) {
   const bag = progress.active;
   if (!bag) return 'No unfinished bag';
   const count = Object.keys(bag.placements).length;
-  return `${['daily', 'daily2', 'daily3'].includes(bag.mode) ? 'Daily ' + bag.date : 'Trip ' + (bag.index + 1)} · ${count} items packed · ${bag.moves} moves`;
+  return `${['daily', 'daily2', 'daily3'].includes(bag.mode) ? 'Daily bag ' + bag.date : 'Bag ' + (bag.index + 1)} · ${count} items packed · ${bag.moves} moves`;
 }
 
 export function createAccountUI({ sync, getProgress }) {
@@ -42,7 +42,7 @@ export function createAccountUI({ sync, getProgress }) {
     try {
       await action();
     } catch (error) {
-      notice(error.message || 'That didn’t work. Your local journey is still here.', true);
+      notice(error.message || 'That didn’t work. Your local progress is still here.', true);
     } finally {
       busy = false;
       body.querySelectorAll('button,input').forEach(control => control.disabled = false);
@@ -70,12 +70,12 @@ export function createAccountUI({ sync, getProgress }) {
     pendingRestore = null;
     body.replaceChildren();
     notice('');
-    $('accountTitle').textContent = session && !session.expired ? 'Your arcade account' : 'Your journey, kept safe.';
+    $('accountTitle').textContent = session && !session.expired ? 'Your arcade account' : 'Your progress, kept safe.';
     $('accountSummary').textContent = saveMessage(state).detail;
     if (state.cloud === 'conflict' && state.conflict) {
       const section = document.createElement('section');
       section.className = 'account-conflict';
-      section.innerHTML = `<h3>Which bag are you taking?</h3><p>Your best completed trips from both devices will be kept. Choose the unfinished bag to continue. A backup of the other bag stays available below.</p><button id="keepLocalBag" type="button" class="secondary"></button><button id="keepCloudBag" type="button" class="secondary"></button>`;
+      section.innerHTML = `<h3>Which bag would you like to keep packing?</h3><p>Your best completed bags from both devices will be kept. Choose the unfinished bag to continue. A backup of the other bag stays available below.</p><button id="keepLocalBag" type="button" class="secondary"></button><button id="keepCloudBag" type="button" class="secondary"></button>`;
       body.append(section);
       $('keepLocalBag').textContent = 'This device · ' + bagDescription(state.conflict.local);
       $('keepCloudBag').textContent = 'Cloud save · ' + bagDescription(state.conflict.cloud);
@@ -102,7 +102,7 @@ export function createAccountUI({ sync, getProgress }) {
         <label id="confirmLabel">Repeat password<input id="fitConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="128"></label>
         <p class="account-note" id="signupHint">Choose 3–20 letters or numbers for your username. Dots, underscores and hyphens are allowed. Keep your password somewhere safe.</p>
         <button id="fitAccountSubmit" class="close-button" type="submit"></button>
-      </form><p class="account-note">Your first account save on this device can bring your guest journey. Best completed results are kept. To move a different journey later, download and restore a backup.</p>`;
+      </form><p class="account-note">Your first account save on this device can include your guest progress. Best completed results are kept. To move different progress later, download and restore a backup.</p>`;
     body.append(section);
     const newAccount = tab === 'signup';
     $('loginTab').setAttribute('aria-pressed', String(!newAccount));
@@ -128,15 +128,15 @@ export function createAccountUI({ sync, getProgress }) {
         if (newAccount) await sync.signup(username, password);
         else await sync.login(username, password);
         render();
-        notice(sync.status().cloud === 'conflict' ? 'Choose an unfinished bag above to finish syncing.' : 'Signed in. Your journey is ready.');
+        notice(sync.status().cloud === 'conflict' ? 'Choose an unfinished bag above to finish syncing.' : 'Signed in. Your progress is ready.');
       }, newAccount ? 'Creating your account…' : 'Signing in…');
     });
     if (session) {
       const out = document.createElement('button');
       out.type = 'button';
       out.className = 'text-button';
-      out.textContent = 'Return to my guest journey';
-      out.addEventListener('click', () => run(async () => { await sync.logout(); render(); notice('Your guest journey is back. The account’s local copy is kept for your next sign-in.'); }, 'Returning to guest…'));
+      out.textContent = 'Return to my guest progress';
+      out.addEventListener('click', () => run(async () => { await sync.logout(); render(); notice('Your guest progress is back. The account’s local copy is kept for your next sign-in.'); }, 'Returning to guest…'));
       body.append(out);
     }
   }
@@ -145,20 +145,20 @@ export function createAccountUI({ sync, getProgress }) {
     const section = document.createElement('section');
     section.innerHTML = `<div class="account-identity"><span class="account-avatar" aria-hidden="true">✦</span><div><small>CASPAR’S ARCADE</small><strong id="signedInName"></strong><span id="accountSaveState"></span></div></div>
       <div class="account-actions"><button id="retrySync" type="button" class="secondary">Sync now</button><button id="fitSignOut" type="button" class="secondary">Sign out</button></div>
-      <p class="account-note">Your login works in Hawker Rush too. Each game keeps its own progress. Signing out brings back the guest journey on this device.</p>
+      <p class="account-note">Your login works in Hawker Rush too. Each game keeps its own progress. Signing out brings back the guest progress on this device.</p>
       <details class="account-details"><summary>Change password</summary><form id="fitPasswordForm" class="account-fields">
         <label>Current password<input id="oldPassword" type="password" autocomplete="current-password" maxlength="128" required></label>
         <label>New password<input id="newPassword" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
         <label>Repeat new password<input id="repeatPassword" type="password" autocomplete="new-password" minlength="6" maxlength="128" required></label>
         <p class="account-note">This changes your password for both games and signs out your other devices.</p><button type="submit" class="secondary">Update password</button></form></details>
-      <details class="account-details account-danger"><summary>Delete arcade account</summary><p>This permanently deletes your account and the cloud saves for both Will It Fit and Hawker Rush. Your guest journey stays on this device. Download a backup first if you want to keep this game’s account progress.</p>
+      <details class="account-details account-danger"><summary>Delete arcade account</summary><p>This permanently deletes your account and the cloud saves for both Will It Fit and Hawker Rush. Your guest progress stays on this device. Download a backup first if you want to keep this game’s account progress.</p>
         <form id="fitDeleteForm" class="account-fields"><label>Password<input id="deletePassword" type="password" autocomplete="current-password" maxlength="128" required></label>
         <label class="account-check"><input id="deleteConfirm" type="checkbox" required>I understand that this deletes my account and both games’ cloud saves.</label><button type="submit" class="secondary">Permanently delete account</button></form></details>`;
     body.append(section);
     $('signedInName').textContent = session.username;
     $('accountSaveState').textContent = saveMessage(sync.status()).short;
     $('retrySync').addEventListener('click', () => run(async () => { await sync.retry(); notice(saveMessage(sync.status()).detail); }, 'Checking your account save…'));
-    $('fitSignOut').addEventListener('click', () => run(async () => { await sync.logout(); render(); notice('Signed out. Your guest journey is back, and the account’s local copy is kept.'); }, 'Signing out…'));
+    $('fitSignOut').addEventListener('click', () => run(async () => { await sync.logout(); render(); notice('Signed out. Your guest progress is back, and the account’s local copy is kept.'); }, 'Signing out…'));
     $('fitPasswordForm').addEventListener('submit', event => {
       event.preventDefault();
       if ($('newPassword').value !== $('repeatPassword').value) return notice('Those new passwords don’t match.', true);
@@ -170,7 +170,7 @@ export function createAccountUI({ sync, getProgress }) {
       event.preventDefault();
       if (!$('deleteConfirm').checked) return;
       const password = $('deletePassword').value;
-      run(async () => { await sync.deleteAccount(password); render(); notice('Arcade account deleted. You’re playing your guest journey.'); }, 'Deleting the account…');
+      run(async () => { await sync.deleteAccount(password); render(); notice('Arcade account deleted. You’re playing with your guest progress.'); }, 'Deleting the account…');
     });
   }
 
@@ -178,11 +178,11 @@ export function createAccountUI({ sync, getProgress }) {
     const section = document.createElement('section');
     section.className = 'backup-section';
     section.id = 'backupSection';
-    section.innerHTML = `<h3>A little extra safekeeping.</h3><p class="account-note">Download a private copy of this journey, then restore it on any device. The file contains your game progress and settings, with no login or password.</p>
-      <button id="downloadBackup" type="button" class="secondary">Download journey backup</button>
+    section.innerHTML = `<h3>A little extra safekeeping.</h3><p class="account-note">Download a private copy of your progress, then restore it on any device. The file contains your game progress and settings, with no login or password.</p>
+      <button id="downloadBackup" type="button" class="secondary">Download progress backup</button>
       <button id="downloadAlternate" type="button" class="text-button">Download previous bag backup</button>
       <label class="backup-picker">Restore from a backup<input id="restoreBackupFile" type="file" accept="application/json,.json"></label>
-      <div id="restorePreview" class="restore-preview" hidden><strong>Ready to restore</strong><p id="restoreDescription"></p><p class="account-note">Your best completed trips are kept. The backup’s unfinished bag becomes your current bag. A copy of your current journey will be saved as the previous backup.</p><button id="confirmRestore" type="button" class="secondary">Restore this journey</button><button id="cancelRestore" type="button" class="text-button">Cancel</button></div>`;
+      <div id="restorePreview" class="restore-preview" hidden><strong>Ready to restore</strong><p id="restoreDescription"></p><p class="account-note">Your best completed bags are kept. The backup’s unfinished bag becomes your current bag. A copy of your current progress will be saved as the previous backup.</p><button id="confirmRestore" type="button" class="secondary">Restore this progress</button><button id="cancelRestore" type="button" class="text-button">Cancel</button></div>`;
     body.append(section);
     $('downloadBackup').addEventListener('click', () => {
       download(exportBackup(getProgress()));
@@ -191,24 +191,24 @@ export function createAccountUI({ sync, getProgress }) {
     $('downloadAlternate').hidden = !sync.alternateBackup();
     $('downloadAlternate').addEventListener('click', () => {
       const backup = sync.alternateBackup();
-      if (backup) download(backup, 'will-it-fit-previous-journey.json');
+      if (backup) download(backup, 'will-it-fit-previous-progress.json');
     });
     $('restoreBackupFile').addEventListener('change', async event => {
       const file = event.target.files?.[0];
       pendingRestore = null;
       $('restorePreview').hidden = true;
       if (!file) return;
-      if (file.size > MAX_PROGRESS_BYTES + 4096) return notice('That backup is too large. Choose a Will It Fit journey backup.', true);
+      if (file.size > MAX_PROGRESS_BYTES + 4096) return notice('That backup is too large. Choose a Will It Fit progress backup.', true);
       const scope = sync.currentScope();
       try {
         const parsed = importBackup(await file.text());
         if (scope !== sync.currentScope()) return;
         pendingRestore = { ...parsed, scope };
         const summary = journeySummary(parsed.progress);
-        $('restoreDescription').textContent = `${summary.count} trips · ${summary.stars} stars · ${bagDescription(parsed.progress)}. Downloaded ${new Date(parsed.savedAt).toLocaleDateString('en-SG')}.`;
+        $('restoreDescription').textContent = `${summary.count} bags completed · ${summary.stars} stars · ${bagDescription(parsed.progress)}. Downloaded ${new Date(parsed.savedAt).toLocaleDateString('en-SG')}.`;
         $('restorePreview').hidden = false;
-        notice('Check this backup, then choose Restore this journey to apply it.');
-      } catch (error) { notice(error.message || 'This isn’t a valid journey backup.', true); }
+        notice('Check this backup, then choose Restore this progress to apply it.');
+      } catch (error) { notice(error.message || 'This isn’t a valid progress backup.', true); }
     });
     $('confirmRestore').addEventListener('click', () => run(async () => {
       const restore = pendingRestore;
@@ -216,8 +216,8 @@ export function createAccountUI({ sync, getProgress }) {
       const result = await sync.restore(restore.progress, restore.scope);
       if (!result) throw new Error('Your account changed. Choose the backup again.');
       render();
-      notice('Journey restored. Your best completed trips have been kept.');
-    }, 'Restoring your journey…'));
+      notice('Progress restored. Your best completed bags have been kept.');
+    }, 'Restoring your progress…'));
     $('cancelRestore').addEventListener('click', () => { pendingRestore = null; $('restorePreview').hidden = true; $('restoreBackupFile').value = ''; notice(''); });
   }
 
