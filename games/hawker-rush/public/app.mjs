@@ -425,6 +425,16 @@ function renderStreet() {
     : 'Every street ends with a festival night 🏮: the busiest shift, for a double bonus.';
 }
 
+/** 🎫 A cai fan order as a ticket you can read: the base and the gravy as small marks, each dish big on its own. */
+const isCaifan = dish => dish.base.startsWith('cf');
+function orderArt(id) {
+  const dish = E.DISHES[id];
+  if (!isCaifan(dish)) return dishArt(id);
+  const dishes = dish.has.filter(i => i !== 'cfCurry' && i !== 'cfBraise');
+  const gravy = dish.has.find(i => i === 'cfCurry' || i === 'cfBraise');
+  return `<i class="cf-marks">${Art.icon(dish.base)}${gravy ? Art.cfChip(gravy) : ''}</i>` +
+    `<i class="cf-dishes" style="--c:${Math.min(2, dishes.length)}">${dishes.map(d => Art.cfChip(d)).join('')}</i>`;
+}
 const dishArt = (id, opts = {}) => Art.dish(E.DISHES[id].base, E.DISHES[id].has, { cooked: Boolean(E.DISHES[id].cook), ...opts });
 const VERB = { toaster: 'Toast', grill: 'Grill', pot: 'Boil', wok: 'Fry', griddle: 'Cook', roaster: 'Roast', noodlepot: 'Boil',
   juicer: 'Press', pearlpot: 'Boil', shaver: 'Shave', bigwok: 'Fry', pan: 'Fry', eggpan: 'Fry', wingfryer: 'Fry', dipper: 'Blanch',
@@ -2024,7 +2034,7 @@ function renderSeats() {
     el.setAttribute('aria-label', `${was}: ${waiting ? wanted.join(', ') : customer.leaving === 'happy' ? 'served' : 'leaving'}`);
     setContent(orders, customer.order.map((id, i) => {
       const dish = E.DISHES[id];
-      return `<span class="order${customer.got[i] ? ' done' : ''}">${dishArt(id)}<span>${dish.name}</span></span>`;
+      return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}">${orderArt(id)}<span>${dish.name}</span></span>`;
     }).join(''));
     setContent(portrait, Art.customer(customer, mood));
     const mark = run.selected >= 0 ? E.dishOf(shift.prep[run.selected]) : null;
