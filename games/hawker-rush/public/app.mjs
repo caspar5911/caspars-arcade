@@ -1273,6 +1273,13 @@ function coopMessages(list) {
     } else if (m.t === 'lead') {
       if (lateJoin) lateJoin.buffer.push(m);
       else takeLead(m);
+    } else if (m.t === 'lobby' && m.from === -1 && m.why === 'restart') {
+      // (the game server went down without a chance to keep the shift exactly: it ends for everyone, leader too)
+      closeDialog('partyInvite');
+      if (inPartyShift()) {
+        coopPage();
+        coopNote('The game server restarted, so that shift ended. Your party is still here.', true);
+      }
     } else if (Co.leading()) {
       if (m.t === 'act') remoteAct(m);
     } else if (m.t === 'day') {
