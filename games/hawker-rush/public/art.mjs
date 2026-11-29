@@ -5,14 +5,14 @@
 const svg = (w, h, body, cls = '') => `<svg class="${cls}" viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg>`;
 
 // ---------------------------------------------------------------------------------------------------- food
-const LIQUID = { kopi: '#4a2614', teh: '#b65a1c', yuan: '#5e2f17' };
+const LIQUID = { kopi: '#4a2614', teh: '#b65a1c', yuan: '#5e2f17', puer: '#7a2e14', chrys: '#e6c04a' };
 const MILKY = { kopi: '#8a5634', teh: '#d68a4c', yuan: '#9a5a30' };
 const EVAP = { kopi: '#a0714c', teh: '#dc9d63', yuan: '#a8683c' }; // (with evaporated milk: kopi-C, teh-C)
 
 /** A cup (in the side view) from what's in it: kopi or teh, condensed milk, ice. */
 export function cup(has = [], size = 60) {
   const kopi = has.includes('kopi'), teh = has.includes('teh');
-  const drink = kopi && teh ? 'yuan' : kopi ? 'kopi' : teh ? 'teh' : null; // (both: yuan yang)
+  const drink = kopi && teh ? 'yuan' : kopi ? 'kopi' : teh ? 'teh' : has.includes('puer') ? 'puer' : has.includes('chrys') ? 'chrys' : null; // (both: yuan yang)
   const milk = has.includes('milk'), evap = has.includes('evap');
   const ice = has.includes('ice');
   let fill = '';
@@ -27,6 +27,8 @@ export function cup(has = [], size = 60) {
       (evap && drink ? `<path d="M17 ${level + 4} q6 -3 12 0 t12 0" fill="none" stroke="#fbf6ec" stroke-width="2.2" opacity=".75"/>` : '') +
       (drink === 'yuan' ? `<path d="M15 ${level + 9} q8 -6 15 0 t15 -1" fill="none" stroke="${milk ? '#e0a066' : '#c96a26'}" stroke-width="5" stroke-linecap="round" opacity=".9"/><path d="M17 ${level + 20} q7 -5 13 0 t13 0" fill="none" stroke="${milk ? '#e0a066' : '#c96a26'}" stroke-width="4" stroke-linecap="round" opacity=".8"/>` : '')
     : '';
+  const flower = drink === 'chrys' ? '<g fill="#fff6c0" stroke="#d9a400" stroke-width=".8">' + Array.from({ length: 8 }, (_, k) => `<ellipse cx="${30 + 6 * Math.cos(k * Math.PI / 4)}" cy="${level + 4 + 2.4 * Math.sin(k * Math.PI / 4)}" rx="3" ry="1.6" transform="rotate(${k * 45} ${30 + 6 * Math.cos(k * Math.PI / 4)} ${level + 4 + 2.4 * Math.sin(k * Math.PI / 4)})"/>`).join('') + `<circle cx="30" cy="${level + 4}" r="2.4" fill="#ffb03a"/></g>`
+    : drink === 'puer' ? `<path d="M17 ${level + 4} q6 -2 12 0" stroke="#b05a30" stroke-width="1.6" fill="none" opacity=".8"/>` : '';
   const cubes = ice
     ? `<rect x="17" y="${level - 3}" width="9" height="9" rx="2" fill="#dff6ff" stroke="#9fd8ef" transform="rotate(-12 21 ${level})"/>` +
       `<rect x="31" y="${level - 1}" width="9" height="9" rx="2" fill="#dff6ff" stroke="#9fd8ef" transform="rotate(10 35 ${level})"/>`
@@ -37,7 +39,7 @@ export function cup(has = [], size = 60) {
   return svg(60, 60,
     steam +
     `<path d="M10 16 L50 16 L46 54 Q30 59 14 54 Z" fill="#ffffff22" stroke="#f4f1ea" stroke-width="2.5"/>` +
-    liquid + cubes +
+    liquid + flower + cubes +
     `<path d="M48 24 q12 2 9 14 q-2 9 -11 9" fill="none" stroke="#f4f1ea" stroke-width="3"/>`, 'food');
 }
 
@@ -59,7 +61,7 @@ export function plate(has = []) {
     if (on('butter')) food += '<rect x="25" y="30" width="10" height="7" rx="1.5" fill="#fff3a6" stroke="#d9b94a"/>';
     if (on('sugar')) food += '<g fill="#ffffff">' + [[18, 34], [22, 31], [26, 36], [36, 33], [40, 29], [43, 36], [31, 38]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2.2" height="2.2" rx=".4" transform="rotate(20 ${x} ${y})"/>`).join('') + '</g>';
   } else if (on('kaya') || on('butter') || on('sugar')) {
-    if (on('sugar')) food += '<ellipse cx="38" cy="44" rx="7" ry="3.5" fill="#ffffff" stroke="#d8d2c2"/>';
+    if (on('sugar')) food += '<ellipse cx="38" cy="44" rx="8" ry="4" fill="#ffffff" stroke="#a8a090" stroke-width="1.2"/><path d="M33 43.4 q5 -3 10 0" fill="#eef2f6"/>';
     if (on('kaya')) food += '<ellipse cx="24" cy="38" rx="7" ry="4" fill="#8fb23c"/>';
     if (on('butter')) food += '<rect x="32" y="33" width="10" height="7" rx="1.5" fill="#fff3a6" stroke="#d9b94a"/>';
   }
@@ -86,6 +88,17 @@ export function bowl(has = []) {
   if (on('broth')) food += '<ellipse cx="30" cy="30" rx="23" ry="5.5" fill="#f3d98f"/><g fill="#fff3c4" opacity=".9"><circle cx="18" cy="30" r="1.4"/><circle cx="41" cy="29" r="1.1"/></g>';
   if (on('mala')) food += '<ellipse cx="30" cy="30" rx="23" ry="5.5" fill="#d8431f"/><g fill="#ffae3a" opacity=".85"><circle cx="18" cy="29.5" r="1.6"/><circle cx="40" cy="31" r="1.3"/><circle cx="29" cy="28.5" r="1"/></g>';
   if (on('blackSauce')) food += '<ellipse cx="30" cy="30" rx="21" ry="4.8" fill="#4a2a14"/>';
+  // (laksa: orange curry with chilli oil; mee siam: red and tangy; lodeh: yellow vegetable curry)
+  if (on('laksaGravy')) food += '<ellipse cx="30" cy="30" rx="23" ry="5.5" fill="#f0902e"/><g fill="#c0391a" opacity=".8"><circle cx="17" cy="30" r="1.8"/><circle cx="40" cy="29" r="1.5"/><circle cx="30" cy="31.5" r="1.2"/></g>' +
+    '<path d="M20 28.6 q6 -2 12 0" stroke="#ffc27a" stroke-width="1.4" fill="none"/>';
+  if (on('siamGravy')) food += '<ellipse cx="30" cy="30" rx="23" ry="5.5" fill="#e2533a"/><g fill="#ffb08a" opacity=".85"><circle cx="18" cy="29.5" r="1.2"/><circle cx="42" cy="30.5" r="1"/><circle cx="28" cy="31" r=".9"/></g>';
+  if (on('lodeh')) food += '<ellipse cx="30" cy="30" rx="23" ry="5.5" fill="#f2c84a"/><g stroke-width="1.8" stroke-linecap="round"><path d="M16 30 l3 -1" stroke="#5cb85c"/><path d="M38 31 l3 -1.2" stroke="#ff8a3a"/><path d="M27 29 l3 .6" stroke="#5cb85c"/><path d="M44 29 l2 1" stroke="#e8e0c0"/></g>';
+  if (on('beehoon')) {
+    const c = on('siamGravy') ? '#f8b8a4' : on('laksaGravy') ? '#fbe6c4' : '#fbf6ec';
+    const d = ['M12 29 q4 -5 8 0 t8 0 t8 0 t8 0 t6 0', 'M14 25 q4 -5 8 0 t8 0 t8 0 t8 0', 'M19 21 q4 -4 8 0 t8 0 t7 0'];
+    food += `<g fill="none" stroke-linecap="round"><g stroke="#c9b48a" stroke-width="4">${d.map(x => `<path d="${x}"/>`).join('')}</g><g stroke="${c}" stroke-width="2.6">${d.map(x => `<path d="${x}"/>`).join('')}</g></g>`;
+  }
+  if (on('lontong')) food += [[16, 28], [25, 25.5], [34, 26], [43, 28], [21, 31], [30, 30.5], [39, 31]].map(([x, y]) => `<rect x="${x - 3.8}" y="${y - 3.2}" width="7.6" height="6.4" rx="1.4" fill="#fbf8ee" stroke="#7fae5a" stroke-width="1.3"/>`).join('');
   if (on('noodles')) {
     const c = on('blackSauce') ? '#b0702e' : on('mala') ? '#e8903e' : '#f2cf6b';
     food += `<g fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"><path d="M12 29 q4 -6 8 0 t8 0 t8 0 t8 0 t6 0"/><path d="M14 25 q4 -6 8 0 t8 0 t8 0 t8 0"/><path d="M19 21 q4 -5 8 0 t8 0 t7 0"/></g>`;
@@ -97,16 +110,24 @@ export function bowl(has = []) {
       `<ellipse cx="37" cy="${y + 1}" rx="9" ry="6" fill="#fffdf4"/><circle cx="37" cy="${y + 1}" r="3.6" fill="#f6b21b"/>`;
   }
   if (on('scallion')) food += '<g fill="none" stroke="#5cb85c" stroke-width="1.6">' + [[20, 28], [27, 30], [36, 28], [42, 30], [31, 26]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8"/>`).join('') + '</g>';
-  if (on('tofu')) food += [[23, 26], [33, 27]].map(([x, y]) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="7" rx="1.5" fill="#fffdf2" stroke="#e2d9bd"/>`).join('');
+  if (on('tofu')) food += [[23, 26], [33, 27], [28, 22]].map(([x, y]) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="7" rx="1.5" fill="#fffdf2" stroke="#bfae80" stroke-width="1.1"/>`).join('');
   if (on('mince')) food += '<g fill="#9a5a34" stroke="#6a3a1c" stroke-width=".6">' + [[22, 20], [26, 18], [30, 21], [25, 23], [33, 19], [20, 24]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2"/>`).join('') + '</g>';
   if (on('anchovy')) food += '<g fill="#d9c7a8" stroke="#8a7656" stroke-width=".8">' + [[14, 23], [40, 22], [34, 26]].map(([x, y]) => `<path d="M${x} ${y} q4 -2 8 0 l2 -2 v4 l-2 -2 q-4 2 -8 0 Z"/>`).join('') + '</g>';
   if (on('spinach')) food += '<path d="M37 23 q6 -10 13 -4 q-4 7 -13 4 Z" fill="#3f9a3f" stroke="#246b24"/><path d="M41 22 q5 -3 8 -3" stroke="#a6dca0" stroke-width="1" fill="none"/>' +
     '<path d="M34 26 q2 -8 9 -6 q-2 6 -9 6 Z" fill="#4aa84a" stroke="#246b24"/>';
   if (on('mushroom')) food += [[38, 19], [44, 23]].map(([x, y]) => `<path d="M${x - 5} ${y} q5 -7 10 0 Z" fill="#8a5a36" stroke="#5a361c"/><rect x="${x - 1.5}" y="${y}" width="3" height="3.5" fill="#efe2c8"/>`).join('');
-  if (on('fish')) food += [[18, 21], [26, 19]].map(([x, y]) => `<path d="M${x - 5} ${y + 2} q5 -6 11 -1 q-5 3 -11 1 Z" fill="#fbf7ef" stroke="#d9cfbf"/>`).join('');
+  if (on('fish')) food += [[18, 21], [27, 19], [22, 25]].map(([x, y]) => `<path d="M${x - 6} ${y + 2} q6 -7 13 -1 q-6 4 -13 1 Z" fill="#fbf7ef" stroke="#c9a090" stroke-width="1.2"/><path d="M${x - 3} ${y + .6} q3 -2 6 -1" stroke="#f0c8b8" stroke-width="1" fill="none"/>`).join('');
   if (on('driedChilli')) food += [[16, 25], [43, 26], [30, 17]].map(([x, y]) => `<path d="M${x - 4} ${y} q4 -3 8 0 q-4 2 -8 0 Z" fill="#a81c12" stroke="#6a0e08" stroke-width=".7"/>`).join('');
   if (on('peppercorn')) food += '<g fill="#7a2a18">' + [[20, 27], [24, 25], [37, 24], [40, 27], [28, 28], [33, 22], [15, 28]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.7"/>`).join('') + '</g>';
   if (on('soy')) food += '<path d="M15 28 q15 6 30 0 q-15 4 -30 0" fill="#3a2414" opacity=".85"/>';
+  // laksa, mee siam and lontong's toppings
+  if (on('fishcake')) food += [[17, 22], [25, 19.5]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4.6" ry="2.6" fill="#fffaf2" stroke="#f08aa0" stroke-width="1.3"/>`).join('');
+  if (on('taupok')) food += [[38, 19], [44, 23]].map(([x, y]) => `<rect x="${x - 3.6}" y="${y - 3.6}" width="7.2" height="7.2" rx="2.2" fill="#e8a840" stroke="#a0661a" stroke-width="1"/><path d="M${x - 2} ${y - 1.6} l2.4 1" stroke="#ffd27a" stroke-width="1"/>`).join('');
+  if (on('taukwa')) food += [[36, 20], [43, 24]].map(([x, y]) => `<rect x="${x - 3.4}" y="${y - 3}" width="6.8" height="6" rx="1.2" fill="#f2deb0" stroke="#b08a4a" stroke-width="1"/>`).join('');
+  if (on('cockleL')) food += [[16, 25], [22, 27.5], [28, 25]].map(([x, y]) => `<path d="M${x - 3.4} ${y + 1} q3.4 -5.4 6.8 0 Z" fill="#8a4a2a" stroke="#4a2410" stroke-width=".8"/><ellipse cx="${x}" cy="${y}" rx="1.8" ry="1.2" fill="#c0603a"/>`).join('');
+  if (on('prawnL')) food += [[33, 21], [41, 23]].map(([x, y]) => `<path d="M${x} ${y} a4 4 0 1 1 4 4" stroke="#ff7a4a" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M${x + .4} ${y - 1.4} l1.4 1" stroke="#fff0e0" stroke-width=".8"/>`).join('');
+  if (on('laksaLeaf')) food += '<g fill="#3f9a3f" stroke="#1e5a1e" stroke-width=".6">' + [[23, 17], [28, 15.5], [33, 18], [27, 20], [36, 15.5], [31, 21.5]].map(([x, y], k) => `<path d="M${x} ${y} l3.6 -1.8 l-.6 3.6 Z" transform="rotate(${k * 47} ${x} ${y})"/>`).join('') + '</g>';
+  if (on('calamansi')) food += '<circle cx="46" cy="18" r="5" fill="#7cc35a" stroke="#3f7a2a" stroke-width="1.3"/><circle cx="46" cy="18" r="3.4" fill="#e8f6b0"/><path d="M46 15 v6 M43 18 h6" stroke="#9bd04a" stroke-width=".7"/>';
   if (on('pepper')) { // (sprinkled over the eggs, or into the empty bowl)
     const dy = on('eggs') ? 0 : 9;
     food += '<g fill="#2b2b2b">' + [[20, 24], [26, 22], [35, 25], [39, 23], [30, 27], [16, 27], [43, 27], [31, 21]].map(([x, y]) => `<circle cx="${x}" cy="${y + dy}" r="1.3"/>`).join('') + '</g>';
@@ -137,7 +158,7 @@ export function glass(has = []) {
   if (on('brownSugar') && fill !== '#9a5a2a') body += '<g fill="none" stroke="#7a4320" stroke-width="3" opacity=".85" stroke-linecap="round"><path d="M19 22 q6 6 12 2 t10 2"/><path d="M19 34 q7 5 13 1 t9 3"/></g>';
   // fresh milk: a creamy swirl through whatever it's poured into
   if (on('freshMilk') && fill !== '#fbf6ee') body += '<path d="M20 30 q5 -4 10 0 t10 0" fill="none" stroke="#fffaf2" stroke-width="2.6" stroke-linecap="round" opacity=".85"/>';
-  if (on('freshMilk') && fill === '#fbf6ee') body += '<path d="M20 30 q5 -4 10 0 t10 0" fill="none" stroke="#e8dcc8" stroke-width="1.6" stroke-linecap="round"/>';
+  if (on('freshMilk') && fill === '#fbf6ee') body += '<path d="M35 16.5 L42.6 16 L40.6 53 Q37.6 54.4 34 55 Z" fill="#e3d8c4"/><path d="M20 30 q5 -4 10 0 t10 0" fill="none" stroke="#d9cbb2" stroke-width="1.8" stroke-linecap="round"/>';
   // sugarcane: fresh from the press, with a froth on top
   if (on('cane')) body += '<path d="M17.4 16 L42.6 16 L42.3 21 Q30 23 17.7 21 Z" fill="#f7f6d6"/><g fill="#ffffff" stroke="#dfe0b0" stroke-width=".6">' +
     [[21, 18.5, 1.8], [26, 19.5, 1.4], [31, 18.4, 2], [36, 19.6, 1.5], [40, 18.6, 1.3]].map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('') + '</g>';
@@ -218,7 +239,9 @@ export function carrotcake(has = [], cooked = false, colour = null) {
 export function dish(base, has, { face = false, cooked = false } = {}) {
   const art = base === 'cup' ? cup(has) : base === 'bowl' ? bowl(has) : base === 'pastry' ? pastry(has, cooked)
     : base === 'dough' ? dough(has, cooked) : base === 'glass' ? glass(has) : base === 'icebowl' ? icebowl(has)
-      : base === 'kwayteow' ? kwayteow(has, cooked) : base === 'carrotcake' ? carrotcake(has, cooked) : plate(has);
+      : base === 'kwayteow' ? kwayteow(has, cooked) : base === 'carrotcake' ? carrotcake(has, cooked) : base === 'leaf' ? leaf(has)
+        : base === 'basket' ? basket(has, cooked) : base === 'claypot' ? claypot(has, cooked) : base === 'hotplate' ? hotplate(has)
+          : base === 'dbowl' ? dbowl(has) : base === 'wafer' ? wafer(has) : plate(has);
   return face ? art.replace('</svg>', (FACE[base] ?? FACE.plate) + '</svg>') : art;
 }
 
@@ -289,12 +312,194 @@ export function dough(has = [], cooked = false, colour = null) {
       [[25, 36], [31, 34], [36, 37], [28, 38.5]].map(([x, y]) => `<rect x="${x}" y="${y}" width="2" height="2" rx=".4" transform="rotate(20 ${x} ${y})"/>`).join('') + '</g>' : ''), 'food');
 }
 
+// ---------------------------------------------------------------------------------------------------- the newer stalls' food
+const dots = (pts, r, attrs) => `<g ${attrs}>` + pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('') + '</g>';
+
+/** Nasi lemak on a banana leaf: coconut rice, sambal, ikan bilis and peanuts, and what goes with it. */
+export function leaf(has = []) {
+  const on = i => has.includes(i);
+  let food = '<path d="M3 37 Q12 18 31 16 Q50 17 57 33 Q49 51 30 53 Q11 52 3 37 Z" fill="#4f9a4a" stroke="#2f6b2c" stroke-width="2"/>' +
+    '<path d="M6 37 Q30 31 55 33" stroke="#86c56f" stroke-width="1.5" fill="none"/>' +
+    '<g stroke="#3f8a3a" stroke-width="1" fill="none">' + [[14, 35, 10, 24], [24, 33, 22, 19], [36, 32, 38, 18], [46, 33, 50, 22], [16, 37, 14, 48], [30, 34, 30, 51], [44, 34, 46, 48]]
+      .map(([x1, y1, x2, y2]) => `<path d="M${x1} ${y1} Q${(x1 + x2) / 2 + 2} ${(y1 + y2) / 2} ${x2} ${y2}"/>`).join('') + '</g>';
+  if (on('lemak')) food += '<path d="M10 39 Q11 23 24 21 Q37 22 38 37 Q25 44 10 39 Z" fill="#fffdf6" stroke="#ddd6c2" stroke-width="1.4"/>' +
+    dots([[17, 30], [22, 26], [28, 28], [31, 33], [20, 35], [26, 37]], .9, 'fill="#ece6d4"') +
+    '<path d="M14 30 q4 -6 10 -7" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round"/>';
+  if (on('cucumberL')) food += [[13, 45], [20, 47.5]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4.6" ry="3.6" fill="#cde9a8" stroke="#3d8b3d" stroke-width="1.6"/><ellipse cx="${x}" cy="${y}" rx="1.8" ry="1.3" fill="#eef8dc"/>`).join('');
+  if (on('nuts')) food += '<g fill="#d9c7a8" stroke="#8a7656" stroke-width=".7">' + [[36, 40], [41, 44], [47, 41]].map(([x, y]) => `<path d="M${x} ${y} q3 -2 6 0 l2 -1.6 v3.2 l-2 -1.6 q-3 2 -6 0 Z"/>`).join('') + '</g>' +
+    dots([[40, 39], [45, 45], [50, 44], [37, 45], [49, 38]], 2, 'fill="#b5652e" stroke="#7a3e14" stroke-width=".7"');
+  if (on('kangkong')) food += '<g stroke="#246b24" stroke-width=".8">' + [[26, 47, -20], [32, 48, 10], [29, 44, 40]].map(([x, y, a]) => `<path d="M${x - 5} ${y} q5 -5 10 0 q-5 4 -10 0 Z" fill="#3f9a3f" transform="rotate(${a} ${x} ${y})"/>`).join('') + '</g>' +
+    dots([[27, 46], [32, 46.5], [30, 49]], 1.1, 'fill="#e0321f"');
+  if (on('rendang')) food += '<ellipse cx="45" cy="40" rx="10" ry="6.5" fill="#8a4a1c" opacity=".85"/>' +
+    [[41, 39], [47, 37], [46, 43], [51, 41]].map(([x, y], k) => `<rect x="${x - 3.6}" y="${y - 3}" width="7.2" height="6" rx="2.4" fill="#5a2a12" stroke="#3a1a08" stroke-width=".8" transform="rotate(${k * 17 - 20} ${x} ${y})"/>`).join('') +
+    '<path d="M40 37 q2 -1.5 4 0" stroke="#b0703a" stroke-width="1" fill="none"/>';
+  if (on('otah')) food += '<g transform="rotate(-8 45 20)"><rect x="35" y="15.5" width="20" height="9" rx="2" fill="#7fbf5a" stroke="#3f7a2a" stroke-width="1.2"/>' +
+    '<rect x="38" y="17" width="14" height="6" rx="1.6" fill="#ef7a3a" stroke="#b04a1a" stroke-width=".8"/><path d="M40 19 h10" stroke="#ffb07a" stroke-width="1" opacity=".8"/></g>';
+  if (on('wing')) food += '<g transform="rotate(-25 49 33)"><path d="M41 33 Q42 26 50 27 Q56 29 55 34 Q53 38 47 37 Q43 37 41 33 Z" fill="#d98a35" stroke="#8a4a12" stroke-width="1.4"/>' +
+    '<rect x="53" y="30.5" width="6" height="3.6" rx="1.8" fill="#fff6e6" stroke="#c9b48a" stroke-width=".8"/><path d="M44 30 q3 -2 6 -1" stroke="#f6c070" stroke-width="1.4" fill="none" stroke-linecap="round"/></g>';
+  if (on('sambalL')) food += '<path d="M33 27 Q34 21 40 21 Q46 22 46 27 Q41 31 33 27 Z" fill="#c8321e" stroke="#8a1a0c" stroke-width="1.1"/>' +
+    dots([[37, 24], [42, 25]], .9, 'fill="#ff8a6a"');
+  if (on('friedEgg')) food += '<path d="M12 29 Q13 21 21 21 Q30 20 31 27 Q30 34 21 34 Q12 34 12 29 Z" fill="#ffffff" stroke="#e8dcc0" stroke-width="1.2"/>' +
+    '<path d="M13 31 q4 3 9 3" stroke="#e8b96a" stroke-width="1.2" fill="none"/><circle cx="21" cy="27.5" r="4" fill="#f6b21b" stroke="#d98a0a" stroke-width=".8"/><circle cx="19.8" cy="26.3" r="1.1" fill="#ffe08a"/>';
+  return svg(60, 60, food, 'food');
+}
+
+/** Dim sum in a bamboo steamer basket: dough and fillings, raw; or (cooked) pau, siew mai, har gow, spare ribs. */
+export function basket(has = [], cooked = false, colour = null) {
+  const on = i => has.includes(i);
+  const back = '<ellipse cx="30" cy="34" rx="25" ry="11" fill="#e8c98a" stroke="#a07a3a" stroke-width="2"/><ellipse cx="30" cy="34" rx="21" ry="8" fill="#f3e2b4"/>' +
+    '<g stroke="#d9bd84" stroke-width="1">' + [-14, -7, 0, 7, 14].map(dx => `<path d="M${30 + dx} 27 v14"/>`).join('') + '</g>';
+  const front = '<path d="M5 34 Q30 47 55 34 L55 40 Q30 53 5 40 Z" fill="#d9ad62" stroke="#a07a3a" stroke-width="2"/><path d="M8 40 Q30 50 52 40" stroke="#b98d48" stroke-width="1.2" fill="none"/>';
+  let food = '';
+  if (cooked || colour) {
+    const c = colour;
+    const pau = (x, y, r, top) => `<path d="M${x - r} ${y + r * .45} Q${x - r} ${y - r * .85} ${x} ${y - r * .9} Q${x + r} ${y - r * .85} ${x + r} ${y + r * .45} Q${x} ${y + r * .75} ${x - r} ${y + r * .45} Z" fill="${c ?? '#fffaf0'}" stroke="#ddd0b4" stroke-width="1.2"/>` +
+      `<path d="M${x - r * .55} ${y - r * .2} q${r * .3} -${r * .35} ${r * .55} -${r * .45}" stroke="#ffffff" stroke-width="1.5" fill="none" stroke-linecap="round"/>` + (c ? '' : top(x, y - r * .62));
+    if (on('bun')) {
+      const top = on('charsiew') && !on('pork') ? (x, y) => `<path d="M${x - 3} ${y + 1} l3 -3 l3 3" stroke="#c0392b" stroke-width="2" fill="none" stroke-linejoin="round"/>`
+        : on('lotus') ? (x, y) => `<circle cx="${x}" cy="${y + .6}" r="1.8" fill="#8a4a2a"/>`
+          : on('custard') ? (x, y) => `<circle cx="${x}" cy="${y + .6}" r="2" fill="#ffb03a"/>`
+            : (x, y) => `<circle cx="${x}" cy="${y + .6}" r="1.8" fill="#c0392b"/><circle cx="${x + 3.4}" cy="${y + 1.4}" r="1.4" fill="#ffd23f"/>`;
+      food = on('eggS') ? pau(30, 30, 13, top) : pau(21, 32, 9, top) + pau(39, 32, 9, top);
+    } else if (on('skin')) {
+      food = [[17, 33], [30, 30], [43, 33]].map(([x, y]) => `<path d="M${x - 6.5} ${y - 5} L${x + 6.5} ${y - 5} L${x + 6} ${y + 5} Q${x} ${y + 7} ${x - 6} ${y + 5} Z" fill="${c ?? '#f6d05a'}" stroke="#c99a2a" stroke-width="1.2"/>` +
+        (c ? '' : `<ellipse cx="${x}" cy="${y - 5}" rx="6.2" ry="2.4" fill="#f0a08a" stroke="#c97060" stroke-width=".8"/>` +
+          (on('prawnS') ? `<path d="M${x - 2.5} ${y - 5.6} q2.5 -2.4 5 0" stroke="#ff7a5a" stroke-width="1.6" fill="none"/>` : '') +
+          (on('roe') ? `<circle cx="${x}" cy="${y - 6.5}" r="1.8" fill="#ff8a1a" stroke="#d05a0a" stroke-width=".6"/>` : ''))).join('');
+    } else if (on('crystal')) {
+      food = [[19, 32], [41, 32]].map(([x, y]) => `<path d="M${x - 11} ${y + 4} Q${x} ${y - 14} ${x + 11} ${y + 4} Q${x} ${y + 7} ${x - 11} ${y + 4} Z" fill="${c ?? '#fbf3ee'}" stroke="#cdb8ae" stroke-width="1.3"/>` +
+        (c ? '' : `<path d="M${x - 5} ${y + 1} q5 -6 10 0" stroke="#ff8a6a" stroke-width="3.6" fill="none" stroke-linecap="round" opacity=".7"/>` +
+          Array.from({ length: 5 }, (_, k) => `<path d="M${x - 6 + k * 3} ${y - 6 + Math.abs(k - 2) * 1.8} l1.6 -2.4" stroke="#cdb8ae" stroke-width="1.1" stroke-linecap="round"/>`).join('') +
+          `<path d="M${x - 6} ${y - 1} q2 -4 5 -5" stroke="#ffffff" stroke-width="1.4" fill="none" stroke-linecap="round"/>`)).join('');
+    } else if (on('ribs')) {
+      food = '<ellipse cx="30" cy="33" rx="17" ry="7" fill="#fbf7ef" stroke="#d6cfbd" stroke-width="1.2"/>' +
+        [[22, 31], [30, 33], [38, 31], [26, 35], [35, 35]].map(([x, y]) => `<rect x="${x - 3.5}" y="${y - 3}" width="7" height="6" rx="2.2" fill="${c ?? '#e8b08a'}" stroke="#a0603a" stroke-width=".8"/>`).join('') +
+        (c ? '' : dots([[24, 30], [33, 31], [37, 35], [28, 36]], 1.3, 'fill="#1e1a18"') + '<path d="M20 36 q10 3 20 0" stroke="#c97a2a" stroke-width="1.4" fill="none" opacity=".7"/>');
+    }
+    return svg(60, 60, back + food + front + (c ? '' : '<g class="steam" stroke="#ffffffcc" stroke-width="2" fill="none" stroke-linecap="round"><path d="M22 14 q-3 -4 0 -8"/><path d="M38 14 q-3 -4 0 -8"/></g>'), 'food');
+  }
+  // raw: the wrappers laid in the basket, the fillings on top
+  if (on('bun')) food += '<ellipse cx="30" cy="33" rx="13" ry="6" fill="#fffaf0" stroke="#ddd0b4" stroke-width="1.2"/><path d="M22 31 q4 -2 8 -2" stroke="#ffffff" stroke-width="1.4" fill="none"/>';
+  if (on('skin')) food += '<rect x="17" y="27" width="16" height="12" rx="1.5" fill="#f6d05a" stroke="#c99a2a" stroke-width="1.1" transform="rotate(-8 25 33)"/><rect x="27" y="28" width="16" height="12" rx="1.5" fill="#f8da70" stroke="#c99a2a" stroke-width="1.1" transform="rotate(9 35 34)"/>';
+  if (on('crystal')) food += '<circle cx="23" cy="33" r="7.5" fill="#fbf6f2" stroke="#d8c8c0" stroke-width="1.2" opacity=".95"/><circle cx="37" cy="33" r="7.5" fill="#fbf6f2" stroke="#d8c8c0" stroke-width="1.2" opacity=".95"/>';
+  if (on('charsiew')) food += [[25, 32], [31, 34], [35, 31]].map(([x, y]) => `<rect x="${x - 3}" y="${y - 2.4}" width="6" height="4.8" rx="1.4" fill="#c0392b" stroke="#7a1a10" stroke-width=".8"/>`).join('');
+  if (on('pork')) food += dots([[24, 30], [28, 33], [32, 30], [36, 33], [30, 36]], 2.4, 'fill="#f0a08a" stroke="#b9705a" stroke-width=".7"');
+  if (on('prawnS')) food += '<path d="M33 37 a4.2 4.2 0 1 1 4.2 -4.2" stroke="#ff7a5a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M22 37 a3.6 3.6 0 1 1 3.6 -3.6" stroke="#ff8a6a" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+  if (on('lotus')) food += '<ellipse cx="30" cy="32.5" rx="5.5" ry="3.6" fill="#8a4a2a" stroke="#5a2a14" stroke-width=".8"/><path d="M27.5 31.5 q2 -1.4 4 0" stroke="#b0704a" stroke-width="1" fill="none"/>';
+  if (on('custard')) food += '<ellipse cx="30" cy="32.5" rx="5.5" ry="3.6" fill="#ffc23a" stroke="#d98a0a" stroke-width=".8"/><circle cx="28.5" cy="31.6" r="1" fill="#fff0a0"/>';
+  if (on('roe')) food += dots([[39, 28], [41, 30], [43, 28], [41, 26.5]], 1.4, 'fill="#ff8a1a" stroke="#d05a0a" stroke-width=".5"');
+  if (on('eggS')) food += '<ellipse cx="41" cy="31" rx="5" ry="3.6" fill="#ffffff" stroke="#e0d6c0" stroke-width=".8"/><circle cx="41" cy="31" r="2" fill="#f6b21b"/>';
+  if (on('ribs')) food += [[23, 31], [30, 34], [37, 31]].map(([x, y]) => `<rect x="${x - 4}" y="${y - 3}" width="8" height="6" rx="2" fill="#f0a890" stroke="#b0604a" stroke-width=".8"/><rect x="${x - 1}" y="${y - 2}" width="2" height="4" fill="#fff6ea"/>`).join('');
+  if (on('blackBean')) food += dots([[21, 36], [27, 29], [34, 37], [40, 34], [30, 32]], 1.6, 'fill="#1e1a18"');
+  return svg(60, 60, back + food + front, 'food');
+}
+
+/** A claypot over charcoal: rice with chicken and lap cheong, or bak kut teh; (cooked) the rice crisp and golden, the soup bubbling. */
+export function claypot(has = [], cooked = false, colour = null) {
+  const on = i => has.includes(i);
+  const soup = on('bktSoup') || on('ribsB');
+  let inside = '';
+  const pot = '<path d="M8 28 Q8 52 30 53 Q52 52 52 28 Z" fill="#a0522d" stroke="#5e2c12" stroke-width="2"/>' +
+    '<path d="M12 40 Q30 47 48 40" stroke="#c0703a" stroke-width="1.6" fill="none" opacity=".7"/>' +
+    '<path d="M4 29 q-1 5 4 6 M56 29 q1 5 -4 6" stroke="#5e2c12" stroke-width="3" fill="none" stroke-linecap="round"/>';
+  const rim = '<ellipse cx="30" cy="28" rx="22" ry="7" fill="#7a3a1a" stroke="#5e2c12" stroke-width="2"/><ellipse cx="30" cy="29" rx="18" ry="4.6" fill="#5a2810"/>';
+  if (colour) return svg(60, 60, pot + rim + `<ellipse cx="30" cy="28" rx="19" ry="5" fill="${colour}"/>`, 'food');
+  if (on('riceC')) inside += `<ellipse cx="30" cy="28" rx="19" ry="5" fill="${cooked ? '#f6ead0' : '#fffdf6'}"/>` +
+    (cooked ? '<path d="M12 29 Q30 35 48 29" stroke="#c98a3a" stroke-width="2.4" fill="none" opacity=".8"/>' : '') + dots([[20, 27], [28, 26], [37, 28], [43, 27]], .9, 'fill="#ece6d4"');
+  if (on('bktSoup')) inside += `<ellipse cx="30" cy="28" rx="19" ry="5" fill="${cooked ? '#b0763a' : '#d9a868'}"/>` + dots([[18, 28], [41, 27], [33, 30]], 1, 'fill="#5a3a1a" opacity=".7"');
+  if (on('darkSoyC')) inside += '<path d="M14 28 q8 -4 16 0 t16 -1" stroke="#1e0c04" stroke-width="3.4" fill="none" stroke-linecap="round"/><path d="M16 27 q7 -3 13 -.6" stroke="#c98a4a" stroke-width="1.2" fill="none" stroke-linecap="round"/>' +
+    dots([[20, 30], [38, 30.4]], 1.6, 'fill="#1e0c04"');
+  if (on('ribsB')) inside += [[20, 25], [30, 23], [40, 25]].map(([x, y]) => `<rect x="${x - 5}" y="${y - 3.5}" width="10" height="7" rx="3" fill="${cooked ? '#a8683a' : '#e8a890'}" stroke="#6a3a1c" stroke-width=".9"/><rect x="${x + 3}" y="${y - 1.5}" width="4" height="3" rx="1.2" fill="#fff6ea" stroke="#c9b48a" stroke-width=".6"/>`).join('');
+  if (on('chickenC')) inside += [[21, 26], [29, 24]].map(([x, y]) => `<path d="M${x - 4} ${y + 2} q1 -5 5 -5 q4 0 4 4 q-3 3 -9 1 Z" fill="${cooked ? '#d9a060' : '#f6dcb1'}" stroke="#a0662a" stroke-width=".9"/>`).join('');
+  if (on('lapcheongC')) inside += [[36, 25], [42, 27], [38, 29]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="3" ry="2.2" fill="#c0392b" stroke="#7a1a10" stroke-width=".8"/><circle cx="${x - .8}" cy="${y - .4}" r=".6" fill="#f6d6c0"/>`).join('');
+  if (on('saltfish')) inside += [[24, 29], [31, 28]].map(([x, y]) => `<path d="M${x - 3} ${y} l3 -2.4 l3 2.4 l-3 2 Z" fill="#e8dcc0" stroke="#a08a5a" stroke-width=".8"/>`).join('');
+  if (on('garlicB')) inside += [[17, 27], [45, 28], [25, 30]].map(([x, y]) => `<path d="M${x} ${y - 3} q3 2 2 4.4 q-2 1.6 -4 0 q-1 -2.4 2 -4.4 Z" fill="#fffaf0" stroke="#c9bfa8" stroke-width=".8"/>`).join('');
+  if (on('shiitake')) inside += [[34, 30], [42, 24]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4.2" ry="2.8" fill="#6a4026" stroke="#3a2010" stroke-width=".8"/><path d="M${x - 2} ${y} l4 0 M${x} ${y - 1.6} v3.2" stroke="#c9a47a" stroke-width=".8"/>`).join('');
+  const sticks = on('youtiao') ? '<g transform="rotate(-14 34 20)"><rect x="18" y="16" width="32" height="5.4" rx="2.7" fill="#e8a840" stroke="#a0661a" stroke-width="1"/><rect x="19" y="21" width="30" height="5" rx="2.5" fill="#f0b850" stroke="#a0661a" stroke-width="1"/>' +
+    '<path d="M22 18.5 h24 M23 23.5 h22" stroke="#ffd27a" stroke-width="1" opacity=".8"/></g>' : '';
+  const steam = cooked ? '<g class="steam" stroke="#ffffffcc" stroke-width="2.2" fill="none" stroke-linecap="round"><path d="M22 16 q-3 -5 0 -10"/><path d="M38 16 q-3 -5 0 -10"/></g>' : '';
+  return svg(60, 60, steam + pot + rim + inside + sticks, 'food');
+}
+
+/** Western food on a sizzling hot plate on its wooden board. */
+export function hotplate(has = []) {
+  const on = i => has.includes(i);
+  let food = '';
+  if (on('fries')) food += '<g stroke="#c98a1a" stroke-width=".8">' + [[15, 34, -30], [18, 32, -12], [21, 33, 8], [16, 38, 20], [23, 37, -22], [13, 36, 4], [20, 41, -8]].map(([x, y, a]) => `<rect x="${x - 1.6}" y="${y - 7}" width="3.4" height="14" rx="1" fill="#ffd25a" transform="rotate(${a} ${x} ${y})"/>`).join('') + '</g>';
+  if (on('coleslaw')) food += '<path d="M38 43 Q39 36 45 36 Q51 36 52 42 Q45 46 38 43 Z" fill="#f8f4e4" stroke="#c9c0a0" stroke-width="1"/>' +
+    '<g stroke-width="1.3" stroke-linecap="round"><path d="M41 40 l3 -1.4 M46 39 l3 1" stroke="#ff9a3a"/><path d="M43 42 l3 -.6 M47 41.5 l2 -1.5" stroke="#7cc35a"/><path d="M40.5 42 l1.8 -2" stroke="#b05aa8"/></g>';
+  if (on('bakedBeans')) food += '<ellipse cx="44" cy="40" rx="7.5" ry="4.6" fill="#e0641e" opacity=".9"/>' + dots([[40, 39], [43, 38], [46, 40], [42, 41.5], [48, 38.6], [45, 42]], 1.5, 'fill="#f08a3a" stroke="#b04a10" stroke-width=".5"');
+  if (on('garlicBread')) food += '<g transform="rotate(12 46 23)"><rect x="38" y="18" width="16" height="10" rx="3" fill="#e8b860" stroke="#a0661a" stroke-width="1"/><rect x="40" y="20" width="12" height="6" rx="2" fill="#fff0b0"/>' +
+    dots([[43, 22], [47, 23.5], [50, 21.6], [45, 24.6]], .7, 'fill="#4a9a3a"') + '</g>';
+  if (on('chop')) food += '<path d="M21 26 Q30 19 40 23 Q46 28 41 36 Q32 41 23 37 Q17 32 21 26 Z" fill="#c9782e" stroke="#7a3e10" stroke-width="1.4"/>' +
+    '<path d="M24 28 l14 4 M23 33 l13 3" stroke="#7a3e10" stroke-width="1.6" opacity=".55"/><path d="M24 26 q5 -3 10 -2" stroke="#f0b060" stroke-width="1.4" fill="none" stroke-linecap="round"/>';
+  if (on('fishW')) food += '<path d="M20 31 Q27 21 38 25 L45 21 L44 32 L38 30 Q28 40 20 31 Z" fill="#f0b850" stroke="#a0661a" stroke-width="1.4"/>' +
+    dots([[26, 29], [30, 27], [33, 31], [28, 32.5]], .8, 'fill="#fff0b0"');
+  if (on('hotdog')) food += '<g transform="rotate(-12 31 39)"><rect x="19" y="35.5" width="24" height="7" rx="3.5" fill="#c0392b" stroke="#7a1a10" stroke-width="1"/><path d="M24 37 l2 4 M30 37 l2 4 M36 37 l2 4" stroke="#7a1a10" stroke-width="1"/></g>';
+  if (on('pepperSauce')) food += '<path d="M22 28 Q30 24 39 27 Q42 31 37 34 Q29 36 24 33 Z" fill="#4a2a14" opacity=".9"/>' + dots([[27, 29], [33, 28.5], [30, 32], [36, 31]], .8, 'fill="#1a0e08"');
+  if (on('mushroomSauce')) food += '<path d="M22 28 Q30 24 39 27 Q42 31 37 34 Q29 36 24 33 Z" fill="#b08a62" opacity=".95"/>' +
+    [[28, 29], [35, 30.5]].map(([x, y]) => `<path d="M${x - 2.6} ${y} q2.6 -3 5.2 0 Z" fill="#7a5034"/><rect x="${x - .7}" y="${y}" width="1.4" height="1.8" fill="#e8d8b8"/>`).join('');
+  if (on('tartar')) food += '<ellipse cx="48" cy="28" rx="5.6" ry="3.4" fill="#ffffff" stroke="#bbb" stroke-width="1"/><ellipse cx="48" cy="27.6" rx="4" ry="2.2" fill="#f8f4dc"/>' + dots([[47, 27.4], [49.3, 28]], .6, 'fill="#7cc35a"');
+  if (on('ketchup')) food += '<path d="M24 41 Q26 36 31 37 Q35 39 32 43 Q27 45 24 41 Z" fill="#d42a1a" stroke="#8a1208" stroke-width=".8"/><path d="M26 39.5 q2 -1.5 4 -1" stroke="#ff7a6a" stroke-width="1" fill="none"/>';
+  return svg(60, 60,
+    '<path d="M3 38 Q4 52 30 53 Q56 52 57 38 L57 42 Q56 56 30 57 Q4 56 3 42 Z" fill="#9a6a3a" stroke="#6a4220" stroke-width="1.6"/>' +
+    '<ellipse cx="30" cy="38" rx="27" ry="14" fill="#b07a42" stroke="#6a4220" stroke-width="1.6"/>' +
+    '<ellipse cx="30" cy="34" rx="24" ry="12" fill="#2e2e34" stroke="#151518" stroke-width="2"/><ellipse cx="30" cy="34" rx="20" ry="9.4" fill="#3c3c44"/>' +
+    '<path d="M10 30 q8 -6 18 -7" stroke="#6a6a74" stroke-width="1.4" fill="none" stroke-linecap="round"/>' + food, 'food');
+}
+
+/** A warm dessert in a pretty bowl: tau huay, orh nee, bubur cha cha, cheng tng, pulut hitam. */
+export function dbowl(has = []) {
+  const on = i => has.includes(i);
+  let food = '';
+  // what fills the bowl first (the tau huay, yam paste, coconut milk or black rice), then what goes on top
+  if (on('beancurd')) food += '<ellipse cx="30" cy="29" rx="21" ry="5.4" fill="#fbf6e4"/><path d="M14 29 q8 -4 16 -1 q8 3 15 -1" stroke="#ece2c4" stroke-width="1.6" fill="none"/><path d="M18 31 q6 -2 12 0" stroke="#ffffff" stroke-width="1.6" fill="none"/>';
+  if (on('blackRice')) food += '<ellipse cx="30" cy="29" rx="21" ry="5.4" fill="#3a1830"/>' + dots([[18, 29], [24, 28], [31, 30], [38, 28], [43, 30]], 1, 'fill="#6a3a5a"');
+  if (on('yam')) food += '<path d="M10 30 Q12 18 30 17 Q48 18 50 30 Q30 35 10 30 Z" fill="#a37ac0" stroke="#6a4a8a" stroke-width="1.2"/><path d="M20 22 q8 -4 18 -1" stroke="#c9a8e0" stroke-width="2" fill="none" stroke-linecap="round"/>';
+  if (on('coconutD')) food += on('blackRice') || on('yam')
+    ? '<path d="M17 27 q6 -4 13 0 t13 0" stroke="#fffdf6" stroke-width="3.2" fill="none" stroke-linecap="round"/><path d="M17 27 q6 -4 13 0 t13 0" stroke="#e8dcc0" stroke-width=".8" fill="none" transform="translate(0 1.8)"/>'
+    : '<ellipse cx="30" cy="29" rx="21" ry="5.4" fill="#fffdf6" stroke="#d9cfb0" stroke-width="1"/>';
+  if (on('syrupD')) food += on('beancurd') || on('longan') || on('barley') || on('gingko')
+    ? '<path d="M14 29 q8 3 16 0 q8 -3 16 0" stroke="#d9901a" stroke-width="2.6" fill="none" stroke-linecap="round" opacity=".9"/><ellipse cx="38" cy="29.4" rx="5" ry="1.6" fill="#f0b030" opacity=".85"/>'
+    : '<ellipse cx="30" cy="30" rx="18" ry="4.4" fill="#f0b030" opacity=".85"/>';
+  if (on('sweetPotato')) food += [[18, 27, '#ff9a3a'], [26, 25, '#9a5ab0'], [34, 27, '#ffb03a'], [41, 25, '#b07ac8']].map(([x, y, c]) => `<rect x="${x - 3}" y="${y - 3}" width="6" height="6" rx="1.6" fill="${c}" stroke="#00000033" stroke-width=".8"/>`).join('');
+  if (on('sago')) food += dots([[16, 30], [21, 31.5], [27, 30.6], [33, 31.8], [39, 30.4], [44, 31], [24, 28.6], [37, 28.4], [30, 28]], 1.8, 'fill="#dfeaf2" stroke="#6f8aa0" stroke-width=".9"');
+  if (on('barley')) food += dots([[17, 30], [22, 31], [28, 30.4], [34, 31.2], [40, 30], [25, 28.6], [37, 28.8], [44, 30.6]], 1.2, 'fill="#e8d4a0" stroke="#b09a60" stroke-width=".5"');
+  if (on('longan')) food += [[22, 27], [33, 26], [42, 28]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.8" fill="#f6f0e0" stroke="#c9b48a" stroke-width=".9" opacity=".95"/><circle cx="${x + .6}" cy="${y + .4}" r="1.5" fill="#8a5a2a"/>`).join('');
+  if (on('gingko')) food += [[16, 26], [27, 23], [36, 22.6], [44, 25.6]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="2.8" ry="2.2" fill="#f6d84a" stroke="#b09a1a" stroke-width=".8"/><circle cx="${x - .8}" cy="${y - .7}" r=".7" fill="#fff6b0"/>`).join('');
+  return svg(60, 60,
+    '<path d="M7 29 Q30 29 53 29 Q51 50 30 52 Q9 50 7 29 Z" fill="#fffaf2" stroke="#7a9acc" stroke-width="2"/>' +
+    '<path d="M9 35 Q30 40 51 35" stroke="#7a9acc" stroke-width="1.6" fill="none"/>' +
+    dots([[18, 43], [30, 46], [42, 43]], 1.8, 'fill="#9ab8e0"') + '<rect x="23" y="51" width="14" height="3.4" rx="1.7" fill="#7a9acc"/>' + food, 'food');
+}
+
+/** An ice cream wafer: a block of ice cream between two crisp wafers (chocolate, durian, sweet corn, or two of them). */
+export function wafer(has = []) {
+  const on = i => has.includes(i);
+  const flavours = [['chocIC', '#7a4a2a', '#5a3018'], ['durianIC', '#f6e6a0', '#c9b060'], ['cornIC', '#ffe066', '#d9b020']].filter(([i]) => on(i));
+  const waferAt = (y, top) => `<rect x="12" y="${y}" width="36" height="7" rx="2" fill="#e8b868" stroke="#a0702a" stroke-width="1.3"/>` +
+    `<path d="M16 ${y + 2} h28 M16 ${y + 5} h28" stroke="#c9904a" stroke-width=".8"/>` + (top ? '<path d="M15 ' + (y + 1.6) + ' h10" stroke="#fff0c0" stroke-width="1" opacity=".8"/>' : '');
+  let block = '';
+  const h = 18 / Math.max(1, flavours.length);
+  flavours.forEach(([id, c, edge], k) => {
+    const y = 22 + k * h;
+    block += `<rect x="13.5" y="${y}" width="33" height="${h}" fill="${c}" stroke="${edge}" stroke-width="1"/>`;
+    if (id === 'cornIC') block += dots([[20, y + h / 2], [27, y + h / 2 - 2], [34, y + h / 2 + 1.5], [41, y + h / 2 - 1]], 1.4, 'fill="#ffd23f" stroke="#c99a00" stroke-width=".5"');
+    if (id === 'durianIC') block += [[22, y + h / 2], [36, y + h / 2 + 1]].map(([x, yy]) => `<path d="M${x - 2} ${yy + 1.4} l2 -3 l2 3" stroke="#a0b040" stroke-width="1" fill="none"/>`).join('');
+    if (id === 'chocIC') block += `<path d="M18 ${y + 3} q4 -2 8 0" stroke="#a0704a" stroke-width="1.2" fill="none"/>`;
+  });
+  return svg(60, 60, (flavours.length ? waferAt(15, true) : '') + block + waferAt(flavours.length ? 40 : 30, !flavours.length) +
+    (flavours.length ? '' : waferAt(22, true)), 'food');
+}
+
 // a finished dish smiles (so you can see at a glance it's done)
 const smile = (x, y, ink = '#2b1a10') => `<g class="dish-face"><circle cx="${x - 6}" cy="${y}" r="2.9" fill="#fff"/><circle cx="${x + 6}" cy="${y}" r="2.9" fill="#fff"/>` +
   `<circle cx="${x - 6}" cy="${y + .4}" r="1.8" fill="#2b1a10"/><circle cx="${x + 6}" cy="${y + .4}" r="1.8" fill="#2b1a10"/>` +
   `<path d="M${x - 3} ${y + 4} q3 3 6 0" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>` +
   `<ellipse cx="${x - 11}" cy="${y + 4}" rx="2.8" ry="1.6" fill="#ff7a8a" opacity=".75"/><ellipse cx="${x + 11}" cy="${y + 4}" rx="2.8" ry="1.6" fill="#ff7a8a" opacity=".75"/></g>`;
-const FACE = { cup: smile(30, 42, '#fff4e0'), plate: smile(30, 50), bowl: smile(30, 45), glass: smile(30, 44, '#fff4e0'), icebowl: smile(30, 45) };
+const FACE = { cup: smile(30, 42, '#fff4e0'), plate: smile(30, 50), bowl: smile(30, 45), glass: smile(30, 44, '#fff4e0'), icebowl: smile(30, 45),
+  leaf: smile(30, 47, '#1e4a1c'), basket: smile(30, 44, '#5a3a10'), claypot: smile(30, 42, '#fff0e0'), hotplate: smile(30, 51, '#3a2010'),
+  dbowl: smile(30, 42), wafer: smile(30, 30, '#fff4e0') };
 
 // ---------------------------------------------------------------------------------------------------- the kitchen's jars and things
 const ICONS = {
@@ -370,6 +575,78 @@ const ICONS = {
   radish: () => svg(60, 60, '<path d="M8 30 Q30 30 52 30 Q50 48 30 50 Q10 48 8 30 Z" fill="#f7f4ec" stroke="#d6cfbd" stroke-width="2"/><g fill="#a5692a" stroke="#6a3a14" stroke-width=".7">' + [[15, 27], [21, 24], [27, 27], [33, 24], [39, 27], [44, 29], [18, 31], [25, 30], [31, 31], [37, 30]].map(([x, y]) => `<rect x="${x - 2.4}" y="${y - 2}" width="4.8" height="4" rx="1"/>`).join('') + '</g>'),
   sweetSauce: () => bottle('#5a2a10', 'SWEET'),
   chilliC: () => ICONS.chilli(),
+  // (the newer stalls)
+  leaf: () => svg(60, 60, '<path d="M4 40 Q14 24 32 22 Q50 23 56 38 Q46 50 30 51 Q12 50 4 40 Z" fill="#3f8a3a" stroke="#245a20" stroke-width="2"/><path d="M6 32 Q16 16 32 14 Q50 15 56 30 Q46 42 30 43 Q12 42 6 32 Z" fill="#4f9a4a" stroke="#2f6b2c" stroke-width="2"/><path d="M9 32 Q30 26 53 29" stroke="#86c56f" stroke-width="1.5" fill="none"/>'),
+  lemak: () => svg(60, 60, '<rect x="10" y="22" width="40" height="28" rx="10" fill="#f2f2f2" stroke="#b7b7b7" stroke-width="2"/><path d="M12 24 Q30 12 48 24" fill="#fffdf6" stroke="#e0dccd"/><path d="M34 14 q10 -6 16 2 q-8 4 -16 -2 Z" fill="#4f9a4a" stroke="#2f6b2c" stroke-width="1.4"/><rect x="25" y="34" width="10" height="6" rx="2" fill="#5fd38a"/>'),
+  sambalL: () => ICONS.sambal(),
+  nuts: () => tray(dots([[18, 28], [24, 32], [34, 31], [42, 28], [29, 27]], 3, 'fill="#b5652e" stroke="#7a3e14" stroke-width="1"') +
+    '<g fill="#d9c7a8" stroke="#8a7656" stroke-width="1">' + [[12, 34], [30, 35], [36, 25]].map(([x, y]) => `<path d="M${x} ${y} q5 -3 10 0 l3 -2.5 v5 l-3 -2.5 q-5 3 -10 0 Z"/>`).join('') + '</g>'),
+  cucumberL: () => ICONS.cucumber(),
+  otah: () => svg(60, 60, [[10, 18, -8], [14, 32, 6]].map(([x, y, a]) => `<g transform="rotate(${a} ${x + 18} ${y + 7})"><rect x="${x}" y="${y}" width="36" height="14" rx="3" fill="#7fbf5a" stroke="#3f7a2a" stroke-width="1.8"/><rect x="${x + 5}" y="${y + 3}" width="26" height="8" rx="2" fill="#ef7a3a" stroke="#b04a1a"/><path d="M${x + 2} ${y + 2} v10 M${x + 34} ${y + 2} v10" stroke="#2f6b2c" stroke-width="1.6"/></g>`).join('')),
+  rendang: () => tray('<ellipse cx="30" cy="31" rx="20" ry="5" fill="#8a4a1c"/>' + [[19, 29], [27, 26], [35, 29], [42, 27], [30, 32]].map(([x, y], k) => `<rect x="${x - 4.4}" y="${y - 3.6}" width="8.8" height="7.2" rx="2.8" fill="#5a2a12" stroke="#3a1a08" transform="rotate(${k * 19 - 20} ${x} ${y})"/>`).join('')),
+  kangkong: () => svg(60, 60, '<g stroke="#246b24" stroke-width="1.4">' + [[18, 30, -40], [30, 22, 0], [42, 30, 40], [24, 40, -15], [37, 40, 15]].map(([x, y, a]) => `<path d="M${x - 9} ${y} q9 -9 18 0 q-9 7 -18 0 Z" fill="#3f9a3f" transform="rotate(${a} ${x} ${y})"/>`).join('') + '</g>' +
+    '<path d="M30 52 L30 30" stroke="#a6dca0" stroke-width="3" stroke-linecap="round"/>' + dots([[22, 34], [36, 34], [30, 44]], 2, 'fill="#e0321f"')),
+  laksaGravy: () => pot('#f0902e', 'L'),
+  siamGravy: () => pot('#e2533a', 'MS'),
+  lodeh: () => pot('#e8b830', 'LD'),
+  laksaLeaf: () => svg(60, 60, '<g stroke="#1e5a1e" stroke-width="1.2">' + [[30, 30, 0], [30, 30, 45], [30, 30, -45], [30, 30, 90], [30, 30, 135], [30, 30, -135]].map(([x, y, a]) => `<path d="M${x} ${y} Q${x + 8} ${y - 6} ${x + 22} ${y} Q${x + 8} ${y + 6} ${x} ${y} Z" fill="#3f9a3f" transform="rotate(${a} ${x} ${y})"/>`).join('') + '</g><circle cx="30" cy="30" r="3" fill="#7a5a2a"/>'),
+  calamansi: () => svg(60, 60, [[20, 36], [40, 36], [30, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="10" fill="#7cc35a" stroke="#3f7a2a" stroke-width="2"/><circle cx="${x}" cy="${y}" r="7" fill="#e8f6b0"/><path d="M${x} ${y - 7} v14 M${x - 7} ${y} h14" stroke="#9bd04a" stroke-width="1.2"/>`).join('')),
+  fishcake: () => tray([[18, 30], [30, 27], [42, 30], [24, 35], [37, 35]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="7" ry="3.6" fill="#fffaf2" stroke="#f08aa0" stroke-width="1.8"/>`).join('')),
+  taupok: () => tray([[18, 29], [30, 26], [42, 29], [24, 35], [37, 35]].map(([x, y]) => `<rect x="${x - 5}" y="${y - 5}" width="10" height="10" rx="3" fill="#e8a840" stroke="#a0661a" stroke-width="1.4"/>`).join('')),
+  cockleL: () => tray([[16, 30], [27, 27], [38, 29], [22, 35], [34, 35], [44, 34]].map(([x, y]) => `<path d="M${x - 5} ${y + 2} q5 -8 10 0 Z" fill="#8a4a2a" stroke="#4a2410" stroke-width="1"/><path d="M${x - 2} ${y - 2} v3.6 M${x + 2} ${y - 2} v3.6" stroke="#b07050" stroke-width=".8"/>`).join('')),
+  prawnL: () => ICONS.prawn(),
+  taukwa: () => tray([[18, 29], [30, 26], [42, 29], [24, 35], [37, 35]].map(([x, y]) => `<rect x="${x - 5}" y="${y - 4.4}" width="10" height="8.8" rx="1.6" fill="#f2deb0" stroke="#b08a4a" stroke-width="1.4"/>`).join('')),
+  lontong: () => tray([[18, 29], [30, 26], [42, 29], [24, 35], [37, 35]].map(([x, y]) => `<rect x="${x - 5}" y="${y - 4.4}" width="10" height="8.8" rx="1.6" fill="#fbf8ee" stroke="#7fae5a" stroke-width="2"/>`).join('')),
+  basket: () => svg(60, 60, [40, 26].map(y => `<path d="M8 ${y} L52 ${y} L52 ${y + 12} Q30 ${y + 17} 8 ${y + 12} Z" fill="#d9ad62" stroke="#a07a3a" stroke-width="2"/><path d="M10 ${y + 5} Q30 ${y + 10} 50 ${y + 5}" stroke="#b98d48" stroke-width="1.2" fill="none"/>`).join('') +
+    '<path d="M8 26 Q30 8 52 26 Z" fill="#e8c98a" stroke="#a07a3a" stroke-width="2"/><rect x="26" y="12" width="8" height="4" rx="2" fill="#a07a3a"/>'),
+  bun: () => svg(60, 60, [[20, 38], [40, 38], [30, 24]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="11" ry="9" fill="#fffaf0" stroke="#d6c8a8" stroke-width="2"/><path d="M${x - 6} ${y - 3} q4 -3 8 -3" stroke="#ffffff" stroke-width="2" fill="none"/>`).join('')),
+  charsiew: () => svg(60, 60, '<rect x="8" y="30" width="44" height="16" rx="4" fill="#d9b47a" stroke="#8a6a3a" stroke-width="2"/>' + [[14, 22], [25, 21], [36, 22]].map(([x, y]) => `<rect x="${x}" y="${y}" width="10" height="13" rx="2" fill="#e8a090" stroke="#8a1a10" stroke-width="2.4" transform="rotate(8 ${x + 5} ${y + 6})"/>`).join('')),
+  skin: () => svg(60, 60, [[14, 32, -6], [16, 26, 4], [18, 20, -3]].map(([x, y, a]) => `<rect x="${x}" y="${y}" width="28" height="20" rx="2" fill="#f6d05a" stroke="#c99a2a" stroke-width="1.8" transform="rotate(${a} ${x + 14} ${y + 10})"/>`).join('')),
+  pork: () => tray(dots([[16, 30], [21, 27], [27, 29], [33, 26], [39, 28], [44, 30], [24, 33], [31, 32], [38, 33]], 3, 'fill="#f0a08a" stroke="#b9705a" stroke-width="1"')),
+  prawnS: () => ICONS.prawn(),
+  crystal: () => svg(60, 60, [44, 36, 28].map(y => `<ellipse cx="30" cy="${y}" rx="20" ry="8" fill="#fbf6f2" stroke="#c8b8b0" stroke-width="1.8"/>`).join('') + '<path d="M18 26 q6 -3 12 -3" stroke="#ffffff" stroke-width="2" fill="none"/>'),
+  lotus: () => jar('#8a4a2a', 'LOTUS'),
+  custard: () => tray('<ellipse cx="30" cy="31" rx="19" ry="5" fill="#ffc23a" stroke="#d98a0a" stroke-width="1.4"/><path d="M20 30 q5 -2 10 0" stroke="#fff0a0" stroke-width="1.6" fill="none"/>'),
+  roe: () => svg(60, 60, '<path d="M14 30 Q30 30 46 30 Q44 46 30 48 Q16 46 14 30 Z" fill="#f7f4ec" stroke="#d6cfbd" stroke-width="2"/>' + dots([[22, 28], [27, 26], [33, 26], [38, 28], [25, 31], [30, 30], [35, 31], [30, 25.5]], 2.6, 'fill="#ff8a1a" stroke="#d05a0a" stroke-width=".7"')),
+  ribs: () => tray([[18, 28], [30, 26], [42, 28], [24, 34], [36, 34]].map(([x, y]) => `<rect x="${x - 5}" y="${y - 4}" width="10" height="8" rx="3" fill="#f0a890" stroke="#b0604a" stroke-width="1.2"/><rect x="${x - 1.2}" y="${y - 3}" width="2.4" height="6" fill="#fff6ea"/>`).join('')),
+  blackBean: () => tray(dots([[16, 30], [21, 27], [27, 29], [33, 26], [39, 28], [44, 30], [24, 33], [31, 32], [38, 33]], 2.6, 'fill="#1e1a18" stroke="#000" stroke-width=".6"') + dots([[20, 26.4], [32, 25.4], [38, 27.4]], .8, 'fill="#6a6a6a"')),
+  eggS: () => ICONS.egg(),
+  puer: () => teapot('#6a3a1c'),
+  chrys: () => teapot('#e8c85a', true),
+  claypot: () => svg(60, 60, '<path d="M8 30 Q8 54 30 55 Q52 54 52 30 Z" fill="#a0522d" stroke="#5e2c12" stroke-width="2"/><path d="M4 31 q-1 5 4 6 M56 31 q1 5 -4 6" stroke="#5e2c12" stroke-width="3" fill="none" stroke-linecap="round"/>' +
+    '<path d="M8 30 Q30 12 52 30 Z" fill="#b8643a" stroke="#5e2c12" stroke-width="2"/><circle cx="30" cy="18" r="3.4" fill="#5e2c12"/><path d="M14 27 q8 -8 16 -9" stroke="#d98a5a" stroke-width="1.6" fill="none"/>'),
+  riceC: () => ICONS.rice(),
+  chickenC: () => ICONS.chicken(),
+  lapcheongC: () => ICONS.sausage(),
+  saltfish: () => svg(60, 60, '<rect x="8" y="34" width="44" height="12" rx="3" fill="#d9b47a" stroke="#8a6a3a" stroke-width="2"/>' + [[12, 20, -6], [16, 28, 4]].map(([x, y, a]) => `<path d="M${x} ${y + 5} Q${x + 14} ${y - 4} ${x + 28} ${y + 5} L${x + 35} ${y} L${x + 34} ${y + 10} L${x + 28} ${y + 6} Q${x + 14} ${y + 13} ${x} ${y + 5} Z" fill="#e8dcc0" stroke="#a08a5a" stroke-width="1.6" transform="rotate(${a} ${x + 17} ${y + 5})"/>`).join('')),
+  darkSoyC: () => bottle('#2e1608', 'SOY'),
+  ribsB: () => ICONS.ribs(),
+  bktSoup: () => pot('#b0763a', 'BKT'),
+  garlicB: () => svg(60, 60, '<path d="M30 12 q3 6 2 10" stroke="#a6b88a" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M30 20 Q12 24 14 38 Q18 50 30 50 Q42 50 46 38 Q48 24 30 20 Z" fill="#fffaf0" stroke="#c9bfa8" stroke-width="2"/><path d="M30 22 Q22 34 30 50 M30 22 Q38 34 30 50 M22 25 Q16 36 24 48 M38 25 Q44 36 36 48" stroke="#ddd2b8" stroke-width="1.4" fill="none"/>'),
+  shiitake: () => ICONS.mushroom(),
+  youtiao: () => svg(60, 60, [[12, 20, -12], [12, 32, -12]].map(([x, y, a]) => `<g transform="rotate(${a} 30 ${y + 4})"><rect x="${x}" y="${y}" width="38" height="8" rx="4" fill="#e8a840" stroke="#a0661a" stroke-width="1.6"/><path d="M${x + 4} ${y + 3} h30" stroke="#ffd27a" stroke-width="1.4"/></g>`).join('')),
+  hotplate: () => svg(60, 60, '<ellipse cx="30" cy="42" rx="26" ry="11" fill="#b07a42" stroke="#6a4220" stroke-width="2"/><ellipse cx="30" cy="36" rx="22" ry="10" fill="#2e2e34" stroke="#151518" stroke-width="2"/><ellipse cx="30" cy="36" rx="17" ry="7" fill="#3c3c44"/><path d="M14 32 q8 -6 18 -7" stroke="#6a6a74" stroke-width="1.6" fill="none"/>'),
+  coleslaw: () => tray('<path d="M12 31 Q16 22 30 22 Q44 22 48 31 Q30 36 12 31 Z" fill="#f8f4e4" stroke="#c9c0a0" stroke-width="1.4"/><g stroke-width="2" stroke-linecap="round"><path d="M18 28 l5 -2 M32 26 l5 1.4" stroke="#ff9a3a"/><path d="M25 29 l5 -1 M38 29 l4 -2" stroke="#7cc35a"/><path d="M22 25 l3 -2" stroke="#b05aa8"/></g>'),
+  bakedBeans: () => svg(60, 60, '<rect x="16" y="14" width="28" height="36" rx="4" fill="#d9dee3" stroke="#8a939c" stroke-width="2"/><rect x="16" y="22" width="28" height="20" fill="#1f6fb2"/>' + dots([[24, 32], [30, 30], [36, 32], [27, 36], [33, 36]], 2.4, 'fill="#f08a3a" stroke="#b04a10" stroke-width=".7"') + '<ellipse cx="30" cy="14" rx="14" ry="3" fill="#eef1f4" stroke="#8a939c" stroke-width="2"/>'),
+  pepperSauce: () => gravy('#4a2a14', true),
+  mushroomSauce: () => gravy('#b08a62'),
+  tartar: () => tray('<ellipse cx="30" cy="31" rx="19" ry="5" fill="#fbf8e8" stroke="#c9c0a0" stroke-width="1.4"/>' + dots([[24, 30], [31, 32], [37, 30], [28, 29]], 1, 'fill="#7cc35a"')),
+  garlicBread: () => svg(60, 60, [[10, 26, -8], [18, 20, 6]].map(([x, y, a]) => `<g transform="rotate(${a} ${x + 16} ${y + 10})"><rect x="${x}" y="${y}" width="32" height="20" rx="5" fill="#e8b860" stroke="#a0661a" stroke-width="1.8"/><rect x="${x + 3}" y="${y + 3}" width="26" height="14" rx="3" fill="#fff0b0"/></g>`).join('') + dots([[26, 28], [32, 31], [38, 27], [30, 34], [36, 33]], 1.1, 'fill="#4a9a3a"')),
+  hotdog: () => svg(60, 60, [[10, 20, -8], [12, 33, 6]].map(([x, y, a]) => `<g transform="rotate(${a} ${x + 19} ${y + 5})"><rect x="${x}" y="${y}" width="38" height="11" rx="5.5" fill="#c0392b" stroke="#7a1a10" stroke-width="2"/><path d="M${x + 9} ${y + 2} l2 7 M${x + 18} ${y + 2} l2 7 M${x + 27} ${y + 2} l2 7" stroke="#7a1a10" stroke-width="1.4"/></g>`).join('')),
+  ketchup: () => svg(60, 60, '<path d="M20 18 L40 18 L42 52 Q30 56 18 52 Z" fill="#d42a1a" stroke="#8a1208" stroke-width="2"/><path d="M26 18 L28 8 L32 8 L34 18 Z" fill="#fff8e1" stroke="#8a1208" stroke-width="1.6"/><rect x="21" y="30" width="18" height="10" rx="2" fill="#fff8e1"/><path d="M26 35 q4 -5 8 0" stroke="#3f9a3f" stroke-width="2" fill="none"/><path d="M23 22 v6" stroke="#ff8a7a" stroke-width="2" stroke-linecap="round"/>'),
+  dbowl: () => svg(60, 60, [40, 26].map(y => `<path d="M8 ${y} Q30 ${y} 52 ${y} Q50 ${y + 16} 30 ${y + 18} Q10 ${y + 16} 8 ${y} Z" fill="#fffaf2" stroke="#7a9acc" stroke-width="2"/>` + dots([[20, y + 9], [30, y + 11], [40, y + 9]], 1.6, 'fill="#9ab8e0"')).join('')),
+  syrupD: () => bottle('#f0b030', 'SYRUP', '#8a5a0a'),
+  gingko: () => tray(dots([[16, 30], [22, 27], [28, 29], [34, 26], [40, 28], [44, 31], [25, 33], [33, 32], [39, 34]], 3, 'fill="#f6d84a" stroke="#b09a1a" stroke-width="1"')),
+  coconutD: () => ICONS.coconut(),
+  sweetPotato: () => tray([[17, 29, '#ff9a3a'], [26, 26, '#9a5ab0'], [35, 28, '#ffb03a'], [43, 30, '#b07ac8'], [23, 34, '#b07ac8'], [33, 34, '#ff9a3a']].map(([x, y, c]) => `<rect x="${x - 4}" y="${y - 4}" width="8" height="8" rx="2" fill="${c}" stroke="#00000033" stroke-width="1"/>`).join('')),
+  sago: () => tray('<ellipse cx="30" cy="31" rx="19" ry="5" fill="#eef4f8"/>' + dots([[16, 30], [21, 28], [26, 31], [31, 28], [36, 31], [41, 29], [44, 32], [23, 33.6], [33, 33.6], [29, 30]], 2.2, 'fill="#ffffff" stroke="#b9c8d4" stroke-width=".8"')),
+  longan: () => tray([[18, 29], [30, 26], [42, 29], [24, 35], [36, 35]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.4" fill="#f6f0e0" stroke="#c9b48a" stroke-width="1.2"/><circle cx="${x + .8}" cy="${y + .6}" r="2.2" fill="#8a5a2a"/>`).join('')),
+  barley: () => tray(dots([[16, 30], [21, 27], [26, 30], [31, 27], [36, 30], [41, 28], [44, 31], [23, 33.6], [33, 33.6], [29, 30.5], [39, 33]], 2, 'fill="#e8d4a0" stroke="#b09a60" stroke-width=".8"')),
+  blackRice: () => tray('<ellipse cx="30" cy="31" rx="19" ry="5.5" fill="#3a1830"/>' + dots([[20, 30], [27, 28.5], [34, 31], [40, 29], [30, 32.5]], 1.4, 'fill="#7a4a6a"')),
+  wafer: () => svg(60, 60, [40, 31, 22].map(y => `<rect x="10" y="${y}" width="40" height="8" rx="2" fill="#e8b868" stroke="#a0702a" stroke-width="1.6"/><path d="M14 ${y + 2.5} h32 M14 ${y + 5.5} h32" stroke="#c9904a" stroke-width="1"/>`).join('')),
+  chocIC: () => tub('#7a4a2a', 'CHOC'),
+  durianIC: () => tub('#f6e6a0', 'DURIAN', '#7a6a10'),
+  cornIC: () => tub('#ffe066', 'CORN', '#8a6a00'),
 };
 function bottle(color, label, ink = '#fff') {
   return svg(60, 60, `<path d="M25 6 L35 6 L35 16 Q44 20 44 30 L44 52 Q30 56 16 52 L16 30 Q16 20 25 16 Z" fill="${color}" stroke="#00000055" stroke-width="2"/>` +
@@ -389,6 +666,26 @@ function jar(color, label) {
   return svg(60, 60, `<rect x="14" y="18" width="32" height="34" rx="6" fill="${color}" stroke="#4f6a1c" stroke-width="2"/>` +
     '<rect x="12" y="12" width="36" height="8" rx="3" fill="#d23a2a"/>' +
     `<rect x="17" y="28" width="26" height="11" rx="2" fill="#fff8e1"/><text x="30" y="36.3" text-anchor="middle" font-size="${labelSize(label)}" font-weight="900" fill="#4f6a1c" font-family="system-ui">${label}</text>`);
+}
+// (a small dish holding something; a ceramic teapot; a gravy boat; a tub of ice cream)
+const tray = inside => svg(60, 60, '<path d="M8 30 Q30 30 52 30 Q50 48 30 50 Q10 48 8 30 Z" fill="#f7f4ec" stroke="#d6cfbd" stroke-width="2"/>' + inside);
+function teapot(color, flower = false) {
+  return svg(60, 60, `<path d="M14 28 Q12 50 30 51 Q48 50 46 28 Z" fill="${color}" stroke="#00000066" stroke-width="2"/>` +
+    `<path d="M46 32 q10 -2 10 -12" stroke="${color}" stroke-width="4.4" fill="none" stroke-linecap="round"/><path d="M46 32 q10 -2 10 -12" stroke="#00000044" stroke-width="1" fill="none"/>` +
+    `<path d="M14 32 q-9 2 -8 10 q1 6 8 6" stroke="#00000066" stroke-width="3" fill="none"/>` +
+    `<ellipse cx="30" cy="28" rx="15" ry="4.4" fill="${mix(color, '#ffffff', .25)}" stroke="#00000066" stroke-width="1.6"/><circle cx="30" cy="23" r="3" fill="${mix(color, '#000000', .2)}"/>` +
+    (flower ? '<g fill="#fff6c0" stroke="#d9a400" stroke-width=".8">' + Array.from({ length: 6 }, (_, k) => `<ellipse cx="${30 + 5 * Math.cos(k * Math.PI / 3)}" cy="${40 + 4 * Math.sin(k * Math.PI / 3)}" rx="2.6" ry="1.8" transform="rotate(${k * 60} ${30 + 5 * Math.cos(k * Math.PI / 3)} ${40 + 4 * Math.sin(k * Math.PI / 3)})"/>`).join('') + '<circle cx="30" cy="40" r="2" fill="#ffb03a"/></g>'
+      : '<path d="M20 36 q4 -3 8 -3" stroke="#ffffff66" stroke-width="2" fill="none" stroke-linecap="round"/>'));
+}
+function gravy(color, specks = false) {
+  return svg(60, 60, '<path d="M10 30 Q30 26 44 30 L54 24 Q52 34 46 38 Q40 50 26 50 Q12 48 10 30 Z" fill="#f7f4ec" stroke="#b9b0a0" stroke-width="2"/>' +
+    `<ellipse cx="27" cy="31" rx="15" ry="3.6" fill="${color}"/>` + (specks ? dots([[22, 31], [28, 30], [33, 32]], .8, 'fill="#000"') : '') +
+    '<path d="M12 34 q-6 4 -2 10" stroke="#b9b0a0" stroke-width="3" fill="none"/>');
+}
+function tub(color, label, ink = '#fff') {
+  return svg(60, 60, `<path d="M12 22 L48 22 L45 52 Q30 55 15 52 Z" fill="#ffffff" stroke="#9ab3c6" stroke-width="2"/><path d="M14 30 L46 30 L44.5 44 L15.5 44 Z" fill="${color}"/>` +
+    `<text x="30" y="40.4" text-anchor="middle" font-size="${labelSize(label)}" font-weight="900" fill="${ink}" font-family="system-ui">${label}</text>` +
+    `<path d="M14 22 Q20 10 30 12 Q40 10 46 22 Z" fill="${color}" stroke="${mix(color, '#000000', .35)}" stroke-width="1.6"/>`);
 }
 export function icon(id) {
   return (ICONS[id] ?? ICONS.cup)();
@@ -624,6 +921,144 @@ export function station(id, slots, { fast = 0 } = {}) {
       '<path d="M12 53 L16 74 M98 53 L94 74" stroke="#3a3a40" stroke-width="4"/>' +
       flames(20, 90, 68, busy, 6) +
       machineFace(slots, 55, 64).replace('class="machine-face"', 'class="machine-face" transform="translate(0 -6) scale(1)"') + smoke(slots, W), 'station-art');
+  }
+  if (id === 'wingfryer' || id === 'fryer' || id === 'fishfryer') {
+    // a deep fryer: a steel tank of bubbling oil, a basket for each slot (wings, fries or battered fish)
+    const food = slots.map((s, k) => {
+      const x = 55 + (k - (slots.length - 1) / 2) * (slots.length > 2 ? 30 : 36);
+      const raw = id === 'fryer' ? '#f6ecc0' : id === 'fishfryer' ? '#f4ead8' : '#f6d0b8';
+      const done = id === 'fryer' ? '#ffd25a' : id === 'fishfryer' ? '#f0b850' : '#d98a35';
+      const c = !s ? null : spoilt(s) ? '#2a1a10' : s.state === 'ready' ? done : mix(raw, done, s.p);
+      const up = !s || s.state !== 'cooking';
+      const y = up ? 14 : 24;
+      const inBasket = !c ? '' : id === 'fryer'
+        ? [-8, -4, 0, 4, 8].map((dx, j) => `<rect x="${x + dx - 1.6}" y="${y - 8 + (j % 2) * 2}" width="3.2" height="12" rx="1" fill="${c}" stroke="#a0661a" stroke-width=".7" transform="rotate(${(j - 2) * 8} ${x + dx} ${y})"/>`).join('')
+        : id === 'fishfryer'
+          ? `<path d="M${x - 11} ${y} Q${x - 3} ${y - 8} ${x + 6} ${y - 4} L${x + 11} ${y - 8} L${x + 10} ${y + 2} L${x + 6} ${y} Q${x - 3} ${y + 7} ${x - 11} ${y} Z" fill="${c}" stroke="#8a5a1a" stroke-width="1.2"/>`
+          : [-6, 5].map(dx => `<path d="M${x + dx - 6} ${y} Q${x + dx - 5} ${y - 7} ${x + dx + 1} ${y - 6} Q${x + dx + 6} ${y - 4} ${x + dx + 5} ${y + 1} Q${x + dx} ${y + 4} ${x + dx - 6} ${y} Z" fill="${c}" stroke="#7a3e12" stroke-width="1.1"/>`).join('');
+      return `<g class="${s && s.state === 'cooking' ? 'bob' : ''}">${inBasket}<path d="M${x - 13} ${y - 2} h26 l-3 10 h-20 Z" fill="none" stroke="#8a939c" stroke-width="1.6"/>` +
+        `<path d="M${x - 10} ${y + 2} h20 M${x - 11} ${y + 5} h22" stroke="#8a939c" stroke-width=".9"/><path d="M${x} ${y - 2} v-9" stroke="#6d7780" stroke-width="2.4" stroke-linecap="round"/></g>`;
+    }).join('');
+    const frying = slots.some(s => s && s.state === 'cooking');
+    // (each fryer its own colour, and a picture of what it fries on the front, so two side by side are easy to tell apart)
+    const body = id === 'fishfryer' ? '#a9cde6' : id === 'wingfryer' ? '#f2c9a0' : '#c9ced4';
+    const sign = id === 'fryer' ? '<g transform="translate(14 46)">' + [0, 3, 6].map(dx => `<rect x="${dx}" y="0" width="2.4" height="9" rx=".8" fill="#ffd25a" stroke="#a0661a" stroke-width=".6"/>`).join('') + '</g>'
+      : id === 'fishfryer' ? '<path d="M13 52 q5 -6 11 -2 l4 -3 v7 l-4 -3 q-6 4 -11 1 Z" fill="#f0b850" stroke="#8a5a1a" stroke-width=".8"/>'
+        : '<path d="M14 52 q1 -6 7 -5 q5 1 4 5 q-2 3 -6 3 q-4 0 -5 -3 Z" fill="#d98a35" stroke="#7a3e12" stroke-width=".8"/>';
+    return svg(W, 80, `<rect x="10" y="26" width="90" height="42" rx="6" fill="${body}" stroke="#6d7780" stroke-width="2.4"/>` + sign +
+      '<rect x="15" y="26" width="80" height="12" rx="3" fill="#e8a34a" stroke="#a0661a" stroke-width="1.4"/>' +
+      (frying ? '<g class="sizzle" fill="#fff3c0">' + [24, 38, 52, 66, 82].map((x, k) => `<circle cx="${x}" cy="${31 + (k % 2) * 3}" r="${1.5 + (k % 3) * .5}"/>`).join('') + '</g>' : '') + food +
+      '<rect x="14" y="68" width="82" height="6" rx="2" fill="#6d7780"/><circle cx="88" cy="58" r="3.4" fill="#ff6a3a" class="' + (busy ? 'glow' : '') + '"/>' +
+      machineFace(slots, 55, 54) + smoke(slots, W), 'station-art');
+  }
+  if (id === 'eggpan') {
+    // a little black pan: eggs fry sunny side up
+    const eggs = slots.map((s, k) => {
+      if (!s) return '';
+      const x = 55 + (k - (slots.length - 1) / 2) * (slots.length > 2 ? 24 : 30);
+      const white = spoilt(s) ? '#3a2a1a' : s.state === 'ready' ? '#ffffff' : mix('#f4f0e6', '#ffffff', s.p);
+      return `<g class="${s.state === 'cooking' ? 'bob' : ''}"><path d="M${x - 11} 40 Q${x - 10} 31 ${x} 31 Q${x + 11} 31 ${x + 11} 39 Q${x + 9} 46 ${x} 46 Q${x - 11} 46 ${x - 11} 40 Z" fill="${white}" stroke="${spoilt(s) ? '#1a0e08' : '#e0c890'}" stroke-width="1.4"/>` +
+        `<circle cx="${x}" cy="38.6" r="4.6" fill="${spoilt(s) ? '#5a3a1a' : '#f6b21b'}"/>${s.state === 'ready' ? `<circle cx="${x - 1.4}" cy="37.2" r="1.3" fill="#ffe08a"/>` : ''}</g>`;
+    }).join('');
+    return svg(W, 80, '<ellipse cx="55" cy="40" rx="40" ry="12" fill="#2c2c30" stroke="#151518" stroke-width="2.4"/><ellipse cx="55" cy="39" rx="34" ry="9" fill="#3e3e44"/>' +
+      '<path d="M94 38 L108 32" stroke="#5a3a1a" stroke-width="5" stroke-linecap="round"/>' + eggs +
+      flames(26, 84, 70, busy, 6) + machineFace(slots, 55, 60) + smoke(slots, W), 'station-art');
+  }
+  if (id === 'dipper') {
+    // a pot of boiling water: bee hoon blanched in a long-handled basket
+    const food = slots.map((s, k) => {
+      if (!s) return '';
+      const x = 55 + (k - (slots.length - 1) / 2) * (slots.length > 2 ? 27 : 30);
+      const c = spoilt(s) ? '#cfc8b4' : s.state === 'ready' ? '#fbf6ec' : mix('#efe6cc', '#fbf6ec', s.p);
+      return `<g class="${s.state === 'cooking' ? 'bob' : ''}"><path d="M${x - 10} 14 Q${x} 34 ${x + 10} 14 Z" fill="#a9b3bb" stroke="#6d7780" stroke-width="1.4"/>` +
+        `<path d="M${x - 7} 17 q2.3 -4 4.6 0 t4.6 0 t4.6 0 M${x - 6} 21 q2 -3.4 4 0 t4 0 t4 0" stroke="#c9b48a" stroke-width="3.6" fill="none" stroke-linecap="round"/>` +
+        `<path d="M${x - 7} 17 q2.3 -4 4.6 0 t4.6 0 t4.6 0 M${x - 6} 21 q2 -3.4 4 0 t4 0 t4 0" stroke="${c}" stroke-width="2.2" fill="none" stroke-linecap="round"/>` +
+        `<path d="M${x + 8} 14 L${x + 18} 2" stroke="#8a5a2a" stroke-width="2.6" stroke-linecap="round"/></g>`;
+    }).join('');
+    const boiling = slots.some(s => s && s.state === 'cooking');
+    return svg(W, 80, food + '<path d="M16 28 L94 28 L90 64 Q55 72 20 64 Z" fill="#c9ced4" stroke="#7d858d" stroke-width="2.5"/>' +
+      '<rect x="12" y="24" width="86" height="8" rx="4" fill="#e1e5e9" stroke="#7d858d" stroke-width="2"/>' +
+      (boiling ? '<g class="steam" stroke="#ffffffcc" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M30 14 q-4 -6 0 -12"/><path d="M80 14 q-4 -6 0 -12"/></g>' : '') +
+      '<rect x="22" y="70" width="66" height="6" rx="3" fill="#555"/>' + flames(26, 84, 70, busy, 6) +
+      machineFace(slots, 55, 48) + smoke(slots, W), 'station-art');
+  }
+  if (id === 'steamer') {
+    // a tower of bamboo steamers over a wok of boiling water: the lid lifts when it's ready
+    const n = slots.length, w = Math.min(32, 96 / n);
+    const baskets = slots.map((s, k) => {
+      const x = 55 + (k - (n - 1) / 2) * (w + 2);
+      const open = s && s.state !== 'cooking';
+      const c = !s ? null : spoilt(s) ? '#bdb6a8' : null;
+      const food = s && open ? `<g transform="translate(${x - w / 2} 12) scale(${w / 60})">${inner(basket(s.has ?? [], true, c))}</g>` : '';
+      return `<rect x="${x - w / 2}" y="34" width="${w}" height="14" rx="3" fill="#d9ad62" stroke="#a07a3a" stroke-width="1.6"/><path d="M${x - w / 2 + 2} 41 h${w - 4}" stroke="#b98d48" stroke-width="1"/>` +
+        (s && !open ? `<path d="M${x - w / 2} 34 Q${x} 20 ${x + w / 2} 34 Z" fill="#e8c98a" stroke="#a07a3a" stroke-width="1.6"/><rect x="${x - 3}" y="24" width="6" height="3" rx="1.5" fill="#a07a3a"/>` +
+          `<rect x="${x - w / 2 + 3}" y="45" width="${(w - 6) * s.p}" height="2" rx="1" fill="#ff8a3a"/>` : '') + food;
+    }).join('');
+    const going = slots.some(s => s && s.state === 'cooking');
+    return svg(W, 80, (going ? '<g class="steam" stroke="#ffffffcc" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M30 18 q-4 -6 0 -12"/><path d="M80 18 q-4 -6 0 -12"/></g>' : '') +
+      baskets + '<path d="M14 48 L96 48 L92 68 Q55 74 18 68 Z" fill="#c9ced4" stroke="#7d858d" stroke-width="2.4"/><rect x="10" y="46" width="90" height="5" rx="2.5" fill="#e1e5e9" stroke="#7d858d" stroke-width="1.6"/>' +
+      flames(24, 86, 74, busy, 6) + machineFace(slots, 55, 59) + smoke(slots, W), 'station-art');
+  }
+  if (id === 'charcoal') {
+    // claypots on a charcoal stove: slow, but they come out crackling
+    const n = slots.length, w = Math.min(40, 100 / n);
+    const pots = slots.map((s, k) => {
+      const x = 55 + (k - (n - 1) / 2) * (w - 2);
+      if (!s) return `<ellipse cx="${x}" cy="40" rx="${w / 2 - 2}" ry="3" fill="#5a3a2a" opacity=".6"/>`;
+      const c = spoilt(s) ? '#1a0e08' : null;
+      const cooking = s.state === 'cooking';
+      return `<g transform="translate(${x - w / 2} ${46 - w * .9}) scale(${w / 60})" class="${cooking ? 'bob' : ''}">${inner(claypot(s.has ?? [], !cooking, c))}</g>` +
+        (cooking ? `<rect x="${x - w / 2 + 3}" y="44" width="${(w - 6) * s.p}" height="2.4" rx="1.2" fill="#ffb03a"/>` : '');
+    }).join('');
+    return svg(W, 80, pots + '<path d="M6 44 L104 44 L96 74 Q55 80 14 74 Z" fill="#3c3c44" stroke="#22222a" stroke-width="2.4"/>' +
+      coals(14, 96, 50) + flames(14, 96, 50, busy, 7) + machineFace(slots, 55, 64) + smoke(slots, W), 'station-art');
+  }
+  if (id === 'chopgrill') {
+    // a ridged grill plate: chicken chops turn golden with grill marks
+    const chops = slots.map((s, k) => {
+      if (!s) return '';
+      const x = 55 + (k - (slots.length - 1) / 2) * (slots.length > 2 ? 28 : 34);
+      const c = spoilt(s) ? '#1d120b' : s.state === 'ready' ? '#c9782e' : mix('#f2c8a8', '#c9782e', s.p);
+      return `<g class="${s.state === 'cooking' ? 'bob' : ''}"><path d="M${x - 13} 30 Q${x - 6} 20 ${x + 6} 22 Q${x + 14} 27 ${x + 9} 36 Q${x} 41 ${x - 9} 38 Q${x - 15} 35 ${x - 13} 30 Z" fill="${c}" stroke="#7a3e10" stroke-width="1.4"/>` +
+        (s.p > .4 || s.state !== 'cooking' ? `<path d="M${x - 8} 27 l14 5 M${x - 9} 33 l13 4" stroke="#5a2a0a" stroke-width="1.8" opacity=".6"/>` : '') + '</g>';
+    }).join('');
+    return svg(W, 80, '<rect x="6" y="38" width="98" height="10" rx="3" fill="#3a3a40" stroke="#1e1e22" stroke-width="2"/>' +
+      Array.from({ length: 12 }, (_, k) => `<path d="M${12 + k * 8} 39 v8" stroke="#55555c" stroke-width="2"/>`).join('') + chops +
+      '<path d="M12 48 L16 72 M98 48 L94 72" stroke="#3a3a40" stroke-width="4"/>' + flames(20, 90, 66, busy, 6) +
+      machineFace(slots, 55, 62).replace('class="machine-face"', 'class="machine-face" transform="translate(0 -4)"') + smoke(slots, W), 'station-art');
+  }
+  if (id === 'soypail') {
+    // the wooden tau huay pail: a flat scoop lifts out the silky beancurd
+    const bowls = slots.map((s, k) => {
+      const x = 30 + k * (50 / Math.max(1, slots.length - 1 || 1)) - (slots.length === 1 ? -25 : 0);
+      const h = !s ? 0 : s.state === 'cooking' ? s.p : 1;
+      const cold = s && spoilt(s);
+      return `<path d="M${x - 12} 62 Q${x} 62 ${x + 12} 62 Q${x + 10} 73 ${x} 74 Q${x - 10} 73 ${x - 12} 62 Z" fill="#fffaf2" stroke="#7a9acc" stroke-width="1.6"/>` +
+        (h ? `<ellipse cx="${x}" cy="62.4" rx="${10.6 * Math.min(1, .4 + h * .6)}" ry="2.6" fill="${cold ? '#d8d4c4' : '#fbf6e4'}" stroke="#e0d6b8" stroke-width=".8"/>` : '') +
+        (cold ? `<path d="M${x - 3} 56 l2 2 l-2 2 M${x + 3} 56 l-2 2 l2 2" stroke="#7fd0ff" stroke-width="1.2" fill="none"/>` : '');
+    }).join('');
+    const going = slots.some(s => s && s.state === 'cooking');
+    return svg(W, 80, '<path d="M24 10 L86 10 L82 50 Q55 56 28 50 Z" fill="#c98a4a" stroke="#7a4a1a" stroke-width="2.4"/>' +
+      '<path d="M26 22 L84 22 M27 38 L83 38" stroke="#7a4a1a" stroke-width="3"/><ellipse cx="55" cy="10" rx="31" ry="5" fill="#fbf6e4" stroke="#7a4a1a" stroke-width="2"/>' +
+      `<g class="${going ? 'bob' : ''}"><path d="M70 2 L58 10" stroke="#8a5a2a" stroke-width="2.6" stroke-linecap="round"/><ellipse cx="56" cy="10.5" rx="6" ry="2" fill="#c9ced4" stroke="#6d7780"/></g>` +
+      bowls + machineFace(slots, 55, 30) + smoke(slots, W), 'station-art');
+  }
+  if (id === 'yamsteamer') {
+    // a big steamer pot: yam steams soft, then is mashed into purple orh nee
+    const yams = slots.map((s, k) => {
+      if (!s) return '';
+      const x = 55 + (k - (slots.length - 1) / 2) * (slots.length > 2 ? 24 : 30);
+      const c = spoilt(s) ? '#3a2a3a' : s.state === 'ready' ? '#a37ac0' : mix('#e8dcc8', '#a37ac0', s.p);
+      return `<g class="${s.state === 'cooking' ? 'bob' : ''}"><path d="M${x - 11} 26 Q${x - 10} 14 ${x} 13 Q${x + 10} 14 ${x + 11} 26 Z" fill="${c}" stroke="#5a3a6a" stroke-width="1.4"/>` +
+        (s.state === 'ready' ? `<path d="M${x - 6} 19 q5 -4 11 -1" stroke="#c9a8e0" stroke-width="2" fill="none" stroke-linecap="round"/>` : '') + '</g>';
+    }).join('');
+    const going = slots.some(s => s && s.state === 'cooking');
+    return svg(W, 80, (going ? '<g class="steam" stroke="#ffffffcc" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M28 12 q-4 -6 0 -12"/><path d="M84 12 q-4 -6 0 -12"/></g>' : '') +
+      yams + '<rect x="14" y="26" width="82" height="7" rx="3" fill="#e1e5e9" stroke="#7d858d" stroke-width="2"/>' +
+      Array.from({ length: 7 }, (_, k) => `<circle cx="${22 + k * 11}" cy="29.5" r="1.4" fill="#7d858d"/>`).join('') +
+      '<path d="M18 33 L92 33 L88 64 Q55 71 22 64 Z" fill="#c9ced4" stroke="#7d858d" stroke-width="2.5"/>' +
+      '<rect x="22" y="70" width="66" height="6" rx="3" fill="#555"/>' + flames(26, 84, 70, busy, 6) +
+      machineFace(slots, 55, 50) + smoke(slots, W), 'station-art');
   }
   // the prata griddle: a flat iron plate over the fire; pratas flip halfway
   const pratas = slots.map((s, k) => {
