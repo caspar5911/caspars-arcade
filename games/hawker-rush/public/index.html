@@ -250,7 +250,7 @@
   <section id="account" class="page subpage" aria-labelledby="accountTitle" hidden>
     <h2 id="accountTitle">Your account</h2>
     <div id="accountOut">
-      <p class="intro">Sign in to keep your Hawker Rush progress on any phone, and safe if your browser is cleared. Your Hawker Rush account is just for this game.</p>
+      <p class="intro">Sign in to keep your Hawker Rush progress on any phone, and safe if your browser is cleared. Your arcade username and password also work in Will It Fit. Each game keeps its own progress.</p>
       <div class="tabs" role="group" aria-label="Sign in or create an account">
         <button type="button" data-acct-tab="login" aria-pressed="true">Sign in</button>
         <button type="button" data-acct-tab="signup" aria-pressed="false">New account</button>
@@ -270,13 +270,14 @@
       <button id="acctLogout" class="ghost" type="button">Log out</button>
       <details class="settings">
         <summary>Change password</summary>
+        <p class="note">This changes your arcade password for Hawker Rush and Will It Fit, and signs out your other devices.</p>
         <input id="acctOld" class="field" type="password" placeholder="Current password" autocomplete="current-password" maxlength="128">
         <input id="acctNew" class="field" type="password" placeholder="New password (6 or more)" autocomplete="new-password" maxlength="128">
         <button id="acctChange" class="ghost" type="button">Change password</button>
       </details>
       <details class="settings">
         <summary>Delete my account</summary>
-        <p class="note">This deletes your account and the progress kept with it. The progress on this phone stays.</p>
+        <p class="note">This permanently deletes your arcade account and its cloud progress for both Hawker Rush and Will It Fit. The progress on this phone stays.</p>
         <input id="acctDelPass" class="field" type="password" placeholder="Your password, to be sure" autocomplete="current-password" maxlength="128">
         <button id="acctDelete" class="ghost danger" type="button">Delete my account</button>
       </details>

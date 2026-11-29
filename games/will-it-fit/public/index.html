@@ -10,19 +10,88 @@
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <div class="app-shell">
+  <header class="site-header">
+    <div class="site-header-inner">
+      <h1 class="wordmark">
+        <button id="brandHome" class="brand-home" type="button" aria-label="Will it fit? Home">
+          <span class="brand-case" aria-hidden="true"></span>
+          <span>Will it <em>fit?</em></span>
+        </button>
+      </h1>
+      <nav class="site-nav" aria-label="Journey">
+        <button id="navHome" type="button">Home</button>
+        <button id="navPassport" type="button">Passport</button>
+        <button id="navAccount" class="nav-account" type="button">
+          <span id="accountLabel">Account</span>
+          <small id="saveLabel">Guest</small>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <main id="homeView" class="home-view">
+    <section class="home-hero" aria-labelledby="homeTitle">
+      <img id="homeScene" class="home-scene" alt="" fetchpriority="high">
+      <div class="departure-ticket">
+        <div class="ticket-copy">
+          <p id="homeChapter" class="section-kicker">Saltwind Coast</p>
+          <h2 id="homeTitle">First departure</h2>
+          <p id="homeStory">Fit your travel essentials into the suitcase to start your journey.</p>
+        </div>
+        <button id="homeContinue" class="continue-button" type="button">
+          <span><strong id="continueLabel">Start packing</strong><span id="continueDetail">Your next trip</span></span>
+          <span class="continue-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+    <div class="home-overview">
+      <section class="journey-stats" aria-labelledby="progressTitle">
+        <h2 id="progressTitle">Your journey</h2>
+        <dl>
+          <div><dt>Trips packed</dt><dd id="homeTrips">0</dd></div>
+          <div><dt>Stars earned</dt><dd id="homeStars">0</dd></div>
+          <div><dt>Dailies packed</dt><dd id="homeDailyCount">0</dd></div>
+        </dl>
+      </section>
+      <button id="homeDaily" class="home-daily" type="button">
+        <span class="daily-copy">
+          <span id="homeDailyDate" class="section-kicker">Today</span>
+          <strong>Daily departure</strong>
+          <span id="homeDailyState">A fresh bag for everyone</span>
+        </span>
+        <span class="daily-arrow" aria-hidden="true">→</span>
+      </button>
+    </div>
+    <section class="home-section" aria-labelledby="destinationsTitle">
+      <h2 id="destinationsTitle">Destinations</h2>
+      <div id="homeDestinations" class="home-destinations"></div>
+    </section>
+    <div class="home-details">
+      <section class="home-section" aria-labelledby="milestonesTitle">
+        <h2 id="milestonesTitle">Milestones</h2>
+        <div id="homeMilestones" class="home-milestones"></div>
+      </section>
+      <section id="homeAccount" class="home-account" aria-labelledby="homeAccountTitle">
+        <h2 id="homeAccountTitle">Your saved progress</h2>
+        <p id="homeAccountNote">Sign in to take your progress to another device.</p>
+        <div class="home-account-actions">
+          <button id="homeAccountButton" class="quiet-button" type="button">Sign in</button>
+          <button id="homeBackup" class="text-button" type="button">Backup &amp; restore</button>
+        </div>
+      </section>
+    </div>
+    <footer class="home-footer">
+      <a href="../../" class="arcade">← Back to Caspar’s Arcade</a>
+    </footer>
+  </main>
+  <div id="playView" class="app-shell" hidden>
     <aside class="journey">
       <a href="../../" class="arcade">Caspar’s Arcade</a>
-      <div class="brand-row">
-        <h1>Will it<br><em>fit?</em></h1>
-        <button id="sound" class="sound-button" type="button" aria-label="Turn sound off">Sound on</button>
-      </div>
       <button id="levels" class="passport-button" type="button">
         <span>Your passport</span><strong id="starTotal">0 ★</strong>
         <small id="journeyProgress">30 trips to make your own</small>
         <span class="passport-lines" aria-hidden="true"></span>
       </button>
-      <div class="destination-card" id="destinationCard">
+      <div class="sidebar-destination" id="destinationCard">
         <img class="destination-art coast" id="destinationArt" alt="Saltwind Coast" decoding="async">
         <div><span id="chapterName">The coast is calling</span><strong id="chapterProgress">Your first getaway</strong></div>
       </div>
@@ -30,9 +99,16 @@
       <p class="journey-note" id="nextDestination"></p>
     </aside>
     <main class="game">
+      <div class="packing-bar">
+        <button id="packHome" class="text-button" type="button"><span aria-hidden="true">←</span> Home</button>
+        <span id="packSaveLabel" class="packing-save" role="status">Guest</span>
+      </div>
       <header class="departure">
         <div><span class="trip-number" id="tripNumber">TRIP 01</span><span class="trip-tag" id="tripTag">A coast escape</span></div>
-        <button id="help" type="button" class="text-button" aria-label="How to play">How to play</button>
+        <div class="packing-actions">
+          <button id="sound" class="text-button" type="button" aria-label="Turn sound off">Sound on</button>
+          <button id="help" type="button" class="text-button" aria-label="How to play">How to play</button>
+        </div>
       </header>
       <div class="trip-heading"><img id="tripScene" class="trip-scene" alt="" decoding="async"><h2 id="trip"></h2><p id="story"></p></div>
       <div class="pack-meta"><span id="packedSummary">0 / 4 packed</span><span id="moves">0 moves</span><span id="ratingPreview">★★★</span></div>
@@ -79,6 +155,15 @@
     <p>Move a packed object whenever you like. Unpack returns it to the table. Undo gives you another try.</p>
     <p>Pack in one move per item, with no hints, for three stars. Then zip up and collect your passport stamp.</p>
     <button id="helpClose" class="close-button" type="button">Let’s make it fit</button>
+  </dialog>
+  <dialog id="accountDialog" aria-labelledby="accountTitle">
+    <div class="dialog-heading">
+      <h2 id="accountTitle">Arcade account</h2>
+      <button id="accountClose" class="text-button" type="button">Done</button>
+    </div>
+    <p id="accountSummary"></p>
+    <div id="accountBody"></div>
+    <p id="accountStatus" role="status"></p>
   </dialog>
   <script type="module" src="./app.mjs"></script>
 </body>

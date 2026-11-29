@@ -3,37 +3,33 @@ import * as C from './campaign.mjs';
 import * as Feel from './feel.mjs';
 import { INK, dimensions, drawCoach, drawConflicts, drawLid, drawPiece, drawSuitcase, loadArt, setTheme } from './draw.mjs';
 import { createPostcard } from './postcard.mjs';
+import { restoreActive } from './progress.mjs';
+import { createProgressSync } from './sync.mjs';
+import { createJourney } from './journey.mjs';
+import { createAccountUI } from './account-ui.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
-const storageKey = 'will-it-fit-v1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchLift = 24;
 const snapRadius = .72;
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* This visit still works. */ }
-const completed = {};
-if (saved.completed && typeof saved.completed === 'object' && !Array.isArray(saved.completed)) {
-  for (const [id, record] of Object.entries(saved.completed)) {
-    if (!record || typeof record !== 'object' || Array.isArray(record) ||
-        !Number.isSafeInteger(record.moves) || record.moves < 0 ||
-        !Number.isSafeInteger(record.hints) || record.hints < 0) continue;
-    let puzzle = E.LEVELS.find(item => item.id === id) ?? C.TRIPS.find(item => item.id === id);
-    const dailyRecord = /^(daily2?)-(\d{4}-\d{2}-\d{2})$/.exec(id);
-    if (!puzzle && dailyRecord) {
-      try {
-        puzzle = dailyRecord[1] === 'daily2' ? C.dailyTrip(dailyRecord[2]) : E.dailyPuzzle(dailyRecord[2]);
-      } catch { /* An obsolete local record remains readable without affecting the game. */ }
-    }
-    const inferredStars = puzzle ? C.rating(puzzle, record.moves, record.hints) : 1;
-    completed[id] = {
-      moves: record.moves, hints: record.hints,
-      seconds: Number.isFinite(record.seconds) && record.seconds >= 0 ? record.seconds : 0,
-      stars: Number.isInteger(record.stars) ? Math.max(1, Math.min(3, record.stars)) : inferredStars,
-    };
-  }
-}
+let journey;
+let accountUI;
+let applyingSave = false;
+let booting = true;
+const sync = createProgressSync({
+  storage: () => localStorage,
+  onProgress(progress, scope) {
+    if (!booting && (!scope || scope === sync.currentScope())) applyProgress(progress);
+  },
+  onStatus(state) {
+    journey?.updateSave(state);
+    accountUI?.updateStatus(state);
+  },
+});
+let saved = sync.read();
+const completed = { ...saved.completed };
 let muted = saved.muted === true;
 let coachDismissed = saved.coachDismissed === true;
 let campaignLevel = Number.isInteger(saved.trip) ? Math.max(0, Math.min(C.TRIPS.length - 1, saved.trip)) : 0;
@@ -59,16 +55,18 @@ let coach = null;
 let postcard = null;
 let initializing = true;
 
-function persist() {
-  try {
-    const active = game && !closing ? {
+function snapshot() {
+  const active = game && !closing ? {
       mode, index: level, date: dailyDate, id: game.puzzle.id,
       placements: game.placements, moves: game.moves, hints: game.hints,
     } : null;
-    localStorage.setItem(storageKey, JSON.stringify({
-      version: 2, completed, trip: campaignLevel, level: legacyLevel, muted, active, coachDismissed,
-    }));
-  } catch { /* Storage may be disabled. */ }
+  return { version: 2, completed, trip: campaignLevel, level: legacyLevel, muted, active, coachDismissed };
+}
+
+function persist() {
+  if (initializing || applyingSave) return;
+  sync.write(snapshot());
+  journey?.render(snapshot(), sync.status());
 }
 
 function sound(kind) {
@@ -277,6 +275,7 @@ function describeAim() {
 
 function resize() {
   const { width, height } = canvas.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return;
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
     canvas.width = Math.round(width * dpr);
@@ -316,7 +315,7 @@ function resize() {
 }
 
 function draw() {
-  if (!layout) return;
+  if (!layout || $('playView').hidden) return;
   const { width, height, board, slots, trayTop } = layout;
   ctx.clearRect(0, 0, width, height);
   drawSuitcase(ctx, board, game.puzzle, { theme });
@@ -903,6 +902,7 @@ function openPassport(nextMode = 'campaign') {
       button.setAttribute('aria-label', `Trip ${index + 1}, ${puzzle.title}. ${locked ? 'Locked' : score + ' stars'}`);
       button.addEventListener('click', () => {
         $('levelPicker').close();
+        showPlay();
         loadPuzzle(index, pickerMode === 'legacy' ? 'legacy' : 'campaign');
       });
       section.append(button);
@@ -992,6 +992,60 @@ $('share').addEventListener('click', async () => {
   }
 });
 
+function showHome() {
+  if (closing > 0 && closing < 1) return;
+  preserveLinkedBag = false;
+  clearPointer();
+  stopCoach();
+  if (closing) loadPuzzle(nextUnfinishedTrip());
+  persist();
+  journey.view('home');
+  const url = new URL(location.href);
+  for (const key of ['trip', 'bag', 'daily']) url.searchParams.delete(key);
+  history.replaceState(null, '', url);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  $('homeTitle').setAttribute('tabindex', '-1');
+  $('homeTitle').focus({ preventScroll: true });
+}
+
+function showPlay() {
+  journey.view('play');
+  if (mode === 'campaign' && level === 0 && !coachDismissed && !completed[game.puzzle.id] && !game.moves) startCoach();
+  syncPuzzleUrl();
+  resize();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}
+
+function applyProgress(progress) {
+  const keepLinkedBag = preserveLinkedBag && sync.currentScope() === linkedScope;
+  const linkedActive = keepLinkedBag ? snapshot().active : null;
+  applyingSave = true;
+  saved = progress;
+  for (const id of Object.keys(completed)) delete completed[id];
+  Object.assign(completed, progress.completed);
+  campaignLevel = progress.trip;
+  legacyLevel = progress.level;
+  muted = progress.muted;
+  coachDismissed = progress.coachDismissed;
+  updateSound();
+  const active = keepLinkedBag ? linkedActive : progress.active;
+  const restored = restoreActive(active);
+  if (restored) {
+    loadPuzzle(active.index, active.mode, active.date);
+    game = restored;
+    if (game.moves || game.hints) dismissCoach();
+    message('Your bag is just where you left it.');
+    refresh();
+  } else loadPuzzle(nextUnfinishedTrip());
+  applyingSave = false;
+  journey?.render(snapshot(), sync.status());
+  if (document.body.dataset.view === 'home') {
+    const url = new URL(location.href);
+    for (const key of ['trip', 'bag', 'daily']) url.searchParams.delete(key);
+    history.replaceState(null, '', url);
+  }
+}
+
 window.addEventListener('resize', resize);
 $('win').addEventListener('cancel', () => {
   postcard = null;
@@ -1000,6 +1054,8 @@ $('win').addEventListener('cancel', () => {
 });
 const params = new URLSearchParams(location.search);
 const explicitPuzzle = params.has('trip') || params.has('bag') || params.has('daily');
+let preserveLinkedBag = explicitPuzzle;
+const linkedScope = sync.currentScope();
 function nextUnfinishedTrip() {
   const next = C.nextTripIndex(completed);
   return next < 0 ? campaignLevel : next;
@@ -1054,6 +1110,34 @@ if (saved.active && (!explicitPuzzle || saved.active.id === game.puzzle.id)) {
   }
 }
 initializing = false;
-syncPuzzleUrl();
+journey = createJourney({
+  home: showHome,
+  continue: showPlay,
+  daily() { showPlay(); loadPuzzle(campaignLevel, 'daily2'); },
+  passport(chapter) {
+    openPassport();
+    if (typeof chapter === 'string') requestAnimationFrame(() => {
+      const headings = [...$('levelGrid').querySelectorAll('h3')];
+      headings[C.CHAPTERS.findIndex(item => item.id === chapter)]?.scrollIntoView({ block: 'start' });
+    });
+  },
+  account() { accountUI.open(); },
+  backup() { accountUI.open('backup'); },
+});
+accountUI = createAccountUI({ sync, getProgress: snapshot, applyProgress });
+booting = false;
+persist();
+journey.view(explicitPuzzle ? 'play' : 'home');
+if (explicitPuzzle) syncPuzzleUrl();
+else {
+  const homeUrl = new URL(location.href);
+  for (const key of ['trip', 'bag', 'daily']) homeUrl.searchParams.delete(key);
+  history.replaceState(null, '', homeUrl);
+}
+resize();
+sync.start();
+window.addEventListener('online', () => sync.retry());
+window.addEventListener('offline', () => sync.retry());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync.retry(); });
 loadArt().then(() => draw());
 if (document.fonts) document.fonts.ready.then(() => resize());
