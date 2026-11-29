@@ -288,10 +288,20 @@ export function drawPiece(ctx, piece, rotation = 0, x, y, cell, options = {}) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  if (ghost || options.selected) {
+  if (sprite || ghost || options.selected) {
     silhouette(ctx, cells, cell);
-    ctx.fillStyle = ghost ? (options.invalid ? '#bf513866' : '#40987957') : '#e8b85f46';
+    ctx.fillStyle = ghost ? (options.invalid ? '#bf513866' : '#40987957')
+      : options.selected ? '#f5cb786b'
+      : options.surface === 'tray' ? '#fffdf4c9' : '#fff9e35c';
     ctx.fill();
+    if (sprite && !ghost) {
+      ctx.save();
+      ctx.setLineDash([Math.max(1.2, cell * .045), Math.max(2, cell * .07)]);
+      ctx.strokeStyle = options.selected ? '#b4823bc2' : '#557c666e';
+      ctx.lineWidth = Math.max(.85, cell * .018);
+      outline(ctx, cells, cell);
+      ctx.restore();
+    }
   }
 
   ctx.save();
@@ -326,6 +336,45 @@ export function drawPiece(ctx, piece, rotation = 0, x, y, cell, options = {}) {
     if (ghost) ctx.setLineDash([Math.max(3, cell * .105), Math.max(2, cell * .065)]);
     outline(ctx, cells, cell);
   }
+  ctx.restore();
+}
+
+export function drawConflicts(ctx, board, cells) {
+  ctx.save();
+  ctx.lineWidth = 2;
+  for (const [col, row] of cells) {
+    const x = board.x + col * board.cell;
+    const y = board.y + row * board.cell;
+    const inset = board.cell * .12;
+    box(ctx, x + 2, y + 2, board.cell - 4, board.cell - 4, 5, '#e56d5540', '#c34d3ca6', 1.5);
+    line(ctx, x + inset, y + inset, x + board.cell - inset, y + board.cell - inset, '#a43c32', 2);
+    line(ctx, x + board.cell - inset, y + inset, x + inset, y + board.cell - inset, '#a43c32', 2);
+  }
+  ctx.restore();
+}
+
+export function drawCoach(ctx, board, piece, solution, slot, progress = 0) {
+  if (!slot) return;
+  const phase = (Math.sin(progress * Math.PI * 2) + 1) / 2;
+  const shape = dimensions(piece, solution.rotation);
+  ctx.save();
+  ctx.translate(board.x + solution.x * board.cell, board.y + solution.y * board.cell);
+  silhouette(ctx, shape.cells, board.cell);
+  ctx.fillStyle = '#76b6a034';
+  ctx.fill();
+  ctx.setLineDash([5, 5]);
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = '#3d8568aa';
+  outline(ctx, shape.cells, board.cell);
+  ctx.restore();
+  const source = dimensions(piece, slot.rotation ?? 0);
+  const width = slot.w ?? source.cols * slot.cell;
+  const height = slot.h ?? source.rows * slot.cell;
+  ctx.save();
+  ctx.shadowColor = '#edbb5680';
+  ctx.shadowBlur = 9 + phase * 8;
+  box(ctx, slot.x - 7, slot.y - 7, width + 14, height + 14, 12,
+    '#f1cc6121', '#d7a44b', 1.5 + phase);
   ctx.restore();
 }
 
@@ -428,7 +477,7 @@ function feet(ctx, x, y, width, pad, palette) {
 function liner(ctx, { x, y, width, height, cell }, puzzle, palette) {
   const lining = gradient(ctx, x, y, x + width * .6, y + height, palette.liner);
   box(ctx, x - 3, y - 3, width + 6, height + 6, 8, lining, '#361d1d70', 1.4);
-  boxTexture(ctx, x - 3, y - 3, width + 6, height + 6, 8);
+  boxTexture(ctx, x - 3, y - 3, width + 6, height + 6, 8, .42);
   // Perimeter shade creates a shallow recess while keeping the grid fully legible.
   ctx.save();
   roundBox(ctx, x - 2.5, y - 2.5, width + 5, height + 5, 7);
@@ -445,12 +494,12 @@ function liner(ctx, { x, y, width, height, cell }, puzzle, palette) {
   box(ctx, x, y, width, height, 3, null, '#3b281e26');
   for (let col = 1; col < puzzle.cols; col++) {
     const left = x + col * cell;
-    line(ctx, left, y, left, y + height, '#4d382c2f');
+    line(ctx, left, y, left, y + height, '#4d382c49');
     line(ctx, left + 1, y + 1, left + 1, y + height, '#fff5df55', .65);
   }
   for (let row = 1; row < puzzle.rows; row++) {
     const top = y + row * cell;
-    line(ctx, x, top, x + width, top, '#4d382c2f');
+    line(ctx, x, top, x + width, top, '#4d382c49');
     line(ctx, x + 1, top + 1, x + width, top + 1, '#fff5df55', .65);
   }
   for (let row = 0; row < puzzle.rows; row++) {
@@ -458,6 +507,14 @@ function liner(ctx, { x, y, width, height, cell }, puzzle, palette) {
       const cx = x + (col + .5) * cell;
       const cy = y + (row + .5) * cell;
       oval(ctx, cx, cy, .95, .95, '#72564949');
+    }
+  }
+  for (let row = 1; row < puzzle.rows; row++) {
+    for (let col = 1; col < puzzle.cols; col++) {
+      const x1 = x + col * cell;
+      const y1 = y + row * cell;
+      line(ctx, x1 - 2.5, y1, x1 + 2.5, y1, '#695c405c');
+      line(ctx, x1, y1 - 2.5, x1, y1 + 2.5, '#695c405c');
     }
   }
   for (const [col, row] of puzzle.blocked) {

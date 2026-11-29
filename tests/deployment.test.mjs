@@ -83,7 +83,10 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   const fit = join(output, 'games', 'will-it-fit');
   assert.match(hub, /href="\.\/games\/will-it-fit\/"/);
   assert.match(await readFile(join(fit, 'index.html'), 'utf8'), /src="\.\/assets\/42\/app\.mjs"/);
-  for (const asset of ['app.mjs', 'campaign.mjs', 'draw.mjs', 'engine.mjs', 'feel.mjs', 'style.css', 'objects.png']) {
+  for (const asset of [
+    'app.mjs', 'campaign.mjs', 'draw.mjs', 'engine.mjs', 'feel.mjs', 'postcard.mjs', 'style.css',
+    'objects.png', 'destination-coast.webp', 'destination-city.webp', 'destination-alpine.webp',
+  ]) {
     const actual = await readFile(join(fit, 'assets', '42', asset));
     const source = await readFile(join('games', 'will-it-fit', 'public', asset));
     assert.deepEqual(actual, source, asset + ' is published with the same release as its importing modules');

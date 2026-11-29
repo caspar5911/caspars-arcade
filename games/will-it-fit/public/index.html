@@ -23,7 +23,7 @@
         <span class="passport-lines" aria-hidden="true"></span>
       </button>
       <div class="destination-card" id="destinationCard">
-        <div class="destination-art coast" id="destinationArt" aria-hidden="true"><i></i><i></i><i></i></div>
+        <img class="destination-art coast" id="destinationArt" alt="Saltwind Coast" decoding="async">
         <div><span id="chapterName">The coast is calling</span><strong id="chapterProgress">Your first getaway</strong></div>
       </div>
       <button id="daily" class="daily-button" type="button"><span>Daily departure</span><strong id="dailyDate"></strong><small id="dailyStatus">A fresh bag for everyone</small></button>
@@ -34,7 +34,7 @@
         <div><span class="trip-number" id="tripNumber">TRIP 01</span><span class="trip-tag" id="tripTag">A coast escape</span></div>
         <button id="help" type="button" class="text-button" aria-label="How to play">How to play</button>
       </header>
-      <div class="trip-heading"><h2 id="trip"></h2><p id="story"></p></div>
+      <div class="trip-heading"><img id="tripScene" class="trip-scene" alt="" decoding="async"><h2 id="trip"></h2><p id="story"></p></div>
       <div class="pack-meta"><span id="packedSummary">0 / 4 packed</span><span id="moves">0 moves</span><span id="ratingPreview">★★★</span></div>
       <div class="stage"><canvas id="canvas" tabindex="0" role="application" aria-label="Packing board" aria-describedby="boardInstructions"></canvas></div>
       <p id="boardInstructions" class="sr-only">Choose an item using the buttons after the status message. On the board, arrow keys move its top-left corner, R rotates, Enter packs, and Delete unpacks. Escape cancels selection. The table after the item buttons describes the current contents of each bag cell.</p>
@@ -53,14 +53,16 @@
   </div>
   <dialog id="win" aria-labelledby="winTitle">
     <div class="boarding-pass">
-      <span class="ticket-kicker">PACKED & READY</span>
+      <img id="winScene" class="win-scene" alt="" decoding="async">
+      <div class="result-location"><span id="winLocation"></span><span class="ticket-kicker">PACKED & READY</span></div>
       <div class="win-stars" id="winStars" aria-label="3 stars">★★★</div>
       <h2 id="winTitle">Oh, that’s a good fit.</h2>
       <p id="winDetail"></p>
       <div class="passport-stamp" id="winStamp">COAST<br>ESCAPE</div>
       <p id="winReward" class="win-reward"></p>
+      <div class="next-destination"><span>Next departure</span><strong id="winNextDestination"></strong></div>
       <button id="next" class="close-button" type="button">Next departure</button>
-      <button id="share" class="secondary" type="button">Challenge your overpacking friend</button>
+      <button id="share" class="secondary" type="button">Share your postcard</button>
       <button id="again" class="text-button" type="button">One more go</button>
       <p id="shareStatus" role="status"></p>
     </div>

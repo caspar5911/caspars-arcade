@@ -11,7 +11,7 @@ button:focus-visible,a:focus-visible,canvas:focus-visible { outline: 3px solid #
 .journey { padding-top: 15px; }
 .arcade { color: #6b7e74; font-size: 13px; text-decoration: none; font-weight: 700; letter-spacing: .02em; }
 .brand-row { position: relative; }
-h1 { font-family: 'Bricolage Grotesque',system-ui,sans-serif; font-size: 100px; line-height: .83; letter-spacing: -7px; margin: 33px 0 35px; font-weight: 800; }
+h1 { font-family: 'Bricolage Grotesque',system-ui,sans-serif; font-size: 100px; line-height: .86; letter-spacing: -4px; word-spacing: 4px; margin: 33px 0 35px; font-weight: 800; }
 h1 em { color: #df785e; font-style: normal; }
 .brand-dot { display: none; }
 .sound-button { position: absolute; right: 3px; bottom: 5px; border: 1px solid #afbbb1; border-radius: 30px; padding: 7px 10px; background: transparent; font-size: 11px; color: #6d8076; }
@@ -24,14 +24,7 @@ h1 em { color: #df785e; font-style: normal; }
 .destination-card > div:last-child { padding: 17px 19px; }
 .destination-card span { display: block; font-family: 'Bricolage Grotesque',sans-serif; font-size: 20px; font-weight: 700; }
 .destination-card strong { display: block; margin-top: 4px; font-size: 12px; color: #7d8c7f; font-weight: 500; }
-.destination-art { height: 112px; position: relative; overflow: hidden; background: linear-gradient(#accdc5,#dae8cc); }
-.destination-art::before { content: ''; position: absolute; width: 45px; height: 45px; border-radius: 50%; background: #f3cc81; top: 18px; right: 43px; box-shadow: 0 0 0 9px #eeda8d33; }
-.destination-art::after { content: ''; position: absolute; width: 130%; height: 68px; border-radius: 50%; background: #6caca2; bottom: -30px; left: -10px; transform: rotate(-9deg); box-shadow: 0 -12px 0 #8fbeb099,0 -22px 0 #f1e6be; }
-.destination-art.city { background: #c4bbd8; }
-.destination-art.city i { position: absolute; bottom: 0; background: #5c7778; width: 40px; height: 70px; left: 35px; border-radius: 3px 3px 0 0; box-shadow: 47px 20px #455e61,94px -15px #879a93,141px 14px #4e6f72; }
-.destination-art.city::after { bottom: -52px; background: #385e60; }
-.destination-art.alpine { background: #bccfd3; }
-.destination-art.alpine::after { height: 150px; width: 150px; background: #758e8c; transform: rotate(45deg); border-radius: 0; left: 60px; bottom: -103px; box-shadow: -75px 65px #9ab0a0,65px -28px #d9e4d9; }
+.destination-art { display: block; width: 100%; height: 174px; object-fit: cover; background: #b1c8bc; }
 .daily-button { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; padding: 19px; border-radius: 15px; border: 1px dashed #bac6b8; background: #e2e9dd; }
 .daily-button span { font-weight: 700; font-size: 15px; }
 .daily-button strong { font-size: 12px; color: #718575; }
@@ -45,6 +38,7 @@ h1 em { color: #df785e; font-style: normal; }
 .text-button { padding: 9px 0; border: 0; background: none; font-size: 12px; color: #728174; }
 .trip-heading h2 { font-family: 'Bricolage Grotesque',system-ui,sans-serif; font-size: 34px; font-weight: 800; letter-spacing: -1.5px; margin: 14px 0 4px; }
 .trip-heading p { font-size: 14px; line-height: 1.45; color: #778579; margin: 0 0 16px; }
+.trip-scene { display: none; }
 .pack-meta { display: flex; align-items: center; gap: 16px; font-size: 12px; color: #768a7d; padding: 0 2px 10px; border-bottom: 1px solid #dbe0d3; }
 .pack-meta span:first-child { font-weight: 700; color: #3a6b5b; }
 #ratingPreview { margin-left: auto; color: #cb9950; letter-spacing: 3px; font-size: 17px; }
@@ -61,6 +55,9 @@ canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%
 .close-button .zip-icon { position: absolute; right: 24px; top: 19px; font-size: 26px; transform: rotate(90deg); color: #d9c483; }
 .close-button.ready { background: #de7d61; border-color: #bc604b; box-shadow: 0 4px 0 #a55b48; }
 .close-button.ready small { color: #ffe4cb; }
+.game .close-button:disabled { opacity: 1; background: #e5e9dc; color: #6b8071; box-shadow: none; border-color: #d4dcca; }
+.game .close-button:disabled small { color: #7e907f; }
+.game .close-button:disabled .zip-icon { color: #a3b298; }
 .close-button:active { transform: translateY(2px); box-shadow: 0 2px 0 #123c38; }
 .sr-only,.item-buttons { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .item-buttons:focus-within { position: relative; width: auto; height: auto; overflow: visible; clip-path: none; display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
@@ -69,27 +66,37 @@ dialog { color: var(--ink); background: #faf6e9; border: 0; border-radius: 24px;
 dialog::backdrop { background: #0e343b99; backdrop-filter: blur(9px); }
 dialog h2 { font: 800 32px 'Bricolage Grotesque',system-ui,sans-serif; letter-spacing: -1px; margin: 14px 0 10px; }
 dialog p { font-size: 14px; line-height: 1.6; color: #768579; }
-#win { text-align: center; border-radius: 20px; background-image: radial-gradient(#214f4307 .7px,transparent .7px); background-size: 5px 5px; }
+#win { text-align: center; border-radius: 20px; background-image: radial-gradient(#214f4307 .7px,transparent .7px); background-size: 5px 5px; overflow: auto; }
 .boarding-pass { position: relative; }
+.win-scene { display: block; width: calc(100% + 60px); height: 172px; margin: -30px -30px 18px; object-fit: cover; background: #b8cbbb; }
+.result-location { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: #4b705e; }
 .ticket-kicker { font-size: 10px; font-weight: 700; letter-spacing: .16em; color: #9a9c7d; }
-.win-stars { font-size: 34px; color: #d9aa56; letter-spacing: 7px; margin: 18px 0 8px; }
-.passport-stamp { display: grid; place-items: center; line-height: 1.15; margin: 20px auto; width: 106px; height: 106px; border: 3px double #317c69; border-radius: 50%; transform: rotate(-12deg); color: #317c69; font-size: 18px; font-weight: 800; letter-spacing: .05em; white-space: pre-line; }
+.win-stars { font-size: 30px; color: #d9aa56; letter-spacing: 7px; margin: 17px 0 8px; }
+.passport-stamp { position: absolute; top: 84px; right: -12px; display: grid; place-items: center; line-height: 1.15; margin: 0; width: 78px; height: 78px; border: 3px double #317c69; border-radius: 50%; transform: rotate(12deg); color: #317c69; background: #fffbeced; font-size: 13px; font-weight: 800; letter-spacing: .05em; white-space: pre-line; box-shadow: 0 3px 9px #092d2522; }
 .win-reward { border-top: 1px dashed #c3cbb9; padding-top: 16px; }
+.next-destination { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; margin: 14px 0 19px; padding: 12px 14px; border: 1px dashed #bdcdb6; border-radius: 10px; background: #e7eddf; text-align: left; }
+.next-destination span { font-size: 11px; color: #7b8c73; }
+.next-destination strong { text-align: right; font-size: 14px; color: #365e47; }
 .secondary { width: 100%; min-height: 46px; padding: 12px; border: 1px solid #c9d0bb; background: transparent; border-radius: 12px; margin-top: 13px; font-size: 13px; font-weight: 600; }
 #shareStatus { font-size: 12px; }
 #levelPicker { width: min(92vw,780px); }
 .dialog-heading { display: flex; justify-content: space-between; align-items: center; }
 .dialog-heading h2 { margin-top: 7px; }
 .chapter-heading { font: 700 20px 'Bricolage Grotesque',sans-serif; margin: 25px 0 12px; }
+.chapter-panorama { display: block; width: 100%; height: 150px; object-fit: cover; border-radius: 14px; margin: 25px 0 13px; background: #acc8b7; }
+.chapter-panorama + .chapter-heading { margin-top: 12px; }
+.chapter-unlock { font-size: 12px; margin: -4px 0 12px; }
 .trip-grid { display: grid; grid-template-columns: repeat(5,1fr); gap: 9px; }
 .trip-grid button { min-height: 90px; display: flex; flex-direction: column; justify-content: center; border: 1px solid #d9ddcd; border-radius: 12px; background: #f0f0e4; padding: 10px 6px; }
 .trip-grid button b { font: 700 23px 'Bricolage Grotesque',sans-serif; }
-.trip-grid button small { font-size: 10px; line-height: 1.25; color: #849080; margin: 6px 0; }
+.trip-grid button small { font-size: 13px; line-height: 1.3; color: #71816f; margin: 6px 0; }
 .trip-grid button span { color: #c69f56; font-size: 12px; letter-spacing: 1px; }
 .trip-grid button.complete { background: #dfebdb; border-color: #bfd3b6; }
 .trip-grid button.current { background: #1b5149; color: #fff6df; border-color: #1b5149; }
 .trip-grid button.current small { color: #bbcfb8; }
 .trip-grid button:disabled { opacity: .45; }
+.trip-grid button.locked { opacity: .72; background: #eeeee3; }
+.trip-grid button.locked small { color: #6f806b; }
 @media (max-width: 900px) {
   .app-shell { gap: 25px; grid-template-columns: 240px minmax(0,590px); padding: 26px 18px; }
   h1 { font-size: 85px; }
@@ -109,7 +116,7 @@ dialog p { font-size: 14px; line-height: 1.6; color: #768579; }
   .passport-button > span:first-child { font: 600 11px 'DM Sans',sans-serif; }
   .passport-button strong { font-size: 11px; color: #bf9351; }
   .passport-button small,.passport-lines,.destination-card,.journey-note { display: none; }
-  .daily-button { position: absolute; right: 22px; top: 101px; width: auto; padding: 5px 8px; border: 0; background: transparent; z-index: 1; }
+  .daily-button { position: static; width: fit-content; margin: 8px 0 0 auto; padding: 3px 0; border: 0; background: transparent; }
   .daily-button span { font-size: 11px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
   .daily-button strong,.daily-button small { display: none; }
   .game { min-height: max(670px,calc(100svh - 110px)); border-radius: 27px 27px 0 0; padding: 18px 20px max(24px,env(safe-area-inset-bottom)); border-bottom: 0; box-shadow: 0 -1px 0 #d2d8c8; }
@@ -118,6 +125,12 @@ dialog p { font-size: 14px; line-height: 1.6; color: #768579; }
   .trip-tag { display: none; }
   .trip-heading h2 { font-size: 28px; margin-top: 10px; }
   .trip-heading p { font-size: 12px; margin-bottom: 12px; }
+  .trip-heading { position: relative; overflow: hidden; border-radius: 15px; margin: 10px -4px 12px; padding: 11px 13px 1px; background: #e9eadb; }
+  .trip-scene { display: block; position: absolute; inset: 0 0 0 auto; width: 47%; height: 100%; object-fit: cover; }
+  .trip-heading::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg,#f2efdf 42%,#f2efdfd9 61%,#f2efdf00 83%); pointer-events: none; }
+  .trip-heading h2,.trip-heading p { position: relative; z-index: 1; max-width: 73%; }
+  .trip-heading h2 { font-size: 27px; margin-top: 0; }
+  .trip-heading p { color: #617861; }
   .pack-meta { font-size: 11px; gap: 12px; padding-bottom: 8px; }
   .stage { min-height: 340px; }
   #status { font-size: 12px; }
@@ -127,6 +140,7 @@ dialog p { font-size: 14px; line-height: 1.6; color: #768579; }
   .tools kbd { display: none; }
   .close-button { min-height: 63px; }
   .trip-grid { grid-template-columns: repeat(3,1fr); }
+  .chapter-panorama { height: 112px; }
 }
 @media (max-width: 350px) {
   .journey { padding-left: 15px; padding-right: 15px; }
