@@ -55,7 +55,8 @@ const TIPS = {
   cookdish: { icon: '🔥', title: 'Cook it whole', text: 'This dish is built first, then cooked: tap it to send it to its cooker, then tap the cooker to take it out when it’s done.' },
   flip: { icon: '🫓', title: 'Flip it!', text: 'Prata needs flipping halfway. When the griddle says Flip!, tap it, or it burns.' },
   toss: { icon: '🥢', title: 'Toss it!', text: 'Kway teow needs a toss halfway. When the big wok says Toss!, tap it, or it burns.' },
-  burnt: { icon: '💨', title: 'Left too long!', text: 'Food left too long burns (and shaved ice melts, noodles go soggy). Tap the cooker to bin it, and keep an eye on the timers.' },
+  burnt: { icon: '💨', title: 'Left too long!', text: 'Food left too long burns (and shaved ice melts, noodles go soggy). Tap the burnt food to bin it, and keep an eye on the timers.' },
+  stove: { icon: '🍳', title: 'Cook it first', text: 'This order needs something from a stove (toast, eggs, fries, noodles…). Tap the stove to start cooking. When it sparkles, tap it again to add it to your dish. Don’t leave it too long, or it burns!' },
 };
 
 const starsText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
@@ -789,7 +790,10 @@ function startShift() {
   shift = E.createShift(config.spec);
   run = {
     ...config, actions: [], frame: 0, last: null, acc: 0, selected: -1,
-    guided: config.mode === 'day' && config.day === 1 && config.spec.stall === 'kopitiam' && !save.guided && !config.coop, rushShown: false,
+    // 🧭 a stall's first day is guided, step by step, until its day 1 is cleared (the Kopitiam's: until the first kopi)
+    guided: config.mode === 'day' && config.day === 1 && !config.coop && Boolean(E.stallOf(config.spec.stall)) &&
+      (config.spec.stall === 'kopitiam' ? !save.guided : !((progOf(config.spec.stall).best[1] ?? 0) > 0)),
+    guideDish: E.newOn(1, config.spec.stall)[0] ?? 'kopi', rushShown: false,
     ticket: config.mode !== 'day' && config.key === activeKey(config.mode)
       ? startRankedRun(config.mode, config.key) : Promise.resolve(null),
   };
@@ -1365,11 +1369,15 @@ async function goFullscreen() {
 
 function playing() {
   if (run?.coop?.role === 'guest') return Boolean(shift?.phase === 'running' && !document.hidden); // (the host keeps time)
-  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !document.hidden;
+  return run && shift?.phase === 'running' && !needsTurning() && !$('paused').open && !$('recipes').open && !$('tipCard').open && !$('howTo').open && !document.hidden;
 }
 
 function tutorialWaiting() {
   return run.guided && shift.next > 0 && shift.served === 0;
+}
+/** The guided first order: the clock waits for you, except while food is cooking (so the stove can do its work). */
+function tutorialFrozen() {
+  return tutorialWaiting() && !Object.values(shift.stations).some(st => st.slots.some(slot => slot?.state === 'cooking'));
 }
 
 function tick(now) {
@@ -1384,11 +1392,11 @@ function tick(now) {
     F.musicStart(false);
     if (run.last !== null) run.acc += Math.min(0.25, (now - run.last) / 1000);
     run.last = now;
-    while (run.acc >= E.TICK && shift.phase === 'running' && !tutorialWaiting()) {
+    while (run.acc >= E.TICK && shift.phase === 'running' && !tutorialFrozen()) {
       E.step(shift);
       run.acc -= E.TICK;
     }
-    if (tutorialWaiting()) run.acc = 0;
+    if (tutorialFrozen()) run.acc = 0;
     if (run.coop) hostFrame(now);
     if (ticks !== shift.ticks) {
       render();
@@ -1472,8 +1480,49 @@ function serveSeat(index) {
     return dish && E.servingFor(shift, dish, index) === index;
   });
   if (match !== -1) action('serve', match, index);
-  else transient('Build a dish from this order first.');
+  else showOrderRecipe(index);
 }
+
+/** 🧾 Tapping a customer with nothing to serve them: their order's recipe, step by step, for a few seconds. */
+let orderCardTimer = 0;
+function showOrderRecipe(index) {
+  const c = shift.seats[index];
+  const card = $('orderCard');
+  const dishes = [...new Set(c.order.filter((_, k) => !c.got[k]))];
+  const chip = (art, label, hot = false) => `<span class="oc-chip${hot ? ' hot' : ''}"><span class="oc-art">${art}</span><small>${label}</small></span>`;
+  const short = i => ingredientLabels[i] ?? E.INGREDIENTS[i]?.name ?? E.BASES[i].name;
+  card.innerHTML = dishes.map(id => {
+    const d = E.DISHES[id];
+    const steps = [chip(Art.icon(d.base), short(d.base)),
+      ...d.has.map(i => (E.INGREDIENTS[i].cooked
+        ? chip(Art.dish(E.INGREDIENTS[i].base, [i]), `${short(i)} 🔥`, true)
+        : chip(Art.icon(i), short(i))))];
+    if (d.cook) steps.push(`<span class="oc-cook">🔥 ${VERB[d.cook]}${E.STATIONS[d.cook].flip ? ` + ${turnWord(d.cook).slice(0, -1).toLowerCase()}` : ''}</span>`);
+    return `<div class="oc-row"><b>${d.name}</b><div class="oc-steps">${steps.join('<i aria-hidden="true">+</i>')}</div></div>`;
+  }).join('') + '<p class="oc-note">🔥 from a stove</p>';
+  card.setAttribute('aria-label', dishes.map(id => `${E.DISHES[id].name}: ${[E.BASES[E.DISHES[id].base].name, ...E.DISHES[id].has.map(i => E.INGREDIENTS[i].name)].join(', ')}`).join('. '));
+  card.hidden = false;
+  // (above the customer's face if there's room, else just below it; always inside the screen)
+  const face = run.seats[index].portrait.getBoundingClientRect();
+  const box = card.getBoundingClientRect();
+  const left = Math.max(6, Math.min(innerWidth - box.width - 6, face.left + face.width / 2 - box.width / 2));
+  const above = face.top - box.height - 6;
+  const top = Math.max(6, Math.min(innerHeight - box.height - 6, above >= 6 ? above : face.bottom + 6));
+  card.style.left = left + 'px';
+  card.style.top = top + 'px';
+  card.classList.remove('pop');
+  void card.offsetWidth;
+  card.classList.add('pop');
+  clearTimeout(orderCardTimer);
+  orderCardTimer = setTimeout(hideOrderRecipe, 5000);
+}
+function hideOrderRecipe() {
+  clearTimeout(orderCardTimer);
+  if ($('orderCard')) $('orderCard').hidden = true;
+}
+addEventListener('pointerdown', event => {
+  if (!$('orderCard').hidden && !event.target.closest?.('[data-seat]')) hideOrderRecipe();
+}, true);
 
 function renderSeats() {
   run.seats.forEach(({ el, orders, portrait, patience, tag }, index) => {
@@ -1603,20 +1652,74 @@ function clearGuide() {
 
 function tutorialHint() {
   if (!shift.next) return 'Your first customer is on the way.';
-  const complete = shift.prep.findIndex(item => E.dishOf(item) === 'kopi');
-  if (complete >= 0) {
-    run.prep[complete].wrap.classList.add('guide');
-    run.seats[0].el.classList.add('guide');
-    return 'Kopi done! Tap it to serve (or drag it to the customer).';
+  const id = run.guideDish, d = E.DISHES[id];
+  const glow = el => el?.classList.add('guide');
+  const stove = st => run.stations.find(view => view.id === st)?.el;
+  const stock = st => $('kitchen').querySelector(`[data-stock="${st}"]`);
+  const has = (st, state) => shift.stations[st]?.slots.some(slot => slot?.state === state);
+  const stoveName = st => E.STATIONS[st].name.toLowerCase();
+  const ingName = i => E.INGREDIENTS[i].name.toLowerCase();
+  const many = i => /s$/.test(E.INGREDIENTS[i].name); // (the noodles are, the bee hoon is)
+  const baseName = E.BASES[d.base].name.toLowerCase();
+  const some = { dough: 'some', pastry: 'some', kwayteow: 'some', carrotcake: 'some', icebowl: 'an' }[d.base] ?? 'a';
+  const seat = shift.seats.findIndex(c => c && !c.leaving && c.order.some((o, k) => o === id && !c.got[k]));
+  const done = shift.prep.findIndex(item => E.dishOf(item) === id);
+  if (done >= 0) {
+    glow(run.prep[done].wrap);
+    if (seat >= 0) glow(run.seats[seat].el);
+    return `${d.name} done! Tap it to serve (or drag it to the customer).`;
   }
-  const cup = shift.prep.findIndex(item => item?.base === 'cup');
-  if (cup < 0) {
-    $('kitchen').querySelector('[data-stock="cup"]').classList.add('guide');
-    return 'Start with a cup. Tap Cup or drag it to an empty prep spot.';
+  // (a dish cooking whole: flip or toss it, take it out when it's done)
+  if (d.cook) {
+    const name = stoveName(d.cook);
+    if (has(d.cook, 'flip')) {
+      glow(stove(d.cook));
+      return `${turnWord(d.cook)} Tap the ${name} now, or it burns.`;
+    }
+    if (has(d.cook, 'ready')) {
+      glow(stove(d.cook));
+      return `It’s done! Tap the ${name} to take it out.`;
+    }
+    if (has(d.cook, 'cooking')) { // (nothing to tap while it cooks: no glow, so no stray taps)
+      return E.STATIONS[d.cook].flip
+        ? `Cooking… when the ${name} says ${turnWord(d.cook)} tap it (halfway through).`
+        : `Cooking… tap the ${name} when it sparkles.`;
+    }
   }
-  const id = shift.prep[cup].has.includes('kopi') ? 'milk' : 'kopi';
-  $('kitchen').querySelector(`[data-stock="${id}"]`).classList.add('guide');
-  return `Add ${E.INGREDIENTS[id].name.toLowerCase()}. Tap it or drag it onto the cup.`;
+  const spot = shift.prep.findIndex(item => item && !item.cooked && item.base === d.base && item.has.every(i => d.has.includes(i)));
+  if (spot < 0) {
+    glow(stock(d.base));
+    return `Start with ${some} ${baseName}. Tap ${E.BASES[d.base].name} or drag it to an empty prep spot.`;
+  }
+  const missing = d.has.filter(i => !shift.prep[spot].has.includes(i));
+  const fromStove = missing.filter(i => E.INGREDIENTS[i].cooked);
+  const ready = fromStove.find(i => has(E.INGREDIENTS[i].cooked, 'ready'));
+  if (ready) {
+    glow(stove(E.INGREDIENTS[ready].cooked));
+    return `The ${ingName(ready)} ${many(ready) ? 'are' : 'is'} ready! Tap the ${stoveName(E.INGREDIENTS[ready].cooked)} to add ${many(ready) ? 'them' : 'it'}.`;
+  }
+  const idle = fromStove.find(i => !has(E.INGREDIENTS[i].cooked, 'cooking'));
+  if (idle) {
+    save.seen.stove = true; // (taught here: no tip card for it later)
+    glow(stove(E.INGREDIENTS[idle].cooked));
+    const st = E.INGREDIENTS[idle].cooked;
+    const doing = { Toast: 'toasting', Boil: 'boiling', Fry: 'frying', Grill: 'grilling', Roast: 'roasting', Press: 'pressing', Shave: 'shaving',
+      Blanch: 'blanching', Steam: 'steaming', Scoop: 'scooping' }[VERB[st]] ?? 'cooking';
+    return `The ${ingName(idle)} ${many(idle) ? 'come' : 'comes'} from the ${stoveName(st)}. Tap it to start ${doing}.`;
+  }
+  const raw = missing.find(i => !E.INGREDIENTS[i].cooked);
+  if (raw) {
+    glow(stock(raw));
+    return `Add ${ingName(raw)}. Tap it or drag it onto the ${baseName}.`;
+  }
+  if (fromStove.length) {
+    return `Wait for the ${ingName(fromStove[0])}… tap the ${stoveName(E.INGREDIENTS[fromStove[0]].cooked)} when it sparkles.`;
+  }
+  if (d.cook) {
+    glow(run.prep[spot].wrap); // (tapping the dish sends it to its cooker)
+    return `${d.name} built! Tap it to ${VERB[d.cook].toLowerCase()} it in the ${stoveName(d.cook)} 🔥`;
+  }
+  return null;
 }
 
 /** Mochi the stall cat: cheers when you do well, worries when someone storms off, naps when it's quiet. */
@@ -1819,6 +1922,8 @@ function handleEvents() {
         F.sfx.arrive();
         const c = shift.seats[event.seat];
         if (c?.kind) teach(c.kind);
+        // (the first order that needs a stove: how stoves work; a guided first shift teaches it as it goes)
+        if (!run.guided && c?.order.some(d => E.DISHES[d].has.some(i => E.INGREDIENTS[i].cooked))) teach('stove');
         break;
       }
       case 'wave': {
@@ -2255,6 +2360,39 @@ async function boards(mode = boardMode) {
   }
 }
 
+// ❓ How to play: five little cards (from the home page, or the pause menu)
+const HOW_TO = [
+  { title: 'Build each order', text: 'A customer shows what they want. Tap a cup, plate or bowl, then each ingredient. Not sure what goes in? Tap the customer to see the recipe.',
+    art: () => [Art.icon('cup'), Art.icon('kopi'), Art.icon('milk'), Art.dish('cup', ['kopi', 'milk'], { face: true })].map(x => `<span>${x}</span>`).join('<i>→</i>') },
+  { title: 'Cook on the stoves', text: 'Some things come from a stove. Tap it to start; when it sparkles, tap again to add it to your dish. Some dishes cook whole: build them, then tap them to cook. Tap burnt food to bin it.',
+    art: () => `<span class="wide">${Art.station('toaster', [{ state: 'cooking', p: .55 }, { state: 'ready', p: .2 }])}</span>` },
+  { title: 'Serve them quickly', text: 'Tap a finished dish to serve it (or drag it to the customer). The bar under each customer is their patience: serve them before it runs out, or they storm off.',
+    art: () => `<span>${Art.dish('plate', ['toast', 'kaya', 'butter'], { face: true })}</span><i>→</i><span class="person">${Art.person('auntie', 'happy')}</span>` },
+  { title: 'Earn your stars', text: 'Make money to reach ★, ★★ and ★★★. One star opens the next day. Quick serves earn tips, and 5 serves in a row start Fever: double tips!',
+    art: () => '<span class="how-stars">★★★</span>' },
+  { title: 'Open more stalls', text: 'Clear day 5 at the Kopitiam to open every other stall: drinks, prata, laksa, dim sum and more. Each has 15 days, then endless streets.',
+    art: () => `<span class="how-icons">${Object.values(E.STALLS).map(st => st.icon).join(' ')}</span>` },
+];
+let howStep = 0;
+function openHowTo() {
+  if ($('results').open) return;
+  clearDrag();
+  hideOrderRecipe();
+  showHowTo(0);
+  openDialog('howTo');
+}
+function showHowTo(k) {
+  howStep = Math.max(0, Math.min(HOW_TO.length - 1, k));
+  const step = HOW_TO[howStep];
+  $('howArt').innerHTML = step.art();
+  setText($('howTitle'), step.title);
+  setText($('howText'), step.text);
+  $('howDots').innerHTML = HOW_TO.map((_, i) => `<i class="${i === howStep ? 'on' : ''}"></i>`).join('');
+  setText($('howCount'), `${howStep + 1} of ${HOW_TO.length}`);
+  $('howBack').hidden = howStep === 0;
+  setText($('howNext'), howStep === HOW_TO.length - 1 ? 'Let’s cook!' : 'Next');
+}
+
 function openBook() {
   if ($('results').open) return;
   // (in a shift: its menu; before one: the coming shift's; on the home page: the chosen stall's whole menu)
@@ -2269,6 +2407,7 @@ function openBook() {
 function pause() {
   if (page !== 'shift' || shift?.phase !== 'running' || $('paused').open || $('recipes').open) return;
   clearDrag();
+  hideOrderRecipe();
   F.musicPause(true);
   openDialog('paused');
 }
@@ -2433,6 +2572,10 @@ $('resume').addEventListener('click', () => closeDialog('paused'));
 $('quit').addEventListener('click', () => home());
 $('book').addEventListener('click', openBook);
 $('pausedRecipes').addEventListener('click', openBook);
+$('howToOpen').addEventListener('click', () => openHowTo());
+$('pausedHowTo').addEventListener('click', () => openHowTo());
+$('howBack').addEventListener('click', () => showHowTo(howStep - 1));
+$('howNext').addEventListener('click', () => (howStep >= HOW_TO.length - 1 ? closeDialog('howTo') : showHowTo(howStep + 1)));
 $('recipesClose').addEventListener('click', () => closeDialog('recipes'));
 $('boardsBack').addEventListener('click', () => home());
 $('openCollection').addEventListener('click', collectionPage);
