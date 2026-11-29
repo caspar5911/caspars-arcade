@@ -718,6 +718,12 @@ body.in-shift .hud-sub { display: none; }
 #shift .order span { display: none; }
 #shift .order svg { width: var(--order, 26px); height: calc(var(--order, 26px) * .9); }
 #shift .order.done { opacity: .3; text-decoration: none; }
+/* 🎫 cai fan tickets: the base and gravy small on the left, the dishes big, two to a row */
+#shift .order.cf-ticket { display: inline-flex; align-items: center; gap: 2px; padding: 1px 0; }
+#shift .order.cf-ticket .cf-marks { display: grid; gap: 1px; justify-items: center; }
+#shift .order.cf-ticket .cf-marks svg { width: calc(var(--order, 26px) * .58); height: calc(var(--order, 26px) * .58); }
+#shift .order.cf-ticket .cf-dishes { display: grid; grid-template-columns: repeat(var(--c), auto); gap: 1px; }
+#shift .order.cf-ticket .cf-dishes svg { width: calc(var(--order, 26px) * .9); height: calc(var(--order, 26px) * .68); }
 #shift .seat.eligible .orders { box-shadow: 0 0 0 3px var(--green), 0 3px 6px #0003; }
 #shift .mascot { bottom: 4px; }
 #shift .counter { border-radius: 0; padding: 5px 8px 6px; }
@@ -1310,3 +1316,6 @@ body.in-shift .hud-sub { display: none; }
 .coop-players button.cook-friend:disabled { opacity: .6; }
 .coop-players small.cook-friend { background: none; border-color: transparent; color: var(--muted); }
 :root[data-tone="light"] .coop-players button.cook-friend:not(.add) { color: #fff7ee; }
+/* (a group's tickets: a little smaller, so three of them still fit above the customer) */
+#shift .orders:has(.order + .order) .order.cf-ticket .cf-dishes svg { width: calc(var(--order, 26px) * .72); height: calc(var(--order, 26px) * .54); }
+#shift .orders:has(.order + .order) .order.cf-ticket .cf-marks svg { width: calc(var(--order, 26px) * .48); height: calc(var(--order, 26px) * .48); }
