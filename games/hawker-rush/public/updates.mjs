@@ -1,6 +1,7 @@
 // 🔄 A phone keeps its saved copy of the page for a while (and an installed home-screen app longer still), so after a
 // release it may show the old game. Every release publishes version.json beside the page; when it names a newer build,
-// the game reloads itself onto it, but only when nothing is lost: on the home page, never mid-shift or in a co-op stall.
+// the game reloads itself onto it, but only when nothing is lost: on the home page, never mid-shift (a party comes
+// straight back after a reload, in the same seat).
 export function newerBuild(current, manifest) {
   const loaded = Number(current);
   const published = manifest?.build;

@@ -309,8 +309,12 @@ function activeKey(mode) {
 
 function home({ focus = true } = {}) {
   if (run && shift?.phase === 'running' && page === 'shift') shiftStat(true); // (left part-way)
-  // 👫 the party stays (only "Leave the party" leaves it); the leader leaving its shift ends that shift for everyone
-  if (run?.coop?.role === 'host' && shift?.phase === 'running') Co.send({ t: 'lobby' });
+  // 👫 the party stays (only "Leave the party" leaves it); the leader leaving its shift hands it to the next cook (with
+  // nobody else in it, it ends)
+  if (run?.coop?.role === 'host' && shift?.phase === 'running') {
+    hostFrame(performance.now(), true);
+    Co.send({ t: 'handover' });
+  }
   $('team').hidden = true;
   closeDialog('results');
   closeDialog('paused');
@@ -939,7 +943,7 @@ function renderPartyBar() {
   const room = Co.current();
   $('partyBar').hidden = !room;
   if (!room) return;
-  const names = (room.players ?? []).map(p => (p.seat === Co.leader() ? '★ ' : '') + p.name + (p.seat === room.seat ? ' (you)' : ''));
+  const names = (room.players ?? []).map(p => (p.seat === Co.leader() ? '★ ' : '') + (p.away ? '⚪ ' : '') + p.name + (p.seat === room.seat ? ' (you)' : ''));
   const on = room.state === 'playing';
   setText($('partyText'), `${names.join(', ') || 'Your party'}${on ? ' · a shift is on!' : ''}`);
   setText($('partyOpen'), on && !inPartyShift() && !Co.leading() ? 'Join the shift' : 'Open');
@@ -973,7 +977,13 @@ async function joinPartyShift() {
     if (page === 'shift' && run && !run.coop && shift?.phase === 'running') shiftStat(true); // (a solo shift, left)
     startCoopShift(start.spec);
     if (!run?.coop) return;
-    for (const m of [...msgs, ...lateJoin.buffer]) if (m.t === 'frames') takeFrames(m);
+    for (const m of msgs) if (m.t === 'frames') takeFrames(m);
+    const buffered = lateJoin.buffer;
+    lateJoin = null;
+    for (const m of buffered) {
+      if (m.t === 'frames') takeFrames(m);
+      else if (m.t === 'lead') takeLead(m); // (only one that came in while catching up: old ones are history)
+    }
   } catch {
     banner('Couldn’t join that shift. Try again.');
   } finally {
@@ -981,14 +991,14 @@ async function joinPartyShift() {
   }
 }
 
-/** 👫 The leader is back after a reload, mid-shift: its shift is rebuilt exactly from the frames it had sent (the server
+/** 👫 The leader is back after a reload, mid-shift: its shift is rebuilt exactly from the shift's frames (the server
  * keeps them; the rules are deterministic), and it carries on as host from there. Its friends wait a moment. */
 async function resumeLeaderShift() {
   const room = Co.current();
   try {
     const msgs = await Co.replayShift();
     const start = msgs.find(m => m.t === 'start');
-    const frames = msgs.filter(m => m.t === 'frames' && m.from === room.seat);
+    const frames = msgs.filter(m => m.t === 'frames'); // (whoever led when each was sent)
     if (!start) throw new Error('no shift');
     startCoopShift(start.spec);
     if (!run?.coop || run.coop.role !== 'host') throw new Error('not leading');
@@ -1015,6 +1025,52 @@ async function resumeLeaderShift() {
     coopNote('Your shift couldn’t be picked up again after the reload, so it ended. Your party is still here.', true);
   }
   renderPartyBar();
+}
+
+/** 👫 The leader's phone went quiet (or left) mid-shift and the server passed the lead on. The phone it went to takes
+ * the shift over, exactly where the last frame left it: it plays every move it had heard, drops its guesses, plays its
+ * own taps still on their way for real, and runs the shift from there. Everyone else carries on hearing frames. */
+function takeLead(m) {
+  const c = run?.coop;
+  if (!c || !inPartyShift() || c.role !== 'guest') return;
+  if (m.seat !== c.seat) {
+    banner(m.why === 'away' ? `${nameOf(m.seat)} took over the shift (the leader’s phone went quiet).` : `${nameOf(m.seat)} is running the shift now.`);
+    c.heard = performance.now();
+    return;
+  }
+  const live = c.conf ?? shift;
+  // (every move heard, including those on the last frame's own tick; then on to it)
+  while (live.phase === 'running' && (live.ticks < c.upTo || (c.incoming.length && c.incoming[0][0] <= live.ticks))) {
+    while (c.incoming.length && c.incoming[0][0] <= live.ticks) {
+      const [, kind, a, b] = c.incoming.shift();
+      E.act(live, kind, a, b);
+    }
+    if (live.ticks < c.upTo) E.step(live);
+  }
+  live.events.length = 0;
+  shift = live;
+  const own = c.pending;
+  c.conf = null;
+  c.pending = [];
+  c.incoming = [];
+  c.role = 'host';
+  for (const p of own) {
+    if (shift.phase === 'running' && E.act(shift, p.kind, p.a, p.b)) {
+      run.actions.push([shift.ticks, p.kind, p.a, p.b]);
+      c.out.push([shift.ticks, p.kind, p.a, p.b, c.seat]);
+    }
+  }
+  shift.events.length = 0;
+  run.acc = 0;
+  run.last = null;
+  c.sentTicks = -1;
+  c.waiting = false;
+  hintOverride = null;
+  renderHint();
+  hostFrame(performance.now(), true);
+  render();
+  banner(m.why === 'away' ? 'The leader’s phone went quiet: you’re running the shift now!' : 'You’re running the shift now!');
+  if (shift.phase === 'over') finish();
 }
 
 /** A friend's phone: the host's frames, each once (by its number), in order. */
@@ -1064,7 +1120,8 @@ function renderRoom() {
     li.style.setProperty('--c', Co.COLOURS[p.seat]);
     li.innerHTML = Art.person(AVATARS[p.seat], 'happy');
     const label = document.createElement('span');
-    label.textContent = p.name + (p.seat === Co.leader() ? ' · leader' : '') + (p.seat === room.seat ? ' (you)' : '');
+    label.textContent = p.name + (p.seat === Co.leader() ? ' · leader' : '') + (p.seat === room.seat ? ' (you)' : '') + (p.away ? ' · away' : '');
+    li.classList.toggle('away', Boolean(p.away));
     li.append(label);
     list.append(li);
   }
@@ -1205,7 +1262,14 @@ function coopMessages(list) {
   if (!room) return;
   for (const m of list) {
     if (m.t === 'emote') showEmote(m.from, m.e);
-    else if (Co.leading()) {
+    else if (m.t === 'frames') {
+      // (the shift's frames, whoever led when they were sent: a friend's phone plays them)
+      if (lateJoin) lateJoin.buffer.push(m);
+      else if (run?.coop?.role === 'guest') takeFrames(m);
+    } else if (m.t === 'lead') {
+      if (lateJoin) lateJoin.buffer.push(m);
+      else takeLead(m);
+    } else if (Co.leading()) {
       if (m.t === 'act') remoteAct(m);
     } else if (m.t === 'day') {
       coopDay = m.day;
@@ -1220,17 +1284,22 @@ function coopMessages(list) {
       closeDialog('partyInvite');
       if (inPartyShift() && run.coop.role === 'guest') {
         coopPage();
-        coopNote('The leader left that shift, so it ended. Your party is still here.', true);
+        coopNote(m.why === 'away'
+          ? `The leader’s phone went quiet, so that shift ended. ${nameOf(Co.leader())} leads the party now.`
+          : 'The leader left that shift, so it ended. Your party is still here.', true);
       }
-    } else if (m.t === 'frames') {
-      if (lateJoin) lateJoin.buffer.push(m);
-      else if (run?.coop) takeFrames(m);
     }
   }
   renderPartyBar();
 }
 
 function coopInfo() {
+  // (this phone was leading a shift and was away too long: a friend took it over. Back in it as a cook, where it is now)
+  if (run?.coop?.role === 'host' && inPartyShift() && Co.current() && !Co.leading()) {
+    stopShift();
+    banner(`${nameOf(Co.leader())} took over the shift while you were away.`);
+    joinPartyShift();
+  }
   if (page === 'coop') renderRoom();
   if (run?.coop) renderTeam();
   renderPartyBar();
@@ -3107,7 +3176,8 @@ for (const b of $('team').querySelectorAll('[data-emote]')) {
 
 const challenge = parseChallenge(location.href);
 // (a newer release reloads itself in, but only from the home page with no co-op stall open)
-const applyUpdate = keepUpdated(() => page === 'home' && !Co.current() && !document.querySelector('dialog[open]'));
+// (a reload loses nothing on the home page now: a party comes straight back, the same seat; so it updates there too)
+const applyUpdate = keepUpdated(() => page === 'home' && !inPartyShift() && !document.querySelector('dialog[open]'));
 // ---------------------------------------------------------------------------------------------------- 🏪 the account
 // Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
 // checked when the game opens. If another phone saved newer progress, this phone takes it, on the home page only.
