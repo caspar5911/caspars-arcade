@@ -149,6 +149,7 @@ function dismissCoach() {
 }
 
 function startCoach() {
+  stopCoach();
   const piece = game.puzzle.pieces.find(item => item.kind === 'camera');
   const solution = game.puzzle.solution.find(move => move.id === piece?.id);
   if (!solution) return;
@@ -1083,6 +1084,7 @@ function showPlay() {
 
 function openDaily(date) {
   const day = singaporeDay(typeof date === 'string' ? date : new Date());
+  $('dailyPicker').close();
   showPlay();
   if (mode === 'daily3' && dailyDate === day && !closing) {
     message('Your daily bag is just where you left it.');
@@ -1207,6 +1209,7 @@ booting = false;
 const startView = initialView(saved, { explicitPuzzle, signedIn: Boolean(sync.currentSession()) });
 persist();
 journey.view(startView);
+if (startView === 'home') stopCoach();
 if (startView === 'play') syncPuzzleUrl();
 else {
   const homeUrl = new URL(location.href);

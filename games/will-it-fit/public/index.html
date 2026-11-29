@@ -18,14 +18,19 @@
           <span>Will it <em>fit?</em></span>
         </button>
       </h1>
-      <nav class="site-nav" aria-label="Journey">
+      <details id="mainMenu" class="main-menu">
+        <summary id="menuToggle">Menu <span aria-hidden="true">☰</span></summary>
+        <nav class="site-nav menu-panel" aria-label="Game menu">
         <button id="navHome" type="button">Home</button>
         <button id="navPassport" type="button">Passport</button>
+        <button id="navDaily" type="button">Daily bags</button>
         <button id="navAccount" class="nav-account" type="button">
-          <span id="accountLabel">Account</span>
+          <span id="accountLabel">Save &amp; account</span>
           <small id="saveLabel">Guest</small>
         </button>
-      </nav>
+        <a href="../../" class="arcade">Back to Caspar’s Arcade</a>
+        </nav>
+      </details>
     </div>
   </header>
   <main id="homeView" class="home-view">
@@ -33,9 +38,7 @@
       <img id="homeScene" class="home-scene" alt="" fetchpriority="high">
       <div class="departure-ticket">
         <div class="ticket-copy">
-          <p id="homeChapter" class="section-kicker">Saltwind Coast</p>
           <h2 id="homeTitle">First departure</h2>
-          <p id="homeStory">Fit your travel essentials into the suitcase to start your journey.</p>
         </div>
         <button id="homeContinue" class="continue-button" type="button">
           <span><strong id="continueLabel">Start packing</strong><span id="continueDetail">Your next trip</span></span>
@@ -43,6 +46,10 @@
         </button>
       </div>
     </section>
+    <p id="homeSaveNote" class="home-save-note" role="status"></p>
+  </main>
+  <dialog id="dailyPicker" aria-labelledby="dailyPickerTitle">
+    <div class="dialog-heading"><h2 id="dailyPickerTitle">Daily bags</h2><button id="dailyPickerClose" class="text-button" type="button">Done</button></div>
     <section class="home-secondary" aria-label="Daily packing">
       <button id="homeDaily" class="home-daily" type="button">
         <span class="daily-copy">
@@ -62,11 +69,7 @@
         </section>
       </details>
     </section>
-    <p id="homeSaveNote" class="home-save-note" role="status"></p>
-    <footer class="home-footer">
-      <a href="../../" class="arcade">← Back to Caspar’s Arcade</a>
-    </footer>
-  </main>
+  </dialog>
   <div id="playView" class="app-shell" hidden>
     <aside class="journey">
       <a href="../../" class="arcade">Caspar’s Arcade</a>

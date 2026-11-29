@@ -41,13 +41,8 @@ export function contextGuidance(game, selected, completed = {}) {
   return intro;
 }
 
-export function initialView(progress = {}, { explicitPuzzle = false, signedIn = false } = {}) {
-  if (explicitPuzzle) return 'play';
-  if (signedIn) return 'home';
-  if (Object.values(progress.completed ?? {}).some(Boolean)) return 'home';
-  const active = progress.active;
-  if (active) return active.mode === 'campaign' && active.id === 'trip-1' && active.index === 0 ? 'play' : 'home';
-  return (progress.trip ?? 0) === 0 && (progress.level ?? 0) === 0 ? 'play' : 'home';
+export function initialView(_progress = {}, { explicitPuzzle = false } = {}) {
+  return explicitPuzzle ? 'play' : 'home';
 }
 
 /** Explain local geometry without spending solver budget or changing the player's bag. */

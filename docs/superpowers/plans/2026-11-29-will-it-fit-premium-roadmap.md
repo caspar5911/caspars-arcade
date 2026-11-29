@@ -4,7 +4,7 @@
 
 Build a tactile, collectible travel puzzle: a satisfying little getaway in which every object has a place and every finished suitcase becomes a memory. Target short phone sessions, with deeper optional mastery. Preserve the distinctive illustrated travel setting and deterministic packing rules.
 
-Owner feedback after the replay-value pass: keep play simple. Home must lead with one packing action and one optional daily puzzle; progress, collections and weekly catch-up belong behind deliberate navigation or disclosures. During packing, keep Undo, Rotate and Hint visible; put infrequent actions elsewhere. Each result should have one clear way forward. Future features must not accumulate new competing Home cards. Test discoverability as well as functionality. Evidence for the simplification is in `docs/status/will-it-fit-simple-play.md`.
+Latest owner feedback: group secondary features into menus. The first page must contain only an illustrated welcome, Play/Continue and Menu. This is also the normal entry for new guests; explicit puzzle links still enter play directly. Menu contains Passport, Daily bags, saves/accounts and arcade navigation. Progress, collections and weekly catch-up stay inside those destinations. During packing, keep Undo, Rotate and Hint visible; put infrequent actions elsewhere. Each result should have one clear way forward. Future features must not accumulate new competing Home cards. Test discoverability as well as functionality. Evidence is in `docs/status/will-it-fit-menu-home.md`, following the earlier `docs/status/will-it-fit-simple-play.md` pass.
 
 Premium quality is the product target, not a revenue or valuation forecast. Prioritize observable improvements to play before content volume or commercialization.
 
@@ -31,7 +31,7 @@ Deliverable: reviewed journey release with evidenced live verification when publ
 
 Build a complete five-trip reference experience before scaling the campaign.
 
-- Start a first-time guest directly at a welcoming first suitcase. Introduce the journey home after the first completion; returning players get Continue immediately.
+- Start normal visits on the minimal Play/Continue welcome screen, per the latest owner feedback. One action opens the suitcase; direct puzzle links bypass the welcome screen.
 - Teach pick/place, rotation, irregular shapes and moving a packed object through successive playable puzzles. Each tutorial introduces one idea and supports touch, tap and keyboard.
 - Tune pickup, grip preservation, rotation around a predictable anchor, bounded snapping and invalid-placement feedback. Never silently move an unrelated object to make a drop succeed.
 - Differentiate small object sounds, suitcase fabric and the zip/stamp finish. Respect mute and reduced motion; haptics are optional enhancement where supported.

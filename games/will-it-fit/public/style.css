@@ -117,6 +117,19 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
 .nav-account > span, .nav-account small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-account small { color: var(--muted); font-size: .75rem; font-weight: 600; margin-top: 3px; }
 .nav-account [data-warning="true"] { color: #953a26; font-weight: 800; }
+.main-menu { position: relative; flex: 0 0 auto; }
+.main-menu > summary { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--green); font-weight: 750; font-size: .9375rem; cursor: pointer; list-style: none; }
+.main-menu > summary::-webkit-details-marker { display: none; }
+.main-menu > summary:focus-visible { outline: 2px solid #8e4a17; outline-offset: 3px; }
+.main-menu[open] > summary { background: #e6ebdd; }
+.main-menu .menu-panel { position: absolute; right: 0; top: calc(100% + 9px); display: grid; width: min(280px, calc(100vw - 28px)); padding: 8px; gap: 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); box-shadow: 0 12px 32px #233b342b; }
+.main-menu .menu-panel button, .main-menu .menu-panel a { width: 100%; min-height: 48px; padding: 12px; text-align: left; border-radius: 8px; }
+.main-menu .menu-panel .nav-account { max-width: none; min-width: 0; border: 0; background: transparent; }
+.main-menu .menu-panel .nav-account small { display: block; white-space: normal; }
+.main-menu .menu-panel button:hover, .main-menu .menu-panel a:hover { background: #e6ebdd; }
+.home-save-note[data-warning="false"] { display: none; }
+#dailyPicker { width: min(calc(100% - 24px), 660px); }
+#dailyPicker .home-secondary { margin-top: 10px; }
 
 .home-view {
   width: min(100%, 1248px);

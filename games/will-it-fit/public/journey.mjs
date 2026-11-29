@@ -96,15 +96,35 @@ export function saveMessage(state) {
 }
 
 export function createJourney(actions) {
+  const menu = $('mainMenu');
+  const toggle = $('menuToggle');
+  const fromMenu = action => event => {
+    menu.open = false;
+    toggle.focus({ preventScroll: true });
+    action(event);
+  };
   $('brandHome').addEventListener('click', actions.home);
-  $('navHome').addEventListener('click', actions.home);
+  $('navHome').addEventListener('click', fromMenu(actions.home));
   $('packHome').addEventListener('click', actions.home);
-  $('navPassport').addEventListener('click', actions.passport);
-  $('navAccount').addEventListener('click', actions.account);
+  $('navPassport').addEventListener('click', fromMenu(actions.passport));
+  $('navAccount').addEventListener('click', fromMenu(actions.account));
+  $('navDaily').addEventListener('click', fromMenu(() => $('dailyPicker').showModal()));
+  $('dailyPickerClose').addEventListener('click', () => $('dailyPicker').close());
+  document.addEventListener('pointerdown', event => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      event.preventDefault();
+      menu.open = false;
+      toggle.focus({ preventScroll: true });
+    }
+  });
   $('homeContinue').addEventListener('click', actions.continue);
   $('homeDaily').addEventListener('click', actions.daily);
 
   function view(name) {
+    menu.open = false;
     const home = name === 'home';
     $('homeView').hidden = !home;
     $('playView').hidden = home;
@@ -126,13 +146,9 @@ export function createJourney(actions) {
     const partial = active && Object.keys(active.placements ?? {}).length > 0;
     $('homeScene').src = new URL(`./destination-${chapter.id}.webp`, import.meta.url).href;
     $('homeScene').alt = `An illustrated journey to ${chapter.title}`;
-    $('homeChapter').textContent = chapter.title;
-    $('homeTitle').textContent = summary.count === 30 ? 'Every little thing. A whole world.' : 'Your next little getaway.';
-    $('homeStory').textContent = summary.count === 30 ? 'Thirty trips, a passport full of memories. Find a new daily adventure or chase those last stars.' : current.story;
-    $('continueLabel').textContent = partial ? 'Continue packing' : summary.count === 30 ? 'Pack again' : summary.count ? 'Next bag' : 'Start packing';
-    $('continueDetail').textContent = partial
-      ? `${current.title} · ${Object.keys(active.placements).length} items packed`
-      : `${current.title} · ${active?.mode?.startsWith('daily') ? 'Daily departure' : active?.mode === 'legacy' ? 'Original bag' : 'Trip ' + (TRIPS.indexOf(current) + 1) + ' of 30'}`;
+    $('homeTitle').textContent = summary.count === 30 ? 'A world of memories.' : 'Make a little room.';
+    $('continueLabel').textContent = partial ? 'Continue' : 'Play';
+    $('continueDetail').textContent = current.title;
     $('homeTrips').textContent = summary.count;
     $('homeStars').textContent = summary.stars;
     $('homeDailyCount').textContent = summary.dailyCount;
@@ -277,7 +293,7 @@ export function createJourney(actions) {
 
   function updateSave(state) {
     const message = saveMessage(state);
-    $('accountLabel').textContent = state?.session?.username ?? 'Save';
+    $('accountLabel').textContent = state?.session?.username ?? 'Save & account';
     $('navAccount').setAttribute('aria-label', `Save and account. ${message.detail}`);
     $('navAccount').title = message.detail;
     for (const id of ['saveLabel', 'packSaveLabel']) {
