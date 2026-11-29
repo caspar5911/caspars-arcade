@@ -1321,3 +1321,11 @@ body.in-shift .hud-sub { display: none; }
 #shift .orders:has(.order + .order) .order.cf-ticket .cf-marks svg { width: calc(var(--order, 26px) * .48); height: calc(var(--order, 26px) * .48); }
 
 #resList li.story-done { background: color-mix(in srgb, var(--gold) 22%, transparent); border-radius: 8px; padding-inline: 6px; font-weight: 850; }
+
+/* 🍽️ your plate (the next ingredient goes there), and in co-op whose each plate is: drawn over, never moving the counter */
+.prep.working { box-shadow: inset 0 0 0 2px var(--gold); }
+.prep.owned { box-shadow: inset 0 0 0 2px var(--owner); }
+.prep.owned.working { box-shadow: inset 0 0 0 2px var(--owner), 0 0 0 2px var(--gold); }
+.prep-owner { position: absolute; top: 2px; left: 4px; z-index: 2; max-width: calc(100% - 26px); padding: 0 5px; border-radius: 7px; background: var(--owner, transparent);
+  color: #241812; font-size: .56rem; font-weight: 900; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.prep-owner:empty { display: none; }
