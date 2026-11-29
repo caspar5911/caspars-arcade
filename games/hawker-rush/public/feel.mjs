@@ -299,6 +299,9 @@ const STALL_STYLES = {
   // desserts: a sweet music box (C, Am, F, G), up high
   dessert: { bass: [48, 45, 41, 43], chords: [[72, 76, 79, 84], [69, 72, 76, 81], [65, 69, 72, 77], [67, 71, 74, 79]],
     tune: [0, 2, 3, 1, 2, 3, 1, 0], bpm: 100, voice: 'sine', bright: 6000, ring: 1.3, level: .17 },
+  // cai fan: a bustling lunchtime shuffle in G (G, Em, C, D), plucky
+  caifan: { bass: [43, 40, 36, 38], chords: [[67, 71, 74, 79], [64, 67, 71, 76], [60, 64, 67, 72], [62, 66, 69, 74]],
+    tune: [0, 1, 3, 2, 1, 3, 2, 0], bpm: 118, voice: 'triangle', bright: 4200, ring: .7, level: .15 },
 };
 let style = STYLES.latte;
 /** The tune: a theme's (the menus), or a stall's (in a shift). */
