@@ -3,37 +3,35 @@ import * as C from './campaign.mjs';
 import * as Feel from './feel.mjs';
 import { INK, dimensions, drawCoach, drawConflicts, drawLid, drawPiece, drawSuitcase, loadArt, setTheme } from './draw.mjs';
 import { createPostcard } from './postcard.mjs';
+import { restoreActive } from './progress.mjs';
+import { createProgressSync } from './sync.mjs';
+import { createJourney } from './journey.mjs';
+import { createAccountUI } from './account-ui.mjs';
+import { completionMessage, contextGuidance, initialView, placementFeedback } from './guidance.mjs';
+import { dailyDeparture, singaporeDay } from './daily.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
-const storageKey = 'will-it-fit-v1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchLift = 24;
 const snapRadius = .72;
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* This visit still works. */ }
-const completed = {};
-if (saved.completed && typeof saved.completed === 'object' && !Array.isArray(saved.completed)) {
-  for (const [id, record] of Object.entries(saved.completed)) {
-    if (!record || typeof record !== 'object' || Array.isArray(record) ||
-        !Number.isSafeInteger(record.moves) || record.moves < 0 ||
-        !Number.isSafeInteger(record.hints) || record.hints < 0) continue;
-    let puzzle = E.LEVELS.find(item => item.id === id) ?? C.TRIPS.find(item => item.id === id);
-    const dailyRecord = /^(daily2?)-(\d{4}-\d{2}-\d{2})$/.exec(id);
-    if (!puzzle && dailyRecord) {
-      try {
-        puzzle = dailyRecord[1] === 'daily2' ? C.dailyTrip(dailyRecord[2]) : E.dailyPuzzle(dailyRecord[2]);
-      } catch { /* An obsolete local record remains readable without affecting the game. */ }
-    }
-    const inferredStars = puzzle ? C.rating(puzzle, record.moves, record.hints) : 1;
-    completed[id] = {
-      moves: record.moves, hints: record.hints,
-      seconds: Number.isFinite(record.seconds) && record.seconds >= 0 ? record.seconds : 0,
-      stars: Number.isInteger(record.stars) ? Math.max(1, Math.min(3, record.stars)) : inferredStars,
-    };
-  }
-}
+let journey;
+let accountUI;
+let applyingSave = false;
+let booting = true;
+const sync = createProgressSync({
+  storage: () => localStorage,
+  onProgress(progress, scope) {
+    if (!booting && (!scope || scope === sync.currentScope())) applyProgress(progress);
+  },
+  onStatus(state) {
+    journey?.updateSave(state);
+    accountUI?.updateStatus(state);
+  },
+});
+let saved = sync.read();
+const completed = { ...saved.completed };
 let muted = saved.muted === true;
 let coachDismissed = saved.coachDismissed === true;
 let campaignLevel = Number.isInteger(saved.trip) ? Math.max(0, Math.min(C.TRIPS.length - 1, saved.trip)) : 0;
@@ -57,25 +55,28 @@ let paintFrame = null;
 let coachFrame = null;
 let coach = null;
 let postcard = null;
+let firstJourneyResult = false;
 let initializing = true;
 
-function persist() {
-  try {
-    const active = game && !closing ? {
+function snapshot() {
+  const active = game && !closing ? {
       mode, index: level, date: dailyDate, id: game.puzzle.id,
       placements: game.placements, moves: game.moves, hints: game.hints,
     } : null;
-    localStorage.setItem(storageKey, JSON.stringify({
-      version: 2, completed, trip: campaignLevel, level: legacyLevel, muted, active, coachDismissed,
-    }));
-  } catch { /* Storage may be disabled. */ }
+  return { version: 2, completed, trip: campaignLevel, level: legacyLevel, muted, active, coachDismissed };
+}
+
+function persist() {
+  if (initializing || applyingSave) return;
+  sync.write(snapshot());
+  journey?.render(snapshot(), sync.status());
 }
 
 function sound(kind) {
   Feel.play(kind);
 }
 
-const isDaily = () => mode === 'daily' || mode === 'daily2';
+const isDaily = () => ['daily', 'daily2', 'daily3'].includes(mode);
 const currentLevels = () => mode === 'legacy' ? E.LEVELS : C.TRIPS;
 
 function syncPuzzleUrl() {
@@ -126,7 +127,7 @@ function updatePassport() {
     : 'Your last destination. Collect the final stamp, then revisit your favourite trips for three stars.';
   showDestination($('destinationArt'), chapter);
   showDestination($('tripScene'), chapter);
-  const today = C.dailyTrip(new Date());
+  const today = dailyDeparture(new Date());
   const record = completed[today.id];
   $('dailyDate').textContent = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date());
   $('dailyStatus').textContent = record ? 'Today’s stamp collected' : 'A fresh bag for everyone';
@@ -170,13 +171,14 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   level = index;
   mode = nextMode;
   let puzzle;
-  if (mode === 'daily2') puzzle = C.dailyTrip(date ?? new Date());
+  if (mode === 'daily3') puzzle = dailyDeparture(date ?? new Date());
+  else if (mode === 'daily2') puzzle = C.dailyTrip(date ?? new Date());
   else if (mode === 'daily') puzzle = E.dailyPuzzle(date ?? new Date());
   else puzzle = currentLevels()[level];
   game = E.createGame(puzzle);
   const trayRows = puzzle.pieces.length > 4 ? 2 : 1;
   canvas.parentElement.style.minHeight = Math.max(320, puzzle.rows * 40 + 76 + trayRows * 120) + 'px';
-  dailyDate = isDaily() ? game.puzzle.id.replace(/^daily2?-/, '') : undefined;
+  dailyDate = isDaily() ? game.puzzle.id.replace(/^daily[23]?-/, '') : undefined;
   if (mode === 'campaign') campaignLevel = level;
   if (mode === 'legacy') legacyLevel = level;
   theme = chapterFor(game.puzzle).id;
@@ -187,6 +189,7 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   closing = 0;
   lastPlaced = null;
   postcard = null;
+  firstJourneyResult = false;
   started = performance.now();
   $('trip').textContent = game.puzzle.title;
   $('story').textContent = game.puzzle.story ?? 'A little trip down memory lane. Your original packing puzzle.';
@@ -208,9 +211,8 @@ function refresh() {
   $('count').textContent = `${packed} / ${game.puzzle.pieces.length} packed`;
   $('packedSummary').textContent = `${packed} / ${game.puzzle.pieces.length} packed`;
   $('moves').textContent = game.moves + (game.moves === 1 ? ' move' : ' moves');
-  const rating = starsFor();
-  $('ratingPreview').textContent = '★'.repeat(rating) + '☆'.repeat(3 - rating);
-  $('ratingPreview').setAttribute('aria-label', rating + ' stars still possible');
+  $('ratingPreview').textContent = complete ? 'Ready to go' : 'Take your time';
+  updateGuidance();
   const zip = $('close');
   zip.firstElementChild.textContent = complete ? 'Zip it up' : 'Pack your bag';
   zip.classList.toggle('ready', complete && !closing);
@@ -247,6 +249,16 @@ function refresh() {
   persist();
 }
 
+function updateGuidance() {
+  const guidance = contextGuidance(game, selected, completed);
+  $('packingGuide').hidden = !guidance;
+  if (guidance) {
+    $('guideStep').textContent = `${guidance.step} / ${guidance.total}`;
+    $('guideTitle').textContent = guidance.title;
+    $('guideBody').textContent = guidance.body;
+  }
+}
+
 function describeBoard() {
   const table = $('boardAccess');
   table.replaceChildren();
@@ -272,11 +284,12 @@ function describeAim() {
   if (!selected || !aim) return;
   const piece = game.puzzle.pieces.find(item => item.id === selected.id);
   const valid = E.canPlace(game, selected.id, aim.x, aim.y, selected.rotation);
-  message(`${piece.name}, column ${aim.x + 1}, row ${aim.y + 1}, ${selected.rotation * 90} degrees. ${valid ? 'Fits here. Enter to pack.' : 'Cannot fit here.'}`);
+  message(`${piece.name}, column ${aim.x + 1}, row ${aim.y + 1}, ${selected.rotation * 90} degrees. ${valid ? 'Fits here. Enter to pack.' : placementFeedback(game, selected.id, selected.rotation, aim)}`);
 }
 
 function resize() {
   const { width, height } = canvas.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return;
   const dpr = Math.min(2, devicePixelRatio || 1);
   if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
     canvas.width = Math.round(width * dpr);
@@ -316,7 +329,7 @@ function resize() {
 }
 
 function draw() {
-  if (!layout) return;
+  if (!layout || $('playView').hidden) return;
   const { width, height, board, slots, trayTop } = layout;
   ctx.clearRect(0, 0, width, height);
   drawSuitcase(ctx, board, game.puzzle, { theme });
@@ -564,7 +577,7 @@ function placeSelected(target) {
   const { id, rotation } = selected;
   if (!E.place(game, id, target.x, target.y, rotation)) {
     sound('wrong');
-    message('Almost. Give it a turn or find a different gap.');
+    message(placementFeedback(game, id, rotation, target));
     draw();
     return false;
   }
@@ -687,6 +700,7 @@ function rotate() {
   sound('rotate');
   message('Turned. Find its little corner.');
   describeAim();
+  updateGuidance();
   resize();
 }
 
@@ -755,7 +769,7 @@ $('reset').addEventListener('click', () => {
 $('hint').addEventListener('click', () => {
   const next = E.hint(game);
   if (!next) {
-    message('This arrangement needs a rethink. Undo or move a packed item.');
+    message('I couldn’t find the next fit. Try moving a packed item, or Undo to explore another arrangement.');
     return;
   }
   clearPointer();
@@ -786,8 +800,12 @@ function celebrate() {
   const chapter = chapterFor(game.puzzle);
   const chapterTrips = C.TRIPS.filter(puzzle => puzzle.chapter === chapter.id);
   const chapterDone = mode === 'campaign' && chapterTrips.every(puzzle => completed[puzzle.id]);
-  $('winTitle').textContent = isDaily() ? 'Today’s bag? Beautifully packed.'
-    : stars === 3 ? 'Oh, that’s a good fit.' : 'A little room for adventure.';
+  const celebration = completionMessage(game.puzzle, {
+    firstCompletion: firstJourneyResult, chapterComplete: chapterDone,
+    allComplete: mode === 'campaign' && C.TRIPS.every(puzzle => completed[puzzle.id]),
+    isDaily: isDaily(), stars,
+  });
+  $('winTitle').textContent = celebration.title;
   $('winDetail').textContent = `${game.puzzle.pieces.length} essentials. ${game.moves} moves. ${game.hints ? game.hints + ' helping hand' + (game.hints === 1 ? '.' : 's.') : 'All you.'}`;
   $('winStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('winStars').setAttribute('aria-label', stars + ' out of 3 stars');
@@ -798,16 +816,14 @@ function celebrate() {
     ? mode === 'legacy' ? nextTrip.title : `${nextTrip.title} · ${chapterFor(nextTrip).title}`
     : 'Your passport';
   $('winStamp').textContent = chapter.stamp + '\n' + (isDaily() ? 'DAILY' : 'PACKED');
-  $('winReward').textContent = chapterDone ? `${chapter.title} complete.`
-    : isDaily() ? 'Your daily passport stamp is yours.'
-    : mode === 'legacy' ? 'Your original bag record is saved.'
-    : 'Passport stamped.';
+  $('winReward').textContent = celebration.body;
+  $('winMastery').textContent = celebration.mastery;
   if (mode === 'campaign' && C.TRIPS.every(puzzle => completed[puzzle.id])) {
     $('winReward').textContent = 'All thirty trips packed. Go back for those perfect three-star fits.';
   } else if (mode === 'campaign' && level === C.TRIPS.length - 1) {
     $('winReward').textContent = 'Passport stamped. More trips await in your passport.';
   }
-  $('next').textContent = isDaily() ? 'Back to your journey'
+  $('next').textContent = firstJourneyResult ? 'See your journey' : isDaily() ? 'Back to your journey'
     : level === currentLevels().length - 1 ? 'Open your passport' : 'Next departure';
   $('shareStatus').textContent = '';
   sound('win');
@@ -817,6 +833,7 @@ function celebrate() {
 
 $('close').addEventListener('click', () => {
   if (closing || !E.isComplete(game)) return;
+  firstJourneyResult = mode === 'campaign' && level === 0 && Object.keys(completed).length === 0;
   const stars = recordCompletion();
   clearPointer();
   selected = null;
@@ -826,14 +843,21 @@ $('close').addEventListener('click', () => {
   lastPlaced = null;
   const result = { image: null };
   postcard = result;
-  if (navigator.share && navigator.canShare) {
+  $('savePostcard').disabled = true;
+  $('savePostcard').textContent = 'Preparing postcard…';
+  {
     draw();
     createPostcard({
       puzzle: game.puzzle, placements: game.placements, chapter: chapterFor(game.puzzle), title: game.puzzle.title,
       stars, moves: game.moves, url: challengeUrl(),
     }).then(image => {
-      if (postcard === result) result.image = image;
-    }).catch(() => { /* A text challenge is still available. */ });
+      if (postcard !== result) return;
+      result.image = image;
+      $('savePostcard').disabled = false;
+      $('savePostcard').textContent = 'Save postcard';
+    }).catch(() => {
+      if (postcard === result) $('savePostcard').textContent = 'Postcard image unavailable';
+    });
   }
   closing = .001;
   Feel.unlock();
@@ -851,8 +875,8 @@ $('close').addEventListener('click', () => {
 });
 
 $('next').addEventListener('click', () => {
-  if (isDaily()) {
-    loadPuzzle(campaignLevel);
+  if (isDaily() || firstJourneyResult) {
+    showHome();
   } else if (level === currentLevels().length - 1) {
     $('win').close();
     closing = 0;
@@ -863,7 +887,7 @@ $('next').addEventListener('click', () => {
   }
 });
 $('again').addEventListener('click', () => loadPuzzle(level, mode, dailyDate));
-$('daily').addEventListener('click', () => loadPuzzle(isDaily() ? campaignLevel : level, isDaily() ? 'campaign' : 'daily2'));
+$('daily').addEventListener('click', () => openDaily());
 
 function openPassport(nextMode = 'campaign') {
   pickerMode = nextMode;
@@ -903,6 +927,7 @@ function openPassport(nextMode = 'campaign') {
       button.setAttribute('aria-label', `Trip ${index + 1}, ${puzzle.title}. ${locked ? 'Locked' : score + ' stars'}`);
       button.addEventListener('click', () => {
         $('levelPicker').close();
+        showPlay();
         loadPuzzle(index, pickerMode === 'legacy' ? 'legacy' : 'campaign');
       });
       section.append(button);
@@ -992,6 +1017,108 @@ $('share').addEventListener('click', async () => {
   }
 });
 
+$('savePostcard').addEventListener('click', () => {
+  if (!postcard?.image || !$('win').open) return;
+  const url = URL.createObjectURL(postcard.image);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `will-it-fit-${game.puzzle.id}.png`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+});
+
+$('challengeFriend').addEventListener('click', async () => {
+  const result = postcard;
+  const current = () => postcard === result && $('win').open;
+  if (!result || !current()) return;
+  const url = challengeUrl();
+  const text = `I packed ${game.puzzle.title} in ${game.moves} moves. Can you make it fit? Same suitcase, your own way.`;
+  $('shareStatus').textContent = '';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: 'Will It Fit? · A little challenge', text, url });
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  if (!current()) return;
+  try {
+    await navigator.clipboard.writeText(text + '\n' + url);
+    if (current()) $('shareStatus').textContent = 'Challenge copied. Your friend gets the same suitcase, with no packing spoilers.';
+  } catch {
+    if (current()) $('shareStatus').textContent = `Share this challenge link: ${url}`;
+  }
+});
+
+function showHome() {
+  if (closing > 0 && closing < 1) return;
+  preserveLinkedBag = false;
+  clearPointer();
+  stopCoach();
+  if (closing) loadPuzzle(nextUnfinishedTrip());
+  persist();
+  journey.view('home');
+  const url = new URL(location.href);
+  for (const key of ['trip', 'bag', 'daily']) url.searchParams.delete(key);
+  history.replaceState(null, '', url);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  $('homeTitle').setAttribute('tabindex', '-1');
+  $('homeTitle').focus({ preventScroll: true });
+}
+
+function showPlay() {
+  journey.view('play');
+  if (mode === 'campaign' && level === 0 && !coachDismissed && !completed[game.puzzle.id] && !game.moves) startCoach();
+  syncPuzzleUrl();
+  resize();
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  $('trip').setAttribute('tabindex', '-1');
+  $('trip').focus({ preventScroll: true });
+}
+
+function openDaily(date) {
+  const day = singaporeDay(typeof date === 'string' ? date : new Date());
+  showPlay();
+  if (mode === 'daily3' && dailyDate === day && !closing) {
+    message('Your daily bag is just where you left it.');
+    return;
+  }
+  loadPuzzle(campaignLevel, 'daily3', day);
+}
+
+function applyProgress(progress) {
+  const keepLinkedBag = preserveLinkedBag && sync.currentScope() === linkedScope;
+  const linkedActive = keepLinkedBag ? snapshot().active : null;
+  applyingSave = true;
+  saved = progress;
+  for (const id of Object.keys(completed)) delete completed[id];
+  Object.assign(completed, progress.completed);
+  campaignLevel = progress.trip;
+  legacyLevel = progress.level;
+  muted = progress.muted;
+  coachDismissed = progress.coachDismissed;
+  updateSound();
+  const active = keepLinkedBag ? linkedActive : progress.active;
+  const restored = restoreActive(active);
+  if (restored) {
+    loadPuzzle(active.index, active.mode, active.date);
+    game = restored;
+    if (game.moves || game.hints) dismissCoach();
+    message('Your bag is just where you left it.');
+    refresh();
+  } else loadPuzzle(nextUnfinishedTrip());
+  applyingSave = false;
+  journey?.render(snapshot(), sync.status());
+  if (document.body.dataset.view === 'home') {
+    const url = new URL(location.href);
+    for (const key of ['trip', 'bag', 'daily']) url.searchParams.delete(key);
+    history.replaceState(null, '', url);
+  }
+}
+
 window.addEventListener('resize', resize);
 $('win').addEventListener('cancel', () => {
   postcard = null;
@@ -1000,6 +1127,8 @@ $('win').addEventListener('cancel', () => {
 });
 const params = new URLSearchParams(location.search);
 const explicitPuzzle = params.has('trip') || params.has('bag') || params.has('daily');
+let preserveLinkedBag = explicitPuzzle;
+const linkedScope = sync.currentScope();
 function nextUnfinishedTrip() {
   const next = C.nextTripIndex(completed);
   return next < 0 ? campaignLevel : next;
@@ -1013,10 +1142,11 @@ if (/^([1-9]|[12][0-9]|30)$/.test(params.get('trip') ?? '')) {
   mode = 'legacy';
 }
 let sharedDate;
-const dailyId = /^(daily2?)-(\d{4}-\d{2}-\d{2})$/.exec(params.get('daily') ?? '');
+const dailyId = /^(daily[23]?)-(\d{4}-\d{2}-\d{2})$/.exec(params.get('daily') ?? '');
 if (dailyId) {
   try {
-    if (dailyId[1] === 'daily2') C.dailyTrip(dailyId[2]);
+    if (dailyId[1] === 'daily3') dailyDeparture(dailyId[2]);
+    else if (dailyId[1] === 'daily2') C.dailyTrip(dailyId[2]);
     else E.dailyPuzzle(dailyId[2]);
     sharedDate = dailyId[2];
     mode = dailyId[1];
@@ -1027,11 +1157,12 @@ loadPuzzle(level, mode, sharedDate);
 if (saved.active && (!explicitPuzzle || saved.active.id === game.puzzle.id)) {
   const active = saved.active;
   try {
-    const validMode = ['campaign', 'legacy', 'daily', 'daily2'].includes(active.mode);
+    const validMode = ['campaign', 'legacy', 'daily', 'daily2', 'daily3'].includes(active.mode);
     const limit = active.mode === 'legacy' ? E.LEVELS.length : C.TRIPS.length;
     if (!validMode || !Number.isInteger(active.index) || active.index < 0 || active.index >= limit ||
         !active.placements || typeof active.placements !== 'object' || Array.isArray(active.placements)) throw new Error();
-    const puzzle = active.mode === 'daily2' ? C.dailyTrip(active.date)
+    const puzzle = active.mode === 'daily3' ? dailyDeparture(active.date)
+      : active.mode === 'daily2' ? C.dailyTrip(active.date)
       : active.mode === 'daily' ? E.dailyPuzzle(active.date)
       : (active.mode === 'legacy' ? E.LEVELS : C.TRIPS)[active.index];
     if (puzzle.id !== active.id) throw new Error();
@@ -1054,6 +1185,52 @@ if (saved.active && (!explicitPuzzle || saved.active.id === game.puzzle.id)) {
   }
 }
 initializing = false;
-syncPuzzleUrl();
+journey = createJourney({
+  home: showHome,
+  continue: showPlay,
+  daily: openDaily,
+  trip(index) { showPlay(); loadPuzzle(index, 'campaign'); },
+  passport(chapter) {
+    openPassport();
+    if (typeof chapter === 'string') requestAnimationFrame(() => {
+      const headings = [...$('levelGrid').querySelectorAll('h3')];
+      headings[C.CHAPTERS.findIndex(item => item.id === chapter)]?.scrollIntoView({ block: 'start' });
+    });
+  },
+  account() { accountUI.open(); },
+  backup() { accountUI.open('backup'); },
+});
+accountUI = createAccountUI({ sync, getProgress: snapshot, applyProgress });
+booting = false;
+const startView = initialView(saved, { explicitPuzzle, signedIn: Boolean(sync.currentSession()) });
+persist();
+journey.view(startView);
+if (startView === 'play') syncPuzzleUrl();
+else {
+  const homeUrl = new URL(location.href);
+  for (const key of ['trip', 'bag', 'daily']) homeUrl.searchParams.delete(key);
+  history.replaceState(null, '', homeUrl);
+}
+resize();
+sync.start();
+window.addEventListener('online', () => sync.retry());
+window.addEventListener('offline', () => sync.retry());
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    journey.render(snapshot(), sync.status());
+    updatePassport();
+    sync.retry();
+  }
+});
+function scheduleDailyRollover() {
+  const day = dailyDeparture().id.slice('daily3-'.length);
+  const nextMidnight = Date.parse(day + 'T16:00:00Z');
+  setTimeout(() => {
+    journey.render(snapshot(), sync.status());
+    updatePassport();
+    scheduleDailyRollover();
+  }, Math.max(1000, nextMidnight - Date.now() + 1000));
+}
+scheduleDailyRollover();
 loadArt().then(() => draw());
 if (document.fonts) document.fonts.ready.then(() => resize());

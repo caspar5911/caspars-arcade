@@ -1,5 +1,7 @@
 # Will It Fit?
 
+The current upgrade adds a journey home, shared arcade accounts with isolated game saves, validated backups, five introductory packing lessons, earned keepsakes, a 28-bag daily collection and weekly itineraries. See the [journey account notes](will-it-fit-journey.md), [first-play notes](will-it-fit-premium.md) and [daily voyage notes](will-it-fit-daily-voyages.md).
+
 Visual and interaction polish, 29 November 2026.
 
 Thirty new trips span Saltwind Coast, Lantern City and Pineglass Pass. Nine illustrated objects have consistent footprints. Passport stars reward clean arrangements, chapter progression unlocks the next destination, and partial bags resume after a reload. Daily departures use Singapore dates. Original bag links, daily links and completion records remain accessible from the passport.
