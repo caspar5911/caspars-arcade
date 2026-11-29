@@ -1111,7 +1111,7 @@ body.in-shift .hud-sub { display: none; }
 .theme-pick button[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
 
 /* ------------------------------------------------ first-time tips and More settings */
-.tip-card { text-align: center; max-width: 340px; }
+.tip-card { text-align: center; max-width: 340px; margin-inline: auto; }  /* (in a wider window: in the middle, not leaning left) */
 .tip-icon { display: inline-block; font-size: 2.6rem; animation: hop .6s ease-out 2; }
 .tip-card .intro { margin: 4px 0 14px; color: var(--ink); }
 .settings { margin: 4px 0 6px; padding: 4px 10px; border: 1px dashed var(--line); border-radius: 14px; }
