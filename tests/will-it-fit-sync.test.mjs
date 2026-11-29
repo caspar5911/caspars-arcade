@@ -60,6 +60,20 @@ function rig({ disk = storage(), handler, me, ...options } = {}) {
   return { sync, calls, onProgress, onStatus, disk };
 }
 
+test('an edited account save stops claiming it is synced before its queued upload begins', async () => {
+  const disk = storage({ [sessionKey]: data({ username: 'Alice', token: 'hr_alice' }) });
+  const { sync } = rig({ disk, writeDelay: 10000, handler: ({ path }) =>
+    path === savePath ? reply({ data: null, rev: 0 }) : reply({ ok: true }),
+  });
+  try {
+    await sync.start();
+    assert.equal(sync.status().cloud, 'synced');
+    sync.write(progress());
+    assert.equal(sync.status().local, 'saved');
+    assert.equal(sync.status().cloud, 'saving');
+  } finally { await sync.logout(); }
+});
+
 test('migrates guest, deduplicates writes, and recovers a previous valid snapshot', () => {
   const original = progress();
   const next = progress(second);

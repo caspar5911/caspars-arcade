@@ -256,6 +256,7 @@ export function createProgressSync({
     if (JSON.stringify(progress) === scope.data) return true;
     setProgress(scope, progress);
     if (scope.identity) scope.dirty = true;
+    if (scope.identity && scope.cloud === 'synced') scope.cloud = online() ? 'saving' : 'offline';
     if (scope.conflict) scope.conflict.options.local = progress;
     persist(scope);
     onStatus(status());

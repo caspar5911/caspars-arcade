@@ -102,7 +102,7 @@ export function createAccountUI({ sync, getProgress }) {
         <label id="confirmLabel">Repeat password<input id="fitConfirm" type="password" autocomplete="new-password" minlength="6" maxlength="128"></label>
         <p class="account-note" id="signupHint">Choose 3–20 letters or numbers for your username. Dots, underscores and hyphens are allowed. Keep your password somewhere safe.</p>
         <button id="fitAccountSubmit" class="close-button" type="submit"></button>
-      </form><p class="account-note">Your guest journey will join this account. The best completed results are kept, and you can choose which unfinished bag to continue.</p>`;
+      </form><p class="account-note">Your first account save on this device can bring your guest journey. Best completed results are kept. To move a different journey later, download and restore a backup.</p>`;
     body.append(section);
     const newAccount = tab === 'signup';
     $('loginTab').setAttribute('aria-pressed', String(!newAccount));
