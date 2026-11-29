@@ -110,6 +110,7 @@
       <p id="missionBonus" class="note"></p>
     </section>
     <button id="openCoop" class="tile coop-tile" type="button"><span aria-hidden="true" class="mode-icon">👫</span><span>Play with friends<small>Share one stall, live, on your phones</small></span></button>
+    <button id="openFriends" class="tile friends-tile" type="button"><span aria-hidden="true" class="mode-icon">👋</span><span>Friends<small id="friendsNote">See who’s on, invite them, chat</small></span><b id="friendsBadge" class="count-badge" hidden></b></button>
     <div class="mode-grid">
       <button id="openSpeed" class="tile" type="button"><span aria-hidden="true" class="mode-icon">◷</span><span>Speed Run<small id="speedBest">Serve 15 customers</small></span></button>
       <button id="openDaily" class="tile" type="button"><span aria-hidden="true" class="mode-icon">☀</span><span>Daily Rush<small id="dailyBest">A new shift every day</small></span></button>
@@ -161,7 +162,9 @@
         <button type="button" data-emote="drinks" aria-label="I’ll do drinks">☕</button>
         <button type="button" data-emote="cooking" aria-label="I’ll cook">🍳</button>
         <button type="button" data-emote="nice" aria-label="Nice!">👍</button>
+        <button type="button" id="sayMore" aria-label="More things to say" aria-expanded="false">💬</button>
       </span>
+      <div id="sayMenu" class="say-menu say-row" role="group" aria-label="Say to your party" hidden></div>
     </div>
     <div class="scene">
       <div id="backdrop" class="backdrop" aria-hidden="true"></div>
@@ -225,6 +228,10 @@
       <p class="room-code">Stall code <b id="coopCodeShow"></b></p>
       <button id="coopShare" class="ghost" type="button">Send the code to friends</button>
       <ul id="coopPlayers" class="coop-players" aria-label="Cooks"></ul>
+      <div class="coop-chat">
+        <ol id="coopLog" class="coop-log" aria-live="polite" aria-label="Party chat"></ol>
+        <div id="coopSay" class="say-row" role="group" aria-label="Say to your party"></div>
+      </div>
       <div id="coopHost">
         <label class="field-label" for="coopStall">Which stall?</label>
         <select id="coopStall" class="field"></select>
@@ -237,6 +244,29 @@
     </div>
     <p id="coopNote" class="note" role="status"></p>
     <button id="coopBack" class="link" type="button">Back</button>
+  </section>
+
+  <section id="friends" class="page subpage" aria-labelledby="friendsTitle" hidden>
+    <h2 id="friendsTitle">Friends</h2>
+    <div id="friendsOut" hidden>
+      <p class="intro">Sign in to add friends: see when they’re on and what they’re cooking, invite them into your party, and chat.</p>
+      <button id="friendsSignIn" class="big" type="button">Sign in</button>
+    </div>
+    <div id="friendsIn" hidden>
+      <form id="friendAdd" class="join-row">
+        <input id="friendName" class="field" maxlength="20" placeholder="Their username" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Their username">
+        <button class="small-btn" type="submit">Add</button>
+      </form>
+      <p id="friendsNoteLine" class="note" role="status"></p>
+      <div id="friendAsked" class="friend-block" hidden><h3>Want to be your friend</h3><ul id="friendAskedList" class="friend-list"></ul></div>
+      <h3>Your friends <small id="friendCount"></small></h3>
+      <ul id="friendList" class="friend-list"></ul>
+      <p id="friendNone" class="intro" hidden>No friends yet. Ask a friend for their username and add them above. They’ll need to say yes.</p>
+      <div id="friendSent" class="friend-block" hidden><h3>Waiting for them to say yes</h3><ul id="friendSentList" class="friend-list"></ul></div>
+      <div id="friendBlocked" class="friend-block" hidden><h3>Blocked</h3><ul id="friendBlockedList" class="friend-list"></ul></div>
+      <p class="fine">Only friends can message you or see when you’re on. Messages are checked for rude words and links, and kept for 7 days.</p>
+    </div>
+    <button id="friendsBack" class="link" type="button">Back</button>
   </section>
 
   <section id="shop" class="page subpage" aria-labelledby="shopTitle" hidden>
@@ -366,6 +396,38 @@
       <p id="inviteSolo" class="note">Your own shift here ends if you join.</p>
       <button id="inviteJoin" class="big" type="button" autofocus>Join</button>
       <button id="inviteLater" class="ghost" type="button">Not now</button>
+    </div>
+  </dialog>
+  <dialog id="chat" class="overlay chat-dialog" aria-labelledby="chatTitle">
+    <div class="card chat-card">
+      <div class="chat-head">
+        <h2 id="chatTitle" class="res-title"></h2>
+        <small id="chatStatus"></small>
+        <button id="chatClose" class="small-btn" type="button" aria-label="Close">✕</button>
+      </div>
+      <ol id="chatLog" class="chat-log" aria-live="polite"></ol>
+      <div id="chatQuick" class="say-row" role="group" aria-label="Quick messages"></div>
+      <form id="chatForm" class="chat-form">
+        <input id="chatText" class="field" maxlength="200" placeholder="Message" autocomplete="off" aria-label="Message">
+        <button class="small-btn" type="submit">Send</button>
+      </form>
+      <p id="chatNote" class="note" role="status"></p>
+      <div class="chat-tools">
+        <button id="chatInvite" class="ghost" type="button" hidden>👫 Invite to your party</button>
+        <button id="chatReport" class="link" type="button">🚩 Report</button>
+        <button id="chatBlock" class="link" type="button">🚫 Block</button>
+        <button id="chatRemove" class="link" type="button">Remove friend</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="friendInvite" class="overlay" aria-labelledby="fInviteTitle">
+    <div class="card tip-card">
+      <span class="tip-icon" aria-hidden="true">👋</span>
+      <h2 class="res-title" id="fInviteTitle">Party invite</h2>
+      <p id="fInviteText" class="intro"></p>
+      <p id="fInviteLeave" class="note">You’ll leave your party to join theirs.</p>
+      <button id="fInviteJoin" class="big" type="button" autofocus>Join their party</button>
+      <button id="fInviteLater" class="ghost" type="button">Not now</button>
     </div>
   </dialog>
   <dialog id="howTo" class="overlay" aria-labelledby="howTitle">

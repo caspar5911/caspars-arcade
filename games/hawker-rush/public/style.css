@@ -791,6 +791,11 @@ body.in-shift .hud-sub { display: none; }
     padding-bottom: max(5px, env(safe-area-inset-bottom));
   }
   #shift .topline { position: relative; align-self: center; width: calc(100% - 12px); margin: 4px 0 -32px; }
+  /* 👫 the co-op cheers: a pill on the awning, under the money bar (not beneath it, where nobody could tap them) */
+  #shift #team { z-index: 5; align-self: flex-start; min-height: 0; margin: 34px 0 -34px 8px; padding: 0 3px; border-radius: 999px; background: var(--pill, #2b1a12e0); }
+  #shift #team .team-names { display: none; }
+  #shift #team .emotes button { width: 34px; height: 30px; }
+  #shift #team .say-menu { left: 0; right: auto; }
   #shift .scene { flex: 1 1 auto; min-height: 108px; }
   #shift .counter { border-radius: 0; }
   /* (the tip box is always two lines tall, so a longer tip never pushes the customers up) */
@@ -1249,3 +1254,42 @@ body.in-shift .hud-sub { display: none; }
 .party-bar .small-btn { flex: none; }
 
 .coop-players li.away { opacity: .5; filter: grayscale(.6); }
+
+/* 👋 friends and chat */
+.friends-tile { position: relative; width: 100%; margin: 0 0 8px; }
+.count-badge { position: absolute; top: 6px; right: 8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--red); color: #fff; font-size: .78rem; line-height: 22px; text-align: center; }
+.friend-list { list-style: none; margin: 6px 0 12px; padding: 0; display: grid; gap: 6px; }
+.friend-list li { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); min-width: 0; }
+.friend-list .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.friend-list .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.friend-list .who small { color: var(--muted); font-size: .78rem; }
+.friend-list li.off { opacity: .7; }
+.friend-list .small-btn { flex: none; position: relative; }
+.friend-list .small-btn .count-badge { top: -8px; right: -8px; }
+.friend-block h3, #friends h3 { margin: 12px 0 4px; font-size: .95rem; }
+#friends .fine { margin: 14px 0 4px; color: var(--muted); font-size: .75rem; }
+.say-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.say-row button { padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--deep); color: var(--ink); font-size: .82rem; font-weight: 750; }
+.say-row button:active { transform: scale(.94); }
+.coop-chat { margin: 0 0 10px; }
+.coop-log { list-style: none; margin: 0 0 6px; padding: 0; min-height: 0; max-height: 96px; overflow-y: auto; font-size: .82rem; }
+.coop-log:empty { display: none; }
+.coop-log li { padding: 1px 0; }
+.coop-log b { color: var(--c, var(--gold)); }
+.say-menu { position: absolute; z-index: 8; right: 4px; top: calc(100% + 4px); width: max-content; max-width: min(330px, calc(100vw - 32px)); padding: 8px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--panel); box-shadow: 0 8px 24px #0008; }
+.chat-dialog { width: min(420px, calc(100vw - 16px)); }
+.chat-card { display: flex; flex-direction: column; gap: 8px; max-height: min(640px, calc(100dvh - 32px)); }
+.chat-head { display: flex; align-items: baseline; gap: 8px; }
+.chat-head h2 { margin: 0; flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head small { flex: 1; color: var(--muted); font-size: .78rem; }
+.chat-log { list-style: none; margin: 0; padding: 4px; flex: 1; min-height: 160px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--deep); }
+.chat-log li { max-width: 80%; padding: 6px 10px; border-radius: 14px; background: var(--soft); overflow-wrap: anywhere; font-size: .9rem; }
+.chat-log li.mine { align-self: flex-end; background: var(--raised); }
+.chat-log li.empty { max-width: none; align-self: center; background: none; color: var(--muted); font-size: .8rem; }
+.chat-form { display: flex; gap: 6px; }
+.chat-form .field { flex: 1; min-width: 0; }
+.chat-tools { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.chat-tools .ghost { flex-basis: 100%; }
+:root[data-tone="light"] .say-menu { box-shadow: 0 8px 24px #0003; }
+#coopSay { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+#coopSay button { flex: none; white-space: nowrap; }

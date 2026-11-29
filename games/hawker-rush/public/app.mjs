@@ -12,11 +12,13 @@ import { GIFTS, claimGift, localDay } from './gift.mjs';
 import { sendStat, setStats, statsOn } from './stats.mjs';
 import { resultPicture, sharePicture } from './share.mjs';
 import * as Acct from './account.mjs';
+import * as Social from './social.mjs';
 import { ALL_DONE_BONUS, LEVEL_DECOR, decorAt, levelAt, levelPay, missionsFor, progress, xpFor, xpForLevel } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
 const SAVE_KEY = 'hawker-rush-save';
-const pages = ['home', 'intro', 'shift', 'shop', 'boards', 'coop', 'collection', 'account'];
+let socialNow = null; // (check in with the friends server now: set once friends start, below)
+const pages = ['home', 'intro', 'shift', 'shop', 'boards', 'coop', 'collection', 'account', 'friends'];
 const stationActions = { toaster: 'Toast bread', pot: 'Boil eggs', grill: 'Grill satay' };
 const people = Object.fromEntries(E.PEOPLE.map(person => [person.id, person.name]));
 const regulars = Object.fromEntries(E.REGULARS.map(r => [r.id, r]));
@@ -892,6 +894,7 @@ function startShift() {
   show('shift', run.title, run.key ?? '');
   run.seats = buildSeats();
   $('team').hidden = !run.coop;
+  toggleSayMenu(false);
   if (run.coop) renderTeam();
   run.prep = buildCounter();
   buildKitchen();
@@ -905,6 +908,7 @@ function startShift() {
   render();
   run.frame = requestAnimationFrame(tick);
   $('pause').focus({ preventScroll: true });
+  setTimeout(() => socialNow?.(), 300); // (friends see you're cooking)
   const far = config.mode === 'day' ? E.endless(config.day, shift.stall) : null;
   if (far) banner(`${E.TWISTS[far.twist].icon} ${E.TWISTS[far.twist].name}`); // (an endless day: what's different today)
 }
@@ -1465,6 +1469,14 @@ function showEmote(seat, e) {
   void say.offsetWidth;
   say.classList.add('show');
   if (seat !== Co.current()?.seat) F.sfx.arrive();
+  const line = document.createElement('li');
+  const who = document.createElement('b');
+  who.textContent = nameOf(seat) + ': ';
+  line.style.setProperty('--c', Co.COLOURS[seat] ?? '#fff');
+  line.append(who, text);
+  $('coopLog').append(line);
+  while ($('coopLog').children.length > 30) $('coopLog').firstElementChild.remove();
+  $('coopLog').scrollTop = $('coopLog').scrollHeight;
   clearTimeout(sayTimer);
   sayTimer = setTimeout(() => say.classList.remove('show'), 2600);
 }
@@ -3017,7 +3029,7 @@ function stepBack() {
     else if (!$('results').open) home();
     return;
   }
-  const backs = { intro: 'introBack', shop: 'shopBack', boards: 'boardsBack', coop: 'coopBack', collection: 'collectionBack', account: 'accountBack' };
+  const backs = { intro: 'introBack', shop: 'shopBack', boards: 'boardsBack', coop: 'coopBack', collection: 'collectionBack', account: 'accountBack', friends: 'friendsBack' };
   if (backs[page]) $(backs[page]).click();
 }
 $('back').addEventListener('click', event => {
@@ -3167,12 +3179,33 @@ $('inviteLater').addEventListener('click', () => closeDialog('partyInvite'));
 $('coopBack').addEventListener('click', () => home());
 $('coopDay').addEventListener('change', coopPickSent);
 $('coopStall').addEventListener('change', () => { coopDays(); coopPickSent(); });
-for (const b of $('team').querySelectorAll('[data-emote]')) {
-  b.addEventListener('click', () => {
-    Co.send({ t: 'emote', e: b.dataset.emote });
-    showEmote(Co.current()?.seat ?? 0, b.dataset.emote);
-  });
+// 💬 party quick-chat: set phrases only (no typing with people met by a code)
+function sayToParty(e) {
+  if (!Co.current()) return;
+  Co.send({ t: 'emote', e });
+  showEmote(Co.current().seat, e);
 }
+for (const box of [$('coopSay'), $('sayMenu')]) {
+  for (const e of Co.SAY_ORDER) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = Co.EMOTES[e];
+    b.addEventListener('click', () => {
+      sayToParty(e);
+      if (box === $('sayMenu')) toggleSayMenu(false);
+    });
+    box.append(b);
+  }
+}
+function toggleSayMenu(open = $('sayMenu').hidden) {
+  $('sayMenu').hidden = !open;
+  $('sayMore').setAttribute('aria-expanded', String(open));
+}
+for (const b of $('team').querySelectorAll('[data-emote]')) b.addEventListener('click', () => sayToParty(b.dataset.emote));
+$('sayMore').addEventListener('click', () => toggleSayMenu());
+document.addEventListener('pointerdown', event => {
+  if (!$('sayMenu').hidden && !event.target.closest?.('#sayMenu, #sayMore')) toggleSayMenu(false);
+});
 
 const challenge = parseChallenge(location.href);
 // (a newer release reloads itself in, but only from the home page with no co-op stall open)
@@ -3320,6 +3353,7 @@ async function signedIn(result, fresh) {
 }
 
 function renderAccountTile() {
+  socialNow?.(); // (signed in or out: friends follow)
   const a = Acct.current();
   $('accountTileText').firstChild.textContent = a ? `Signed in as ${a.username}` : 'Sign in';
   setText($('accountTileNote'), a ? 'Your progress is kept on any phone' : 'Keep your progress on any phone');
@@ -3419,6 +3453,231 @@ try {
 cloudCheck();
 
 sendStat({ event: 'open', level: Math.max(1, Math.min(99999, save.day)), theme }); // 📊 (anonymous; see stats.mjs)
+
+// 👋 Friends: who's on (and what they're cooking), party invites, chat. For signed-in players.
+let chatWith = null;
+let friendInvite = null; // (an invite that came mid-shift: shown once the shift is over)
+const STATUS_ICON = { home: '🟢', party: '👫', shift: '🍳' };
+function friendStatus(f) {
+  if (!f?.online) return '⚪ Offline';
+  if (f.state === 'shift') {
+    const stall = E.STALLS[f.stall];
+    return `🍳 ${stall ? stall.icon + ' ' + stall.name : 'Cooking'}${f.day ? ', day ' + f.day : ''}${f.together ? ' with friends' : ''}`;
+  }
+  return f.state === 'party' ? '👫 In a party' : '🟢 Online';
+}
+function myStatus() {
+  if (page === 'shift' && run && shift?.phase === 'running') {
+    return { state: 'shift', stall: shift.stall, ...(Number.isInteger(run.day) ? { day: run.day } : {}), together: Boolean(run.coop) };
+  }
+  return Co.current() ? { state: 'party' } : { state: 'home' };
+}
+function friendsPage() {
+  show('friends', 'Friends');
+  setText($('friendsNoteLine'), '');
+  renderFriends();
+  socialNow();
+  focusHeading($('friendsTitle'));
+}
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter(k => k !== null && k !== undefined));
+  return node;
+}
+function friendRow(name, sub, ...buttons) {
+  return el('li', {}, el('span', { className: 'who' }, el('b', { textContent: name }), sub ? el('small', { textContent: sub }) : null), ...buttons);
+}
+function btn(text, onclick, className = 'small-btn') {
+  return el('button', { type: 'button', className, textContent: text, onclick });
+}
+async function friendDo(fn, done) {
+  try {
+    const out = await fn();
+    if (done) setText($('friendsNoteLine'), typeof done === 'function' ? done(out) : done);
+  } catch (error) {
+    setText($('friendsNoteLine'), error.message);
+  }
+  socialNow();
+}
+function renderFriends() {
+  const signedIn = Boolean(Acct.current());
+  const st = Social.current();
+  $('friendsOut').hidden = signedIn;
+  $('friendsIn').hidden = !signedIn;
+  renderFriendsTile();
+  if (!signedIn || page !== 'friends') return;
+  const friends = [...(st?.friends ?? [])].sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name));
+  setText($('friendCount'), friends.length ? `(${friends.filter(f => f.online).length} on)` : '');
+  $('friendList').replaceChildren(...friends.map(f => {
+    const n = Social.unread(f.name);
+    const chat = btn('💬 Chat', () => openChat(f.name));
+    if (n) chat.append(el('b', { className: 'count-badge', textContent: String(n) }));
+    const li = friendRow(f.name, friendStatus(f), ...(Co.current() && f.online ? [btn('Invite', () => inviteFriend(f.name))] : []), chat);
+    li.classList.toggle('off', !f.online);
+    return li;
+  }));
+  $('friendNone').hidden = Boolean(friends.length) || !st;
+  $('friendAsked').hidden = !st?.asked.length;
+  $('friendAskedList').replaceChildren(...(st?.asked ?? []).map(name => friendRow(name, 'wants to be friends',
+    btn('Yes', () => friendDo(() => Social.accept(name), `You and ${name} are friends now!`)),
+    btn('No', () => friendDo(() => Social.remove(name))))));
+  $('friendSent').hidden = !st?.sent.length;
+  $('friendSentList').replaceChildren(...(st?.sent ?? []).map(name => friendRow(name, '', btn('Cancel', () => friendDo(() => Social.remove(name))))));
+  $('friendBlocked').hidden = !st?.blocked.length;
+  $('friendBlockedList').replaceChildren(...(st?.blocked ?? []).map(name => friendRow(name, '', btn('Unblock', () => friendDo(() => Social.unblock(name), `${name} is unblocked. Add them again to be friends.`)))));
+}
+function renderFriendsTile() {
+  const st = Social.current();
+  const signedIn = Boolean(Acct.current());
+  const waiting = (st?.asked.length ?? 0) + Social.unreadAll();
+  $('friendsBadge').hidden = !signedIn || !waiting;
+  setText($('friendsBadge'), String(waiting));
+  const on = st?.friends.filter(f => f.online).length ?? 0;
+  setText($('friendsNote'), !signedIn ? 'Sign in to add friends and chat'
+    : st ? (on ? `${on} friend${on === 1 ? '' : 's'} on now` : st.friends.length ? 'No friends on right now' : 'Add friends by username')
+      : 'See who’s on, invite them, chat');
+}
+async function inviteFriend(name) {
+  const room = Co.current();
+  if (!room) return;
+  try {
+    await Social.invite(name, room);
+    const msg = `Invited ${name} to your party.`;
+    if (page === 'friends') setText($('friendsNoteLine'), msg);
+    if ($('chat').open) setText($('chatNote'), msg);
+  } catch (error) {
+    if (page === 'friends') setText($('friendsNoteLine'), error.message);
+    if ($('chat').open) setText($('chatNote'), error.message);
+  }
+}
+function openChat(name) {
+  chatWith = name;
+  Social.chatting(name);
+  setText($('chatTitle'), name);
+  setText($('chatNote'), '');
+  $('chatText').value = '';
+  openDialog('chat');
+  renderChat();
+  socialNow();
+}
+function renderChat() {
+  if (!chatWith || !$('chat').open) return;
+  const st = Social.current();
+  const f = st?.friends.find(x => x.name.toLowerCase() === chatWith.toLowerCase());
+  setText($('chatStatus'), f ? friendStatus(f) : 'not your friend any more');
+  $('chatForm').hidden = !f;
+  $('chatQuick').hidden = !f;
+  $('chatInvite').hidden = !(f?.online && Co.current());
+  const log = $('chatLog');
+  const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+  const list = Social.thread(chatWith);
+  const ids = list.map(m => m.id).join();
+  if (log.dataset.ids !== ids) {
+    log.dataset.ids = ids;
+    log.replaceChildren(...(list.length ? list.map(m => el('li', { className: m.from === st?.me ? 'mine' : '', textContent: m.text }))
+      : [el('li', { className: 'empty', textContent: 'Say hi! Messages are kept for 7 days.' })]));
+    if (atEnd || list.length) log.scrollTop = log.scrollHeight;
+  }
+}
+function closeChat() {
+  chatWith = null;
+  Social.chatting(null);
+  closeDialog('chat');
+  renderFriends();
+}
+async function sendChat(text) {
+  if (!chatWith || !text.trim()) return;
+  try {
+    await Social.say(chatWith, text);
+    $('chatText').value = '';
+    setText($('chatNote'), '');
+  } catch (error) {
+    setText($('chatNote'), error.message);
+  }
+  renderChat();
+}
+for (const text of ['👋 Hi!', 'Play together?', 'Join my party!', 'Good game! 🎉', '😂', '👍']) {
+  $('chatQuick').append(btn(text, () => sendChat(text), ''));
+}
+$('chatForm').addEventListener('submit', event => {
+  event.preventDefault();
+  sendChat($('chatText').value);
+});
+$('chatClose').addEventListener('click', closeChat);
+$('chat').addEventListener('close', () => { if (chatWith) closeChat(); });
+$('chatInvite').addEventListener('click', () => chatWith && inviteFriend(chatWith));
+$('chatRemove').addEventListener('click', async () => {
+  const name = chatWith;
+  if (!name || !confirm(`Remove ${name} from your friends?`)) return;
+  await Social.remove(name).catch(() => {});
+  closeChat();
+  socialNow();
+});
+$('chatBlock').addEventListener('click', async () => {
+  const name = chatWith;
+  if (!name || !confirm(`Block ${name}? They won’t be able to message you, invite you or see when you’re on. They aren’t told.`)) return;
+  await Social.block(name).catch(() => {});
+  closeChat();
+  setText($('friendsNoteLine'), `${name} is blocked.`);
+  socialNow();
+});
+$('chatReport').addEventListener('click', async () => {
+  const name = chatWith;
+  if (!name || !confirm(`Report ${name}? A copy of your chat goes to the game’s owner to check, and ${name} is blocked.`)) return;
+  try {
+    await Social.report(name);
+    await Social.block(name);
+    closeChat();
+    setText($('friendsNoteLine'), `Thanks. ${name} is reported and blocked.`);
+  } catch (error) {
+    setText($('chatNote'), error.message);
+  }
+  socialNow();
+});
+$('friendAdd').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = $('friendName').value.trim();
+  if (!name) return;
+  friendDo(() => Social.add(name), out => {
+    $('friendName').value = '';
+    return out.state === 'friends' ? `You and ${out.name} are friends now!` : `Asked ${out.name}. You’ll be friends once they say yes.`;
+  });
+});
+$('openFriends').addEventListener('click', friendsPage);
+$('friendsBack').addEventListener('click', () => home());
+$('friendsSignIn').addEventListener('click', accountPage);
+function showFriendInvite() {
+  const i = friendInvite;
+  if (!i || page === 'shift' || document.querySelector('dialog[open]')) return;
+  friendInvite = null;
+  if (Co.current()?.code === i.code) return; // (already in it)
+  $('fInviteJoin').dataset.code = i.code;
+  setText($('fInviteText'), `${i.from} invites you to their party.`);
+  $('fInviteLeave').hidden = !Co.current();
+  openDialog('friendInvite');
+}
+$('fInviteJoin').addEventListener('click', () => {
+  closeDialog('friendInvite');
+  const code = $('fInviteJoin').dataset.code;
+  coopPage(code);
+  coopOpen(code);
+});
+$('fInviteLater').addEventListener('click', () => closeDialog('friendInvite'));
+socialNow = Social.start({
+  update() {
+    renderFriends();
+    renderChat();
+    showFriendInvite();
+  },
+  message(m) {
+    if ($('chat').open && chatWith?.toLowerCase() === m.from.toLowerCase()) return;
+    if (page !== 'shift') banner(`💬 ${m.from}: ${m.text.length > 40 ? m.text.slice(0, 40) + '…' : m.text}`);
+  },
+  invite(i) {
+    friendInvite = i;
+    if (page === 'shift') banner(`👋 ${i.from} invites you to their party: after this shift`);
+  },
+}, myStatus);
 // 👫 back in the party this phone was in (same seat): into its shift if one is on (a friend reloading mid-shift); the
 // leader's own shift was lost with the reload, so it's ended for everyone
 const party = savedParty();
