@@ -1,13 +1,16 @@
 import * as E from './engine.mjs';
 import * as C from './campaign.mjs';
 import * as Feel from './feel.mjs';
-import { INK, dimensions, drawLid, drawPiece, drawSuitcase, loadArt, setTheme } from './draw.mjs';
+import { INK, dimensions, drawCoach, drawConflicts, drawLid, drawPiece, drawSuitcase, loadArt, setTheme } from './draw.mjs';
+import { createPostcard } from './postcard.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
 const ctx = canvas.getContext('2d');
 const storageKey = 'will-it-fit-v1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const touchLift = 24;
+const snapRadius = .72;
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem(storageKey) || '{}') || {}; } catch { /* This visit still works. */ }
 const completed = {};
@@ -32,6 +35,7 @@ if (saved.completed && typeof saved.completed === 'object' && !Array.isArray(sav
   }
 }
 let muted = saved.muted === true;
+let coachDismissed = saved.coachDismissed === true;
 let campaignLevel = Number.isInteger(saved.trip) ? Math.max(0, Math.min(C.TRIPS.length - 1, saved.trip)) : 0;
 let legacyLevel = Number.isInteger(saved.level) ? Math.max(0, Math.min(E.LEVELS.length - 1, saved.level)) : 0;
 let level = campaignLevel;
@@ -50,6 +54,9 @@ let frame = null;
 let started;
 let lastPlaced = null;
 let paintFrame = null;
+let coachFrame = null;
+let coach = null;
+let postcard = null;
 let initializing = true;
 
 function persist() {
@@ -59,7 +66,7 @@ function persist() {
       placements: game.placements, moves: game.moves, hints: game.hints,
     } : null;
     localStorage.setItem(storageKey, JSON.stringify({
-      version: 2, completed, trip: campaignLevel, level: legacyLevel, muted, active,
+      version: 2, completed, trip: campaignLevel, level: legacyLevel, muted, active, coachDismissed,
     }));
   } catch { /* Storage may be disabled. */ }
 }
@@ -87,6 +94,12 @@ function chapterFor(puzzle) {
   return C.CHAPTERS.find(chapter => chapter.id === puzzle.chapter) ?? C.CHAPTERS[0];
 }
 
+function showDestination(image, chapter) {
+  const source = new URL('./destination-' + chapter.id + '.webp', import.meta.url).href;
+  if (image.src !== source) image.src = source;
+  image.alt = `Illustrated view of ${chapter.title}`;
+}
+
 function starsFor() {
   return C.rating({ ...game.puzzle, par: game.puzzle.par ?? game.puzzle.pieces.length }, game.moves, game.hints);
 }
@@ -111,7 +124,8 @@ function updatePassport() {
   $('nextDestination').textContent = nextChapter
     ? `Complete ${chapter.title} to unlock ${nextChapter.title}.`
     : 'Your last destination. Collect the final stamp, then revisit your favourite trips for three stars.';
-  $('destinationArt').className = 'destination-art ' + chapter.id;
+  showDestination($('destinationArt'), chapter);
+  showDestination($('tripScene'), chapter);
   const today = C.dailyTrip(new Date());
   const record = completed[today.id];
   $('dailyDate').textContent = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date());
@@ -122,10 +136,36 @@ function message(text) {
   $('status').textContent = text;
 }
 
+function stopCoach() {
+  cancelAnimationFrame(coachFrame);
+  coachFrame = null;
+  coach = null;
+}
+
+function dismissCoach() {
+  if (coach) coachDismissed = true;
+  stopCoach();
+}
+
+function startCoach() {
+  const piece = game.puzzle.pieces.find(item => item.kind === 'camera');
+  const solution = game.puzzle.solution.find(move => move.id === piece?.id);
+  if (!solution) return;
+  coach = { piece, solution, began: performance.now() };
+  if (!reducedMotion) {
+    const animate = () => {
+      draw();
+      coachFrame = requestAnimationFrame(animate);
+    };
+    coachFrame = requestAnimationFrame(animate);
+  }
+}
+
 function loadPuzzle(index = level, nextMode = 'campaign', date) {
   cancelAnimationFrame(frame);
   cancelAnimationFrame(paintFrame);
-  stopDragScroll();
+  clearPointer();
+  stopCoach();
   if ($('win').open) $('win').close();
   level = index;
   mode = nextMode;
@@ -144,16 +184,17 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
   document.querySelector('.game').classList.toggle('dense', game.puzzle.pieces.length > 4);
   selected = null;
   aim = null;
-  pointer = null;
   closing = 0;
   lastPlaced = null;
+  postcard = null;
   started = performance.now();
   $('trip').textContent = game.puzzle.title;
   $('story').textContent = game.puzzle.story ?? 'A little trip down memory lane. Your original packing puzzle.';
   $('tripNumber').textContent = isDaily() ? 'DAILY DEPARTURE' : mode === 'legacy' ? `ORIGINAL BAG ${level + 1}` : `TRIP ${String(level + 1).padStart(2, '0')}`;
   $('tripTag').textContent = chapterFor(game.puzzle).place;
-  message(level === 0 && mode === 'campaign'
-    ? 'Pick up the camera. Drag it inside. There’s room for more.'
+  if (level === 0 && mode === 'campaign' && !coachDismissed && !completed[puzzle.id]) startCoach();
+  message(coach
+    ? 'Drag the camera to the outlined space, or tap the camera and then the space.'
     : mode === 'campaign' && level === 1 ? 'A tall bottle. A shallow case. Give it a turn.'
     : 'Start with the big things. The little spaces come later.');
   refresh();
@@ -163,17 +204,21 @@ function loadPuzzle(index = level, nextMode = 'campaign', date) {
 
 function refresh() {
   const packed = Object.keys(game.placements).length;
+  const complete = E.isComplete(game);
   $('count').textContent = `${packed} / ${game.puzzle.pieces.length} packed`;
   $('packedSummary').textContent = `${packed} / ${game.puzzle.pieces.length} packed`;
   $('moves').textContent = game.moves + (game.moves === 1 ? ' move' : ' moves');
   const rating = starsFor();
   $('ratingPreview').textContent = '★'.repeat(rating) + '☆'.repeat(3 - rating);
   $('ratingPreview').setAttribute('aria-label', rating + ' stars still possible');
-  $('close').classList.toggle('ready', E.isComplete(game));
+  const zip = $('close');
+  zip.firstElementChild.textContent = complete ? 'Zip it up' : 'Pack your bag';
+  zip.classList.toggle('ready', complete && !closing);
+  zip.disabled = !complete || closing > 0;
   $('undo').disabled = game.history.length === 0 || closing > 0;
   $('rotate').disabled = !selected || closing > 0;
   $('unpack').disabled = !selected || !game.placements[selected.id] || closing > 0;
-  $('hint').disabled = E.isComplete(game) || closing > 0;
+  $('hint').disabled = complete || closing > 0;
   $('reset').disabled = (packed === 0 && game.moves === 0 && game.hints === 0) || closing > 0;
   const zipping = closing > 0 && closing < 1;
   $('levels').disabled = zipping;
@@ -241,7 +286,7 @@ function resize() {
   const { cols, rows, pieces } = game.puzzle;
   const trayRows = pieces.length > 4 ? 2 : 1;
   const trayReserve = trayRows === 1 ? 130 : 108;
-  const cell = Math.floor(Math.min(86, (width - 44) / cols, (height - 68 - trayRows * trayReserve) / rows));
+  const cell = Math.max(32, Math.floor(Math.min(86, (width - 44) / cols, (height - 68 - trayRows * trayReserve) / rows)));
   const boardWidth = cols * cell;
   const boardHeight = rows * cell;
   const board = { x: (width - boardWidth) / 2, y: 40, cell, width: boardWidth, height: boardHeight };
@@ -257,6 +302,7 @@ function resize() {
     const scale = Math.min(cell * .72, (slotWidth - 18) / size.cols, (slotHeight - 25) / size.rows);
     return {
       id: piece.id, cell: scale, rotation, width: slotWidth,
+      w: size.cols * scale, h: size.rows * scale,
       x: (index % trayColumns) * slotWidth + (slotWidth - size.cols * scale) / 2,
       y: trayTop + trayOffset + Math.floor(index / trayColumns) * slotHeight
         + (slotHeight - 28 - size.rows * scale) / 2,
@@ -265,7 +311,8 @@ function resize() {
     };
   });
   layout = { width, height, board, trayTop, slots };
-  draw();
+  if (pointer?.moved && pointer.id) updateDrag(position(pointer));
+  else draw();
 }
 
 function draw() {
@@ -277,7 +324,7 @@ function draw() {
     const placement = game.placements[piece.id];
     if (placement && !(pointer?.moved && pointer.id === piece.id)) {
       drawPiece(ctx, piece, placement.rotation, board.x + placement.x * board.cell,
-        board.y + placement.y * board.cell, board.cell, { selected: selected?.id === piece.id });
+        board.y + placement.y * board.cell, board.cell, { selected: selected?.id === piece.id, surface: 'bag' });
     }
   }
   ctx.fillStyle = '#8d9b8b';
@@ -289,7 +336,7 @@ function draw() {
     const packed = Boolean(game.placements[slot.id]);
     if (!packed) {
       if (!(pointer?.moved && pointer.id === piece.id)) {
-        drawPiece(ctx, piece, slot.rotation, slot.x, slot.y, slot.cell, { selected: selected?.id === piece.id });
+        drawPiece(ctx, piece, slot.rotation, slot.x, slot.y, slot.cell, { selected: selected?.id === piece.id, surface: 'tray' });
       }
       ctx.fillStyle = INK;
     } else {
@@ -303,7 +350,8 @@ function draw() {
       ctx.textAlign = 'center';
       ctx.fillText('✓', slot.labelX, slot.y + slot.cell * .7 + 5);
     }
-    ctx.font = '500 13px "DM Sans", system-ui';
+    if (selected?.id === piece.id) ctx.fillStyle = '#174b49';
+    ctx.font = selected?.id === piece.id ? '700 14px "DM Sans", system-ui' : '500 13px "DM Sans", system-ui';
     ctx.textAlign = 'center';
     const shortNames = {
       shoe: 'Trainers', book: 'Book', camera: 'Camera', headphones: 'Headphones',
@@ -311,18 +359,25 @@ function draw() {
     };
     ctx.fillText(shortNames[piece.kind] ?? piece.name, slot.labelX, slot.labelY, slot.width - 7);
   }
+  if (coach) {
+    const slot = slots.find(item => item.id === coach.piece.id);
+    const phase = reducedMotion ? .5 : (performance.now() - coach.began) / 1800 % 1;
+    drawCoach(ctx, board, coach.piece, coach.solution, slot, phase);
+  }
+  let conflicts = [];
   if (selected && aim && !closing) {
     const piece = game.puzzle.pieces.find(item => item.id === selected.id);
-    const valid = E.canPlace(game, piece.id, aim.x, aim.y, selected.rotation);
+    conflicts = conflictingCells(piece, selected.rotation, aim);
     drawPiece(ctx, piece, selected.rotation, board.x + aim.x * board.cell,
       board.y + aim.y * board.cell, board.cell,
-      { alpha: .75, shadow: false, ghost: true, invalid: !valid });
+      { alpha: pointer?.moved ? .6 : .8, shadow: false, ghost: true, surface: 'bag' });
   }
-  if (pointer?.moved && !aim && selected) {
+  if (pointer?.moved && pointer.id && selected) {
     const piece = game.puzzle.pieces.find(item => item.id === selected.id);
-    drawPiece(ctx, piece, selected.rotation, pointer.x - pointer.offsetX,
-      pointer.y - pointer.offsetY, board.cell, { alpha: .92, lifted: true });
+    drawPiece(ctx, piece, selected.rotation, pointer.heldX,
+      pointer.heldY, board.cell, { lifted: true, surface: 'tray' });
   }
+  if (conflicts.length) drawConflicts(ctx, board, conflicts);
   if (lastPlaced && !reducedMotion && !closing) {
     const elapsed = (performance.now() - lastPlaced.at) / 330;
     const placement = game.placements[lastPlaced.id];
@@ -369,14 +424,17 @@ function draw() {
   }
 }
 
-function select(id) {
+function select(id, fromPointer = false) {
+  clearPointer();
+  const example = fromPointer && coach?.piece.id === id ? coach.solution : null;
+  dismissCoach();
   const placement = game.placements[id];
   const rotation = selected?.id === id ? selected.rotation : placement?.rotation ?? 0;
   selected = { id, rotation };
   sound('pick');
-  aim = null;
+  aim = example ? { x: example.x, y: example.y } : null;
   const piece = game.puzzle.pieces.find(item => item.id === id);
-  message(`${piece.name} selected. Rotate it, then choose a space.`);
+  message(`${piece.name} selected. Choose a space, or rotate it for a different fit.`);
   refresh();
 }
 
@@ -397,18 +455,79 @@ function stopDragScroll() {
   scrollFrame = null;
 }
 
+function clearPointer() {
+  const id = pointer?.pointerId;
+  pointer = null;
+  stopDragScroll();
+  if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+}
+
+function startPointer(event, options) {
+  pointer = {
+    pointerId: event.pointerId,
+    startX: event.clientX, startY: event.clientY,
+    clientX: event.clientX, clientY: event.clientY,
+    moved: false,
+    ...options,
+  };
+  canvas.setPointerCapture(event.pointerId);
+}
+
+function conflictingCells(piece, rotation, target) {
+  const { cols, rows, blocked, pieces } = game.puzzle;
+  const occupied = new Set(blocked.map(([x, y]) => `${x},${y}`));
+  for (const other of pieces) {
+    const placement = game.placements[other.id];
+    if (!placement || other.id === piece.id) continue;
+    for (const [x, y] of E.cellsFor(other, placement.rotation)) {
+      occupied.add(`${placement.x + x},${placement.y + y}`);
+    }
+  }
+  return E.cellsFor(piece, rotation)
+    .map(([x, y]) => [target.x + x, target.y + y])
+    .filter(([x, y]) => x < 0 || y < 0 || x >= cols || y >= rows || occupied.has(`${x},${y}`));
+}
+
+function closestAim(naturalX, naturalY) {
+  const rounded = { x: Math.round(naturalX), y: Math.round(naturalY) };
+  const { id, rotation } = selected;
+  if (E.canPlace(game, id, rounded.x, rounded.y, rotation)) return rounded;
+  let closest = rounded;
+  let distance = Infinity;
+  for (let y = Math.floor(naturalY); y <= Math.ceil(naturalY); y++) {
+    for (let x = Math.floor(naturalX); x <= Math.ceil(naturalX); x++) {
+      const gap = Math.hypot(naturalX - x, naturalY - y);
+      if (gap <= snapRadius && gap < distance && E.canPlace(game, id, x, y, rotation)) {
+        closest = { x, y };
+        distance = gap;
+      }
+    }
+  }
+  return closest;
+}
+
+function overTray({ x, y }) {
+  return x >= 0 && x <= layout.width && y >= layout.trayTop - 18 && y <= layout.height;
+}
+
 function updateDrag(point) {
-  pointer.x = point.x;
-  pointer.y = point.y;
   const { board } = layout;
-  const x = Math.round((point.x - pointer.offsetX - board.x) / board.cell);
-  const y = Math.round((point.y - pointer.offsetY - board.y) / board.cell);
-  aim = point.y < layout.trayTop - 18 ? { x, y } : null;
+  const piece = game.puzzle.pieces.find(item => item.id === pointer.id);
+  const shape = dimensions(piece, selected.rotation);
+  const width = shape.cols * board.cell;
+  const height = shape.rows * board.cell;
+  pointer.heldX = point.x - pointer.gripX * width;
+  pointer.heldY = point.y - pointer.gripY * height - pointer.lift;
+  const x = (pointer.heldX - board.x) / board.cell;
+  const y = (pointer.heldY - board.y) / board.cell;
+  const nearBoard = x + shape.cols >= -.5 && y + shape.rows >= -.5 &&
+    x <= game.puzzle.cols + .5 && y <= game.puzzle.rows + .5;
+  aim = nearBoard && !overTray(point) ? closestAim(x, y) : null;
   draw();
 }
 
 function autoScrollDrag() {
-  if (!pointer?.moved || pointer.panning) {
+  if (!pointer?.moved || !pointer.id) {
     stopDragScroll();
     return;
   }
@@ -418,7 +537,7 @@ function autoScrollDrag() {
   else if (pointer.clientY > innerHeight - edge) amount = 8;
   if (amount) {
     window.scrollBy(0, amount);
-    updateDrag(position({ clientX: pointer.clientX, clientY: pointer.clientY }));
+    updateDrag(position(pointer));
   }
   scrollFrame = requestAnimationFrame(autoScrollDrag);
 }
@@ -434,10 +553,8 @@ function hitItem(point) {
   }
   for (const slot of layout.slots) {
     if (game.placements[slot.id]) continue;
-    const piece = game.puzzle.pieces.find(item => item.id === slot.id);
-    const size = dimensions(piece, slot.rotation);
-    if (point.x >= slot.x - 6 && point.x <= slot.x + size.cols * slot.cell + 6 &&
-        point.y >= slot.y - 5 && point.y <= slot.y + size.rows * slot.cell + 14) return piece.id;
+    if (point.x >= slot.x - 6 && point.x <= slot.x + slot.w + 6 &&
+        point.y >= slot.y - 5 && point.y <= slot.y + slot.h + 14) return slot.id;
   }
   return null;
 }
@@ -451,17 +568,18 @@ function placeSelected(target) {
     draw();
     return false;
   }
+  clearPointer();
   lastPlaced = { id, at: performance.now() };
   selected = null;
   aim = null;
   sound('place');
-  message(E.isComplete(game) ? 'Everything’s in. The lid is the moment of truth.' : 'Nice fit. What goes in next?');
+  message(E.isComplete(game) ? 'Everything fits. Zip up to collect your stamp.' : 'Nice fit. What goes in next?');
   refresh();
   if (!reducedMotion) {
     cancelAnimationFrame(paintFrame);
     const animate = () => {
       draw();
-      if (performance.now() - lastPlaced.at < 350) paintFrame = requestAnimationFrame(animate);
+      if (lastPlaced && performance.now() - lastPlaced.at < 350) paintFrame = requestAnimationFrame(animate);
     };
     paintFrame = requestAnimationFrame(animate);
   }
@@ -469,87 +587,97 @@ function placeSelected(target) {
 }
 
 canvas.addEventListener('pointerdown', event => {
-  if (closing || event.button !== 0 || !event.isPrimary) return;
+  if (closing || pointer || event.button !== 0 || !event.isPrimary) return;
   const point = position(event);
   const id = hitItem(point);
   const grid = boardPoint(point);
   const selectedPiece = selected && game.puzzle.pieces.find(piece => piece.id === selected.id);
   if (selectedPiece && aim && grid && E.canPlace(game, selected.id, aim.x, aim.y, selected.rotation) &&
       E.cellsFor(selectedPiece, selected.rotation).some(([x, y]) => x + aim.x === grid.x && y + aim.y === grid.y)) {
-    placeSelected(aim);
+    startPointer(event, { target: aim });
     return;
   }
   if (selected && grid && id !== selected.id &&
       E.canPlace(game, selected.id, grid.x, grid.y, selected.rotation)) {
-    placeSelected(grid);
+    startPointer(event, { target: grid });
     return;
   }
   const existing = id ? game.placements[id] : null;
   if (id && selected?.id === id && existing && selected.rotation !== existing.rotation && aim) {
-    placeSelected(aim);
+    startPointer(event, { target: aim });
     return;
   }
   if (!id) {
-    if (selected) {
-      aim = boardPoint(point);
-      placeSelected(aim);
-    } else if (document.documentElement.scrollHeight > innerHeight) {
-      pointer = { pointerId: event.pointerId, panning: true, clientY: event.clientY };
-      canvas.setPointerCapture(event.pointerId);
-    }
+    if (selected && grid) startPointer(event, { target: grid });
+    else if (document.documentElement.scrollHeight > innerHeight) startPointer(event, { panning: true });
     return;
   }
-  select(id);
+  const slot = layout.slots.find(item => item.id === id);
+  select(id, true);
   const piece = game.puzzle.pieces.find(item => item.id === id);
   const placement = game.placements[id];
   const { board } = layout;
-  const shape = dimensions(piece, selected.rotation);
-  const offsetX = placement ? point.x - board.x - placement.x * board.cell : shape.cols * board.cell / 2;
-  const offsetY = placement ? point.y - board.y - placement.y * board.cell : shape.rows * board.cell / 2;
-  pointer = { id, pointerId: event.pointerId, startX: point.x, startY: point.y,
-    x: point.x, y: point.y, clientX: event.clientX, clientY: event.clientY,
-    offsetX, offsetY, moved: false };
-  canvas.setPointerCapture(event.pointerId);
+  const shape = dimensions(piece, placement?.rotation ?? slot.rotation);
+  const grip = value => Math.max(0, Math.min(1, value));
+  const x = placement ? board.x + placement.x * board.cell : slot.x;
+  const y = placement ? board.y + placement.y * board.cell : slot.y;
+  const scale = placement ? board.cell : slot.cell;
+  startPointer(event, {
+    id,
+    gripX: grip((point.x - x) / (shape.cols * scale)),
+    gripY: grip((point.y - y) / (shape.rows * scale)),
+    lift: event.pointerType === 'touch' ? touchLift : 0,
+  });
 });
 
 canvas.addEventListener('pointermove', event => {
   if (!pointer || pointer.pointerId !== event.pointerId) return;
-  if (pointer.panning) {
+  pointer.moved ||= Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) > 7;
+  if (pointer.panning || (pointer.target && pointer.moved)) {
     window.scrollBy(0, pointer.clientY - event.clientY);
     pointer.clientY = event.clientY;
     return;
   }
-  const point = position(event);
-  pointer.moved ||= Math.hypot(point.x - pointer.startX, point.y - pointer.startY) > 7;
   pointer.clientX = event.clientX;
   pointer.clientY = event.clientY;
-  if (pointer.moved) {
-    updateDrag(point);
+  if (pointer.moved && pointer.id) {
+    updateDrag(position(event));
     if (scrollFrame === null) scrollFrame = requestAnimationFrame(autoScrollDrag);
   }
 });
 
 canvas.addEventListener('pointerup', event => {
   if (!pointer || pointer.pointerId !== event.pointerId) return;
-  if (pointer.moved) {
-    if (aim) placeSelected(aim);
-    else if (position(event).y >= layout.trayTop - 18 && E.remove(game, pointer.id)) {
+  const { id, moved, target } = pointer;
+  const point = position(event);
+  if (moved && id) updateDrag(point);
+  clearPointer();
+  if (target && !moved) {
+    aim = target;
+    placeSelected(target);
+  } else if (id && moved) {
+    if (aim) {
+      const previous = game.placements[id];
+      if (previous && previous.x === aim.x && previous.y === aim.y && previous.rotation === selected.rotation) aim = null;
+      else placeSelected(aim);
+    } else if (overTray(point) && E.remove(game, id)) {
       selected = null;
       message('Back in the pile. Try a new arrangement.');
       refresh();
     }
   }
-  pointer = null;
-  stopDragScroll();
   draw();
 });
 
-canvas.addEventListener('pointercancel', () => {
-  pointer = null;
-  aim = null;
-  stopDragScroll();
+function cancelPointer(event) {
+  if (!pointer || pointer.pointerId !== event.pointerId) return;
+  if (pointer.id && pointer.moved) aim = null;
+  clearPointer();
   draw();
-});
+}
+
+canvas.addEventListener('pointercancel', cancelPointer);
+canvas.addEventListener('lostpointercapture', cancelPointer);
 
 function rotate() {
   if (!selected || closing) return;
@@ -565,10 +693,17 @@ function rotate() {
 canvas.addEventListener('keydown', event => {
   if (closing) return;
   if (event.key.toLowerCase() === 'r') { event.preventDefault(); rotate(); return; }
-  if (event.key === 'Escape') { selected = null; aim = null; refresh(); return; }
+  if (event.key === 'Escape') {
+    clearPointer();
+    selected = null;
+    aim = null;
+    refresh();
+    return;
+  }
   if (!selected) return;
   if (event.key === 'Backspace' || event.key === 'Delete') {
     event.preventDefault();
+    clearPointer();
     E.remove(game, selected.id);
     selected = null;
     aim = null;
@@ -594,6 +729,7 @@ canvas.addEventListener('keydown', event => {
 $('rotate').addEventListener('click', rotate);
 $('unpack').addEventListener('click', () => {
   if (!selected || !E.remove(game, selected.id)) return;
+  clearPointer();
   selected = null;
   aim = null;
   sound('pick');
@@ -601,6 +737,7 @@ $('unpack').addEventListener('click', () => {
   refresh();
 });
 $('undo').addEventListener('click', () => {
+  clearPointer();
   E.undo(game);
   selected = null;
   aim = null;
@@ -608,6 +745,7 @@ $('undo').addEventListener('click', () => {
   refresh();
 });
 $('reset').addEventListener('click', () => {
+  clearPointer();
   E.reset(game);
   selected = null;
   aim = null;
@@ -620,6 +758,8 @@ $('hint').addEventListener('click', () => {
     message('This arrangement needs a rethink. Undo or move a packed item.');
     return;
   }
+  clearPointer();
+  dismissCoach();
   selected = { id: next.id, rotation: next.rotation };
   aim = { x: next.x, y: next.y };
   const piece = game.puzzle.pieces.find(item => item.id === next.id);
@@ -651,11 +791,17 @@ function celebrate() {
   $('winDetail').textContent = `${game.puzzle.pieces.length} essentials. ${game.moves} moves. ${game.hints ? game.hints + ' helping hand' + (game.hints === 1 ? '.' : 's.') : 'All you.'}`;
   $('winStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('winStars').setAttribute('aria-label', stars + ' out of 3 stars');
+  $('winLocation').textContent = mode === 'legacy' ? 'Original bags' : chapter.title;
+  showDestination($('winScene'), chapter);
+  const nextTrip = isDaily() ? C.TRIPS[campaignLevel] : currentLevels()[level + 1];
+  $('winNextDestination').textContent = nextTrip
+    ? mode === 'legacy' ? nextTrip.title : `${nextTrip.title} · ${chapterFor(nextTrip).title}`
+    : 'Your passport';
   $('winStamp').textContent = chapter.stamp + '\n' + (isDaily() ? 'DAILY' : 'PACKED');
-  $('winReward').textContent = chapterDone ? `${chapter.title} complete. Your next destination is waiting.`
+  $('winReward').textContent = chapterDone ? `${chapter.title} complete.`
     : isDaily() ? 'Your daily passport stamp is yours.'
     : mode === 'legacy' ? 'Your original bag record is saved.'
-    : `Passport stamped. Trip ${Math.min(level + 2, C.TRIPS.length)} is ready when you are.`;
+    : 'Passport stamped.';
   if (mode === 'campaign' && C.TRIPS.every(puzzle => completed[puzzle.id])) {
     $('winReward').textContent = 'All thirty trips packed. Go back for those perfect three-star fits.';
   } else if (mode === 'campaign' && level === C.TRIPS.length - 1) {
@@ -670,16 +816,25 @@ function celebrate() {
 }
 
 $('close').addEventListener('click', () => {
-  if (closing) return;
-  if (!E.isComplete(game)) {
-    const left = game.puzzle.pieces.length - Object.keys(game.placements).length;
-    message(`The lid can wait. ${left} thing${left === 1 ? '' : 's'} still to pack.`);
-    sound('wrong');
-    return;
-  }
-  recordCompletion();
+  if (closing || !E.isComplete(game)) return;
+  const stars = recordCompletion();
+  clearPointer();
   selected = null;
   aim = null;
+  cancelAnimationFrame(paintFrame);
+  paintFrame = null;
+  lastPlaced = null;
+  const result = { image: null };
+  postcard = result;
+  if (navigator.share && navigator.canShare) {
+    draw();
+    createPostcard({
+      puzzle: game.puzzle, placements: game.placements, chapter: chapterFor(game.puzzle), title: game.puzzle.title,
+      stars, moves: game.moves, url: challengeUrl(),
+    }).then(image => {
+      if (postcard === result) result.image = image;
+    }).catch(() => { /* A text challenge is still available. */ });
+  }
   closing = .001;
   Feel.unlock();
   sound('close');
@@ -724,23 +879,27 @@ function openPassport(nextMode = 'campaign') {
     heading.textContent = chapter.title;
     const section = document.createElement('div');
     section.className = 'trip-grid';
+    let lockedCount = 0;
     levels.forEach((puzzle, index) => {
       if (pickerMode !== 'legacy' && puzzle.chapter !== chapter.id) return;
       const record = completed[puzzle.id];
       const locked = pickerMode !== 'legacy' && index > unlocked && !record;
+      if (locked) lockedCount++;
       const button = document.createElement('button');
       button.type = 'button';
       const number = document.createElement('b');
       number.textContent = String(index + 1).padStart(2, '0');
       const label = document.createElement('small');
-      label.textContent = locked ? 'Pack earlier trips' : puzzle.title;
+      label.textContent = puzzle.title;
       const stars = document.createElement('span');
       const score = record ? record.stars ?? 1 : 0;
-      stars.textContent = '★'.repeat(score) + '☆'.repeat(3 - score);
+      stars.textContent = locked ? '🔒' : '★'.repeat(score) + '☆'.repeat(3 - score);
+      stars.setAttribute('aria-hidden', 'true');
       button.append(number, label, stars);
       button.disabled = locked;
       button.classList.toggle('complete', Boolean(record));
       button.classList.toggle('current', !record && !locked);
+      button.classList.toggle('locked', locked);
       button.setAttribute('aria-label', `Trip ${index + 1}, ${puzzle.title}. ${locked ? 'Locked' : score + ' stars'}`);
       button.addEventListener('click', () => {
         $('levelPicker').close();
@@ -748,7 +907,22 @@ function openPassport(nextMode = 'campaign') {
       });
       section.append(button);
     });
-    grid.append(heading, section);
+    grid.append(heading);
+    if (pickerMode !== 'legacy') {
+      const panorama = document.createElement('img');
+      panorama.className = 'chapter-panorama';
+      panorama.loading = 'lazy';
+      panorama.decoding = 'async';
+      showDestination(panorama, chapter);
+      grid.append(panorama);
+    }
+    if (lockedCount) {
+      const note = document.createElement('p');
+      note.className = 'chapter-unlock';
+      note.textContent = 'Pack the earlier trips to unlock more departures.';
+      grid.append(note);
+    }
+    grid.append(section);
   }
   const done = levels.filter(puzzle => completed[puzzle.id]).length;
   $('passportSummary').textContent = `${done} of ${levels.length} trips stamped.`;
@@ -774,30 +948,64 @@ function updateSound() {
   $('sound').setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
 }
 
-$('share').addEventListener('click', async () => {
+function challengeUrl() {
   const url = new URL(location.href);
   const params = isDaily() ? { daily: game.puzzle.id }
     : mode === 'legacy' ? { bag: String(level + 1) } : { trip: String(level + 1) };
   url.search = new URLSearchParams(params).toString();
   url.hash = '';
+  return url.href;
+}
+
+$('share').addEventListener('click', async () => {
+  const result = postcard;
+  const isCurrentResult = () => postcard === result && $('win').open;
+  const url = challengeUrl();
   const text = `Will It Fit? ${'★'.repeat(starsFor())}\n${game.puzzle.title}\n${game.puzzle.pieces.length} essentials, ${game.moves} moves${game.hints ? '' : ', no hints'}. Can you make it fit?`;
-  try {
-    if (navigator.share) await navigator.share({ title: 'Will It Fit?', text, url: url.href });
-    else {
-      await navigator.clipboard.writeText(text + '\n' + url.href);
-      $('shareStatus').textContent = 'Challenge copied. Send it to your favourite overpacker.';
+  const payload = { title: 'Will It Fit?', text, url };
+  $('shareStatus').textContent = '';
+  if (result?.image && navigator.share && navigator.canShare) {
+    try {
+      const files = [new File([result.image], 'will-it-fit-postcard.png', { type: 'image/png' })];
+      if (navigator.canShare({ files })) {
+        await navigator.share({ ...payload, files });
+        return;
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return;
     }
-  } catch (error) {
-    if (error.name !== 'AbortError') $('shareStatus').textContent = 'Share this page to challenge a friend.';
+  }
+  if (navigator.share && isCurrentResult()) {
+    try {
+      await navigator.share(payload);
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  if (!isCurrentResult()) return;
+  try {
+    await navigator.clipboard.writeText(text + '\n' + url);
+    if (isCurrentResult()) $('shareStatus').textContent = 'Challenge copied with the trip link.';
+  } catch {
+    if (isCurrentResult()) $('shareStatus').textContent = 'Copy this page’s address to share the trip.';
   }
 });
 
 window.addEventListener('resize', resize);
 $('win').addEventListener('cancel', () => {
+  postcard = null;
   closing = 0;
   refresh();
 });
 const params = new URLSearchParams(location.search);
+const explicitPuzzle = params.has('trip') || params.has('bag') || params.has('daily');
+function nextUnfinishedTrip() {
+  const next = C.nextTripIndex(completed);
+  return next < 0 ? campaignLevel : next;
+}
+
+if (!explicitPuzzle && !saved.active) level = nextUnfinishedTrip();
 if (/^([1-9]|[12][0-9]|30)$/.test(params.get('trip') ?? '')) {
   level = Number(params.get('trip')) - 1;
 } else if (/^([1-9]|1[0-2])$/.test(params.get('bag') ?? '')) {
@@ -816,7 +1024,6 @@ if (dailyId) {
 }
 updateSound();
 loadPuzzle(level, mode, sharedDate);
-const explicitPuzzle = params.has('trip') || params.has('bag') || params.has('daily');
 if (saved.active && (!explicitPuzzle || saved.active.id === game.puzzle.id)) {
   const active = saved.active;
   try {
@@ -839,9 +1046,12 @@ if (saved.active && (!explicitPuzzle || saved.active.id === game.puzzle.id)) {
     restored.hints = active.hints;
     restored.history = [];
     game = restored;
-    message('Your bag is just where you left it.');
+    if (restored.moves || restored.hints) dismissCoach();
+    if (!coach) message('Your bag is just where you left it.');
     refresh();
-  } catch { /* A damaged local session starts a fresh valid puzzle. */ }
+  } catch {
+    if (!explicitPuzzle) loadPuzzle(nextUnfinishedTrip());
+  }
 }
 initializing = false;
 syncPuzzleUrl();
