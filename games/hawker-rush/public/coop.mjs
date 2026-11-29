@@ -7,6 +7,9 @@
 import { arcadeServer } from './competition.mjs';
 
 const path = '/ai/arcade/hawker-rush/room/';
+// 👫 what this game can do in a party (2: leads when the leader leaves or goes quiet, heartbeats, rejoins its seat).
+// The server lets only the newest level into parties, so everyone plays on the same version.
+const PARTY = 2;
 let room = null; // { code, token, seat, players, state, after }
 let listening = 0;
 let queue = []; // (messages to go over HTTP, in order: each { id, msg })
@@ -62,12 +65,12 @@ function fresh(data) {
 
 /** Open a stall: you're the host (seat 0). */
 export async function create(name) {
-  return fresh(await call('create', { name, party: true })); // (party: this game can lead the party if the leader leaves)
+  return fresh(await call('create', { name, party: PARTY })); // (party: this game's level; the server wants the newest)
 }
 
 /** Join a friend's stall with its code. */
 export async function join(code, name) {
-  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name, party: true }));
+  return fresh(await call('join', { code: String(code).trim().toUpperCase(), name, party: PARTY }));
 }
 
 /** 👫 Back in a party this phone was in (after a reload or reopening the game): the same seat, if it's still there.
@@ -166,7 +169,8 @@ function dropSocket() {
 async function openSocket(on, id) {
   const server = await arcadeServer().catch(() => null);
   if (!server || !room || typeof WebSocket === 'undefined') return false;
-  const url = server.replace(/^http/, 'ws') + path + `ws?code=${encodeURIComponent(room.code)}&token=${encodeURIComponent(room.token)}&after=${room.after}`;
+  // (hb: this phone sends a heartbeat every 5 s, so the party knows it's here: and knows when it's gone)
+  const url = server.replace(/^http/, 'ws') + path + `ws?code=${encodeURIComponent(room.code)}&token=${encodeURIComponent(room.token)}&after=${room.after}&hb=1`;
   return new Promise(resolve => {
     let ws;
     try {
@@ -184,6 +188,7 @@ async function openSocket(on, id) {
         return;
       }
       socket = ws;
+      ws.beat = setInterval(() => { if (ws.readyState === 1 && !document.hidden) ws.send('{"ping":1}'); }, 5000);
       resolve(true);
     };
     ws.onmessage = event => {
@@ -214,6 +219,7 @@ async function openSocket(on, id) {
     };
     ws.onclose = () => {
       clearTimeout(timer);
+      clearInterval(ws.beat);
       if (ws === socket) dropSocket();
       resolve(false);
     };

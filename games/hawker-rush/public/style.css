@@ -1247,3 +1247,5 @@ body.in-shift .hud-sub { display: none; }
 .party-text { flex: 1; min-width: 0; display: grid; line-height: 1.2; }
 .party-text small { color: var(--muted); font-size: .74rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .party-bar .small-btn { flex: none; }
+
+.coop-players li.away { opacity: .5; filter: grayscale(.6); }
