@@ -1231,8 +1231,45 @@ function hairOf(L) {
 }
 
 /** A customer (head and shoulders), with a mood: 'happy' | 'ok' | 'cross' | 'angry' | 'eating'. */
-export function person(who, mood = 'ok') {
-  const L = LOOKS[who] ?? LOOKS.student;
+// 👕 A cook's outfit (the shop): a hat (instead of a cap or sun hat of their own), an apron or jacket, and an extra.
+const HATS = {
+  chefHat: '<g><path d="M18 22 Q12 6 26 6 Q30 -2 40 2 Q50 -2 54 6 Q68 6 62 22 Z" fill="#ffffff" stroke="#c9c2b4" stroke-width="2"/><rect x="18" y="18" width="44" height="9" rx="3" fill="#f4f1ea" stroke="#c9c2b4" stroke-width="2"/><path d="M30 8 q4 -3 8 -1" stroke="#e8e2d4" stroke-width="2" fill="none"/></g>',
+  redCap: '<g><path d="M14 30 Q14 10 40 10 Q66 10 66 30 Z" fill="#e33b3b" stroke="#a81f1f" stroke-width="2"/><path d="M40 30 Q60 26 76 32 Q60 36 40 33 Z" fill="#c42a2a" stroke="#a81f1f" stroke-width="1.6"/><circle cx="40" cy="11" r="2.4" fill="#a81f1f"/></g>',
+  headband: '<g><path d="M13 30 Q40 18 67 30 L67 36 Q40 24 13 36 Z" fill="#e33b3b" stroke="#a81f1f" stroke-width="1.4"/><path d="M66 32 l9 -4 l-2 7 Z M66 33 l8 6 l-9 1 Z" fill="#e33b3b" stroke="#a81f1f" stroke-width="1.2"/></g>',
+  strawHat: '<g><ellipse cx="40" cy="24" rx="36" ry="8" fill="#e8c46a" stroke="#a88430" stroke-width="2"/><path d="M22 24 Q24 4 40 4 Q56 4 58 24 Z" fill="#f0d07a" stroke="#a88430" stroke-width="2"/><rect x="22" y="18" width="36" height="5" fill="#d9483a"/><path d="M10 24 h60" stroke="#c9a450" stroke-width="1" opacity=".6"/></g>',
+  paperHat: '<g><path d="M14 28 L20 10 L60 10 L66 28 Z" fill="#ffffff" stroke="#b9c0c8" stroke-width="2"/><path d="M16 22 h48" stroke="#3a8fd8" stroke-width="3"/><path d="M24 14 h32" stroke="#e8eef4" stroke-width="2"/></g>',
+  partyHat: '<g><path d="M28 18 L40 -6 L52 18 Z" fill="#ff7aa8" stroke="#c94a7a" stroke-width="2"/><path d="M33 8 l12 4 M30 14 l18 3" stroke="#ffd23f" stroke-width="2.4"/><circle cx="40" cy="-6" r="4" fill="#ffd23f" stroke="#c99400" stroke-width="1.2"/></g>',
+};
+const APRONS = {
+  redApron: { fill: '#e33b3b', ink: '#a81f1f' },
+  stripeApron: { fill: '#3a8fd8', ink: '#1f5f9a', stripes: '#ffffff' },
+  floralApron: { fill: '#ff8fb8', ink: '#c94a7a', dots: ['#ffd23f', '#ffffff'] },
+  batikApron: { fill: '#7a4a2a', ink: '#4a2a12', batik: true },
+};
+function apronOf(id) {
+  if (id === 'chefJacket') return '<g><path d="M16 100 Q16 78 40 76 Q64 78 64 100 Z" fill="#ffffff" stroke="#c9c2b4" stroke-width="2"/><path d="M36 78 L40 100 M44 78 L40 100" stroke="#c9c2b4" stroke-width="1.4"/>' +
+    [84, 92].map(y => `<circle cx="34" cy="${y}" r="1.8" fill="#8a939c"/><circle cx="46" cy="${y}" r="1.8" fill="#8a939c"/>`).join('') + '</g>';
+  if (id === 'singlet') return '<g><path d="M22 100 Q22 84 28 78 L32 78 Q40 88 48 78 L52 78 Q58 84 58 100 Z" fill="#ffffff" stroke="#d6d0c4" stroke-width="2"/></g>';
+  const a = APRONS[id];
+  if (!a) return '';
+  let body = `<path d="M30 84 L50 84 L54 100 L26 100 Z" fill="${a.fill}" stroke="${a.ink}" stroke-width="1.6"/>` +
+    `<path d="M30 84 L33 77 M50 84 L47 77" stroke="${a.ink}" stroke-width="2"/><rect x="35" y="90" width="10" height="6" rx="1.5" fill="none" stroke="${a.ink}" stroke-width="1.2"/>`;
+  if (a.stripes) body += [33, 40, 47].map(x => `<path d="M${x} 85 L${x + (x - 40) * .15} 99" stroke="${a.stripes}" stroke-width="1.6"/>`).join('');
+  if (a.dots) body += [[33, 88], [46, 87], [38, 95], [49, 96], [30, 97]].map(([x, y], k) => `<circle cx="${x}" cy="${y}" r="1.7" fill="${a.dots[k % 2]}"/>`).join('');
+  if (a.batik) body += '<path d="M29 89 q3 -3 6 0 t6 0 t6 0 t6 0 M28 95 q3 -3 6 0 t6 0 t6 0 t6 0" stroke="#e8b04a" stroke-width="1.2" fill="none"/>' + [[34, 86], [46, 86]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.5" fill="#e8b04a"/>`).join('');
+  return `<g>${body}</g>`;
+}
+const EXTRAS = {
+  towel: '<g><path d="M22 78 Q30 74 36 80 L34 100 L24 100 Z" fill="#ffffff" stroke="#cfc8b8" stroke-width="1.4"/><path d="M24 90 h10 M24 94 h10" stroke="#e33b3b" stroke-width="1.6"/></g>',
+  shades: '<g><rect x="24" y="38" width="14" height="9" rx="3" fill="#1e1e24"/><rect x="42" y="38" width="14" height="9" rx="3" fill="#1e1e24"/><path d="M38 41 h4 M24 40 l-9 -3 M56 40 l9 -3" stroke="#1e1e24" stroke-width="2"/><path d="M27 40 l4 -1" stroke="#ffffff88" stroke-width="1.4"/></g>',
+  flowerClip: '<g transform="translate(18 22)"><circle r="4" fill="#ffd23f"/>' + [0, 72, 144, 216, 288].map(a => `<circle cx="${(6 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(6 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="3.6" fill="#ffffff" stroke="#e6a0c0" stroke-width=".8"/>`).join('') + '</g>',
+  nameBadge: '<g><rect x="45" y="82" width="12" height="7" rx="1.5" fill="#ffd23f" stroke="#b08a10" stroke-width="1"/><path d="M47 85.5 h8" stroke="#7a5a10" stroke-width="1"/></g>',
+};
+
+export function person(who, mood = 'ok', look = {}) {
+  const base = LOOKS[who] ?? LOOKS.student;
+  // (a hat of the shop's replaces a cap or sun hat of their own)
+  const L = look.hat && (base.style === 'cap' || base.style === 'sunhat') ? { ...base, style: 'neat' } : base;
   const s = who === 'kid' ? .86 : 1;
   const hx = 40, hy = 44; // the middle of the face
   let eyes;
@@ -1260,7 +1297,7 @@ export function person(who, mood = 'ok') {
   const cheeks = `<ellipse cx="${hx - 16}" cy="${hy + 7}" rx="5.5" ry="3.4" fill="${blush}" opacity="${mood === 'angry' ? .55 : .6}"/><ellipse cx="${hx + 16}" cy="${hy + 7}" rx="5.5" ry="3.4" fill="${blush}" opacity="${mood === 'angry' ? .55 : .6}"/>`;
   const glasses = L.style === 'bald' ? `<g fill="#ffffff33" stroke="#4a3a30" stroke-width="2"><circle cx="${hx - 9}" cy="${hy}" r="7.5"/><circle cx="${hx + 9}" cy="${hy}" r="7.5"/><path d="M${hx - 1.5} ${hy} h3" fill="none"/></g>` +
     `<path d="M${hx - 9} ${hy + 7} q4.5 -3 9 0 q4.5 -3 9 0 q-4.5 5 -9 1 q-4.5 4 -9 -1 Z" fill="#eaeaea"/>` : '';
-  const flower = L.style === 'perm' ? `<g transform="translate(62 20)"><circle r="4.5" fill="#ffd23f"/>${[0, 72, 144, 216, 288].map(a => `<circle cx="${(6.5 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(6.5 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="4" fill="#ff7aa8"/>`).join('')}</g>` : '';
+  const flower = L.style === 'perm' && !look.hat ? `<g transform="translate(62 20)"><circle r="4.5" fill="#ffd23f"/>${[0, 72, 144, 216, 288].map(a => `<circle cx="${(6.5 * Math.cos(a * Math.PI / 180)).toFixed(1)}" cy="${(6.5 * Math.sin(a * Math.PI / 180)).toFixed(1)}" r="4" fill="#ff7aa8"/>`).join('')}</g>` : '';
   const tie = L.style === 'neat' ? '<path d="M40 76 l-5 5 l5 17 l5 -17 Z" fill="#e33b4c"/>' : '';
   const collar = `<path d="M30 76 L40 84 L50 76" fill="none" stroke="${L.trim}" stroke-width="3" stroke-linejoin="round"/>`;
   const extras = {
@@ -1271,17 +1308,28 @@ export function person(who, mood = 'ok') {
   }[mood] ?? '';
   return svg(80, 100,
     `<g transform="translate(${40 - 40 * s} ${100 - 100 * s}) scale(${s})">` +
-    `<path d="M16 100 Q16 78 40 76 Q64 78 64 100 Z" fill="${L.shirt}" stroke="#00000022" stroke-width="2"/>` + collar + tie +
+    `<path d="M16 100 Q16 78 40 76 Q64 78 64 100 Z" fill="${L.shirt}" stroke="#00000022" stroke-width="2"/>` +
+    (look.apron === 'chefJacket' ? apronOf('chefJacket') : collar + tie + apronOf(look.apron)) + (look.extra === 'towel' ? EXTRAS.towel : '') +
+    (look.extra === 'nameBadge' ? EXTRAS.nameBadge : '') +
     `<circle cx="${hx}" cy="${hy}" r="28" fill="${L.skin}"/>` +
     (mood === 'angry' ? `<circle cx="${hx}" cy="${hy}" r="28" fill="#ff3a3a" opacity=".18"/>` : '') +
     `<ellipse cx="13" cy="${hy + 2}" rx="4" ry="5.5" fill="${L.skin}"/><ellipse cx="67" cy="${hy + 2}" rx="4" ry="5.5" fill="${L.skin}"/>` +
-    hairOf(L) + cheeks + eyes + brows + glasses + mouth + flower + extras +
+    hairOf(L) + cheeks + eyes + brows + glasses + mouth + flower + (HATS[look.hat] ?? '') +
+    (look.extra === 'shades' ? EXTRAS.shades : '') + (look.extra === 'flowerClip' ? EXTRAS.flowerClip : '') + extras +
     '</g>', 'person');
 }
 
 // ---------------------------------------------------------------------------------------------------- Mochi, the stall cat
 /** The stall's cat (a round ginger-and-white cat). mood: 'idle' | 'sleep' | 'cheer' | 'worried'. */
 const CAT_WEAR = {
+  catBow: '<g transform="translate(40 63)"><path d="M0 0 l-9 -5 v10 Z M0 0 l9 -5 v10 Z" fill="#e33b3b" stroke="#a81f1f" stroke-width="1"/><circle r="2.6" fill="#ff6b6b" stroke="#a81f1f" stroke-width="1"/></g>',
+  catChef: '<g transform="translate(40 20)"><path d="M-12 6 Q-17 -6 -7 -7 Q-4 -13 0 -10 Q4 -13 7 -7 Q17 -6 12 6 Z" fill="#fff" stroke="#c9c2b4" stroke-width="1.4"/><rect x="-12" y="3" width="24" height="6" rx="2" fill="#f4f1ea" stroke="#c9c2b4" stroke-width="1.4"/></g>',
+  catBandana: '<g><path d="M22 30 Q40 20 58 30 L40 38 Z" fill="#e33b3b" stroke="#a81f1f" stroke-width="1.2"/>' + [[34, 29], [44, 28], [39, 33]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.2" fill="#fff"/>`).join('') + '</g>',
+  catApron: '<g><path d="M30 60 L50 60 L52 76 L28 76 Z" fill="#3a8fd8" stroke="#1f5f9a" stroke-width="1.2"/><path d="M30 60 L33 56 M50 60 L47 56" stroke="#1f5f9a" stroke-width="1.6"/><rect x="36" y="66" width="8" height="5" rx="1" fill="none" stroke="#fff" stroke-width="1"/></g>',
+  catShades: '<g><rect x="26" y="42" width="11" height="7" rx="2.4" fill="#1e1e24"/><rect x="43" y="42" width="11" height="7" rx="2.4" fill="#1e1e24"/><path d="M37 44 h6" stroke="#1e1e24" stroke-width="1.6"/><path d="M28 44 l3 -1" stroke="#ffffff88" stroke-width="1.2"/></g>',
+  catCrown: '<g transform="translate(40 22)"><path d="M-11 4 L-11 -6 L-5 -1 L0 -9 L5 -1 L11 -6 L11 4 Z" fill="#ffd23f" stroke="#c99400" stroke-width="1.4"/><circle cx="0" cy="-1" r="1.8" fill="#e33b3b"/></g>',
+  catScarf: '<g><path d="M18 60 Q40 70 62 60 L62 66 Q40 76 18 66 Z" fill="#3fbf9a" stroke="#23896c" stroke-width="1.2"/><path d="M50 66 l3 12 l6 -1 l-2 -12" fill="#3fbf9a" stroke="#23896c" stroke-width="1.2"/><path d="M22 63 h4 M30 65 h4 M38 66 h4 M46 65 h4" stroke="#effff8" stroke-width="1.2"/></g>',
+  catBell: '<g transform="translate(40 64)"><path d="M-14 -2 Q0 4 14 -2" stroke="#e33b3b" stroke-width="2.4" fill="none"/><circle cy="3" r="3.6" fill="#ffd23f" stroke="#c99400" stroke-width="1"/><path d="M-1.2 4 h2.4" stroke="#7a5a10" stroke-width="1"/></g>',
   latte: '<g transform="translate(52 22)"><path d="M0 0 l-9 -6 v12 Z M0 0 l9 -6 v12 Z" fill="#ff6b6b" stroke="#c94a4a" stroke-width="1"/><circle r="3" fill="#ff8a8a" stroke="#c94a4a" stroke-width="1"/></g>',
   pandan: '<g transform="translate(40 24)"><path d="M0 0 q-2 -10 4 -16" stroke="#4f8f58" stroke-width="2" fill="none"/><path d="M3 -15 q8 -6 12 2 q-7 4 -12 -2Z" fill="#7fcf8a"/><path d="M2 -10 q-8 -6 -12 1 q7 4 12 -1Z" fill="#9fdca8"/></g>',
   ocean: '<g transform="translate(40 25)"><path d="M-14 0 q14 -14 28 0 Z" fill="#fff" stroke="#3a9ad8" stroke-width="1.6"/><rect x="-15" y="-2" width="30" height="5" rx="2" fill="#3a9ad8"/><circle cx="0" cy="-9" r="2.2" fill="#ff6b6b"/></g>',
@@ -1320,11 +1368,12 @@ export function cat(mood = 'idle', wear = '') {
 
 // ---------------------------------------------------------------------------------------------------- the stall
 /** The stall's awning and front, with any decorations bought. */
-export function stallTop(decor = {}, w = 400) {
-  // (the colours follow the theme: CSS variables, with the classic red and cream as the fallback)
-  const stripes = Array.from({ length: Math.ceil(w / 40) }, (_, i) => `<path d="M${i * 40} 0 h40 v24 q-20 16 -40 0 Z" style="fill:${i % 2 ? 'var(--awning-b, #fff6e6)' : 'var(--awning-a, #ff5a5f)'}"/>`).join('') +
-    `<rect x="0" y="0" width="${w}" height="6" style="fill:var(--awning-top, #d8342a)"/>` +
-    Array.from({ length: Math.ceil(w / 40) }, (_, i) => `<circle cx="${i * 40 + 20}" cy="33" r="2.4" style="fill:${i % 2 ? 'var(--awning-a, #ffb0b5)' : '#fff'}"/>`).join('');
+export function stallTop(decor = {}, w = 400, colours = null, festive = []) {
+  // (the colours follow the theme: CSS variables, with the classic red and cream as the fallback; or a makeover's)
+  const [ca, cb, ct] = colours ?? ['var(--awning-a, #ff5a5f)', 'var(--awning-b, #fff6e6)', 'var(--awning-top, #d8342a)'];
+  const stripes = Array.from({ length: Math.ceil(w / 40) }, (_, i) => `<path d="M${i * 40} 0 h40 v24 q-20 16 -40 0 Z" style="fill:${i % 2 ? cb : ca}"/>`).join('') +
+    `<rect x="0" y="0" width="${w}" height="6" style="fill:${ct}"/>` +
+    Array.from({ length: Math.ceil(w / 40) }, (_, i) => `<circle cx="${i * 40 + 20}" cy="33" r="2.4" style="fill:${i % 2 ? (colours ? ca : 'var(--awning-a, #ffb0b5)') : '#fff'}"/>`).join('');
   const lanterns = decor.lanterns ? [44, w - 44].map((x, k) => `<g class="sway" style="transform-origin:${x}px 26px;animation-delay:-${k}s"><line x1="${x}" y1="26" x2="${x}" y2="40" stroke="#5a2c0e" stroke-width="2"/><ellipse cx="${x}" cy="54" rx="13" ry="15" fill="#ff4a4a" stroke="#b81c1c" stroke-width="2"/><path d="M${x - 13} 54 h26 M${x} 39 v30" stroke="#ffd23f" stroke-width="1.2" opacity=".7"/><rect x="${x - 7}" y="38" width="14" height="4" rx="1" fill="#ffd23f"/><rect x="${x - 7}" y="67" width="14" height="4" rx="1" fill="#ffd23f"/><path d="M${x} 71 v8" stroke="#ffd23f" stroke-width="2"/></g>`).join('') : '';
   const sign = decor.sign ? `<g><rect x="${w / 2 - 92}" y="34" width="184" height="30" rx="10" fill="#4a2a1a" stroke="#ffd23f" stroke-width="3"/><text x="${w / 2}" y="55" text-anchor="middle" font-size="16" font-weight="900" fill="#ffd23f" font-family="system-ui">HAWKER RUSH</text></g>` : '';
   const neon = decor.neon ? `<text x="${w / 2}" y="84" text-anchor="middle" font-size="15" font-weight="900" fill="#ff5ad6" stroke="#ffd6f6" stroke-width=".6" font-family="system-ui" class="neon">★ OPEN ★</text>` : '';
@@ -1344,8 +1393,22 @@ export function stallTop(decor = {}, w = 400) {
     [0, 1, 2].map(k => `<g transform="translate(${x + 9 + k * 14} 76)"><circle r="5" fill="${['#ff8fb3', '#ffd86b', '#c3a6ff'][k]}"/><circle r="2" fill="#fff6d0"/></g>`).join('') + '</g>';
   const flowers = decor.flowers ? box(6) + box(w - 52) : '';
   const star = decor.star ? `<g transform="translate(${w / 2} 16)" class="twinkle" style="animation-duration:1.6s"><path d="M0 -12 l3.5 7.5 l8.2 1 l-6 5.6 l1.6 8.1 l-7.3 -4 l-7.3 4 l1.6 -8.1 l-6 -5.6 l8.2 -1 Z" fill="#ffd23f" stroke="#c99400" stroke-width="1.4"/></g>` : '';
-  return svg(w, 92, stripes + bunting + fairy + lanterns + sign + neon + flowers + star, 'stall-top');
+  return svg(w, 92, stripes + bunting + fairy + lanterns + sign + neon + flowers + star + festive.map(f => FESTIVE_ART[f]?.(w) ?? '').join(''), 'stall-top');
 }
+
+// 🎉 The festive sets (the shop: on sale in their season), hung on the awning.
+const FESTIVE_ART = {
+  xmasSet: w => '<path d="M0 34 Q' + w / 2 + ' 48 ' + w + ' 34" stroke="#2f8a3a" stroke-width="5" fill="none"/>' +
+    Array.from({ length: Math.floor(w / 34) }, (_, i) => { const x = 16 + i * 34, y = 34 + 12 * (1 - ((x - w / 2) / (w / 2)) ** 2) * .95; return `<circle cx="${x}" cy="${y + 4}" r="4" fill="${['#e33b3b', '#ffd23f', '#3a8fd8'][i % 3]}" stroke="#00000033" stroke-width="1"/>`; }).join('') +
+    `<g transform="translate(${w - 30} 56)"><path d="M0 -20 L12 4 L-12 4 Z M0 -10 L14 12 L-14 12 Z" fill="#2f8a3a" stroke="#1e5a24" stroke-width="1.2"/><rect x="-3" y="12" width="6" height="6" fill="#7a4a2a"/><path d="M0 -24 l1.6 3.4 l3.6 .4 l-2.7 2.4 l.8 3.6 l-3.3 -1.9 l-3.3 1.9 l.8 -3.6 l-2.7 -2.4 l3.6 -.4 Z" fill="#ffd23f"/></g>`,
+  cnySet: w => [30, w / 2, w - 30].map((x, k) => `<g class="sway" style="transform-origin:${x}px 28px;animation-delay:-${k * .7}s"><line x1="${x}" y1="28" x2="${x}" y2="38" stroke="#7a3a0e" stroke-width="2"/><ellipse cx="${x}" cy="52" rx="15" ry="14" fill="#e3261b" stroke="#a8160e" stroke-width="2"/><rect x="${x - 8}" y="37" width="16" height="4" rx="1" fill="#ffd23f"/><rect x="${x - 8}" y="63" width="16" height="4" rx="1" fill="#ffd23f"/><rect x="${x - 5}" y="47" width="10" height="10" fill="#ffd23f" transform="rotate(45 ${x} 52)"/><rect x="${x - 2.4}" y="49.6" width="4.8" height="4.8" fill="#e3261b" transform="rotate(45 ${x} 52)"/><path d="M${x} 67 v9" stroke="#ffd23f" stroke-width="2"/></g>`).join(''),
+  rayaSet: w => [40, w - 40].map(x => `<g transform="translate(${x} 50)"><path d="M0 -14 L12 0 L0 14 L-12 0 Z" fill="#7fbf5a" stroke="#3f7a2a" stroke-width="1.6"/><path d="M-6 -7 L6 7 M6 -7 L-6 7" stroke="#e8d48a" stroke-width="2"/><path d="M0 -14 v-10" stroke="#3f7a2a" stroke-width="1.6"/></g>`).join('') +
+    `<g transform="translate(${w / 2} 52)"><path d="M-8 -10 a12 12 0 1 0 12 18 a9 9 0 1 1 -12 -18 Z" fill="#ffd23f" stroke="#c99400" stroke-width="1.2"/><path d="M10 -6 l1.6 3.2 l3.4 .4 l-2.5 2.3 l.7 3.4 l-3.2 -1.8 l-3.2 1.8 l.7 -3.4 l-2.5 -2.3 l3.4 -.4 Z" fill="#ffd23f"/></g>`,
+  nationalSet: w => '<path d="M0 40 Q' + w / 2 + ' 54 ' + w + ' 40" stroke="#8a8a8a" stroke-width="1" fill="none"/>' +
+    Array.from({ length: Math.floor(w / 30) }, (_, i) => { const x = 10 + i * 30, y = 40 + 13 * (1 - ((x - w / 2) / (w / 2)) ** 2) * .95; return `<g transform="translate(${x} ${y})"><rect width="14" height="5" fill="#e3261b"/><rect y="5" width="14" height="5" fill="#ffffff" stroke="#dddddd" stroke-width=".5"/><circle cx="3.4" cy="2.5" r="1.6" fill="#fff"/></g>`; }).join(''),
+  deepavaliSet: w => [30, 90, w - 90, w - 30].map(x => `<g transform="translate(${x} 74)"><path d="M-9 0 Q0 9 9 0 Z" fill="#d9601a" stroke="#8a3a0a" stroke-width="1.2"/><path d="M0 -1 Q-4 -8 0 -14 Q4 -8 0 -1 Z" fill="#ffd23f" class="twinkle"/></g>`).join('') +
+    `<g transform="translate(${w / 2} 60)">` + Array.from({ length: 8 }, (_, k) => `<ellipse rx="3" ry="8" transform="rotate(${k * 45}) translate(0 -9)" fill="${['#e3261b', '#ffd23f', '#3fbf9a', '#8a5ad0'][k % 4]}"/>`).join('') + '<circle r="4" fill="#ffffff"/></g>',
+};
 
 /** Things bought in the shop, standing in the stall: the standing fan, the tip jar, the kitchen timer. */
 export function props(upgrades = {}) {

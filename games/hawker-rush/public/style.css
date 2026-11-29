@@ -1336,3 +1336,52 @@ body.in-shift .hud-sub { display: none; }
 #shift .seats.many .order.cf-ticket .cf-dishes svg { width: calc(var(--order, 26px) * .7); height: calc(var(--order, 26px) * .53); }
 #shift .seats.many .order.cf-ticket .cf-marks svg { width: calc(var(--order, 26px) * .46); height: calc(var(--order, 26px) * .46); }
 #shift .seats.many .orders:has(.order + .order) .order.cf-ticket .cf-dishes svg { width: calc(var(--order, 26px) * .6); height: calc(var(--order, 26px) * .45); }
+
+/* 🧭 the bottom bar (like Hawker Haggle's): five tabs, the current one on a gold pill; never in a shift */
+.tabbar { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr);
+  padding: 6px max(6px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-right));
+  background: color-mix(in srgb, var(--panel) 92%, transparent); border-top: 1px solid var(--line); box-shadow: 0 -4px 14px #0003;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.tabbar[hidden] { display: none; }
+.tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 52px; padding: 4px 2px;
+  border: 0; border-radius: 16px; background: none; color: var(--muted); font: inherit; font-size: .7rem; font-weight: 800; }
+.tabbar button span { font-size: 1.35rem; line-height: 1.2; transition: transform .15s; }
+.tabbar button[aria-current="true"] { color: var(--ink); background: color-mix(in srgb, var(--gold) 45%, transparent); }
+.tabbar button[aria-current="true"] span { transform: scale(1.12); }
+.tabbar .count-badge { top: 2px; right: calc(50% - 26px); }
+.tab-dot { position: absolute; top: 6px; right: calc(50% - 18px); width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+.tab-dot[hidden] { display: none; }
+body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+.wallet-chip { margin: 6px 0 0; text-align: center; font-size: .95rem; }
+.wallet-chip small { color: var(--muted); }
+.me-cook { text-align: center; }
+.me-portraits { display: flex; justify-content: center; align-items: flex-end; gap: 4px; }
+.me-portraits svg { width: 96px; height: 110px; }
+.me-portraits svg.cat { width: 82px; height: 82px; }
+
+/* 🛍️ the shop: its tabs in rows (never scrolling sideways), a preview, and the rows */
+.shop-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.shop-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 7px 10px; border: 1px solid var(--line);
+  border-radius: 999px; background: var(--soft); color: var(--ink); font: inherit; font-size: .82rem; font-weight: 800; white-space: nowrap; }
+.shop-tab[aria-selected="true"] { background: var(--gold); border-color: var(--gold); color: #3a2414; }
+.shop-head { margin: 12px 0 2px; font-size: .95rem; }
+.shop-preview:empty { display: none; }
+.shop-preview { margin: 6px 0; border-radius: 14px; background: var(--soft); overflow: hidden; }
+.shop-awning svg { display: block; width: 100%; height: auto; }
+.shop-people { display: flex; justify-content: center; gap: 2px; padding: 6px 0 0; }
+.shop-people svg { width: 72px; height: 88px; }
+.shop-people svg.cat { width: 90px; height: 90px; }
+.shop-item { align-items: center; }
+.shop-item.using { border-color: var(--gold); }
+.shop-icon { flex: none; width: 44px; height: 44px; display: grid; place-items: center; }
+.shop-icon svg { width: 44px; height: 44px; }
+.shop-icon svg.swatch { width: 40px; height: 24px; border-radius: 6px; }
+.shop-emoji { font-size: 1.8rem; }
+.shop-item .small-btn.on { background: var(--gold); color: #3a2414; border-color: var(--gold); }
+/* a makeover's signboard over the stall */
+.wall-sign.gold { border: 3px solid #ffd23f; box-shadow: 0 0 0 2px #b08a10, 0 3px 8px #0005; }
+.wall-sign.gold b { color: #ffd23f; text-shadow: 0 1px 0 #7a5a10; }
+.wall-sign.neon { border: 2px solid #ff5ad6; box-shadow: 0 0 10px #ff5ad6aa, inset 0 0 8px #ff5ad655; }
+.wall-sign.neon b { color: #fff; text-shadow: 0 0 6px #ff5ad6, 0 0 12px #ff5ad6; }
+.shop-item > div { flex: 1; min-width: 0; }
+.shop-icon svg.person { width: 40px; height: 50px; }
