@@ -421,8 +421,22 @@ function renderStreet() {
   $('streetNext').disabled = streetPage >= furthestStreet();
   $('streetDays').replaceChildren(...Array.from({ length: E.STREET }, (_, k) => dayButton(first + k)));
   $('streetNote').textContent = save.day <= E.DAYS
-    ? `Clear day ${E.DAYS} to open the streets: a new twist every day, and they never run out.`
-    : 'Every street ends with a festival night 🏮: the busiest shift, for a double bonus.';
+    ? `Clear day ${E.DAYS} to open 🔥 Hard mode: endless streets, a new twist every day, bigger orders, and they never run out.`
+    : '🔥 Hard mode: bigger orders and less patience. Every street ends with a festival night 🏮: the busiest shift, for a double bonus.';
+}
+
+/** 🎉 Day 15 cleared at a stall: the story is done; what comes next is Hard mode (a line on the results). */
+let storyDone = false;
+function storyComplete() {
+  storyDone = true;
+}
+function storyRow() {
+  if (!storyDone) return;
+  storyDone = false;
+  const li = document.createElement('li');
+  li.className = 'story-done';
+  li.innerHTML = '<span>🎉 Story complete!</span><b>🔥 Hard mode is open</b>';
+  $('resList').prepend(li);
 }
 
 /** 🎫 A cai fan order as a ticket you can read: the base and the gravy as small marks, each dish big on its own. */
@@ -489,7 +503,7 @@ function recipeCard(id) {
 /** An endless day on the intro page: the street, the day's twist, its special and its menu. */
 function endlessCard(far) {
   const twist = E.TWISTS[far.twist];
-  return `<p class="street-line">📍 ${far.name} · day ${far.place} of ${E.STREET}</p>
+  return `<p class="street-line">🔥 Hard mode · 📍 ${far.name} · day ${far.place} of ${E.STREET}</p>
     <article class="twist-card${far.twist === 'festival' ? ' festival' : ''}"><span class="twist-icon" aria-hidden="true">${twist.icon}</span>
       <div><strong>${twist.name}</strong><span>${twist.what}</span></div></article>
     ${far.special.length ? `<h3>Today’s special</h3>${far.special.map(recipeCard).join('')}` : ''}
@@ -523,9 +537,14 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
   const far = mode === 'day' ? E.endless(day, at) : null;
   $('introStall').hidden = !at;
   if (at) $('introStall').textContent = `${E.STALLS[at].icon} ${E.STALLS[at].name}`;
-  $('introNew').hidden = !fresh.length && !far;
+  // (a story day's menu of the day: the new dish(es) and a few from before; the Daily Rush and Speed Run their own)
+  const today = E.servedMenu(spec);
+  const others = mode === 'day' && !far && day > 1 ? today.filter(d => !fresh.includes(d)) : mode !== 'day' ? today : [];
+  const todayRow = others.length ? `<h3>${mode === 'day' ? 'Also on the menu today' : 'On the menu today'}</h3>` +
+    `<div class="menu-row">${others.map(d => `<span title="${E.DISHES[d].name}">${dishArt(d)}<small>${E.DISHES[d].name}</small></span>`).join('')}</div>` : '';
+  $('introNew').hidden = !fresh.length && !far && !todayRow;
   $('introNew').innerHTML = far ? endlessCard(far)
-    : fresh.length ? `<h3>${day === 1 ? 'Your first order' + (fresh.length > 1 ? 's' : '') : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '';
+    : (fresh.length ? `<h3>${day === 1 ? 'Your first order' + (fresh.length > 1 ? 's' : '') : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '') + todayRow;
   const orders = E.schedule(spec);
   $('introGoals').textContent = mode === 'speed'
     ? `${E.SPEED_CUSTOMERS} customers · 10 s penalty per missed customer`
@@ -535,7 +554,7 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
       ? `Your first day at the ${E.STALLS[at].name}! Build the ${fresh.map(id => E.DISHES[id].name.toLowerCase()).join(' and the ')} from scratch and serve your first customer.`
       : 'Build a kopi from scratch and serve it to your first customer.')
       : `${orders.length} customers in this shift. Earn one star to ${day >= E.DAYS ? 'open' : 'unlock'} the next day.`
-    : mode === 'daily' ? 'Two minutes, the full menu and a standard stall. Earn as much as you can.'
+    : mode === 'daily' ? `Two minutes, ${today.length < 10 ? 'today’s menu of ' + today.length + ' dishes' : 'the full menu'} and a standard stall. Earn as much as you can.`
       : 'Clear the orders as quickly as you can. Everyone gets the same queue this week.';
   focusHeading($('introTitle'));
 }
@@ -753,7 +772,8 @@ function buildKitchen() {
   stove.hidden = !run.stations.length;
   stove.classList.toggle('solo', run.stations.length === 1); // (a stall with one big stove: drawn bigger)
   stove.style.setProperty('--n', run.stations.length);
-  const menu = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1, shift.stall);
+  // (the menu of the day: what this shift serves; the kitchen shows only what it needs)
+  const menu = shift.menu ?? E.servedMenu(run.spec);
   run.menu = menu;
   let shown = 0;
   const placed = new Set(); // (an ingredient two rows share sits in the first of them)
@@ -1698,6 +1718,7 @@ function finishCoop() {
   const prog = progOf(shift.stall);
   const before = prog.best[run.day] ?? 0;
   const opened = clearDay(prog, run.day, stars); // (and everyone gets the day cleared on their own list, at that stall)
+  if (opened === E.DAYS + 1) storyComplete();
   save.totals.served += shift.served;
   save.totals.shifts++;
   const rewards = settle(stars);
@@ -1736,6 +1757,7 @@ function finishCoop() {
   $('resRetry').textContent = 'Back to the stall';
   setText($('saveNote'), '');
   setText($('shareNote'), '');
+  storyRow();
   openDialog('results');
   celebrate();
 }
@@ -2081,7 +2103,7 @@ function dishStationTap(id) {
   if (spot >= 0 && slots.includes(null)) return action('cook-dish', spot);
   if (slots.some(slot => slot?.state === 'burnt')) return action('bin-burnt', id);
   F.sfx.nope();
-  const names = E.menuFor(run.spec.mode === 'speed' ? E.DAYS : run.spec.day ?? 1, shift.stall).filter(d => E.DISHES[d].cook === id).map(d => E.DISHES[d]);
+  const names = (shift.menu ?? E.servedMenu(run.spec)).filter(d => E.DISHES[d].cook === id).map(d => E.DISHES[d]);
   transient(slots.includes(null) && names.length
     ? `Build it first: ${names.map(d => [E.BASES[d.base].name, ...d.has.map(i => E.INGREDIENTS[i].name)].join(' + ')).join(' / ')}`
     : `The ${E.STATIONS[id].name.toLowerCase()} is full. Wait for it.`);
@@ -2651,13 +2673,14 @@ function finish() {
   save.totals.shifts++;
   if (run.mode === 'day') {
     save.wallet = (cents(save.wallet) + cents(shift.coins)) / 100;
-    clearDay(progOf(shift.stall), run.day, stars);
+    if (clearDay(progOf(shift.stall), run.day, stars) === E.DAYS + 1) storyComplete();
   }
   result.rewards = settle(stars);
   persist();
   shiftStat();
   F.sfx.stars(run.mode === 'speed' ? (shift.served === E.SPEED_CUSTOMERS ? 3 : 0) : stars);
   renderResults();
+  storyRow();
   openDialog('results');
   celebrate();
   updateTicket(result);

@@ -92,7 +92,8 @@ test('every recipe matches exactly in either order; extra and missing ingredient
 
 test('each recipe can be assembled through actual kitchen actions', () => {
   for (const id of Object.keys(DISHES)) {
-    const s = customers([[id]], DISHES[id].day ? {} : { stall: stallWith(id) });
+    // (a stall's dish on the day it joins the menu: that day's menu always has it)
+    const s = customers([[id]], DISHES[id].day ? {} : { stall: stallWith(id), day: STALLS[stallWith(id)].menu[id] });
     const spot = build(s, id);
     assert.equal(dishOf(s.prep[spot]), id);
     assert.equal(serve(s, spot, 0), true);
@@ -349,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '6ccf33c7daae581b0f3f4749181ab48b2dc90ffae52e63c77193195e026d5863');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'fdcba8b7667c55ca564b7da339d1e17b8d143c3d95f542586b852a96ce01cd69');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -652,4 +653,28 @@ test('the new stalls: every station has a drawing of its own, and every tray an 
     const k = kitchenFor(DAYS, st);
     for (const id of [...k.ingredients, ...k.bases]) if (id !== 'cup') assert.notEqual(Art.icon(id), cup, `${st}: ${id}`);
   }
+});
+
+
+test('the menu of the day: small story menus with every dish on its debut day; the boards change only from December', async () => {
+  const { servedMenu, newOn, daily, speedRun, kitchenOf } = await import('../games/hawker-rush/public/engine.mjs');
+  for (const [st, stall] of Object.entries(STALLS)) {
+    for (let day = 1; day <= DAYS; day++) {
+      const menu = servedMenu({ day, stall: st });
+      const cap = (st === 'caifan' ? [5, 6, 8] : [4, 5, 6])[day <= 5 ? 0 : day <= 10 ? 1 : 2];
+      assert.ok(menu.length <= Math.max(cap, newOn(day, st).length), `${st} day ${day}: ${menu.length} dishes`);
+      for (const d of newOn(day, st)) assert.ok(menu.includes(d), `${st} day ${day}: ${d} on its debut day`);
+      assert.deepEqual(createShift({ day, seed: 'm', stall: st }).menu, menu);   // (the same for everyone, any seed)
+      assert.deepEqual(servedMenu({ day, stall: st, seed: 'other' }), menu);
+    }
+    for (const d of Object.keys(stall.menu)) assert.ok(servedMenu({ day: stall.menu[d], stall: st }).includes(d));
+  }
+  // the Daily Rush and Speed Run: the whole mixed menu until the cutover, six dishes after (the same for everyone)
+  assert.equal(servedMenu(daily('2026-11-30').spec).length, 13);
+  assert.equal(servedMenu(daily('2026-12-01').spec).length, 6);
+  assert.equal(servedMenu(speedRun(new Date(Date.UTC(2026, 10, 30))).spec).length, 13);
+  assert.equal(servedMenu(speedRun(new Date(Date.UTC(2026, 11, 7))).spec).length, 6);
+  const today = servedMenu(daily('2026-12-01').spec);
+  assert.deepEqual(createShift(daily('2026-12-01').spec).kitchen, kitchenOf(today));
+  for (const p of schedule(daily('2026-12-01').spec)) assert.ok(p.order.every(d => today.includes(d)));
 });
