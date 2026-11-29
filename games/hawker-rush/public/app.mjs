@@ -3001,10 +3001,10 @@ async function shareChallenge() {
 // 🛍️ The shop, in tabs: upgrades for every shift, each stall's makeover, your cook's outfit, the stall cat's, and the
 // festive sets in their season. A row: what it is, and Buy (or, once yours, use / put away).
 const SHOP_TABS = [
-  ['upgrades', '⚡', 'Upgrades', 'Help in every shift: they’re yours for good.'],
+  ['upgrades', '⚡', 'Upgrades', 'Kitchen upgrades for every stall: they help in every shift, yours for good.'],
   ['gear', '🔧', 'Equipment', 'Each stall’s own kit: its stoves cook faster and burn later (at cai fan, customers wait longer).'],
   ['boosts', '🎁', 'Boosts', 'A helping hand for one story shift: choose them on the day’s page before you open the stall.'],
-  ['makeovers', '🏮', 'Makeovers', 'Dress up each stall: its own awning, signboard and things to hang up.'],
+  ['makeovers', '🏮', 'Makeovers', 'Decorations for all your stalls, and each stall’s own awning, signboard and things to hang up.'],
   ['outfits', '👕', 'Outfits', 'Your cook’s look. Friends see it in a party.'],
   ['cat', '🐱', 'Cat', 'Outfits for the stall cat (it wears one at a time).'],
   ['festive', '🎉', 'Festive', 'Festival decorations: on sale in their season, yours to hang up all year.'],
@@ -3086,11 +3086,6 @@ function showShopItems() {
       shopRow(list, { name: item.name, what: item.what, note: `Level ${level} of ${item.costs.length}`, cost,
         ...(cost === null ? { label: 'Max level' } : { onBuy: () => { save.upgrades[id] = level + 1; } }) });
     }
-    section('Decorations for every stall');
-    for (const [id, item] of Object.entries(E.DECOR)) {
-      shopRow(list, { name: item.name, what: 'Hangs up at all your stalls', cost: item.cost,
-        ...(save.decor[id] ? { label: 'Owned ✓' } : { onBuy: () => { save.decor[id] = true; } }) });
-    }
   } else if (shopTab === 'gear') {
     const at = shopStall && STALL_IDS.includes(shopStall) ? shopStall : save.stall;
     fillShopStalls(at);
@@ -3115,20 +3110,26 @@ function showShopItems() {
     const m = (w.stalls[at] ??= { owned: [], props: [] });
     const has = id => m.owned.includes(id);
     preview.innerHTML = `<div class="shop-awning">${stall(save.decor, 400, at)}</div>`;
-    section('Awning');
+    section('For every stall');
+    for (const [id, item] of Object.entries(E.DECOR)) {
+      shopRow(list, { name: item.name, what: 'Up at all your stalls', cost: item.cost,
+        ...(save.decor[id] ? { label: 'Owned ✓' } : { onBuy: () => { save.decor[id] = true; } }) });
+    }
+    const only = `${E.STALLS[at].icon} ${E.STALLS[at].name} only`;
+    section(`${only}: awning`);
     shopRow(list, { name: 'Classic awning', what: 'Your theme’s colours', onUse: () => { delete m.awning; }, using: !m.awning });
     for (const [id, item] of Object.entries(W.AWNINGS)) {
       const icon = `<svg viewBox="0 0 40 24" class="swatch"><path d="M0 0 h20 v12 q-10 8 -20 0 Z" fill="${item.colours[0]}"/><path d="M20 0 h20 v12 q-10 8 -20 0 Z" fill="${item.colours[1]}" stroke="#0002"/></svg>`;
       shopRow(list, has(id) ? { icon, name: item.name, onUse: () => { m.awning = id; }, using: m.awning === id }
         : { icon, name: item.name, cost: item.cost, onBuy: () => { m.owned.push(id); m.awning = id; } });
     }
-    section('Signboard');
+    section(`${only}: signboard`);
     shopRow(list, { name: 'Plain signboard', onUse: () => { delete m.sign; }, using: !m.sign });
     for (const [id, item] of Object.entries(W.SIGNS)) {
       shopRow(list, has(id) ? { name: item.name, onUse: () => { m.sign = id; }, using: m.sign === id }
         : { name: item.name, what: 'Over the stall in a shift', cost: item.cost, onBuy: () => { m.owned.push(id); m.sign = id; } });
     }
-    section('To hang up');
+    section(`${only}: to hang up`);
     for (const [id, item] of Object.entries(W.STALL_PROPS)) {
       const on = m.props.includes(id);
       shopRow(list, has(id) ? { name: item.name, label: on ? 'Up ✓' : 'Hang up', using: on,

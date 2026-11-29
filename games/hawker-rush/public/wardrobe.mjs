@@ -14,7 +14,7 @@ export const SIGNS = {
   neonSign: { name: 'Neon signboard', cost: 800 },
 };
 export const STALL_PROPS = {
-  hangLanterns: { name: 'Red lanterns', cost: 300 },
+  hangLanterns: { name: 'Paper lanterns', cost: 300 },
   flowerBoxes: { name: 'Flower boxes', cost: 300 },
   fairyLights: { name: 'Fairy lights', cost: 450 },
   flagBunting: { name: 'Bunting flags', cost: 350 },
