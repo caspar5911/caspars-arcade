@@ -2563,6 +2563,13 @@ function measureScreen() {
   }
 }
 for (const type of ['resize', 'orientationchange']) addEventListener(type, measureScreen);
+// 📱 in a shift, a finger sliding on the stall never scrolls or bounces the page (older iPhones ignore the CSS for it):
+// otherwise Safari's and Chrome's toolbars slide in and out, the screen's height changes and the customers jump
+for (const el of [$('shift'), document.querySelector('.hud')]) {
+  el?.addEventListener('touchmove', event => {
+    if (page === 'shift' && event.cancelable) event.preventDefault();
+  }, { passive: false });
+}
 window.visualViewport?.addEventListener('resize', measureScreen);
 document.addEventListener('fullscreenchange', () => setTimeout(measureScreen, 150));
 measureScreen();

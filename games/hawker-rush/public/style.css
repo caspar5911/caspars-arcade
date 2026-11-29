@@ -685,6 +685,11 @@ body.in-shift { display: flex; flex-direction: column; height: 100vh; height: 10
 /* (the height the phone really shows, measured by the game: some browsers count the address bar in 100vh / 100dvh) */
 :root[data-app-h] body.in-shift { height: var(--app-h); }
 :root[data-app-h]:has(body.in-shift) { overscroll-behavior: none; }
+/* (and no page gestures at all in a shift: a tap that slides a little must not scroll or bounce the page, or the
+   phone's toolbars slide in and out, the screen's height changes, and the customers jump. The pop-ups keep their own
+   scrolling: they're not inside these.) */
+html:has(body.in-shift), body.in-shift { overflow: hidden; }
+body.in-shift > .hud, body.in-shift #shift { touch-action: none; }
 body.in-shift > .hud { flex: none; width: 100%; }
 body.in-shift #shift { flex: 1 1 auto; height: auto !important; min-height: 0; }
 body.in-shift .hud { min-height: 0; padding-block: max(2px, env(safe-area-inset-top)) 2px; }
