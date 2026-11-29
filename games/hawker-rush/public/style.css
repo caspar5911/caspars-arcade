@@ -759,6 +759,12 @@ body.in-shift .hud-sub { display: none; }
 .line.leaffam { --fam: #4f9a4a; } .line.laksafam { --fam: #e0782a; } .line.lodehfam { --fam: #d9b43a; } .line.basketfam { --fam: #c8a05a; }
 .line.claypotfam { --fam: #b0603a; } .line.bktfam { --fam: #8a6a4a; } .line.hotplatefam { --fam: #7a7f88; } .line.fishfam { --fam: #5a9fd0; }
 .line.dbowlfam { --fam: #b58ad0; } .line.waferfam { --fam: #e0b060; }
+.line.cfbasefam { --fam: #d9c9a0; } .line.cfmeatfam { --fam: #d8583a; } .line.cffishfam { --fam: #d99a40; }
+.line.cfeggfam { --fam: #e8c030; } .line.cfvegfam { --fam: #5aa84a; }
+/* (cai fan: each row of the display the full width, so the trays are wide enough for their names) */
+.lines .line[class*=" cf"] { flex-basis: 100%; max-width: none; }
+/* (cai fan trays: the dishes' full names, on two lines if they need them, never broken inside a word) */
+.line[class*=" cf"] .stock span { white-space: normal; line-height: 1.02; text-overflow: clip; overflow-wrap: normal; word-break: keep-all; hyphens: none; }
 /* each ingredient is a tray of food sunk into the worktop */
 .line .stock {
   position: relative; min-height: var(--tray, 46px); padding: 1px 1px 11px;

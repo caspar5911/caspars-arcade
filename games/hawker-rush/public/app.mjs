@@ -163,7 +163,7 @@ const FIRST = STALL_IDS[0];
 const firstDone = () => (progOf(FIRST).best[E.OPEN_AT] ?? 0) > 0;
 const stallOpen = id => id === FIRST || firstDone() || progOf(id).day > 1 || Object.keys(progOf(id).best).length > 0;
 // how hard each stall's kitchen is (a tag on its card: so players can pick knowingly)
-const STALL_LEVEL = { kopitiam: 'easy', drinks: 'easy', dessert: 'easy', chickenrice: 'medium', banmian: 'medium', nasilemak: 'medium',
+const STALL_LEVEL = { kopitiam: 'easy', drinks: 'easy', dessert: 'easy', caifan: 'easy', chickenrice: 'medium', banmian: 'medium', nasilemak: 'medium',
   laksa: 'medium', dimsum: 'medium', claypot: 'medium', prata: 'tricky', ckt: 'tricky', western: 'tricky' };
 const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', tricky: 'Tricky' };
 const LEVEL_WHY = { prata: 'flip the prata', ckt: 'toss the wok', western: 'three stoves at once' };
@@ -434,7 +434,8 @@ const STOVE_LABEL = { noodlepot: 'Noodles', pot: 'Eggs', pearlpot: 'Pearls', big
   eggpan: 'Eggs', wingfryer: 'Wings', dipper: 'Bee hoon', chopgrill: 'Chops', fryer: 'Fries', fishfryer: 'Fish', yamsteamer: 'Yam' };
 const FAMILY = { cup: 'cupfam', plate: 'platefam', bowl: 'bowlfam', pastry: 'pastryfam', dough: 'doughfam', glass: 'glassfam',
   icebowl: 'icebowlfam', kwayteow: 'kwayteowfam', carrotcake: 'carrotcakefam', leaf: 'leaffam', basket: 'basketfam', claypot: 'claypotfam',
-  hotplate: 'hotplatefam', dbowl: 'dbowlfam', wafer: 'waferfam' };
+  hotplate: 'hotplatefam', dbowl: 'dbowlfam', wafer: 'waferfam', cfRice: 'cfbasefam', cfBox: 'cfbasefam', cfPorridge: 'cfbasefam',
+  cfBeehoon: 'cfbasefam' };
 /** What a station says when its food is left too long ('Burnt!', or 'Melted!' for shaved ice...), and when to turn it. */
 const spoiltWord = id => (E.STATIONS[id].spoils ? E.STATIONS[id].spoils[0].toUpperCase() + E.STATIONS[id].spoils.slice(1) : 'Burnt') + '!';
 const turnWord = id => (E.STATIONS[id].toss ? 'Toss!' : 'Flip!');
@@ -708,6 +709,14 @@ const STALL_LINES = {
       'tauHuayLongan'] },
     { label: '🍦 Ice cream', family: 'waferfam', base: 'wafer', dishes: ['chocWafer', 'durianWafer', 'cornWafer', 'doubleWafer'] },
   ],
+  // (cai fan: the display, row by row like the real one; each row lists its own trays, and the first the bases)
+  caifan: [
+    { label: '🍚 Rice and gravy', family: 'cfbasefam', bases: ['cfRice', 'cfBox', 'cfPorridge', 'cfBeehoon'], parts: ['cfCurry', 'cfBraise'] },
+    { label: '🍖 Meat', family: 'cfmeatfam', parts: ['cfPork', 'cfCurryChk', 'cfCharSiew', 'cfLuncheon'] },
+    { label: '🐟 More meat and fish', family: 'cffishfam', parts: ['cfWing', 'cfFish', 'cfSambalFish', 'cfBelly'] },
+    { label: '🥚 Egg and tofu', family: 'cfeggfam', parts: ['cfTomatoEgg', 'cfSteamEgg', 'cfBraisedEgg', 'cfTofu'] },
+    { label: '🥬 Vegetables', family: 'cfvegfam', parts: ['cfCabbage', 'cfKangkong', 'cfBeans', 'cfBrinjal'] },
+  ],
 };
 const linesFor = stall => STALL_LINES[stall] ?? LINES;
 const LINES = [
@@ -739,20 +748,23 @@ function buildKitchen() {
   let shown = 0;
   const placed = new Set(); // (an ingredient two rows share sits in the first of them)
   for (const line of linesFor(shift.stall)) {
-    const dishes = line.dishes.filter(d => menu.includes(d));
-    if (!dishes.length) continue;
-    const parts = [];
+    // (a row that lists its own trays (and bases) shows those the day uses; else a row is a base and its dishes' parts)
+    const own = Boolean(line.parts);
+    const dishes = own ? [] : line.dishes.filter(d => menu.includes(d));
+    const bases = own ? (line.bases ?? []).filter(b => shift.kitchen.bases.includes(b)) : [line.base];
+    const parts = own ? line.parts.filter(i => shift.kitchen.ingredients.includes(i)) : [];
+    if (own ? !bases.length && !parts.length : !dishes.length) continue;
     for (const d of dishes) for (const ing of E.DISHES[d].has) if (!parts.includes(ing) && !placed.has(ing)) parts.push(ing);
     for (const ing of parts) placed.add(ing);
     const row = document.createElement('div');
     const raw = parts.filter(i => !E.INGREDIENTS[i].cooked).length;
-    row.style.setProperty('--n', raw + 1);
-    row.className = 'line ' + line.family + (raw + 1 >= 4 ? ' wide' : '');
+    row.style.setProperty('--n', raw + bases.length);
+    row.className = 'line ' + line.family + (raw + bases.length >= 4 ? ' wide' : '');
     row.innerHTML = `<span class="line-label" title="${line.label.slice(2).trim()}">${line.label.split(' ')[0]}</span>`;
     row.setAttribute('aria-label', line.label.slice(2).trim());
     const items = document.createElement('div');
     items.className = 'line-items';
-    items.append(stockButton('base', line.base, E.BASES[line.base].name));
+    for (const b of bases) items.append(stockButton('base', b, E.BASES[b].name));
     for (const ing of parts) if (!E.INGREDIENTS[ing].cooked) items.append(stockButton('add', ing, E.INGREDIENTS[ing].name));
     row.append(items);
     lines.append(row);
@@ -816,7 +828,8 @@ addEventListener('resize', () => { if (run) { dressStall(); requestAnimationFram
 // 🪧 The wall behind the customers (upright, where there's room): the stall's lit signboard and its menu board, today's
 // dishes with their prices (the day's specials starred). It only goes where it can't cover a customer or an order.
 const STALL_COLOUR = { kopitiam: '#7a4a2a', drinks: '#d84f7e', prata: '#c9781a', chickenrice: '#c03a2a', banmian: '#2b6a63',
-  ckt: '#a8331f', nasilemak: '#3f8a3a', laksa: '#d9682a', dimsum: '#b03a2a', claypot: '#8a4426', western: '#34507a', dessert: '#8a5ab8' };
+  ckt: '#a8331f', nasilemak: '#3f8a3a', laksa: '#d9682a', dimsum: '#b03a2a', claypot: '#8a4426', western: '#34507a', dessert: '#8a5ab8',
+  caifan: '#c7712a' };
 function wallMarkup(fit) {
   const at = E.stallOf(shift.stall);
   const st = at ? E.STALLS[at] : null;
@@ -2187,10 +2200,13 @@ function renderHint() {
   const item = shift.prep[run.selected];
   const found = E.dishOf(item);
   const dish = found && run.menu?.includes(found) ? found : null;
-  let message = 'Tap a cup, plate or bowl, then its ingredients. Tap a finished dish to serve it.';
+  const caifan = shift.stall === 'caifan';
+  let message = caifan ? 'Tap the rice (or the box, porridge or bee hoon), then each dish they ask for. Tap the plate to serve it.'
+    : 'Tap a cup, plate or bowl, then its ingredients. Tap a finished dish to serve it.';
   if (run.selected >= 0) {
     if (dish) message = `Tap a customer to serve ${E.DISHES[dish].name}, or tap the dish again.`;
-    else message = item ? 'Add an ingredient to the selected dish.' : 'Choose a cup, plate or bowl for this spot.';
+    else message = item ? (caifan ? 'Add a dish to the selected plate.' : 'Add an ingredient to the selected dish.')
+      : caifan ? 'Choose rice, a box, porridge or bee hoon for this spot.' : 'Choose a cup, plate or bowl for this spot.';
   }
   const flipping = Object.keys(shift.stations).find(id => shift.stations[id].slots.some(slot => slot?.state === 'flip'));
   const toCook = shift.prep.map(x => E.readyToCook(x)).find(Boolean);

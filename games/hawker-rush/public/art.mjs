@@ -241,7 +241,7 @@ export function dish(base, has, { face = false, cooked = false } = {}) {
     : base === 'dough' ? dough(has, cooked) : base === 'glass' ? glass(has) : base === 'icebowl' ? icebowl(has)
       : base === 'kwayteow' ? kwayteow(has, cooked) : base === 'carrotcake' ? carrotcake(has, cooked) : base === 'leaf' ? leaf(has)
         : base === 'basket' ? basket(has, cooked) : base === 'claypot' ? claypot(has, cooked) : base === 'hotplate' ? hotplate(has)
-          : base === 'dbowl' ? dbowl(has) : base === 'wafer' ? wafer(has) : plate(has);
+          : base === 'dbowl' ? dbowl(has) : base === 'wafer' ? wafer(has) : base.startsWith('cf') ? caifan(base, has) : plate(has);
   return face ? art.replace('</svg>', (FACE[base] ?? FACE.plate) + '</svg>') : art;
 }
 
@@ -499,7 +499,8 @@ const smile = (x, y, ink = '#2b1a10') => `<g class="dish-face"><circle cx="${x -
   `<ellipse cx="${x - 11}" cy="${y + 4}" rx="2.8" ry="1.6" fill="#ff7a8a" opacity=".75"/><ellipse cx="${x + 11}" cy="${y + 4}" rx="2.8" ry="1.6" fill="#ff7a8a" opacity=".75"/></g>`;
 const FACE = { cup: smile(30, 42, '#fff4e0'), plate: smile(30, 50), bowl: smile(30, 45), glass: smile(30, 44, '#fff4e0'), icebowl: smile(30, 45),
   leaf: smile(30, 47, '#1e4a1c'), basket: smile(30, 44, '#5a3a10'), claypot: smile(30, 42, '#fff0e0'), hotplate: smile(30, 51, '#3a2010'),
-  dbowl: smile(30, 42), wafer: smile(30, 30, '#fff4e0') };
+  dbowl: smile(30, 42), wafer: smile(30, 30, '#fff4e0'),
+  cfRice: smile(30, 51), cfBox: smile(30, 50, '#5a3a10'), cfPorridge: smile(30, 50), cfBeehoon: smile(30, 51) };
 
 // ---------------------------------------------------------------------------------------------------- the kitchen's jars and things
 const ICONS = {
@@ -688,8 +689,86 @@ function tub(color, label, ink = '#fff') {
     `<path d="M14 22 Q20 10 30 12 Q40 10 46 22 Z" fill="${color}" stroke="${mix(color, '#000000', .35)}" stroke-width="1.6"/>`);
 }
 export function icon(id) {
+  if (CF[id]) return cfTray(CF[id]);
+  if (id === 'cfCurry') return cfPot('#e8a020', '#f8d070');
+  if (id === 'cfBraise') return cfPot('#5a2a10', '#a0603a');
+  if (id === 'cfRice' || id === 'cfBeehoon') return svg(60, 60, '<ellipse cx="30" cy="46" rx="25" ry="8" fill="#f7f4ec" stroke="#d6cfbd" stroke-width="2"/><ellipse cx="30" cy="40" rx="25" ry="8" fill="#f7f4ec" stroke="#d6cfbd" stroke-width="2"/>' +
+    g(-1, 4, id === 'cfRice' ? RICE : BEEHOON));
+  if (id === 'cfBox' || id === 'cfPorridge') return caifan(id, []).replace('class="food"', '');
   return (ICONS[id] ?? ICONS.cup)();
 }
+// ---------------------------------------------------------------------------------------------------- 🍚 cai fan
+// Each dish a little portion, drawn around (x, y): on a plate of rice, in a ta pao box, on porridge or bee hoon, and
+// (bigger) in its tray in the display. Every one its own colours, so a plate's dishes can be told apart at a glance.
+const g = (x, y, body, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})">${body}</g>`;
+const CF = {
+  cfPork: '<ellipse rx="9" ry="5.6" fill="#e8582a" opacity=".55"/>' + [[-5, -1, -12], [1, -2.6, 10], [4.6, 2, -6], [-2, 2.6, 18]].map(([x, y, a]) => `<rect x="${x - 2.8}" y="${y - 2.6}" width="5.6" height="5.2" rx="1.8" fill="#d8452a" stroke="#8a2010" stroke-width=".8" transform="rotate(${a} ${x} ${y})"/>`).join('') +
+    '<rect x="5" y="-4.6" width="3.6" height="3" rx=".8" fill="#5aa83a" stroke="#2f6a1c" stroke-width=".5"/><rect x="-8.6" y="1.6" width="3.4" height="3" rx=".8" fill="#f6d84a" stroke="#b0901a" stroke-width=".5"/><path d="M-4 -2.6 q1.4 -1 2.8 0" stroke="#ffb08a" stroke-width=".8" fill="none"/>',
+  cfCurryChk: '<ellipse rx="9.4" ry="6" fill="#e89a1a" stroke="#b06a0a" stroke-width=".8"/>' + [[-3.4, -1, 4.2], [3.6, .6, 3.8]].map(([x, y, r]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * .8}" fill="#f4dcb0" stroke="#b08050" stroke-width=".8"/>`).join('') +
+    '<rect x="-1" y="1.6" width="3.6" height="3.2" rx="1" fill="#fbe7a0" stroke="#c9a040" stroke-width=".5"/><path d="M-8 -3 q4 -2 7 -1" stroke="#f6c860" stroke-width=".9" fill="none"/>',
+  cfBelly: [[-3.6, -1.4, -8], [3.4, 1.6, 6]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - 5.4}" y="${y - 3.2}" width="10.8" height="6.4" rx="1.6" fill="#5a2810" stroke="#2e1206" stroke-width=".8"/><path d="M${x - 5} ${y - .6} h10 M${x - 5} ${y + 1.6} h10" stroke="#e8c8a0" stroke-width=".9"/></g>`).join('') +
+    '<ellipse rx="10" ry="6.4" fill="#3a1808" opacity=".25"/><path d="M-6 -4.2 q3 -1 6 0" stroke="#b06a3a" stroke-width=".9" fill="none"/>',
+  cfWing: '<g transform="rotate(-20)"><path d="M-8 0 Q-7 -7 1 -6 Q7 -4 6 1 Q4 5 -2 4 Q-6 4 -8 0 Z" fill="#d98a35" stroke="#8a4a12" stroke-width="1.1"/><rect x="5" y="-2.6" width="5.6" height="3.4" rx="1.7" fill="#fff6e6" stroke="#c9b48a" stroke-width=".7"/><path d="M-5 -3 q3 -2 6 -1" stroke="#f6c070" stroke-width="1.2" fill="none" stroke-linecap="round"/></g>',
+  cfFish: '<ellipse rx="9.6" ry="5.6" fill="#c89048" opacity=".62"/><path d="M-8 0 Q-6 -5 1 -4.6 Q7 -4 8 0 Q6 4 0 4.4 Q-6 4 -8 0 Z" fill="#fbfaf2" stroke="#c8c0a8" stroke-width=".9"/>' +
+    '<path d="M-5 -1.6 l9 -1 M-4 1.4 l8 -.6" stroke="#f0c040" stroke-width="1.1" stroke-linecap="round"/><path d="M-3 -.2 l8 .4" stroke="#3f9a2f" stroke-width="1.2" stroke-linecap="round"/>',
+  cfLuncheon: [[-4, 1, -10], [0, -1.6, 4], [4.4, 1.4, 12]].map(([x, y, a]) => `<rect x="${x - 4}" y="${y - 3}" width="8" height="6" rx="1" fill="#f29a90" stroke="#c0602a" stroke-width="1.2" transform="rotate(${a} ${x} ${y})"/>`).join('') +
+    '<path d="M-2 -3 h3" stroke="#ffd0c8" stroke-width=".9"/>',
+  cfSambalFish: '<path d="M-8.6 1 Q-6 -5 1 -4.6 Q7 -4 8.6 1 Q6 5 0 5 Q-6 5 -8.6 1 Z" fill="#d9a050" stroke="#8a5a1a" stroke-width=".9"/>' +
+    '<path d="M-5 -1 Q-2 -6 3 -4.6 Q7 -3 5 1 Q0 3 -5 -1 Z" fill="#c8321e" stroke="#8a1a0c" stroke-width=".7"/>' + dots([[-1, -2.6], [2.6, -1.4]], .7, 'fill="#ff8a6a"'),
+  cfCharSiew: [[-4.4, 0, -10], [.4, -.6, 4], [5, .6, 14]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - 3.2}" y="${y - 4}" width="6.4" height="8" rx="1.2" fill="#f0b0a0" stroke="#9a1a10" stroke-width="1.8"/></g>`).join('') +
+    '<path d="M-7 4 q7 3 14 0" stroke="#c8402a" stroke-width="1.2" fill="none" opacity=".8"/>',
+  cfTomatoEgg: dots([[-5, -1, 0], [0, -3, 0], [4.6, -.6, 0], [-2, 2.8, 0], [3, 3, 0]].map(([x, y]) => [x, y]), 3.4, 'fill="#f8cc30" stroke="#d99a0a" stroke-width=".7"') +
+    [[-2.6, -.4, 20], [3, .6, -30], [-6.4, 2.4, 40]].map(([x, y, a]) => `<path d="M${x - 2.4} ${y} q2.4 -3.4 4.8 0 Z" fill="#e0321f" stroke="#9a1a0a" stroke-width=".6" transform="rotate(${a} ${x} ${y})"/>`).join(''),
+  cfSteamEgg: '<ellipse rx="9" ry="5.8" fill="#f8e7a0" stroke="#d9b850" stroke-width=".9"/><path d="M-6 -1.6 q4 -3 9 -2" stroke="#fff8d8" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+    '<path d="M-3 1.4 q3 1.6 7 -.4" stroke="#8a5420" stroke-width="1.2" fill="none"/>' + dots([[-4, 2.6], [1, 3], [5, 1.4]], .8, 'fill="#3f9a2f"'),
+  cfBraisedEgg: [[-4, 0], [4.2, .4]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="4.6" ry="3.8" fill="#9a5a28" stroke="#5a2e10" stroke-width=".8"/><ellipse cx="${x}" cy="${y - .2}" rx="3.2" ry="2.5" fill="#f4ead0"/><circle cx="${x}" cy="${y - .1}" r="1.7" fill="#f6b21b"/>`).join('') +
+    '<ellipse cx="0" cy="3.6" rx="8" ry="1.6" fill="#5a2e10" opacity=".45"/>',
+  cfTofu: [[-4.6, .6, -8], [.4, -2, 6], [4.8, 1.4, 16], [-.6, 3, -4]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - 3}" y="${y - 3}" width="6" height="6" rx="1.2" fill="#e8b040" stroke="#a0701a" stroke-width=".8"/><rect x="${x - 2}" y="${y - 2.2}" width="4" height="1.6" rx=".6" fill="#f8d880"/></g>`).join(''),
+  cfCabbage: [[-4.6, 0, -20], [1, -2, 15], [4.6, 1.6, -5], [-1, 2.6, 30]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})"><path d="M${x - 4.4} ${y} q4.4 -4.4 8.8 0 q-4.4 3.6 -8.8 0 Z" fill="#bfe38a" stroke="#5a8f2e" stroke-width="1"/><path d="M${x - 3.4} ${y} h6.8" stroke="#f2ffe0" stroke-width=".9"/></g>`).join(''),
+  cfKangkong: '<g stroke="#1e5a1e" stroke-width=".7">' + [[-4.6, .6, -25], [1, -2.4, 15], [4.4, 1.4, 40], [-.6, 2.8, -5]].map(([x, y, a]) => `<path d="M${x - 4.4} ${y} q4.4 -4 8.8 0 q-4.4 3.4 -8.8 0 Z" fill="#2f8a2f" transform="rotate(${a} ${x} ${y})"/>`).join('') + '</g>' +
+    '<path d="M-6 -1 q6 4 12 -1" stroke="#9ad07a" stroke-width="1" fill="none"/>' + dots([[-2, 0], [3, -1.4], [1, 2.4]], 1, 'fill="#e0321f"'),
+  cfBeans: '<g stroke-linecap="round" fill="none">' + [[-8, -3, 7, -1.4], [-7, 0, 8, 1.6], [-8, 3, 6, 4.6], [-5, -4.6, 8, -4]].map(([x1, y1, x2, y2]) => `<path d="M${x1} ${y1} Q${(x1 + x2) / 2} ${y1 - 2} ${x2} ${y2}" stroke="#2f7a24" stroke-width="2.4"/><path d="M${x1} ${y1} Q${(x1 + x2) / 2} ${y1 - 2} ${x2} ${y2}" stroke="#6ab84a" stroke-width="1"/>`).join('') + '</g>' +
+    dots([[-3, 1.2], [3, -2.4], [0, 3.6]], 1, 'fill="#ff7a3a"'),
+  cfBrinjal: [[-4.4, 0, -14], [1.4, -1.6, 10], [5, 2, -4], [-.6, 3, 20]].map(([x, y, a]) => `<g transform="rotate(${a} ${x} ${y})"><rect x="${x - 3.8}" y="${y - 2.6}" width="7.6" height="5.2" rx="2.4" fill="#6a2f8a" stroke="#3a1050" stroke-width=".8"/><rect x="${x - 2.6}" y="${y - 1.4}" width="5.2" height="2.8" rx="1.2" fill="#e6d3a8"/></g>`).join('') +
+    dots([[-1.6, -.6], [3.4, 1.6]], .9, 'fill="#e0321f"'),
+};
+// (the gravies, poured over the rice; the carbs underneath)
+const CF_GRAVY = {
+  cfCurry: '<path d="M8 38 Q12 31 22 32 Q32 31 36 37 Q34 45 24 46 Q12 46 8 38 Z" fill="#e8a020" opacity=".82"/><path d="M12 36 q6 -3 14 -2" stroke="#f8d070" stroke-width="1.4" fill="none" opacity=".9"/>',
+  cfBraise: '<path d="M8 38 Q12 31 22 32 Q32 31 36 37 Q34 45 24 46 Q12 46 8 38 Z" fill="#5a2a10" opacity=".7"/><path d="M12 36 q6 -3 14 -2" stroke="#a0603a" stroke-width="1.4" fill="none" opacity=".9"/>',
+};
+const RICE = '<path d="M7 39 Q8 27 21 26 Q34 27 35 38 Q22 44 7 39 Z" fill="#fffdf6" stroke="#ddd6c2" stroke-width="1.3"/>' + dots([[13, 33], [18, 30], [24, 30], [29, 33], [16, 37], [24, 37]], .9, 'fill="#ece6d4"') +
+  '<path d="M11 32 q4 -5 10 -5" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round"/>';
+const BEEHOON = '<path d="M6 40 Q7 27 22 26 Q36 27 37 39 Q22 46 6 40 Z" fill="#e8c27a"/>' + '<g fill="none" stroke-width="1" stroke-linecap="round">' +
+  [[8, 37, 34, 34], [9, 33, 33, 37], [12, 30, 30, 40], [10, 40, 32, 30], [15, 28, 26, 42], [20, 27, 35, 36], [8, 35, 24, 28]].map(([x1, y1, x2, y2], k) => `<path d="M${x1} ${y1} Q${(x1 + x2) / 2 + (k % 2 ? 5 : -5)} ${(y1 + y2) / 2} ${x2} ${y2}" stroke="${k % 2 ? '#c8902a' : '#f6dc9a'}"/>`).join('') + '</g>' +
+  dots([[14, 34], [27, 31], [22, 39]], 1, 'fill="#3f9a2f"') + dots([[19, 32], [30, 36]], 1, 'fill="#e05a2a"');
+/** A cai fan order: the rice, box, porridge or bee hoon, the gravy poured over, and each dish scooped on. */
+export function caifan(base, has = []) {
+  const dishes = has.filter(i => CF[i]);
+  let art;
+  if (base === 'cfBox') {
+    art = '<path d="M9 22 L13 9 L47 9 L51 22 Z" fill="#c99a5a" stroke="#8a6030" stroke-width="1.6"/><path d="M15 12 h30" stroke="#dcb47a" stroke-width="1.2"/>' +
+      '<rect x="7" y="21" width="46" height="33" rx="3" fill="#d8ad6a" stroke="#8a6030" stroke-width="1.8"/><rect x="10" y="24" width="40" height="27" rx="2" fill="#f6efe0"/>' +
+      RICE.replace('M7 39 Q8 27 21 26 Q34 27 35 38 Q22 44 7 39 Z', 'M11 42 Q11 30 21 29 Q31 30 32 41 Q21 47 11 42 Z');
+  } else if (base === 'cfPorridge') {
+    art = '<ellipse cx="30" cy="38" rx="27" ry="16" fill="#fffaf2" stroke="#7a9acc" stroke-width="2"/><ellipse cx="30" cy="37" rx="22" ry="12" fill="#f4eedc" stroke="#ddd2b6" stroke-width="1"/>' +
+      dots([[16, 36], [22, 31], [29, 34], [36, 30], [42, 36], [25, 41], [35, 42], [20, 40]], 1, 'fill="#fffdf6" stroke="#e2d9c0" stroke-width=".4"') +
+      '<path d="M15 33 q8 -5 18 -4" stroke="#ffffff" stroke-width="1.8" fill="none" stroke-linecap="round"/>' + dots([[18, 51], [30, 53.6], [42, 51]], 1.6, 'fill="#9ab8e0"');
+  } else {
+    art = '<ellipse cx="30" cy="41" rx="28" ry="14" fill="#f7f4ec" stroke="#d6cfbd" stroke-width="2"/><ellipse cx="30" cy="40" rx="22" ry="10" fill="none" stroke="#e8e2d4" stroke-width="1"/>' +
+      (base === 'cfBeehoon' ? BEEHOON : RICE);
+  }
+  for (const gv of ['cfCurry', 'cfBraise']) if (has.includes(gv)) art += base === 'cfPorridge' ? CF_GRAVY[gv].replace(/M8 38 Q12 31 22 32 Q32 31 36 37 Q34 45 24 46 Q12 46 8 38 Z/, 'M14 38 Q18 32 28 33 Q40 32 44 37 Q40 44 30 45 Q18 45 14 38 Z') : CF_GRAVY[gv];
+  const SLOTS = base === 'cfPorridge' ? [[21, 34], [39, 34], [24, 43], [38, 43]] : base === 'cfBox' ? [[41, 31], [40, 43], [22, 44], [24, 33]] : [[42, 33], [41, 45], [24, 47], [12, 44]];
+  dishes.forEach((id, k) => { const [x, y] = SLOTS[k % 4]; art += g(x, y, CF[id], dishes.length > 3 ? .92 : 1); });
+  return svg(60, 60, art, 'food');
+}
+// (in the display: each dish in its steel tray; the bases in a stack; the gravies in a pot with a ladle)
+const cfTray = body => svg(60, 60, '<path d="M5 26 L55 26 L51 50 L9 50 Z" fill="#c9ced4" stroke="#7d858d" stroke-width="2"/><path d="M8 29 L52 29 L49 47 L11 47 Z" fill="#e8ebee"/>' + g(30, 37, body, 1.9));
+const cfPot = (color, light) => svg(60, 60, '<path d="M10 24 L50 24 L47 50 Q30 55 13 50 Z" fill="#c9ced4" stroke="#7d858d" stroke-width="2"/>' +
+  `<ellipse cx="30" cy="25" rx="19" ry="4.6" fill="${color}"/><path d="M18 24 q6 -2 12 0" stroke="${light}" stroke-width="1.4" fill="none"/>` +
+  '<path d="M38 26 L48 6" stroke="#8a939c" stroke-width="3" stroke-linecap="round"/><ellipse cx="37" cy="26.6" rx="5" ry="2.2" fill="#8a939c"/>');
+
 
 
 // ---------------------------------------------------------------------------------------------------- the kitchen's machines

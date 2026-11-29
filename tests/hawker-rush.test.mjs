@@ -58,7 +58,7 @@ test('menu and kitchen unlock the recipes over fifteen days', () => {
   for (const [id, dish] of Object.entries(DISHES)) {
     if (dish.day) assert.ok(menuFor(dish.day).includes(id));
     else assert.ok(stallWith(id), `${id} is made at some stall`);
-    for (const ing of dish.has) assert.equal(INGREDIENTS[ing].base, dish.base);
+    for (const ing of dish.has) assert.ok(INGREDIENTS[ing].base === dish.base || INGREDIENTS[ing].bases?.includes(dish.base), `${ing} on ${dish.base}`);
   }
 });
 
@@ -349,7 +349,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'd9afa2a941c885821a39ce16560c60f807dbfffad46eb7a49c995d79dec696e8');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'd99e2967168451fac01bc87e0cdb6a22c1dd62c4a0e43870d7336f0b60882549');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -584,11 +584,11 @@ test('endless days: streets of ten, every twist once a street, a menu of the day
   assert.equal(createShift({ day: 12, seed: 1 }).heat, undefined); // (story days are as they were)
 });
 
-test('stalls: twelve stories of 15 days, each its own dishes and kitchen', async () => {
+test('stalls: thirteen stories of 15 days, each its own dishes and kitchen', async () => {
   const { OPEN_AT, REGULARS, favOf, stallOf, endless, twistsFor } = await import('../games/hawker-rush/public/engine.mjs');
   const { canPlay, clearDay } = await import('../games/hawker-rush/public/progress.mjs');
   assert.deepEqual(Object.keys(STALLS), ['kopitiam', 'drinks', 'prata', 'chickenrice', 'banmian', 'ckt', 'nasilemak', 'laksa', 'dimsum', 'claypot',
-    'western', 'dessert']);
+    'western', 'dessert', 'caifan']);
   assert.equal(OPEN_AT, 5);
   assert.equal(stallOf('nope'), null);
   // every recipe is its own (a dish on the counter is exactly one dish)
@@ -601,7 +601,8 @@ test('stalls: twelve stories of 15 days, each its own dishes and kitchen', async
     assert.deepEqual(newOn(12, st), []);
     assert.deepEqual(menuFor(DAYS, st), Object.keys(stall.menu));
     const k = kitchenFor(DAYS, st);
-    assert.ok(k.ingredients.length <= 15 && k.stations.length <= 5 && k.bases.length <= 4, `${st}: the kitchen fits`);
+    // (cai fan is a display of trays: 16 dishes and 2 gravies, in rows of its own, with no stoves)
+    assert.ok(k.ingredients.length <= (st === 'caifan' ? 18 : 15) && k.stations.length <= 5 && k.bases.length <= 4, `${st}: the kitchen fits`);
     for (const r of REGULARS) assert.ok(stall.menu[favOf(r, st)], `${st}: ${r.id}'s favourite is on the menu`);
     for (const t of twistsFor(st)) assert.ok(t, st);
     // a stall's shifts only order its dishes, and differ from the mixed menu's
