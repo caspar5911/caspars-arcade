@@ -349,7 +349,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '5b7bbbb887d24a1e69a98d7e664922b1de2d55cf1cff1278db64c5f82bd74615');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'd9afa2a941c885821a39ce16560c60f807dbfffad46eb7a49c995d79dec696e8');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -584,7 +584,7 @@ test('endless days: streets of ten, every twist once a street, a menu of the day
   assert.equal(createShift({ day: 12, seed: 1 }).heat, undefined); // (story days are as they were)
 });
 
-test('stalls: twelve stories of 15 days, each its own dishes and kitchen, opening one after another', async () => {
+test('stalls: twelve stories of 15 days, each its own dishes and kitchen', async () => {
   const { OPEN_AT, REGULARS, favOf, stallOf, endless, twistsFor } = await import('../games/hawker-rush/public/engine.mjs');
   const { canPlay, clearDay } = await import('../games/hawker-rush/public/progress.mjs');
   assert.deepEqual(Object.keys(STALLS), ['kopitiam', 'drinks', 'prata', 'chickenrice', 'banmian', 'ckt', 'nasilemak', 'laksa', 'dimsum', 'claypot',

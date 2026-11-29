@@ -153,8 +153,17 @@ Object.defineProperties(save, {
   goalsDone: { get: () => progOf().goals },
 });
 const STALL_IDS = Object.keys(E.STALLS);
-/** Open: the first stall, and each after it once the stall before has its day OPEN_AT cleared. */
-const stallOpen = id => STALL_IDS.indexOf(id) <= 0 || (progOf(STALL_IDS[STALL_IDS.indexOf(id) - 1]).best[E.OPEN_AT] ?? 0) > 0;
+// Open: the Kopitiam (where everyone starts: it teaches the kitchen); every other stall once the Kopitiam's day OPEN_AT
+// is cleared (the player picks the food they like). A stall with progress of its own stays open (opened before, by the
+// older one-after-another rule, or played with friends).
+const FIRST = STALL_IDS[0];
+const firstDone = () => (progOf(FIRST).best[E.OPEN_AT] ?? 0) > 0;
+const stallOpen = id => id === FIRST || firstDone() || progOf(id).day > 1 || Object.keys(progOf(id).best).length > 0;
+// how hard each stall's kitchen is (a tag on its card: so players can pick knowingly)
+const STALL_LEVEL = { kopitiam: 'easy', drinks: 'easy', dessert: 'easy', chickenrice: 'medium', banmian: 'medium', nasilemak: 'medium',
+  laksa: 'medium', dimsum: 'medium', claypot: 'medium', prata: 'tricky', ckt: 'tricky', western: 'tricky' };
+const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', tricky: 'Tricky' };
+const LEVEL_WHY = { prata: 'flip the prata', ckt: 'toss the wok', western: 'three stoves at once' };
 const goalsCount = () => STALL_IDS.reduce((n, id) => n + Object.keys(progOf(id).goals).length, 0);
 let page = 'home';
 let pending = null;
@@ -343,19 +352,23 @@ function renderStory() {
 
 /** 🏪 The stalls on the home page: pick one (its days, streets and Play button follow); the locked ones say what opens them. */
 function renderStalls() {
-  const next = STALL_IDS.find(id => !stallOpen(id)); // (the next stall to open: it says what opens it)
-  $('stallPick').replaceChildren(...STALL_IDS.map((id, k) => {
+  const locked = STALL_IDS.filter(id => !stallOpen(id));
+  const lockNote = `Clear day ${E.OPEN_AT} at the ${E.STALLS[FIRST].name} to open ${locked.length > 1 ? `all ${locked.length} other stalls` : 'it'}`;
+  $('stallPick').replaceChildren(...STALL_IDS.map(id => {
     const st = E.STALLS[id], open = stallOpen(id), prog = progOf(id);
     const stars = Object.values(prog.best).reduce((n, v) => n + v, 0);
     const item = button('', 'stall-card' + (open ? '' : ' locked'));
     item.setAttribute('aria-pressed', String(id === save.stall));
-    item.innerHTML = `<span class="stall-icon" aria-hidden="true">${st.icon}${open ? '' : '<i class="stall-lock">🔒</i>'}</span><b>${st.name}</b>` +
-      `<small>${open ? `Day ${prog.day}${stars ? ` · ${stars}★` : ''}` : id === next ? `Day ${E.OPEN_AT} ${E.STALLS[STALL_IDS[k - 1]].icon}` : 'Locked'}</small>`;
-    item.setAttribute('aria-label', open ? `${st.name}, day ${prog.day}` : `${st.name}, locked: clear day ${E.OPEN_AT} at ${E.STALLS[STALL_IDS[k - 1]].name}`);
+    const level = STALL_LEVEL[id] ?? 'medium';
+    item.innerHTML = `<i class="stall-level ${level}">${LEVEL_NAME[level]}</i>` +
+      `<span class="stall-icon" aria-hidden="true">${st.icon}${open ? '' : '<i class="stall-lock">🔒</i>'}</span><b>${st.name}</b>` +
+      `<small>${open ? `Day ${prog.day}${stars ? ` · ${stars}★` : ''}` : `Day ${E.OPEN_AT} ${E.STALLS[FIRST].icon}`}</small>`;
+    item.setAttribute('aria-label', `${st.name}, ${LEVEL_NAME[level].toLowerCase()}, ` +
+      (open ? `day ${prog.day}` : `locked: clear day ${E.OPEN_AT} at the ${E.STALLS[FIRST].name}`));
     item.addEventListener('click', () => {
       if (!open) {
         F.sfx.nope();
-        banner(`🔒 Clear day ${E.OPEN_AT} at the ${E.STALLS[STALL_IDS[k - 1]].name} to open the ${st.name}`);
+        banner(`🔒 ${lockNote}`);
         return;
       }
       if (id === save.stall) return;
@@ -366,8 +379,9 @@ function renderStalls() {
     });
     return item;
   }));
-  $('stallWhat').textContent = E.STALLS[save.stall].what +
-    (next ? ` · Next to open: ${E.STALLS[next].icon} ${E.STALLS[next].name}, after day ${E.OPEN_AT} at the ${E.STALLS[STALL_IDS[STALL_IDS.indexOf(next) - 1]].name}` : '');
+  const level = STALL_LEVEL[save.stall] ?? 'medium';
+  $('stallWhat').textContent = `${LEVEL_NAME[level]}${LEVEL_WHY[save.stall] ? ` (${LEVEL_WHY[save.stall]})` : ''} · ${E.STALLS[save.stall].what}` +
+    (locked.length ? ` · ${lockNote}` : '');
 }
 
 function dayButton(day) {
@@ -1144,7 +1158,7 @@ function achievementFacts(stars) {
     served100: total >= 100, served500: total >= 500, friends: Boolean(run.coop), daily: run.mode === 'daily',
     speed: run.mode === 'speed' && shift.served >= E.SPEED_CUSTOMERS, goals5: goalsCount() >= 5,
     allDays: STALL_IDS.some(id => Array.from({ length: E.DAYS }, (_, i) => i + 1).every(d => (progOf(id).best[d] ?? 0) > 0)),
-    allStalls: STALL_IDS.every(stallOpen),
+    allStalls: STALL_IDS.every(id => (progOf(id).best[E.OPEN_AT] ?? 0) > 0),
     gift7: (save.gift?.streak ?? 0) >= 7, album: E.PEOPLE.every(p => (save.collection.people[p.id] ?? 0) > 0),
     fever: (shift.fevers ?? 0) > 0, critic: (shift.reviews ?? 0) > 0,
     family: Object.values(save.regulars).some(n => n >= 5), allRegulars: E.REGULARS.every(r => (save.regulars[r.id] ?? 0) > 0),
@@ -1211,9 +1225,11 @@ function settle(stars) {
     const unlocked = LEVEL_DECOR.filter(d => d.level > before && d.level <= after).map(d => d.name);
     rows.push([`🏪 Stall level ${after}!`, `+${money(amount)}` + (unlocked.length ? ` · ${unlocked.join(', ')} for your stall` : '')]);
   }
-  // 🏪 a stall just opened (its day OPEN_AT cleared at the stall before it)
+  // 🏪 stalls just opened (the Kopitiam's day OPEN_AT cleared: all the others at once)
   const opening = STALL_IDS.filter(id => stallOpen(id) && !run.openBefore?.includes(id));
-  if (opening.length) rows.push(['🏪 New stall open!', opening.map(id => `${E.STALLS[id].icon} ${E.STALLS[id].name}`).join(', ') + ': pick it on the home page']);
+  if (opening.length) rows.push([opening.length > 1 ? `🏪 ${opening.length} new stalls open!` : '🏪 New stall open!',
+    (opening.length > 3 ? opening.map(id => E.STALLS[id].icon).join(' ') : opening.map(id => `${E.STALLS[id].icon} ${E.STALLS[id].name}`).join(', ')) +
+    `: pick ${opening.length > 1 ? 'one' : 'it'} on the home page`]);
   const earned = newAchievements(save.achievements, achievementFacts(stars));
   for (const a of earned) {
     save.achievements[a.id] = true;
