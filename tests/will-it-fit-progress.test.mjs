@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as E from '../games/will-it-fit/public/engine.mjs';
 import * as C from '../games/will-it-fit/public/campaign.mjs';
+import { dailyDeparture } from '../games/will-it-fit/public/daily.mjs';
 import {
   MAX_PROGRESS_BYTES, exportBackup, importBackup, mergeProgress, normalizeProgress, restoreActive,
 } from '../games/will-it-fit/public/progress.mjs';
@@ -34,6 +35,7 @@ test('recreates original and daily bags and rejects puzzle, counter and placemen
     ['legacy', E.LEVELS[1], undefined, 1],
     ['daily', E.dailyPuzzle('2026-11-29'), '2026-11-29', 24],
     ['daily2', C.dailyTrip('2026-11-29'), '2026-11-29', 29],
+    ['daily3', dailyDeparture('2026-11-29'), '2026-11-29', 29],
   ]) {
     const bag = { ...active, mode, date, index, id: puzzle.id, placements: {} };
     assert.equal(restoreActive(bag).puzzle.id, puzzle.id);
@@ -51,6 +53,28 @@ test('recreates original and daily bags and rejects puzzle, counter and placemen
     assert.equal(restoreActive(invalid), null);
     assert.equal(normalizeProgress({ active: invalid }).active, null);
   }
+});
+
+test('new daily bags and all generations of daily records survive backup and merge', () => {
+  const date = '2026-11-29';
+  const puzzle = dailyDeparture(date);
+  const game = E.createGame(puzzle);
+  const move = puzzle.solution[0];
+  assert.ok(E.place(game, move.id, move.x, move.y, move.rotation));
+  const bag = { mode: 'daily3', index: 4, date, id: puzzle.id, placements: game.placements, moves: 1, hints: 0 };
+  const record = { moves: puzzle.par, hints: 0, seconds: 30, stars: 3 };
+  const local = normalizeProgress({ active: bag, completed: { [puzzle.id]: record } });
+  const restored = importBackup(exportBackup(local)).progress;
+  assert.deepEqual(restored.active, bag);
+  assert.deepEqual(restoreActive(restored.active).placements, game.placements);
+  const old = normalizeProgress({ completed: {
+    ['daily-' + date]: record, ['daily2-' + date]: record,
+  } });
+  const merged = mergeProgress(local, old).progress;
+  assert.deepEqual(Object.keys(merged.completed), ['daily-' + date, 'daily2-' + date, puzzle.id].sort());
+  assert.equal(merged.active.id, puzzle.id);
+  assert.equal(restoreActive({ ...bag, date: '2026-02-30' }), null);
+  assert.equal(restoreActive({ ...bag, id: 'daily2-' + date }), null);
 });
 
 test('drops malformed completion fields, unknown puzzle identifiers and prototype names', () => {

@@ -61,6 +61,12 @@
         <span class="daily-arrow" aria-hidden="true">→</span>
       </button>
     </div>
+    <section class="home-section weekly-section" aria-labelledby="weeklyTitle">
+      <div class="section-heading"><div><p id="weeklyWeek" class="section-kicker">THIS WEEK’S LITTLE ESCAPE</p><h2 id="weeklyTitle">Seven little getaways</h2></div><span id="weeklyProgress" class="weekly-progress">0 / 5 departures packed</span></div>
+      <div id="weeklyDays" class="weekly-days" role="group" aria-label="This week’s daily departures"></div>
+      <p id="weeklyReward" class="weekly-reward"></p>
+      <p id="weeklyCollection" class="weekly-reward" hidden></p>
+    </section>
     <section class="home-section route-section" aria-labelledby="routeTitle">
       <div class="section-heading"><div><p class="section-kicker">ONE LITTLE STOP AT A TIME</p><h2 id="routeTitle">Your next departures</h2></div><span class="route-note">Every bag takes you somewhere.</span></div>
       <ol id="homeRoute" class="route-preview"></ol>
@@ -149,6 +155,7 @@
       <div class="next-destination"><span>Next departure</span><strong id="winNextDestination"></strong></div>
       <button id="next" class="close-button" type="button">Next departure</button>
       <button id="share" class="secondary" type="button">Share your postcard</button>
+      <button id="challengeFriend" class="secondary" type="button">Challenge a friend</button>
       <button id="savePostcard" class="text-button" type="button" disabled>Preparing postcard…</button>
       <button id="again" class="text-button" type="button">One more go</button>
       <p id="shareStatus" role="status"></p>

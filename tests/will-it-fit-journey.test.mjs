@@ -3,6 +3,21 @@ import assert from 'node:assert/strict';
 import { journeySummary, routePreview, souvenirs } from '../games/will-it-fit/public/journey.mjs';
 import { TRIPS } from '../games/will-it-fit/public/campaign.mjs';
 
+test('daily generations count one calendar stamp while the new departure keeps its own completion state', () => {
+  const now = new Date('2026-11-29T12:00:00Z');
+  const date = '2026-11-29';
+  const record = { stars: 3 };
+  const old = journeySummary({ completed: { ['daily2-' + date]: record } }, now);
+  assert.equal(old.todayDone, true);
+  assert.equal(old.departureDone, false);
+  const all = journeySummary({ completed: {
+    ['daily-' + date]: record, ['daily2-' + date]: record, ['daily3-' + date]: record,
+  } }, now);
+  assert.equal(all.departureDone, true);
+  assert.equal(all.dailyCount, 1);
+  assert.equal(all.streak, 1);
+});
+
 test('a journey earns destinations and milestones from real campaign records', () => {
   const completed = Object.fromEntries(TRIPS.slice(0, 10).map(trip => [trip.id, { stars: 3 }]));
   const result = journeySummary({ completed }, new Date('2026-11-29T04:00:00Z'));

@@ -531,6 +531,18 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
 .section-heading .section-kicker { margin: 0 0 6px; font-size: .6875rem; }
 .section-heading h2 { margin: 0; }
 .route-note { font-size: .875rem; color: var(--muted); }
+.weekly-section { padding: 22px; border: 1px solid #c9d1b9; border-radius: 18px; background: #eef1e4; }
+.weekly-progress { color: var(--green); font-size: .875rem; font-weight: 750; }
+.weekly-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; }
+.weekly-day { display: grid; gap: 8px; min-width: 0; padding: 13px 5px; border: 1px solid #cbd0bb; border-radius: 12px; background: #fffaf0; }
+.weekly-day > span { font-size: .8125rem; font-weight: 700; }
+.weekly-day strong { font: 800 1.625rem/1 var(--display); }
+.weekly-day small { font-size: .75rem; }
+.weekly-day.today { border: 2px solid var(--green); padding: 12px 4px; }
+.weekly-day.complete { background: var(--green); color: #fff9e7; border-color: var(--green); }
+.weekly-day:disabled { opacity: .65; }
+.weekly-reward { margin: 14px 0 0; color: var(--muted); font-size: .875rem; line-height: 1.55; }
+.weekly-reward[data-earned="true"] { color: #80531b; font-weight: 750; }
 .route-preview { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 0; list-style: none; }
 .route-preview li { min-width: 0; }
 .route-preview button {
@@ -816,6 +828,14 @@ dialog p { color: var(--muted); font-size: .9375rem; line-height: 1.5; }
 }
 
 @media (max-width: 660px) {
+  .weekly-section { padding: 14px; border-radius: 13px; }
+  .weekly-section .section-heading { flex-direction: column; }
+  .weekly-days { gap: 4px; }
+  .weekly-day { border-radius: 8px; gap: 7px; padding-inline: 0; }
+  .weekly-day.today { padding-inline: 0; }
+  .weekly-day strong { font-size: 1.25rem; }
+  .weekly-day > span { font-size: .6875rem; }
+  .weekly-day small { font-size: .6875rem; }
   .section-heading { align-items: start; gap: 8px; }
   .route-note { display: none; }
   .route-preview { display: flex; overflow-x: auto; padding: 4px 4px 14px; margin-inline: -4px; scroll-snap-type: x proximity; }
@@ -908,6 +928,8 @@ dialog p { color: var(--muted); font-size: .9375rem; line-height: 1.5; }
 }
 
 @media (max-width: 370px) {
+  .weekly-days { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .weekly-day > span, .weekly-day small { font-size: .75rem; }
   .site-header-inner { padding-inline: 9px; }
   .wordmark { font-size: 1.25rem; }
   .site-nav button { padding-inline: 4px; }

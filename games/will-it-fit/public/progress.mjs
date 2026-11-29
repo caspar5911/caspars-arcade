@@ -1,5 +1,6 @@
 import * as E from './engine.mjs';
 import * as C from './campaign.mjs';
+import { dailyDeparture } from './daily.mjs';
 
 export const MAX_PROGRESS_BYTES = 256 * 1024;
 const MAX_RECORDS = 2000;
@@ -24,7 +25,7 @@ const sameActive = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function dailyPuzzle(mode, date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   try {
-    return mode === 'daily2' ? C.dailyTrip(date) : E.dailyPuzzle(date);
+    return mode === 'daily3' ? dailyDeparture(date) : mode === 'daily2' ? C.dailyTrip(date) : E.dailyPuzzle(date);
   } catch {
     return null;
   }
@@ -33,7 +34,7 @@ function dailyPuzzle(mode, date) {
 function ratingPuzzle(id) {
   if (fixedPuzzles.has(id)) return fixedPuzzles.get(id);
   if (dailyRatings.has(id)) return dailyRatings.get(id);
-  const match = /^(daily2?)-(\d{4}-\d{2}-\d{2})$/.exec(id);
+  const match = /^(daily[23]?)-(\d{4}-\d{2}-\d{2})$/.exec(id);
   if (!match) return null;
   const puzzle = dailyPuzzle(match[1], match[2]);
   if (!puzzle || puzzle.id !== id) return null;
@@ -48,7 +49,7 @@ function activePuzzle(active) {
   if (mode === 'legacy') return indexIn(index, E.LEVELS) && date === undefined ? E.LEVELS[index] : null;
   if (!indexIn(index, C.TRIPS)) return null;
   if (mode === 'campaign') return date === undefined ? C.TRIPS[index] : null;
-  if (mode === 'daily' || mode === 'daily2') return dailyPuzzle(mode, date);
+  if (['daily', 'daily2', 'daily3'].includes(mode)) return dailyPuzzle(mode, date);
   return null;
 }
 

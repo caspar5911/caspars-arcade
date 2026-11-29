@@ -18,7 +18,7 @@ function bagDescription(progress) {
   const bag = progress.active;
   if (!bag) return 'No unfinished bag';
   const count = Object.keys(bag.placements).length;
-  return `${bag.mode === 'daily' || bag.mode === 'daily2' ? 'Daily ' + bag.date : 'Trip ' + (bag.index + 1)} · ${count} items packed · ${bag.moves} moves`;
+  return `${['daily', 'daily2', 'daily3'].includes(bag.mode) ? 'Daily ' + bag.date : 'Trip ' + (bag.index + 1)} · ${count} items packed · ${bag.moves} moves`;
 }
 
 export function createAccountUI({ sync, getProgress }) {

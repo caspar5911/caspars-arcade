@@ -17,6 +17,8 @@ Premium quality is the product target, not a revenue or valuation forecast. Prio
 
 ## Delivery order
 
+The independent daily catalog, weekly catch-up itinerary, retained weekly stamps and text-only challenges are implemented in the follow-up replay-value pass. See `docs/status/will-it-fit-daily-voyages.md` for actual verification and limits. Install/offline caching, expanded campaign content and player research remain future work.
+
 ### 0. Establish the release baseline
 
 Finish the existing journey release before changing its save format. Verify signup, existing Hawker credentials, two-device progression, offline edits, conflicting bags, logout, password changes and deletion in an isolated test account/environment. Verify built assets and old links, not only source previews. Record rollback steps and release ordering: compatible backend first, then frontend.

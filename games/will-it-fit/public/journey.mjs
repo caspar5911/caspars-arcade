@@ -1,5 +1,7 @@
 import { CHAPTERS, TRIPS, dailyTrip } from './campaign.mjs';
 import { LEVELS, dailyPuzzle } from './engine.mjs';
+import { dailyDeparture, singaporeDay } from './daily.mjs';
+import { weeklyItinerary, weeklyStamps } from './weekly.mjs';
 
 const dayMillis = 86400000;
 const $ = id => document.getElementById(id);
@@ -44,9 +46,9 @@ export function souvenirs(progress = {}) {
 
 export function journeySummary(save, now = new Date()) {
   const completed = save.completed ?? {};
-  const today = dailyTrip(now).id.replace('daily2-', '');
+  const today = singaporeDay(now);
   const days = new Set(Object.keys(completed).flatMap(id => {
-    const match = /^daily2?-(\d{4}-\d{2}-\d{2})$/.exec(id);
+    const match = /^daily[23]?-(\d{4}-\d{2}-\d{2})$/.exec(id);
     const date = match?.[1];
     if (!date || date > today) return [];
     const time = Date.parse(date + 'T00:00:00Z');
@@ -75,7 +77,7 @@ export function journeySummary(save, now = new Date()) {
     { id: 'daily', name: 'Daily explorer', detail: 'Collect seven daily stamps', icon: '7', earned: days.size >= 7, progress: `${Math.min(7, days.size)} / 7 days` },
     { id: 'all', name: 'Perfectly packed', detail: 'Earn all ninety journey stars', icon: '★', earned: stars === 90, progress: `${stars} / 90 stars` },
   ];
-  return { count, stars, chapters, dailyCount: days.size, todayDone, today, streak, milestones };
+  return { count, stars, chapters, dailyCount: days.size, todayDone, departureDone: Boolean(completed[`daily3-${today}`]), today, streak, milestones };
 }
 
 export function saveMessage(state) {
@@ -119,6 +121,7 @@ export function createJourney(actions) {
     const active = progress.active;
     const current = active?.mode === 'campaign' ? TRIPS.find(trip => trip.id === active.id) ?? firstUnfinished
       : active?.mode === 'legacy' ? LEVELS[active.index]
+      : active?.mode === 'daily3' ? dailyDeparture(active.date)
       : active?.mode === 'daily2' ? dailyTrip(active.date)
       : active?.mode === 'daily' ? dailyPuzzle(active.date) : firstUnfinished;
     const chapter = CHAPTERS.find(item => item.id === current.chapter) ?? CHAPTERS[0];
@@ -136,7 +139,42 @@ export function createJourney(actions) {
     $('homeStars').textContent = summary.stars;
     $('homeDailyCount').textContent = summary.dailyCount;
     $('homeDailyDate').textContent = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', timeZone: 'Asia/Singapore' }).format(new Date());
-    $('homeDailyState').textContent = summary.todayDone ? 'Today’s stamp collected. Fancy another go?' : summary.streak ? `${summary.streak}-day streak · A fresh bag is waiting` : 'One fresh bag. The same adventure for everyone.';
+    $('homeDailyState').textContent = summary.departureDone ? 'Today’s stamp collected. Fancy another go?' : 'A new suitcase from the daily collection. Yours to discover.';
+    const weekly = weeklyItinerary(progress);
+    const days = $('weeklyDays');
+    if (days) {
+      $('weeklyProgress').textContent = `${weekly.count} / 5 departures packed`;
+      $('weeklyReward').textContent = weekly.earned ? 'WEEKLY STAMP COLLECTED · Five little getaways, one lovely memory.'
+        : 'Pack any five departures this week to collect your weekly stamp. Earlier days are yours to catch up.';
+      $('weeklyReward').dataset.earned = String(weekly.earned);
+      const collected = weeklyStamps(progress);
+      const collection = $('weeklyCollection');
+      if (collection) {
+        collection.hidden = collected.length === 0;
+        collection.textContent = `${collected.length} weekly stamp${collected.length === 1 ? '' : 's'} in your collection. Earlier weeks stay yours.`;
+      }
+      const start = new Intl.DateTimeFormat('en-SG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+        .format(new Date(weekly.weekId + 'T00:00:00Z'));
+      $('weeklyWeek').textContent = `Week of ${start}`;
+      days.replaceChildren();
+      for (const day of weekly.days) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.disabled = !day.available;
+        button.className = 'weekly-day' + (day.complete ? ' complete' : '') + (day.today ? ' today' : '');
+        if (day.today) button.setAttribute('aria-current', 'date');
+        const label = document.createElement('span');
+        label.textContent = day.label;
+        const number = document.createElement('strong');
+        number.textContent = day.date.slice(-2);
+        const state = document.createElement('small');
+        state.textContent = day.complete ? 'Packed' : day.today ? 'Today' : day.available ? 'Catch up' : 'Soon';
+        button.append(label, number, state);
+        button.setAttribute('aria-label', `${day.date}. ${state.textContent}. ${day.available ? dailyDeparture(day.date).title : 'Opens on this day.'}`);
+        button.addEventListener('click', () => actions.daily(day.date));
+        days.append(button);
+      }
+    }
     const route = $('homeRoute');
     if (route) {
       route.replaceChildren();
