@@ -263,6 +263,16 @@ const STYLES = {
     tune: [0, 1, 2, 3, 2, 1, 2, 3], bpm: 96, voice: 'sine', bright: 5000, ring: 1.1, level: .17 },
 };
 STYLES.classic = STYLES.latte;
+// 🎵 tunes from the shop (they play in place of the theme's or stall's)
+// getai: a bright, bouncy stage song in C (C, G, Am, F), fast and loud
+STYLES.getai = { bass: [36, 43, 45, 41], chords: [[60, 64, 67, 72], [55, 59, 62, 67], [57, 60, 64, 69], [53, 57, 60, 65]],
+  tune: [0, 2, 3, 2, 0, 3, 1, 2], bpm: 140, voice: 'sawtooth', bright: 2400, ring: .35, level: .09 };
+// lo-fi kopitiam: slow, warm seventh chords in Eb (Ebmaj7, Cm7, Abmaj7, Bb7)
+STYLES.lofi = { bass: [39, 36, 44, 46], chords: [[63, 67, 70, 74], [60, 63, 67, 70], [56, 60, 63, 67], [58, 62, 65, 68]],
+  tune: [0, 1, 3, 2, 1, 0, 2, 1], bpm: 76, voice: 'sine', bright: 1800, ring: 1.4, level: .2 };
+// festive drums: low, punchy and repeating, like a lion dance (D minor, all on the beat)
+STYLES.drums = { bass: [38, 38, 41, 36], chords: [[62, 65, 69, 74], [62, 65, 69, 74], [65, 69, 72, 77], [60, 64, 67, 72]],
+  tune: [0, 0, 2, 0, 0, 3, 0, 1], bpm: 132, voice: 'square', bright: 1400, ring: .25, level: .12 };
 // 🏪 each stall's own tune in a shift (unless the player keeps their theme's): the food's corner of the hawker centre
 const STALL_STYLES = {
   kopitiam: STYLES.latte, // (the original: a cheerful kopitiam morning)
