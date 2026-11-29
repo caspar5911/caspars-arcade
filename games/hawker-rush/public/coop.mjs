@@ -287,5 +287,17 @@ export const EMOTES = {
   cooking: '🍳 I’ll cook',
   hurry: '⏰ Hurry!',
   thanks: '🙏 Thanks!',
+  hi: '👋 Hi!',
+  ready: '✅ Ready!',
+  wait: '✋ Wait for me',
+  burning: '🔥 It’s burning!',
+  serve: '🍽️ Serve them!',
+  oops: '😅 Oops!',
+  haha: '😂 Haha',
+  gg: '🎉 Good game!',
+  again: '🔁 One more?',
+  bye: '👋 Bye!',
 };
+/** In the party (between shifts) and the 💬 menu in a shift: every phrase, in this order. */
+export const SAY_ORDER = ['hi', 'ready', 'wait', 'help', 'drinks', 'cooking', 'burning', 'serve', 'hurry', 'nice', 'thanks', 'oops', 'haha', 'gg', 'again', 'bye'];
 export const COLOURS = ['#ffcc6f', '#7fd0ff', '#ff8fb8', '#9ce0a1'];
