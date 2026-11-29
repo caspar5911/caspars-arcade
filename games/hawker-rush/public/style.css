@@ -1191,3 +1191,11 @@ body.in-shift .hud-sub { display: none; }
 .how-nav { display: flex; gap: 8px; }
 .how-nav button { flex: 1; margin: 0; }
 .how-nav .ghost[hidden] + .big { flex: 1; }
+
+/* 🎉 feel: an ingredient hops onto the dish, the dish bounces as it lands, the till jumps when the coins arrive */
+.flying.small { width: 34px; height: 34px; transition: left .24s ease-out, top .24s cubic-bezier(.3, -.8, .7, 1), transform .24s; }
+.prep-art.plop { animation: plop .32s ease-out; }
+@keyframes plop { 0% { transform: scale(1); } 35% { transform: scale(1.12, .86) translateY(2px); } 70% { transform: scale(.95, 1.06) translateY(-2px); } 100% { transform: none; } }
+.money.bump { animation: till .35s ease-out; }
+@keyframes till { 40% { transform: scale(1.25); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .prep-art.plop, .money.bump { animation: none; } .flying.small { display: none; } }

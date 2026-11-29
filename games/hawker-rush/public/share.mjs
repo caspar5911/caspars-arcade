@@ -2,7 +2,7 @@
 // day, the stars, the takings and a few highlights. Drawn on a canvas; shared as an image where the phone allows it,
 // otherwise saved as a file.
 
-const W = 720, H = 900;
+const W = 720, MIN_H = 900; // (taller when the card has a lot on it)
 
 function roundRect(g, x, y, w, h, r) {
   g.beginPath();
@@ -27,7 +27,7 @@ function svgImage(markup) {
 }
 
 /**
- * The picture, as a PNG blob. `card`: { title, stars (null for a speed run), big (money or time), lines: [label, value][],
+ * The picture, as a PNG blob. `card`: { title, subtitle? (the stall), stars (null for a speed run), big (money or time), lines: [label, value][],
  * cat (svg markup), colours: { ground, panel, ink, muted, accent, line, glow } }.
  */
 export async function resultPicture(card) {
@@ -36,6 +36,11 @@ export async function resultPicture(card) {
   } catch {
     // (the system font, then)
   }
+  // the card, as tall as what's on it (and the picture tall enough for the card and the line under it)
+  const lines = card.lines.slice(0, 4);
+  const dishes = (await Promise.all((card.dishes ?? []).slice(0, 5).map(svgImage))).filter(Boolean);
+  const bottom = 320 + (card.subtitle ? 46 : 0) + (card.stars ? 80 : 0) + 96 + 30 + 56 * lines.length + (dishes.length ? 120 : 0) + 50;
+  const H = Math.max(MIN_H, bottom + 110);
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -69,10 +74,7 @@ export async function resultPicture(card) {
     g.closePath();
     g.fill();
   }
-  // the card, as tall as what's on it
-  const lines = card.lines.slice(0, 4);
-  const dishes = (await Promise.all((card.dishes ?? []).slice(0, 5).map(svgImage))).filter(Boolean);
-  const bottom = 320 + (card.stars ? 80 : 0) + 96 + 30 + 56 * lines.length + (dishes.length ? 120 : 0) + 50;
+  // the card
   g.fillStyle = col.line;
   roundRect(g, 50, 128, W - 100, bottom - 120, 36);
   g.fill();
@@ -89,6 +91,11 @@ export async function resultPicture(card) {
   g.font = font(48);
   g.fillText(card.title, W / 2, 320);
   let y = 320;
+  if (card.subtitle) {
+    g.font = font(32, 600);
+    g.fillStyle = col.muted;
+    g.fillText(card.subtitle, W / 2, y += 46);
+  }
   if (card.stars) {
     g.font = font(64);
     g.fillStyle = '#f5b324';

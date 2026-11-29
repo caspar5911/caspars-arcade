@@ -321,6 +321,7 @@ function home({ focus = true } = {}) {
   result = null;
   pending = null;
   if (F.musicPlaying() && !F.musicCalm()) F.musicStop();
+  F.setMusicStyle(theme);
   F.musicStart(true);
   show('home', 'Hawker Rush');
   setTimeout(() => applyUpdate?.(), 0); // (a release that came out mid-shift goes in now)
@@ -432,6 +433,31 @@ const FAMILY = { cup: 'cupfam', plate: 'platefam', bowl: 'bowlfam', pastry: 'pas
 /** What a station says when its food is left too long ('Burnt!', or 'Melted!' for shaved ice...), and when to turn it. */
 const spoiltWord = id => (E.STATIONS[id].spoils ? E.STATIONS[id].spoils[0].toUpperCase() + E.STATIONS[id].spoils.slice(1) : 'Burnt') + '!';
 const turnWord = id => (E.STATIONS[id].toss ? 'Toss!' : 'Flip!');
+// 🔊 what each stove sounds like (its start, and the soft bed of sound while it cooks)
+const STOVE_SOUND = { toaster: 'crackle', grill: 'crackle', roaster: 'crackle', charcoal: 'crackle', chopgrill: 'sizzle',
+  pot: 'bubble', noodlepot: 'bubble', pearlpot: 'bubble', dipper: 'bubble', steamer: 'steam', yamsteamer: 'steam',
+  wok: 'fry', bigwok: 'sizzle', griddle: 'sizzle', pan: 'sizzle', eggpan: 'sizzle', wingfryer: 'fry', fryer: 'fry', fishfryer: 'fry',
+  juicer: 'whirr', shaver: 'whirr', soypail: 'scoop' };
+/** What's cooking now, by its sound ({ sizzle: 2, bubble: 1 }): for the kitchen's sound. */
+function cookingSounds() {
+  const out = {};
+  for (const [id, st] of Object.entries(shift.stations)) {
+    const kind = STOVE_SOUND[id] ?? 'sizzle';
+    const n = st.slots.filter(slot => slot?.state === 'cooking' || slot?.state === 'flip').length;
+    if (n && kind !== 'scoop') out[kind] = (out[kind] ?? 0) + n;
+  }
+  return out;
+}
+// 🎵 in a shift, the stall's own tune (or the theme's, if the player keeps that); on the menus, the theme's
+const MUSIC_KEY = 'hawker-rush-music';
+let musicByStall = (() => {
+  try {
+    return localStorage.getItem(MUSIC_KEY) !== 'theme';
+  } catch {
+    return true;
+  }
+})();
+const shiftTune = () => (musicByStall && E.stallOf(shift?.stall) ? shift.stall : theme);
 
 function recipeCard(id) {
   const recipe = E.DISHES[id];
@@ -817,6 +843,7 @@ function startShift() {
   $('props').innerHTML = Art.props(shift.upgrades); // (what you bought in the shop, standing in your stall)
   buildGoals();
   F.musicStop();
+  F.setMusicStyle(shiftTune());
   F.sfx.start();
   render();
   run.frame = requestAnimationFrame(tick);
@@ -1774,6 +1801,7 @@ function renderBonus() {
 }
 
 function render() {
+  if (playing()) F.cooking(cookingSounds()); // (the kitchen's sound: it fades by itself when this stops)
   renderBonus();
   setText($('money'), money(shift.coins));
   const time = run.mode === 'speed' ? shift.t : Math.max(0, Math.ceil(E.SHIFT - shift.t));
@@ -1840,24 +1868,47 @@ function coins(from, n) {
     }, 30 + k * 45);
     window.setTimeout(() => c.remove(), 750 + k * 45);
   }
+  // (the till jumps as the coins land)
+  window.setTimeout(() => {
+    $('money').classList.remove('bump');
+    void $('money').offsetWidth;
+    $('money').classList.add('bump');
+  }, 520);
 }
 
-/** Food flying across the kitchen (into the wok, out onto the counter). */
-function fly(fromEl, toEl, html) {
+/** A tapped ingredient (or cup, plate, bowl) hops from its tray or stove onto the dish, and the dish bounces as it lands.
+ * (Dragged ones are already there: just the bounce.) */
+function landOnCounter(spot, from, html) {
+  const view = run?.prep[spot];
+  if (!view) return;
+  const dragged = performance.now() - (run.droppedAt ?? 0) < 400;
+  const source = dragged ? null : $('shift').querySelector(`.line ${from}, #stove ${from}`);
+  if (source) fly(source, view.wrap, html, true);
+  const art = view.el.querySelector('.prep-art');
+  window.setTimeout(() => {
+    art.classList.remove('plop');
+    void art.offsetWidth;
+    art.classList.add('plop');
+  }, source ? 200 : 0);
+}
+
+/** Food flying across the kitchen (into the wok, out onto the counter; `small`: an ingredient, quickly). */
+function fly(fromEl, toEl, html, small = false) {
   if (!fromEl || !toEl || !run) return;
   const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
   const f = document.createElement('div');
-  f.className = 'flying';
+  f.className = 'flying' + (small ? ' small' : '');
   f.innerHTML = html;
-  f.style.left = a.left + a.width / 2 - 26 + 'px';
-  f.style.top = a.top + a.height / 2 - 26 + 'px';
+  const half = small ? 17 : 26;
+  f.style.left = a.left + a.width / 2 - half + 'px';
+  f.style.top = a.top + a.height / 2 - half + 'px';
   document.body.append(f);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    f.style.left = b.left + b.width / 2 - 26 + 'px';
-    f.style.top = b.top + b.height / 2 - 30 + 'px';
+    f.style.left = b.left + b.width / 2 - half + 'px';
+    f.style.top = b.top + b.height / 2 - half - 4 + 'px';
     f.style.transform = 'scale(.8) rotate(-12deg)';
   }));
-  window.setTimeout(() => f.remove(), 420);
+  window.setTimeout(() => f.remove(), small ? 280 : 420);
 }
 
 /** A little burst of hearts or sparkles. */
@@ -1939,19 +1990,26 @@ function handleEvents() {
         break;
       case 'base':
         F.sfx.base();
+        landOnCounter(event.spot, `[data-stock="${event.base}"]`, Art.icon(event.base));
         if (E.readyToCook(shift.prep[event.spot])) teach('cookdish');
         break;
-      case 'add':
+      case 'add': {
         F.sfx.add(E.INGREDIENTS[event.ingredient]?.base === 'cup' && event.ingredient !== 'ice');
+        const ing = E.INGREDIENTS[event.ingredient];
+        if (ing) {
+          landOnCounter(event.spot, ing.cooked ? `[data-station="${ing.cooked}"]` : `[data-stock="${event.ingredient}"]`,
+            ing.cooked ? Art.dish(ing.base, [event.ingredient]) : Art.icon(event.ingredient));
+        }
         if (E.readyToCook(shift.prep[event.spot])) teach('cookdish');
         if (event.dish) {
           float(E.DISHES[event.dish].name + ' ✓', spot, 'good');
           burst(spot, '✦', 6, 'spark');
         }
         break;
-      case 'cook': F.sfx.cook(); break;
+      }
+      case 'cook': F.sfx.cook(STOVE_SOUND[event.station]); break;
       case 'cook-dish':
-        F.sfx.cook();
+        F.sfx.cook(STOVE_SOUND[event.station]);
         fly(run.prep[event.spot]?.wrap, station, dishArt(event.dish, { cooked: false }).replace(/<svg/, '<svg style="opacity:.95"'));
         break;
       case 'flip-me': F.sfx.ready(); float(turnWord(event.station), station, 'bad'); teach(E.STATIONS[event.station].toss ? 'toss' : 'flip'); break;
@@ -2075,6 +2133,7 @@ window.addEventListener('pointerup', event => {
     suppressClick = drag.source;
     const target = dropTarget(event);
     if (target) {
+      run.droppedAt = performance.now(); // (it's already where it's going: no flying)
       if (drag.kind === 'dish' && target.dataset.station) action('cook-dish', drag.value);
       else if (drag.kind === 'dish') action('serve', drag.value, Number(target.dataset.seat));
       else action(drag.kind, drag.value, Number(target.dataset.prep));
@@ -2454,6 +2513,19 @@ function showBuzz() {
   for (const b of document.querySelectorAll('[data-buzz]')) b.setAttribute('aria-pressed', String((b.dataset.buzz === 'on') === F.isBuzzOn()));
 }
 for (const b of document.querySelectorAll('[data-buzz]')) b.addEventListener('click', () => { F.setBuzz(b.dataset.buzz === 'on'); showBuzz(); });
+function showMusicPick() {
+  for (const b of document.querySelectorAll('[data-music]')) b.setAttribute('aria-pressed', String((b.dataset.music === 'stall') === musicByStall));
+}
+for (const b of document.querySelectorAll('[data-music]')) b.addEventListener('click', () => {
+  musicByStall = b.dataset.music === 'stall';
+  try {
+    localStorage.setItem(MUSIC_KEY, musicByStall ? 'stall' : 'theme');
+  } catch {
+    // (just for this visit)
+  }
+  showMusicPick();
+});
+showMusicPick();
 showBuzz();
 function showStats() {
   for (const b of document.querySelectorAll('[data-stats]')) b.setAttribute('aria-pressed', String((b.dataset.stats === 'on') === statsOn()));
@@ -2497,7 +2569,9 @@ $('resPicture').addEventListener('click', async () => {
   const big = $('resMoney').textContent.replace(/ earned( together)?$/, '');
   $('resPicture').disabled = true;
   setText($('shareNote'), 'Making your picture…');
-  const blob = await resultPicture({ title, stars: $('resStars').hidden ? null : $('resStars').textContent, big, lines,
+  const at = E.stallOf(result?.stall);
+  const blob = await resultPicture({ title, subtitle: at ? `${E.STALLS[at].icon} ${E.STALLS[at].name}` : null,
+    stars: $('resStars').hidden ? null : $('resStars').textContent, big, lines,
     cat: Art.cat('cheer', theme), colours, link: 'caspar5911.github.io/caspars-arcade',
     dishes: Object.entries(run?.stats?.dishes ?? {}).sort((a, b) => b[1] - a[1]).map(([id]) => dishArt(id, { face: true })) });
   const how = await sharePicture(blob, `I got ${big} on ${title} in Hawker Rush! 🍜 Can you beat it? ${location.origin + location.pathname}`);
@@ -2593,7 +2667,10 @@ function showSound() {
 for (const type of ['pointerup', 'click', 'keydown']) {
   window.addEventListener(type, () => {
     F.unlock();
-    if (page !== 'shift') F.musicStart(true);
+    if (page !== 'shift') {
+      F.setMusicStyle(theme);
+      F.musicStart(true);
+    }
   }, { capture: true, passive: true });
 }
 $('sound').addEventListener('click', () => {
