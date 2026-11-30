@@ -1408,3 +1408,6 @@ body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .angpao-prize .angpao-title { font-size: 4rem; }
 .angpao-card.opened .angpao-envelope { transform: translateY(-30px) scale(.6); opacity: 0; }
 .angpao-card.opened .angpao-prize { opacity: 1; transform: scale(1); }
+/* ⭐ the signature dish in an order */
+.order.signature { position: relative; }
+.order.signature::after { content: '⭐'; position: absolute; top: -6px; right: -6px; font-size: .7rem; pointer-events: none; }

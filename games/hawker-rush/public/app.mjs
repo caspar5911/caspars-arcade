@@ -313,6 +313,14 @@ function hasTitle(id) {
   if (t.stall) return done(t.stall);
   if (id === 'tHero') return STALL_IDS.every(done);
   if (id === 'tCollector') return ACHIEVEMENTS.every(a => save.achievements[a.id]);
+  const w = save.wardrobe;
+  if (id === 'tDesigner') return STALL_IDS.some(st => {
+    const m = w.stalls[st];
+    return m && [...Object.keys(W.AWNINGS), ...Object.keys(W.SIGNS), ...Object.keys(W.STALL_PROPS)].every(x => m.owned.includes(x));
+  });
+  if (id === 'tFashion') return W.ALL_OUTFITS.every(x => w.owned.includes(x));
+  if (id === 'tCatLover') return Object.keys(W.CAT_OUTFITS).every(x => w.owned.includes(x));
+  if (id === 'tFestive') return Object.keys(W.FESTIVE).every(x => w.owned.includes(x));
   return false;
 }
 const shownTitle = () => (hasTitle(save.wardrobe.on.title) ? save.wardrobe.on.title : null);
@@ -1262,6 +1270,7 @@ function renderRoom() {
   list.dataset.key = key;
   renderPartyFriends(room);
   $('coopHost').hidden = !host;
+  if (host) renderCoopTreat();
   // (the stalls and days you can play: built again whenever they change, e.g. a day just cleared opens the next one,
   // which is then picked)
   const opened = host ? JSON.stringify(STALL_IDS.filter(stallOpen).map(id => [id, progOf(id).day, Object.keys(progOf(id).best).length])) : '';
@@ -1408,12 +1417,41 @@ async function coopShare() {
   }
 }
 
+// 🎁 Treat the party: the leader picks boosts from their own in the lobby; they work for everyone in the next shift
+let coopTreat = {};
+function renderCoopTreat() {
+  const box = $('coopTreat');
+  const have = Object.keys(E.BOOSTS).filter(id => (save.wardrobe.boosts[id] ?? 0) > 0);
+  for (const id of Object.keys(coopTreat)) if (!have.includes(id)) delete coopTreat[id];
+  const key = JSON.stringify([have.map(id => [id, save.wardrobe.boosts[id]]), coopTreat]);
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.replaceChildren(el('span', { className: 'intro-boosts-label', textContent: have.length ? '🎁 Treat the party:' : '🎁 Treat the party: buy boosts in the shop, and they work for everyone' }),
+    ...have.map(id => {
+      const b = button(`${E.BOOSTS[id].icon} ${E.BOOSTS[id].name} (${save.wardrobe.boosts[id]})${coopTreat[id] ? ' ✓' : ''}`, 'boost-chip');
+      b.setAttribute('aria-pressed', String(Boolean(coopTreat[id])));
+      b.title = E.BOOSTS[id].what;
+      b.addEventListener('click', () => { if (coopTreat[id]) delete coopTreat[id]; else coopTreat[id] = 1; renderCoopTreat(); });
+      return b;
+    }));
+}
+
 function coopGo() {
   const room = Co.current();
   if (!room || !Co.leading()) return;
   const upgrades = {};
   for (const [id, level] of Object.entries(save.upgrades)) if (level) upgrades[id] = level;
   Object.assign(upgrades, gearFor(E.stallOf($('coopStall').value) ?? 'kopitiam')); // (the leader's equipment at that stall)
+  // (🎁 a party treat: the leader's boosts chosen in the lobby, for everyone's shift; used up from the leader's)
+  for (const id of Object.keys(coopTreat)) {
+    if (!(save.wardrobe.boosts[id] > 0)) continue;
+    upgrades[id] = 1;
+    const left = save.wardrobe.boosts[id] - 1;
+    if (left > 0) save.wardrobe.boosts[id] = left;
+    else delete save.wardrobe.boosts[id];
+  }
+  coopTreat = {};
+  persist();
   const spec = {
     day: Number($('coopDay').value) || 1, seed: 'coop-' + Math.random().toString(36).slice(2, 10),
     mode: 'day', upgrades, players: Math.max(1, Math.min(E.MAX_PLAYERS, room.players.length)), rules: E.RULES,
@@ -1456,6 +1494,11 @@ function startCoopShift(spec) {
       upTo: 0, sentAt: 0, sentTicks: -1, heard: performance.now(), conf: null, pending: [] },
   };
   startShift();
+  const treats = Object.keys(E.BOOSTS).filter(id => spec.upgrades?.[id]);
+  if (treats.length && page === 'shift') {
+    const leader = room.players.find(p => p.seat === Co.leader())?.name;
+    banner(`🎁 ${Co.leading() ? 'Your treat' : `${leader ?? 'The leader'}’s treat`}: ${treats.map(id => E.BOOSTS[id].icon + ' ' + E.BOOSTS[id].name).join(', ')}`, '', 2800);
+  }
 }
 
 function coopMessages(list) {
@@ -2227,7 +2270,8 @@ function renderSeats() {
     el.setAttribute('aria-label', `${was}: ${waiting ? wanted.join(', ') : customer.leaving === 'happy' ? 'served' : 'leaving'}`);
     setContent(orders, customer.order.map((id, i) => {
       const dish = E.DISHES[id];
-      return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}">${orderArt(id)}<span>${dish.name}</span></span>`;
+      const starred = id === E.sigDish(shift.upgrades, shift.stall) ? ' signature' : ''; // (⭐ the stall's signature dish)
+      return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}${starred}">${orderArt(id)}<span>${dish.name}</span></span>`;
     }).join(''));
     setContent(portrait, Art.customer(customer, mood));
     const mark = run.selected >= 0 ? E.dishOf(shift.prep[run.selected]) : null;
@@ -2605,12 +2649,12 @@ function showTip() {
   openDialog('tipCard');
 }
 
-function banner(text, tone = '') {
+function banner(text, tone = '', ms = 1300) {
   const b = document.createElement('div');
   b.className = 'banner ' + tone;
   b.textContent = text;
   document.body.append(b);
-  window.setTimeout(() => b.remove(), 1300);
+  window.setTimeout(() => b.remove(), ms);
 }
 
 /** The shift's stats, from what happened (dishes served, who was served, perfect serves, regulars). */
@@ -3024,7 +3068,7 @@ async function shareChallenge() {
 const SHOP_TABS = [
   ['upgrades', '⚡', 'Upgrades', 'Kitchen upgrades for every stall: they help in every shift, yours for good.'],
   ['gear', '🔧', 'Equipment', 'Each stall’s own kit: its stoves cook faster and burn later (at cai fan, customers wait longer).'],
-  ['boosts', '🎁', 'Boosts', 'A helping hand for one story shift: choose them on the day’s page before you open the stall.'],
+  ['boosts', '🎁', 'Boosts', 'A helping hand for one story shift: choose them on the day’s page before you open the stall. Leading a party? Treat everyone from the lobby.'],
   ['makeovers', '🏮', 'Makeovers', 'Decorations for all your stalls, and each stall’s own awning, signboard and things to hang up.'],
   ['outfits', '👕', 'Outfits', 'Your cook’s look. Friends see it in a party.'],
   ['cat', '🐱', 'Cat', 'Outfits for the stall cat (it wears one at a time).'],
@@ -3120,11 +3164,11 @@ function showShopItems() {
     shopRow(list, { icon: '<span class="shop-emoji">🔧</span>', name: W.GEAR[at],
       what: noStove ? 'Customers wait 6% longer, each level' : 'Its stoves cook 8% faster and food burns 1 s later, each level',
       note: `Level ${level} of ${W.GEAR_COSTS.length}`, cost, ...(cost === null ? { label: 'Max level' } : { onBuy: () => { w.gear[at] = level + 1; } }) });
-    shopRow(list, { icon: '<span class="shop-emoji">🪑</span>', name: 'Extra table', what: 'One more seat: more customers at once (and more to serve)',
+    shopRow(list, { icon: '<span class="shop-emoji">🪑</span>', name: 'Extra table', what: 'One more seat, 15% more customers, and comfy seats: they wait 25% longer',
       cost: W.TABLE_COST, ...(w.tables.includes(at) ? { label: 'Owned ✓' } : { onBuy: () => { w.tables.push(at); } }) });
     const menu = Object.keys(E.STALLS[at].menu);
     const sig = w.sig[at] ? menu[w.sig[at] - 1] : null;
-    shopRow(list, { icon: '<span class="shop-emoji">⭐</span>', name: 'Signature dish', what: 'One dish sells for 30% more, and customers order it more often (starred on your menu board)',
+    shopRow(list, { icon: '<span class="shop-emoji">⭐</span>', name: 'Signature dish', what: 'One dish sells for 50% more, and customers order it more often, on days it’s on the menu (starred on your menu board)',
       note: sig ? `Yours: ${E.DISHES[sig].name}` : '', cost: W.SIG_COST,
       ...(w.sig[at] ? { label: 'Owned ✓' } : { onBuy: () => { w.sig[at] = 1; } }) });
     if (w.sig[at]) {
