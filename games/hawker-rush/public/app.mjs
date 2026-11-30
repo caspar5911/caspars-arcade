@@ -1099,20 +1099,18 @@ function teamAwards() {
   return out;
 }
 
-/** What the dishes on the counter need next: those buttons glow. */
+/** What your plate needs next (the one your ingredients go onto), for the customer it's on its way to: that button
+ * glows, the same step that's outlined in their bubble. Never a teammate's plate: their next step doesn't light yours. */
 function renderNext() {
-  const wanted = E.wanted(shift).map(w => w.dish);
   const next = new Set();
-  for (const item of shift.prep) {
-    if (!item || (E.dishOf(item) && wanted.includes(E.dishOf(item)))) continue;
-    const toCook = E.readyToCook(item);
-    if (toCook) {
-      next.add(E.DISHES[toCook].cook);
-      continue;
-    }
-    const target = E.couldBe(item, E.poolFor(shift.stall)).find(d => wanted.includes(d));
-    if (!target) continue;
-    for (const ing of E.DISHES[target].has) if (!item.has.includes(ing)) next.add(E.INGREDIENTS[ing].cooked ?? ing);
+  for (const [p, s] of run.links?.toSeat ?? []) {
+    const item = shift.prep[p], c = shift.seats[s];
+    if (!item || !c || p !== run.working) continue;
+    const id = c.order.find((d, i) => !c.got[i] && plateFits(item, d));
+    if (!id || E.dishOf(item) === id) continue; // (finished: it's for serving)
+    const missing = E.DISHES[id].has.find(x => !item.has.includes(x));
+    if (missing) next.add(E.INGREDIENTS[missing].cooked ?? missing);
+    else if (E.DISHES[id].cook) next.add(E.DISHES[id].cook); // (all in: into the wok or onto the griddle)
   }
   for (const el of $('kitchen').querySelectorAll('[data-stock], [data-station]')) {
     el.classList.toggle('next', next.has(el.dataset.stock ?? el.dataset.station));
@@ -1249,6 +1247,8 @@ function startShift() {
   if (run.coop) renderTeam();
   run.prep = buildCounter();
   run.owner = []; // (whose each plate is: a seat, or nobody)
+  run.since = [];
+  run.started = 0;
   // (✨ today's new dishes (or Hard mode's special): marked on a customer's bubble until you've served one)
   const farDay = shift.stall ? E.endless(shift.day, shift.stall) : null;
   run.newDishes = new Set(shift.stall ? (farDay ? farDay.special : E.newOn(shift.day, shift.stall)) : []);
@@ -2497,6 +2497,7 @@ function noteSpots(events, from, who) {
   for (const e of events.slice(from)) {
     if (!(e.spot >= 0)) continue;
     if (e.type === 'base' || e.type === 'add' || e.type === 'take') {
+      if (run.owner[e.spot] == null) (run.since ??= [])[e.spot] = ++run.started; // (when this plate began: older plates keep their customer)
       run.owner[e.spot] = who;
       if (who === mySeat()) run.working = e.spot;
     } else if (e.type === 'serve' || e.type === 'bin-dish' || e.type === 'cook-dish') {
@@ -2604,24 +2605,37 @@ addEventListener('pointerdown', event => {
 // with that customer's number and colour; a customer's ticks follow their plate (yours first).
 const SEAT_COLOURS = ['#e8604a', '#3b86d6', '#3aa55a', '#a862d0', '#e09a1a', '#1fa3a0', '#d85593'];
 function plateLinks() {
+  // (every plate and every customer at most once: a finished dish to the customer who ordered it first; then the most
+  // urgent customers, each with the most finished plate that fits (the earlier plate when level, so a tag never jumps
+  // when another plate starts). A second laksa points at
+  // the next laksa customer, not the same one. Worked out again every frame, so a plate whose customer leaves, or is
+  // served from another plate, moves on to the next one who wants it)
   const toSeat = new Map(), toPlate = new Map();
+  const pairs = [];
+  const kept = run.links?.toSeat ?? new Map(); // (a plate keeps the customer it had, while it still fits: tags don't jump)
   shift.prep.forEach((it, p) => {
     if (!it) return;
-    let best = -1, bestLeft = Infinity;
+    const done = it.has.length + (it.cooked ? 1 : 0);
     shift.seats.forEach((c, s) => {
       if (!c || c.leaving) return;
       c.order.forEach((id, k) => {
-        const dish = E.DISHES[id];
-        if (c.got[k] || it.base !== dish.base || !it.has.every(x => dish.has.includes(x)) || (it.cooked && E.dishOf(it) !== id)) return;
-        if (c.left / c.patience < bestLeft) { bestLeft = c.left / c.patience; best = s; }
+        if (c.got[k] || !plateFits(it, id)) return;
+        pairs.push({ p, s, exact: E.dishOf(it) === id, kept: kept.get(p) === s, urgency: c.left / c.patience, done });
       });
     });
-    if (best < 0) return;
-    toSeat.set(p, best);
-    if (!toPlate.has(best) || p === run.working) toPlate.set(best, p);
   });
+  pairs.sort((x, y) => Number(y.exact) - Number(x.exact) || Number(y.kept) - Number(x.kept) || x.urgency - y.urgency || y.done - x.done || (run.since?.[x.p] ?? x.p) - (run.since?.[y.p] ?? y.p));
+  for (const { p, s } of pairs) {
+    if (toSeat.has(p) || toPlate.has(s)) continue;
+    toSeat.set(p, s);
+    toPlate.set(s, p);
+  }
   return { toSeat, toPlate };
 }
+const plateFits = (it, id) => {
+  const dish = E.DISHES[id];
+  return it.base === dish.base && it.has.every(x => dish.has.includes(x)) && (!it.cooked || E.dishOf(it) === id);
+};
 
 function renderSeats() {
   run.links = plateLinks();
@@ -2687,11 +2701,18 @@ function renderSeats() {
     setContent(portrait, Art.customer(customer, mood));
     const mark = run.selected >= 0 ? E.dishOf(shift.prep[run.selected]) : null;
     el.classList.toggle('eligible', Boolean(waiting && mark && E.servingFor(shift, mark, index) === index));
-    patience.style.width = `${Math.max(0, remaining) * 100}%`;
-    patience.dataset.state = remaining < .22 ? 'urgent' : remaining < .45 ? 'low' : '';
+    const state = remaining < .22 ? 'urgent' : remaining < .45 ? 'low' : '';
+    if (patience.dataset.state !== state) patience.dataset.state = state; // (only on a change: each write makes the browser look again)
     // (⏱️ the bubble's own timer: how much waiting is left, and its colour)
-    el.style.setProperty('--left', Math.max(0, Math.min(1, remaining)).toFixed(3));
-    el.dataset.time = waiting ? patience.dataset.state : '';
+    // (on the bubble only, and only when it moves a visible step: set 30 times a second on the whole seat, it made the
+    // browser re-check every drawing in it each frame, the main cost on a slow phone)
+    const left = (Math.round(Math.max(0, Math.min(1, remaining)) * 50) / 50).toFixed(2);
+    if (orders.dataset.left !== left) {
+      orders.dataset.left = left;
+      orders.style.setProperty('--left', left);
+    }
+    const time = waiting ? state : '';
+    if (el.dataset.time !== time) el.dataset.time = time;
   });
 }
 
