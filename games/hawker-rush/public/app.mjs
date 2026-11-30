@@ -1274,7 +1274,6 @@ function startShift() {
   toggleSayMenu(false);
   if (run.coop) renderTeam();
   run.prep = buildCounter();
-  run.owner = []; // (whose each plate is: a seat, or nobody)
   run.since = [];
   run.started = 0;
   // (✨ today's new dishes (or Hard mode's special): marked on a customer's bubble until you've served one)
@@ -2526,52 +2525,42 @@ function useStock(kind, id) {
   if (kind === 'base') action('base', id, canPlace ? selected : -1);
   else if (canAdd) action('add', id, selected);
   else {
-    const spot = spotFor(id);
-    if (spot === null) {   // (it only fits a friend's plate: tap theirs first to help)
-      F.sfx.nope();
-      hintOverride = { text: 'That goes on a friend’s plate. To help them, tap their plate first.', until: shift.t + 3 };
-      renderHint();
-      return;
-    }
-    action('add', id, spot);
+    action('add', id, spotFor(id));
   }
 }
 
-// 🍽️ Your plate: the one you last put something on gets your next ingredient (if it fits there). Otherwise your other
-// plates, then free ones; never a friend's (in co-op each plate shows whose it is). Each phone chooses for its own taps.
+// 🍽️ Your plate: the one you last put something on gets your next ingredient (if it fits there), so quick taps don't
+// scatter. Otherwise any plate it fits, whoever started it: the counter is shared (in a party, help finish anyone's
+// dish). Each phone chooses for its own taps.
 const mySeat = () => run.coop?.seat ?? 0;
 function noteSpots(events, from, who) {
   for (const e of events.slice(from)) {
     if (!(e.spot >= 0)) continue;
+    if (e.type === 'base' || e.type === 'take') (run.since ??= [])[e.spot] = ++run.started; // (when this plate began: older plates keep their customer)
     if (e.type === 'base' || e.type === 'add' || e.type === 'take') {
-      if (run.owner[e.spot] == null) (run.since ??= [])[e.spot] = ++run.started; // (when this plate began: older plates keep their customer)
-      run.owner[e.spot] = who;
       if (who === mySeat()) run.working = e.spot;
-    } else if (e.type === 'serve' || e.type === 'bin-dish' || e.type === 'cook-dish') {
-      run.owner[e.spot] = null;
-      if (run.working === e.spot) run.working = -1;
-    }
+    } else if ((e.type === 'serve' || e.type === 'bin-dish' || e.type === 'cook-dish') && run.working === e.spot) run.working = -1;
   }
 }
 function spotFor(ing) {
-  const me = mySeat();
   const pool = E.poolFor(shift.stall);
   const options = i => { const it = shift.prep[i];
     return it && !it.cooked && E.fits(ing, it.base) && !it.has.includes(ing) ? E.couldBe({ base: it.base, has: [...it.has, ing] }, pool) : []; };
   if (run.working >= 0 && options(run.working).length) return run.working;
+  // (else any plate it fits: first one whose customer needs exactly this next, then one it makes a wanted dish of)
   const want = new Set(E.wanted(shift).map(w => w.dish));
   let best = -1, bestScore = -1;
-  shift.prep.forEach((_, i) => {
-    const owner = run.owner[i] ?? null;
-    if (owner !== null && owner !== me) return; // (a friend's plate: never by guessing)
+  shift.prep.forEach((it, i) => {
     const o = options(i);
     if (!o.length) return;
-    const score = (owner === me ? 2 : 0) + (o.some(d => want.has(d)) ? 1 : 0);
+    const seat = run.links?.toSeat.get(i);
+    const c = seat === undefined ? null : shift.seats[seat];
+    const id = c?.order.find((d, k) => !c.got[k] && plateFits(it, d));
+    const nextHere = Boolean(id) && E.DISHES[id].has.find(x => !it.has.includes(x)) === ing;
+    const score = (nextHere ? 2 : 0) + (o.some(d => want.has(d)) ? 1 : 0);
     if (score > bestScore) { best = i; bestScore = score; }
   });
-  if (best >= 0) return best;
-  // (it fits nowhere of yours: on a friend's plate it would, so say so; else let the rules say it's wrong)
-  return shift.prep.some((_, i) => options(i).length) ? null : -1;
+  return best; // (-1: it fits no plate: the rules say why)
 }
 
 function selectPrep(index) {
@@ -2773,13 +2762,7 @@ function renderPrep() {
     const ingredients = item?.has.map(ing => E.INGREDIENTS[ing].name) ?? [];
     wrap.classList.toggle('occupied', Boolean(item));
     wrap.classList.toggle('selected', index === run.selected);
-    const owner = item ? run.owner[index] ?? null : null;
     wrap.classList.toggle('working', Boolean(item) && index === run.working && run.selected < 0);
-    if (run.coop) {
-      wrap.classList.toggle('owned', owner !== null);
-      wrap.style.setProperty('--owner', owner !== null ? Co.COLOURS[owner] ?? '#fff' : 'transparent');
-      setText(run.prep[index].tag, owner !== null && owner !== mySeat() ? nameOf(owner) : owner === mySeat() && item ? 'You' : '');
-    }
     wrap.classList.toggle('ready', ready);
     const forSeat = run.links?.toSeat.get(index);
     setText(run.prep[index].forTag, forSeat === undefined ? '' : `${ready ? '✓' : '→'} ${forSeat + 1}`);
