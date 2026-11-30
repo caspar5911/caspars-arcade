@@ -805,8 +805,11 @@ function stationTap(id, k = -1) {
   if (!playing()) return false;
   const slots = shift.stations[id].slots;
   const burnt = slots.some(slot => slot?.state === 'burnt');
-  // (tapped right on burnt food: bin it; or on an empty place, while something else has burnt: cook there)
-  if (burnt && (k < 0 ? !slots.some(slot => slot?.state === 'ready' || slot?.state === 'flip') : slots[k]?.state === 'burnt')) return action('bin-burnt', id, k);
+  // (tapped right on burnt food: bin it; or on an empty place, while something else has burnt: cook there. Ready food
+  // is taken out first, unless it's a whole dish and the counter has no room for it: then the burnt food goes)
+  const takeable = slots.some(slot => slot?.state === 'flip') ||
+    (slots.some(slot => slot?.state === 'ready') && (!E.STATIONS[id].dishes || shift.prep.includes(null)));
+  if (burnt && (k < 0 ? !takeable : slots[k]?.state === 'burnt')) return action('bin-burnt', id, k);
   if (E.STATIONS[id].dishes) return dishStationTap(id);
   const make = E.STATIONS[id].makes;
   const base = E.INGREDIENTS[make].base;
@@ -814,6 +817,7 @@ function stationTap(id, k = -1) {
   if (ready) {
     // (where it goes, as for an ingredient button: the plate you chose, if you chose one; else your working plate, else
     // the one that needs it. Never quietly onto another plate while yours is outlined)
+    if (shift.prep[run.selected] && run.nextKeys?.has(id) && !takes(shift.prep[run.selected], make)) run.selected = -1;
     const item = shift.prep[run.selected];
     if (item) {
       const fits = item.base === base && !item.has.includes(make) &&
@@ -1108,49 +1112,111 @@ function teamAwards() {
   return out;
 }
 
-/** What to press next lights up: with a plate of yours on the go, its next step for the customer it's for (the step
- * outlined in their bubble; or, if no customer is free for it, the most urgent one it could still become); finished,
- * the customer to serve; with none, the cup, plate or bowl for the most urgent customer nobody's plate is for yet (yours
- * first in a party). Only in that dish's own row, where several rows have the same container. */
+/** What to press next lights up: always something useful while there's something to do, never a button that would do
+ * nothing. In order: the plate you're on (the one you picked, else the one you last touched), for its customer; food
+ * ready or to flip on a steamer, wok or griddle (before it burns); then the customers, most urgent first (yours first
+ * in a party): their plate's next step, or a new cup, plate or bowl for them (the counter full: the bin of a plate
+ * nobody wants). A step that has to wait (its stove is full and cooking) passes to the next job. Last, a plate that
+ * can't be finished today, or burnt food: the bin. Only in the dish's own row, where several rows share a container. */
 function renderNext() {
   const next = new Set();
-  let serveSeat = -1, dishNow = null;
+  let serveSeat = -1, dishNow = null, binSpot = -1;
   const links = run.links ?? { toSeat: new Map(), toPlate: new Map() };
   const waiting = s => shift.seats[s] && !shift.seats[s].leaving;
   const urgency = s => shift.seats[s].left / shift.seats[s].patience;
-  const w = run.working, item = w >= 0 ? shift.prep[w] : null;
-  if (item) {
-    let seat = links.toSeat.get(w);
-    if (seat === undefined) {
-      const fits = shift.seats.map((_, s) => s).filter(s => waiting(s) && shift.seats[s].order.some((d, i) => !shift.seats[s].got[i] && plateFits(item, d)));
-      seat = fits.sort((x, y) => urgency(x) - urgency(y))[0];
+  const slots = id => shift.stations[id]?.slots ?? [];
+  const room = shift.prep.includes(null);
+  // (a tap on this stove would do something: a steamer, wok or griddle takes out ready food first, which needs room on
+  // the counter; others: a free place, ready food for the plate, or burnt food to bin)
+  const usable = id => {
+    const sl = slots(id);
+    if (!E.STATIONS[id].dishes) return sl.some(x => !x || x.state !== 'cooking');
+    if (sl.some(x => x?.state === 'flip')) return true;
+    if (sl.some(x => x?.state === 'ready') && room) return true;
+    return sl.some(x => !x || x.state === 'burnt'); // (no room: a free place cooks, which makes room; burnt food is binned)
+  };
+  const stepFor = (item, seat, id) => {
+    const d = E.DISHES[id];
+    if (E.dishOf(item) === id) return { serve: seat };
+    const missing = d.has.find(x => !item.has.includes(x));
+    if (missing) { const st = E.INGREDIENTS[missing].cooked; return !st ? { key: missing } : usable(st) ? { key: st } : null; }
+    return d.cook && !item.cooked && usable(d.cook) ? { key: d.cook } : null;
+  };
+  const seatFor = (p, item) => {
+    const linked = links.toSeat.get(p);
+    if (linked !== undefined) return linked;
+    return shift.seats.map((_, s) => s).filter(s => waiting(s) && shift.seats[s].order.some((d, i) => !shift.seats[s].got[i] && plateFits(item, d)))
+      .sort((x, y) => urgency(x) - urgency(y))[0];
+  };
+  const plateStep = p => {
+    const item = shift.prep[p], seat = item ? seatFor(p, item) : undefined;
+    if (seat === undefined) return null;
+    const c = shift.seats[seat];
+    const id = c.order.find((d, i) => !c.got[i] && plateFits(item, d));
+    const step = stepFor(item, seat, id);
+    return step && { ...step, id };
+  };
+  const use = step => {
+    dishNow = step.id;
+    if (step.serve !== undefined) serveSeat = step.serve;
+    else if (step.bin !== undefined) binSpot = step.bin;
+    else next.add(step.key);
+    return true;
+  };
+  const unwanted = p => shift.prep[p] && !links.toSeat.has(p);
+  const deadToday = p => shift.prep[p] && !E.couldBe(shift.prep[p], run.menu ?? E.poolFor(shift.stall)).length;
+  const binnable = () => { const spots = shift.prep.map((_, p) => p).filter(unwanted); return spots.find(deadToday) ?? spots[0]; };
+  const focus = run.selected >= 0 && shift.prep[run.selected] ? run.selected : run.working >= 0 && shift.prep[run.working] ? run.working : -1;
+  const found = (() => {
+    // 1. the plate you're on
+    const mine = focus >= 0 ? plateStep(focus) : null;
+    if (mine) return use(mine);
+    // 2. a dish on a stove, ready or to flip (no room on the counter to take it out: the bin of a plate nobody wants)
+    for (const [id, st] of Object.entries(shift.stations)) {
+      if (!E.STATIONS[id].dishes) continue;
+      const hot = st.slots.find(x => x?.state === 'flip') ?? st.slots.find(x => x?.state === 'ready');
+      if (!hot) continue;
+      if (hot.state === 'flip' || room) return use({ key: id, id: E.readyToCook(hot.item) });
+      const spot = binnable();
+      if (spot !== undefined) return use({ bin: spot, id: null });
     }
-    if (seat !== undefined) {
-      const c = shift.seats[seat];
-      const id = c.order.find((d, i) => !c.got[i] && plateFits(item, d));
-      dishNow = id;
-      if (E.dishOf(item) === id) serveSeat = seat;
-      else {
-        const missing = E.DISHES[id].has.find(x => !item.has.includes(x));
-        if (missing) next.add(E.INGREDIENTS[missing].cooked ?? missing);
-        else if (E.DISHES[id].cook) next.add(E.DISHES[id].cook);
+    // 3. the customers, most urgent first (yours first in a party); dishes already on a stove cover their customers
+    const onStove = new Map();
+    for (const [id, st] of Object.entries(shift.stations)) {
+      if (E.STATIONS[id].dishes) for (const x of st.slots) { const d = x && x.state !== 'burnt' && E.readyToCook(x.item); if (d) onStove.set(d, (onStove.get(d) ?? 0) + 1); }
+    }
+    const firstDish = s => shift.seats[s].order.find((d, i) => !shift.seats[s].got[i]);
+    const ours = s => run.jobs?.dishOwner.get(firstDish(s)) === mySeat();
+    const order = shift.seats.map((_, s) => s).filter(waiting).sort((x, y) => Number(ours(y)) - Number(ours(x)) || urgency(x) - urgency(y));
+    for (const s of order) {
+      const p = links.toPlate.get(s);
+      if (p !== undefined) {
+        const step = p === focus ? null : plateStep(p);
+        if (step) return use(step);
+        continue;
       }
+      const id = firstDish(s);
+      if (!id) continue;
+      if (onStove.get(id)) { onStove.set(id, onStove.get(id) - 1); continue; }
+      if (room) return use({ key: E.DISHES[id].base, id });
+      const spot = binnable();
+      if (spot !== undefined) return use({ bin: spot, id: null });
     }
-  } else {
-    const mine = s => run.jobs?.dishOwner.get(shift.seats[s].order.find((d, i) => !shift.seats[s].got[i])) === mySeat();
-    const open = shift.seats.map((_, s) => s).filter(s => waiting(s) && !links.toPlate.has(s))
-      .sort((x, y) => Number(mine(y)) - Number(mine(x)) || urgency(x) - urgency(y));
-    if (open.length) {
-      const c = shift.seats[open[0]];
-      dishNow = c.order.find((d, i) => !c.got[i]);
-      if (dishNow && !isCaifan(E.DISHES[dishNow])) next.add(E.DISHES[dishNow].base);
-    }
-  }
+    // 4. tidying up: a plate that can't be finished today, burnt food on a stove
+    const dead = shift.prep.findIndex((_, p) => deadToday(p));
+    if (dead >= 0) return use({ bin: dead, id: null });
+    // (a tap bins burnt food only where nothing is ready or to flip: that's taken out first)
+    const burnt = Object.keys(shift.stations).find(id => slots(id).some(x => x?.state === 'burnt') && !slots(id).some(x => x?.state === 'ready' || x?.state === 'flip'));
+    if (burnt) return use({ key: burnt, id: null });
+    return false;
+  })();
+  run.nextKeys = next;
   const row = dishNow ? run.rowInfo?.find(r => r.dishes.includes(dishNow))?.row : null;
   for (const el of $('kitchen').querySelectorAll('[data-stock], [data-station]')) {
     const line = el.closest('.line');
-    el.classList.toggle('next', next.has(el.dataset.stock ?? el.dataset.station) && (!row || !line || line === row));
+    el.classList.toggle('next', found && next.has(el.dataset.stock ?? el.dataset.station) && (!row || !line || line === row));
   }
+  run.prep.forEach(({ bin }, p) => bin.classList.toggle('next', p === binSpot));
   if (serveSeat >= 0) run.seats[serveSeat]?.el.classList.add('eligible'); // (finished: the customer it's for, lit up)
 }
 
@@ -2528,6 +2594,7 @@ function placeFor(kind, a, b) {
 }
 
 function useStock(kind, id) {
+  if (run.selected >= 0 && shift.prep[run.selected] && kind !== 'base' && run.nextKeys?.has(id) && !takes(shift.prep[run.selected], id)) run.selected = -1;
   const selected = run.selected;
   const canPlace = selected >= 0 && !shift.prep[selected];
   const canAdd = selected >= 0 && shift.prep[selected];
@@ -2551,12 +2618,19 @@ function noteSpots(events, from, who) {
     } else if ((e.type === 'serve' || e.type === 'bin-dish' || e.type === 'cook-dish') && run.working === e.spot) run.working = -1;
   }
 }
+/** Whether this plate can take this ingredient (and still become one of the stall's dishes). */
+function takes(item, ing) {
+  return Boolean(item) && !item.cooked && E.fits(ing, item.base) && !item.has.includes(ing) &&
+    E.couldBe({ base: item.base, has: [...item.has, ing] }, E.poolFor(shift.stall)).length > 0;
+}
+
 function spotFor(ing) {
   const pool = E.poolFor(shift.stall);
   const options = i => { const it = shift.prep[i];
     return it && !it.cooked && E.fits(ing, it.base) && !it.has.includes(ing) ? E.couldBe({ base: it.base, has: [...it.has, ing] }, pool) : []; };
-  if (run.working >= 0 && options(run.working).length) return run.working;
-  // (else any plate it fits: first one whose customer needs exactly this next, then one it makes a wanted dish of)
+  if (run.working >= 0 && run.links?.toSeat.has(run.working) && options(run.working).length) return run.working;
+  // (else any plate it fits: first one whose customer needs exactly this next, then your plate (nobody's waiting for
+  // it), then one it makes a wanted dish of)
   const want = new Set(E.wanted(shift).map(w => w.dish));
   let best = -1, bestScore = -1;
   shift.prep.forEach((it, i) => {
@@ -2566,7 +2640,7 @@ function spotFor(ing) {
     const c = seat === undefined ? null : shift.seats[seat];
     const id = c?.order.find((d, k) => !c.got[k] && plateFits(it, d));
     const nextHere = Boolean(id) && E.DISHES[id].has.find(x => !it.has.includes(x)) === ing;
-    const score = (nextHere ? 2 : 0) + (o.some(d => want.has(d)) ? 1 : 0);
+    const score = (nextHere ? 2 : 0) + (o.some(d => want.has(d)) ? 1 : 0) + (i === run.working ? 0.5 : 0);
     if (score > bestScore) { best = i; bestScore = score; }
   });
   return best; // (-1: it fits no plate: the rules say why)
@@ -2593,8 +2667,16 @@ function serveSeat(index) {
   if (!playing()) return;
   const customer = shift.seats[index];
   if (!customer || customer.leaving) return;
-  if (run.selected >= 0) {
+  const linked = run.links?.toPlate.get(index); // (the plate on its way to them first)
+  const fits = item => { const dish = E.dishOf(item); return dish && E.servingFor(shift, dish, index) === index; };
+  // (the picked plate, if it's theirs; else, as if none was picked: a lit customer is served the dish lit for them)
+  if (run.selected >= 0 && shift.prep[run.selected] && (fits(shift.prep[run.selected]) || !shift.prep.some(fits))) {
     action('serve', run.selected, index);
+    return;
+  }
+  if (run.selected >= 0) run.selected = -1;
+  if (linked !== undefined && fits(shift.prep[linked])) {
+    action('serve', linked, index);
     return;
   }
   const match = shift.prep.findIndex(item => {
@@ -2774,7 +2856,13 @@ function renderPrep() {
     wrap.classList.toggle('working', Boolean(item) && index === run.working && run.selected < 0);
     wrap.classList.toggle('ready', ready);
     const forSeat = run.links?.toSeat.get(index);
-    setText(run.prep[index].forTag, forSeat === undefined ? '' : `${ready ? '✓' : '→'} ${forSeat + 1}`);
+    // (no customer for it: ✗ if it can't become any of today's dishes (bin it), else 'no order' (keep it: one may come))
+    const dead = Boolean(item) && forSeat === undefined && !E.couldBe(item, run.menu ?? E.poolFor(shift.stall)).length;
+    const lost = Boolean(item) && forSeat === undefined;
+    setText(run.prep[index].forTag, forSeat !== undefined ? `${ready ? '✓' : '→'} ${forSeat + 1}` : dead ? '✗ not today' : lost ? 'no order' : '');
+    run.prep[index].forTag.classList.toggle('lost', lost && !dead);
+    run.prep[index].forTag.classList.toggle('dead', dead);
+    wrap.classList.toggle('dead', dead);
     run.prep[index].forTag.style.setProperty('--dot', forSeat === undefined ? 'transparent' : SEAT_COLOURS[forSeat % 7]);
     el.setAttribute('aria-pressed', String(index === run.selected));
     el.setAttribute('aria-label', `Prep spot ${index + 1}: ${label}${ingredients.length ? ', ' + ingredients.join(', ') : ''}${ready ? ', ready to serve' : ''}`);
@@ -2792,15 +2880,21 @@ function renderPrep() {
 function dishStationTap(id) {
   const slots = shift.stations[id].slots;
   if (slots.some(slot => slot?.state === 'flip')) return action('flip', id);
-  if (slots.some(slot => slot?.state === 'ready')) {
+  const ready = slots.some(slot => slot?.state === 'ready');
+  if (ready && shift.prep.includes(null)) {
     const spot = run.selected >= 0 && !shift.prep[run.selected] ? run.selected : -1;
     return action('take', id, spot);
   }
+  // (no room on the counter for ready food: putting a dish in to cook makes room, then the next tap takes it out)
   const mine = index => { const d = E.readyToCook(shift.prep[index]); return d && E.DISHES[d].cook === id; };
   const spot = mine(run.selected) ? run.selected : shift.prep.findIndex((_, index) => mine(index));
   if (spot >= 0 && slots.includes(null)) return action('cook-dish', spot);
   if (slots.some(slot => slot?.state === 'burnt')) return action('bin-burnt', id);
   F.sfx.nope();
+  if (ready) {
+    transient('No room on the counter for it: serve a dish, or bin one (×), first.');
+    return false;
+  }
   const names = (shift.menu ?? E.servedMenu(run.spec)).filter(d => E.DISHES[d].cook === id).map(d => E.DISHES[d]);
   transient(slots.includes(null) && names.length
     ? `Build it first: ${names.map(d => [E.BASES[d.base].name, ...d.has.map(i => E.INGREDIENTS[i].name)].join(' + ')).join(' / ')}`
