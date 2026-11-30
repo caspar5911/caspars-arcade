@@ -94,7 +94,29 @@ const sounds = {
     rustle(at, 1300, 660, .085, .24, .013);
     tone(at + .005, 182, 290, .085, .11, 'triangle');
   },
-  place(at) {
+  place(at, material) {
+    if (material === 'keys') {
+      rustle(at, 1900, 900, .07, .1);
+      bell(at, 1174.66, .045, .18);
+      bell(at + .035, 1567.98, .03, .15);
+      return;
+    }
+    if (material === 'shirt' || material === 'shoe' || material === 'brush') {
+      rustle(at, 900, 180, .16, .25, .008, 'lowpass');
+      tone(at, 105, 62, .12, .14, 'triangle');
+      return;
+    }
+    if (material === 'book') {
+      rustle(at, 1700, 470, .1, .16, .005);
+      tone(at, 150, 75, .14, .23);
+      return;
+    }
+    if (material === 'mug' || material === 'bottle' || material === 'camera' || material === 'headphones') {
+      rustle(at, 800, 260, .085, .13, .006, 'lowpass');
+      tone(at, 195, 85, .13, .19);
+      tone(at + .012, material === 'mug' ? 880 : 580, 410, .08, .055, 'triangle');
+      return;
+    }
     rustle(at, 740, 240, .12, .19, .006, 'lowpass');
     tone(at, 131, 67, .15, .29);
     tone(at + .009, 485, 385, .057, .075, 'triangle');
@@ -143,7 +165,7 @@ const sounds = {
 
 const taps = { place: 9, wrong: [9, 29, 8], close: [12, 52, 12], win: [10, 37, 15] };
 
-export function play(kind) {
+export function play(kind, material) {
   if (muted || !Object.hasOwn(sounds, kind)) return;
   try {
     if (Object.hasOwn(taps, kind)) globalThis.navigator?.vibrate?.(taps[kind]);
@@ -153,7 +175,7 @@ export function play(kind) {
   void unlock().then(() => {
     if (muted || audio?.state !== 'running') return;
     try {
-      sounds[kind](audio.currentTime + .01);
+      sounds[kind](audio.currentTime + .01, material);
     } catch {
       // An audio device may disconnect while a sound is being scheduled.
     }
