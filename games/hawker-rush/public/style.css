@@ -1457,7 +1457,10 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 :is(#shift .order-recipe, .recipe-sum) .step.got { opacity: .38; }
 :is(#shift .order-recipe, .recipe-sum) .step.got::after { content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: #1f7a3a;
   font: 900 calc(var(--recipe, 21px) * .8)/1 system-ui, sans-serif; text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
-:is(#shift .order-recipe, .recipe-sum) .step.next { box-shadow: 0 0 0 2px var(--gold), 0 0 6px var(--gold); }
+.recipe-sum .step.next { box-shadow: 0 0 0 2px var(--gold), 0 0 6px var(--gold); }
+/* (in a customer's bubble: their next step faint; the step the glowing button does, gold and glowing like it) */
+#shift .order-recipe .step.next { box-shadow: 0 0 0 2px #ffffffb0; }
+#shift .order-recipe .step.lead { box-shadow: 0 0 0 2px var(--gold), 0 0 8px var(--gold); animation: glow 1s ease-in-out infinite alternate; }
 /* ⏱️ the bubble is the timer: its bottom edge empties green, then amber, then red, and it wiggles at the very end */
 #shift .seat .orders { --time-colour: #3fa45b;
   background: linear-gradient(var(--time-colour) 0 0) left bottom / calc(var(--left, 1) * 100%) 6px no-repeat, #fffaf0; padding-bottom: 8px; }
