@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), 'b6bfa5719c5d86e7999680da51832ee4587efe0935be3d62b4566df830775b76');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '101afa4d8004d415cae6370880b4d942d7367881b0ee67890a747e5eec05cfc0');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -800,4 +800,14 @@ test('one dish a customer at every stall (a group: friends together, one dish ea
   assert.ok(schedule(E.daily('2026-11-30').spec).some(p => p.order.length > 1));
   assert.ok(schedule(E.speedRun(new Date(Date.UTC(2026, 11, 8))).spec).every(p => p.order.length === 1));
   assert.ok(schedule(E.speedRun(new Date(Date.UTC(2026, 11, 2))).spec).some(p => p.order.length > 1));
+});
+
+test('a bigger team gets bigger stoves (one more place per extra cook, up to two); a cook alone as before', () => {
+  const one = createShift({ day: 9, seed: 'team', stall: 'laksa' });
+  const two = createShift({ day: 9, seed: 'team', stall: 'laksa', players: 2 });
+  const four = createShift({ day: 9, seed: 'team', stall: 'laksa', players: 4 });
+  for (const id of Object.keys(one.stations)) {
+    assert.equal(two.stations[id].slots.length, one.stations[id].slots.length + 1);
+    assert.equal(four.stations[id].slots.length, one.stations[id].slots.length + 2);
+  }
 });
