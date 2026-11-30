@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '0d83a17ec110c35a06947d41877cce8694adc47dd6ab1eafb0a305834365787d');
+  assert.equal(createHash('sha256').update(text).digest('hex'), '8e4b7f442a31b84615bcf7b1cdd901eff7302f7414ddbbbc30dd192d90c6382e');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -691,7 +691,7 @@ test('a stall\'s equipment and boosts: they help at a stall, and never in the Da
   const calm = schedule({ day: 5, seed: 'g', stall: 'laksa', upgrades: { calm: 1 } }), base = schedule({ day: 5, seed: 'g', stall: 'laksa' });
   assert.ok(calm.every((p, i) => Math.abs(p.patience / base[i].patience - 1.25) < .01));
   assert.equal(createShift({ day: 5, seed: 'g', stall: 'laksa', upgrades: { spot: 1 } }).prep.length, createShift({ day: 5, seed: 'g', stall: 'laksa' }).prep.length + 1);
-  assert.deepEqual(Object.keys(BOOSTS), ['calm', 'lucky', 'spot']);
+  assert.deepEqual(Object.keys(BOOSTS), ['calm', 'lucky', 'spot', 'mercy', 'opening']);
   // never without a stall: the Daily Rush and Speed Run the same for everyone
   const extra = { gear: 3, calm: 1, lucky: 1, spot: 1 };
   for (const spec of [daily('2026-12-02').spec, speedRun(new Date(Date.UTC(2026, 11, 2))).spec]) {
@@ -721,4 +721,16 @@ test('a stall\'s signature dish sells for more and is ordered more; an extra tab
   assert.equal(createShift({ day: 5, seed: 't', stall: 'laksa', upgrades: { table: 1 } }).seats.length, createShift({ day: 5, seed: 't', stall: 'laksa' }).seats.length + 1);
   const d = daily('2026-12-02').spec;
   assert.equal(JSON.stringify(createShift({ ...d, upgrades: { table: 1, sig: 2 } })), JSON.stringify(createShift(d)));
+});
+
+test('the extra table brings more, more patient customers; second chance and opening rush only at a stall', async () => {
+  const E = await import('../games/hawker-rush/public/engine.mjs');
+  const plain = schedule({ day: 10, seed: 'x', stall: 'laksa' }), tabled = schedule({ day: 10, seed: 'x', stall: 'laksa', upgrades: { table: 1 } });
+  assert.ok(tabled.length > plain.length);
+  const mean = list => list.reduce((t, p) => t + p.patience, 0) / list.length;
+  assert.ok(mean(tabled) > mean(plain) * 1.1, `${mean(plain)} -> ${mean(tabled)}`);
+  // the boosts do nothing in the Daily Rush
+  const d = E.daily('2026-12-02').spec;
+  assert.equal(JSON.stringify(createShift({ ...d, upgrades: { mercy: 1, opening: 1 } })), JSON.stringify(createShift(d)));
+  assert.ok(E.BOOSTS.mercy && E.BOOSTS.opening && E.MERCY >= 1);
 });

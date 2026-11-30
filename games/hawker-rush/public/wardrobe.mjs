@@ -95,14 +95,15 @@ export const GEAR = {
 };
 export const GEAR_COSTS = [100, 300, 700];
 // ⚡ Boosts: one for one story shift (chosen on the day's page before you open the stall).
-export const BOOST_COSTS = { calm: 30, lucky: 30, spot: 25 };
+export const BOOST_COSTS = { calm: 30, lucky: 30, spot: 25, mercy: 15, opening: 35 };
 
 // 🪑 A stall's extra table, and ⭐ its signature dish (chosen from its menu; change it any time).
-export const TABLE_COST = 600;
-export const SIG_COST = 400;
+export const TABLE_COST = 300;
+export const SIG_COST = 300;
 
 // 🏅 Titles, under your cook's name (on your party card and in your friends' lists). Most are earned: finish a stall's
-// story (all 15 days) for its title; all thirteen for Hawker Hero; every achievement for Collector. A few are bought.
+// story (all 15 days) for its title; all thirteen for Hawker Hero; every achievement for Collector; a whole set of
+// looks for the set's title (Interior Designer, Fashionista, Cat Lover, Festival Fan). A few are bought.
 export const STALL_TITLES = {
   kopitiam: 'Kopi King', drinks: 'Drinks Wizard', prata: 'Prata Pro', chickenrice: 'Chicken Rice Champ', banmian: 'Noodle Ninja',
   ckt: 'Wok Hei Master', nasilemak: 'Lemak Legend', laksa: 'Laksa Legend', dimsum: 'Dim Sum Darling', claypot: 'Claypot Captain',
@@ -112,6 +113,10 @@ export const TITLES = {
   ...Object.fromEntries(Object.entries(STALL_TITLES).map(([st, name]) => [`t${st[0].toUpperCase()}${st.slice(1)}`, { name, stall: st }])),
   tHero: { name: 'Hawker Hero', earn: 'Finish every stall’s story' },
   tCollector: { name: 'Collector', earn: 'Every achievement' },
+  tDesigner: { name: 'Interior Designer', earn: 'Every makeover (awnings, signboards, decorations) at one stall' },
+  tFashion: { name: 'Fashionista', earn: 'Every hat, apron and extra' },
+  tCatLover: { name: 'Cat Lover', earn: 'Every cat outfit' },
+  tFestive: { name: 'Festival Fan', earn: 'Every festive set' },
   tShiok: { name: 'Shiok Master', cost: 500 },
   tAuntie: { name: 'Auntie Boss', cost: 400 },
   tUncle: { name: 'Uncle Chef', cost: 400 },
@@ -131,7 +136,7 @@ export const MUSIC = {
 // 🧧 The ang pao machine: one of the looks you don't have yet, at random (never one you have).
 export const ANGPAO_COST = 200;
 
-const ALL_OUTFITS = Object.values(OUTFITS).flatMap(slot => Object.keys(slot));
+export const ALL_OUTFITS = Object.values(OUTFITS).flatMap(slot => Object.keys(slot));
 const KNOWN = new Set([...ALL_OUTFITS, ...Object.keys(CAT_OUTFITS), ...Object.keys(FESTIVE), ...Object.keys(TITLES), ...Object.keys(MUSIC)]);
 /** What the ang pao machine can give: outfits, the cat's, bought titles (each once). */
 export const ANGPAO_POOL = [...ALL_OUTFITS, ...Object.keys(CAT_OUTFITS), ...Object.keys(TITLES).filter(id => TITLES[id].cost)];
