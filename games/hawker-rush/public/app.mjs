@@ -9,7 +9,7 @@ import { teamPay, teamBonus } from './rewards.mjs';
 import { bonusGoal, goalProgress } from './goals.mjs';
 import { ACHIEVEMENTS, MASTERY, REGULAR_HEARTS, STICKER_GOLD, collect, masteryOf, newAchievements } from './collection.mjs';
 import { GIFTS, claimGift, localDay } from './gift.mjs';
-import { sendStat, setStats, statsOn } from './stats.mjs';
+import { isOwner, markOwner, sendStat, setStats, statsOn } from './stats.mjs';
 import { resultPicture, sharePicture } from './share.mjs';
 import * as Acct from './account.mjs';
 import * as Social from './social.mjs';
@@ -3662,6 +3662,18 @@ showMusicPick();
 showBuzz();
 function showStats() {
   for (const b of document.querySelectorAll('[data-stats]')) b.setAttribute('aria-pressed', String((b.dataset.stats === 'on') === statsOn()));
+  $('ownerNote').hidden = !isOwner();
+}
+// 👑 ?owner=1 marks this phone as the game owner's (its play left out of the owner page's numbers); ?owner=0 unmarks
+{
+  const url = new URL(location.href);
+  const mark = url.searchParams.get('owner');
+  if (mark === '1' || mark === '0') {
+    markOwner(mark === '1');
+    url.searchParams.delete('owner');
+    history.replaceState(history.state, '', url.href);
+    setTimeout(() => banner(mark === '1' ? '👑 This device is marked as yours: left out of the stats' : 'This device is no longer marked as yours', '', 3000), 1200);
+  }
 }
 for (const b of document.querySelectorAll('[data-stats]')) b.addEventListener('click', () => { setStats(b.dataset.stats === 'on'); showStats(); });
 showStats();

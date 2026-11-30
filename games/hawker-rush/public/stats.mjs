@@ -5,6 +5,9 @@
 import { arcadeServer } from './competition.mjs';
 
 const OPT_KEY = 'hawker-rush-stats';
+// (the game's owner can mark their own phones, by opening the game once with ?owner=1: their play is still sent, marked,
+// and left out of the numbers on the owner's page; ?owner=0 unmarks)
+const OWNER_KEY = 'hawker-rush-owner';
 const ID_KEY = 'hawker-rush-anon-id';
 
 export function statsOn() {
@@ -21,6 +24,23 @@ export function setStats(on) {
     if (!on) localStorage.removeItem(ID_KEY); // (switching off forgets this phone's id too)
   } catch {
     // (nothing kept)
+  }
+}
+
+export function isOwner() {
+  try {
+    return localStorage.getItem(OWNER_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markOwner(on) {
+  try {
+    if (on) localStorage.setItem(OWNER_KEY, '1');
+    else localStorage.removeItem(OWNER_KEY);
+  } catch {
+    // (just for now)
   }
 }
 
@@ -47,7 +67,8 @@ export async function sendStat(event) {
     if (!server) return;
     await fetch(server + '/ai/arcade/hawker-rush/stats', {
       method: 'POST', headers: { 'content-type': 'application/json' }, keepalive: true,
-      body: JSON.stringify({ id: phoneId(), build: build(), platform: platform(), ...event }), signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ id: phoneId(), build: build(), platform: platform(), ...(isOwner() ? { owner: true } : {}), ...event }),
+      signal: AbortSignal.timeout(5000),
     });
   } catch {
     // (offline, or the server's busy: it doesn't matter)
