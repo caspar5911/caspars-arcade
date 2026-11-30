@@ -160,7 +160,11 @@ Object.defineProperties(save, {
   best: { get: () => progOf().best },
   goalsDone: { get: () => progOf().goals },
 });
-const STALL_IDS = Object.keys(E.STALLS);
+// 🏪 the stalls, easiest first (measured: what a cook has to handle there (taps, stoves, timers, flipping and tossing,
+// lookalike dishes, things that spoil), and how a steady and a clumsy player do there)
+const STALL_ORDER = ['kopitiam', 'dessert', 'caifan', 'chickenrice', 'dimsum', 'claypot', 'nasilemak', 'drinks', 'western', 'banmian',
+  'prata', 'laksa', 'ckt'];
+const STALL_IDS = Object.keys(E.STALLS).sort((a, b) => (STALL_ORDER.indexOf(a) + 1 || 99) - (STALL_ORDER.indexOf(b) + 1 || 99));
 // Open: the Kopitiam (where everyone starts: it teaches the kitchen); every other stall once the Kopitiam's day OPEN_AT
 // is cleared (the player picks the food they like). A stall with progress of its own stays open (opened before, by the
 // older one-after-another rule, or played with friends).
@@ -168,10 +172,11 @@ const FIRST = STALL_IDS[0];
 const firstDone = () => (progOf(FIRST).best[E.OPEN_AT] ?? 0) > 0;
 const stallOpen = id => id === FIRST || firstDone() || progOf(id).day > 1 || Object.keys(progOf(id).best).length > 0;
 // how hard each stall's kitchen is (a tag on its card: so players can pick knowingly)
-const STALL_LEVEL = { kopitiam: 'easy', drinks: 'easy', dessert: 'easy', caifan: 'easy', chickenrice: 'medium', banmian: 'medium', nasilemak: 'medium',
-  laksa: 'medium', dimsum: 'medium', claypot: 'medium', prata: 'tricky', ckt: 'tricky', western: 'tricky' };
-const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', tricky: 'Tricky' };
-const LEVEL_WHY = { prata: 'flip the prata', ckt: 'toss the wok', western: 'three stoves at once' };
+const STALL_LEVEL = { kopitiam: 'easy', dessert: 'easy', caifan: 'easy', chickenrice: 'medium', dimsum: 'medium', claypot: 'medium',
+  nasilemak: 'medium', drinks: 'medium', western: 'tricky', banmian: 'tricky', prata: 'tricky', laksa: 'tricky', ckt: 'hard' };
+const LEVEL_NAME = { easy: 'Easy', medium: 'Medium', tricky: 'Tricky', hard: 'Hard' };
+const LEVEL_WHY = { drinks: 'drinks spoil if they wait', western: 'three stoves at once', banmian: 'long recipes, and noodles go soggy',
+  prata: 'flip the prata', laksa: 'long recipes that look alike', ckt: 'flip and toss the wok, and lookalike plates' };
 const goalsCount = () => STALL_IDS.reduce((n, id) => n + Object.keys(progOf(id).goals).length, 0);
 let page = 'home';
 let pending = null;
@@ -939,7 +944,7 @@ const STALL_COLOUR = { kopitiam: '#7a4a2a', drinks: '#d84f7e', prata: '#c9781a',
 function wallMarkup(fit) {
   const at = E.stallOf(shift.stall);
   const st = at ? E.STALLS[at] : null;
-  const unit = `#01-${String(2 + (at ? STALL_IDS.indexOf(at) : 0) * 3).padStart(2, '0')}`; // (a hawker centre unit number)
+  const unit = `#01-${String(2 + (at ? Object.keys(E.STALLS).indexOf(at) : 0) * 3).padStart(2, '0')}`; // (a hawker centre unit number)
   const style = at ? { goldSign: ' gold', neonSign: ' neon' }[save.wardrobe.stalls[at]?.sign] ?? '' : '';
   const sign = `<div class="wall-sign${style}" style="--sign:${at ? STALL_COLOUR[at] : '#7a4a2a'}"><span aria-hidden="true">${st?.icon ?? '🏮'}</span>` +
     `<b>${(st?.name ?? 'Hawker Rush').toUpperCase()}</b><small>${unit}</small></div>`;
