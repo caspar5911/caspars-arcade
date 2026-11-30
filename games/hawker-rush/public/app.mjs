@@ -584,7 +584,7 @@ function howItsMade(id, plate = null) {
   const got = step => Boolean(plate) && (step.kind === 'base' || (step.kind === 'cook' ? plate.cooked : plate.has.includes(step.key)));
   const next = steps.findIndex(step => !got(step));
   return `<i class="order-recipe" aria-hidden="true">${steps.map((step, k) =>
-    `<b class="step step-${step.kind}${got(step) ? ' got' : ''}${k === next && plate ? ' next' : ''}" data-key="${stepKey(id, step)}">${step.art}</b>`).join('')}</i>`;
+    `<b class="step step-${step.kind}${got(step) ? ' got' : ''}${k === next && plate ? ' next' : ''}" data-btn="${stepKey(id, step)}">${step.art}</b>`).join('')}</i>`;
 }
 
 /** 🎫 A cai fan order as a ticket you can read: the base and the gravy as small marks, each dish big on its own. */
@@ -1244,7 +1244,7 @@ function renderNext() {
   for (const old of $('seats').querySelectorAll('.step.lead')) old.classList.remove('lead');
   if (found && leadSeat >= 0) {
     const steps = [...(run.seats[leadSeat]?.el.querySelectorAll('.step:not(.got)') ?? [])];
-    steps.find(x => x.dataset.key === leadKey)?.classList.add('lead');
+    steps.find(x => x.dataset.btn === leadKey)?.classList.add('lead'); // (data-btn, not data-key: that one is a keyboard key, shown on the button)
   }
 }
 
@@ -4562,6 +4562,7 @@ const applyUpdate = keepUpdated(() => Boolean(TAB_OF[page]) && !inPartyShift() &
 // Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
 // checked when the game opens. If another phone saved newer progress, this phone takes it, on the home page only.
 let cloudTimer = null, cloudBusy = false, cloudNewer = null, edits = 0;
+let cloudPick = false; // (both phones have new progress: ask which to keep, don't just take the other's)
 /** A save's furthest story day, at any stall (or in the old mixed story, for a save from before the stalls). */
 function storyOf(s) {
   const stalls = s?.stalls && typeof s.stalls === 'object' ? Object.entries(s.stalls).filter(([id]) => Object.hasOwn(E.STALLS, id)) : [];
@@ -4602,11 +4603,13 @@ async function cloudSave() {
     if (edits !== at) cloudTimer = setTimeout(cloudSave, 1500); // (changed again while saving)
   } catch (error) {
     if (error.status === 409) {
-      // (another phone saved newer progress)
+      // (another phone saved newer progress, and this one has its own since: e.g. a shift played on each. Taking the
+      // other phone's quietly lost this one's shift: the player picks, back on the home page)
       const cloud = await Acct.load(a.token).catch(() => null);
       if (cloud?.data) {
         cloudNewer = cloud;
-        setSync('Newer progress from your other phone: it loads on the home page.');
+        cloudPick = hasProgress(save);
+        setSync(cloudPick ? 'Your other phone saved progress too: pick which to keep on the home page.' : 'Newer progress from your other phone: it loads on the home page.');
         adoptWhenSafe();
       }
     } else if (error.status === 401) {
@@ -4638,7 +4641,10 @@ function adoptWhenSafe() {
   if (cloudNewer && page === 'home' && !document.querySelector('dialog[open]')) {
     const cloud = cloudNewer;
     cloudNewer = null;
-    adopt(cloud, 'Progress loaded from your other phone ✓');
+    if (cloudPick) {
+      cloudPick = false;
+      askWhich(cloud);
+    } else adopt(cloud, 'Progress loaded from your other phone ✓');
   }
 }
 
