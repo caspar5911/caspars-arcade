@@ -1481,7 +1481,11 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
   #shift .orders .order:has(.order-recipe) { flex-direction: row; gap: 5px; }
   #shift .order-recipe { flex-wrap: nowrap; max-width: none; margin-top: 0; }
   #shift .seats.many { --recipe: clamp(17px, 5.4vh, 28px); --dish1: clamp(26px, 8vh, 42px); }
-  #shift .seats.many .order-recipe { flex-wrap: wrap; max-width: calc(var(--recipe) * 3 + 6px); }
+  #shift .seats.many .order-recipe { flex: none; flex-wrap: wrap; width: calc(var(--recipe) * 3 + 6px); max-width: none; }
+  #shift .seats.many .orders .order:has(.order-recipe) > svg { width: calc(var(--dish1) * .85); height: calc(var(--dish1) * .76); }
+  /* (sideways the bubbles sit right under the money bar: their marks go on the sides, not the top) */
+  #shift .seat .orders .for-dot { top: 50%; left: -10px; transform: translateY(-50%); }
+  #shift .seat .orders .new-badge { top: auto; bottom: -8px; right: -6px; }
   /* (in a party the cheers ride on the awning, top right: the bubbles start under them, never behind) */
   #shift:has(#team:not([hidden])) .seats { padding-top: calc(var(--team-room, 46px)); }
 }
@@ -1502,3 +1506,23 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
   #shift .seat .bubble-room { height: calc(max(var(--dish1, 34px) * .9, var(--recipe, 21px)) + 20px); }
   #shift .seats.many .seat .bubble-room { height: calc(max(var(--dish1, 34px) * .9, var(--recipe, 21px) * 2 + 2px) + 20px); }
 }
+
+/* 🔗 a plate and the customer it's on its way to: the same number and colour on both */
+.prep-for { position: absolute; z-index: 4; right: 3px; bottom: calc(var(--prep-name, 16px) + 6px); min-width: 22px; height: 18px; padding: 0 5px; border-radius: 9px; white-space: nowrap;
+  display: grid; place-items: center; background: var(--dot); color: #fff; font: 900 .7rem/1 system-ui, sans-serif; box-shadow: 0 1px 3px #0006; }
+.prep-for:empty { display: none; }
+#shift .orders .for-dot { position: absolute; z-index: 2; top: -8px; left: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  display: grid; place-items: center; background: var(--dot); color: #fff; font: 900 .68rem/1 system-ui, sans-serif; box-shadow: 0 1px 3px #0006; }
+/* ⏳ an order running low glows amber before it turns red (the one to do first) */
+#shift .seat:not(.eligible)[data-time="low"] .orders { box-shadow: 0 0 0 2px #e0a21b, 0 0 10px #e0a21b88, 0 3px 6px #0003; }
+#shift .seat:not(.eligible)[data-time="urgent"] .orders { box-shadow: 0 0 0 2px #d94a35, 0 0 12px #d94a35aa, 0 3px 6px #0003; }
+/* ✨ a new dish's order, until you've served one */
+#shift .orders .new-badge { position: absolute; z-index: 2; top: -9px; right: -6px; padding: 1px 5px; border-radius: 8px; background: #7a3fc4; color: #fff;
+  font: 900 .6rem/1.2 system-ui, sans-serif; font-style: normal; white-space: nowrap; box-shadow: 0 1px 3px #0006; animation: popin .4s both; }
+#shift .orders .order { position: relative; }
+/* ✅ served: the ticket stamps green before it goes */
+#shift .orders.served { background: #dff5e3; }
+#shift .orders .served-stamp { position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; color: #1f8a43;
+  font: 900 calc(var(--dish1, 34px) * .9)/1 system-ui, sans-serif; text-shadow: 0 0 4px #fff, 0 0 2px #fff; animation: stamp .35s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes stamp { from { transform: scale(2); opacity: 0; } }
+#shift .seat[data-time=""] .orders:not(.served) { background: #fffaf0; } /* (no timer once they're done waiting) */
