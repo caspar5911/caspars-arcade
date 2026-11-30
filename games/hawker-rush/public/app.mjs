@@ -2,7 +2,7 @@ import * as E from './engine.mjs';
 import * as Art from './art.mjs';
 import * as F from './feel.mjs';
 import * as Co from './coop.mjs';
-import { challengeUrl, parseChallenge, readBoard, startRankedRun, submitScore } from './competition.mjs';
+import { arcadeServer, challengeUrl, parseChallenge, readBoard, startRankedRun, submitScore } from './competition.mjs';
 import { keepUpdated } from './updates.mjs';
 import { canPlay, clearDay } from './progress.mjs';
 import { teamPay, teamBonus } from './rewards.mjs';
@@ -359,6 +359,7 @@ function renderToday() {
 /** 🎁 The day's gift, once a day, on the home page. */
 function offerGift() {
   if (page !== 'home' || document.querySelector('dialog[open]')) return;
+  if (!save.totals.shifts) return; // (a new player plays first: the gift waits for their first shift)
   const got = claimGift(save.gift, localDay());
   if (!got) return;
   save.gift = got.gift;
@@ -437,7 +438,10 @@ function renderStory() {
 function renderStalls() {
   const locked = STALL_IDS.filter(id => !stallOpen(id));
   const lockNote = `Clear day ${E.OPEN_AT} at the ${E.STALLS[FIRST].name} to open ${locked.length > 1 ? `all ${locked.length} other stalls` : 'it'}`;
-  $('stallPick').replaceChildren(...STALL_IDS.map(id => {
+  // (a new player sees only the stall they can play, and a line saying more open soon: not a wall of locks)
+  const calm = locked.length === STALL_IDS.length - 1;
+  $('stallPick').classList.toggle('calm', calm);
+  $('stallPick').replaceChildren(...STALL_IDS.filter(id => !calm || stallOpen(id)).map(id => {
     const st = E.STALLS[id], open = stallOpen(id), prog = progOf(id);
     const stars = Object.values(prog.best).reduce((n, v) => n + v, 0);
     const item = button('', 'stall-card' + (open ? '' : ' locked'));
@@ -513,6 +517,32 @@ function storyRow() {
   li.className = 'story-done';
   li.innerHTML = '<span>🎉 Story complete!</span><b>🔥 Hard mode is open</b>';
   $('resList').prepend(li);
+}
+
+// 🗣️ The regulars talk (a line in Singlish when they come in, and when they're served): the hawker centre's own voices
+const SAYINGS = {
+  huat: { hello: ['Same as usual ah, boss!', 'Wah, today very hot sia.', 'Kopi first, then can work.', 'Boss ah, still remember me?'],
+    thanks: ['Shiok! See you tomorrow.', 'Power lah, boss!'] },
+  meiling: { hello: ['Got exam later, need my usual!', 'Aiyo, so much homework…', 'Boss, same same please!', 'Study until blur already.'],
+    thanks: ['Thank you! Can study now.', 'Yay, so nice!'] },
+  lily: { hello: ['Hello! Can I have my favourite?', 'Mummy say only one okay!', 'I come again! Hehe.'],
+    thanks: ['Yummy! Thank you!', 'Best one!'] },
+  siti: { hello: ['Hello boss! The usual ya.', 'Wah, the queue long today ah.', 'Boss, make it extra shiok okay?'],
+    thanks: ['Sedap! Thank you ya.', 'Terima kasih, boss!'] },
+  rajan: { hello: ['Lunch break only 30 minutes, boss!', 'Meeting later, need my usual.', 'Boss, quick quick please!'],
+    thanks: ['Steady lah, boss!', 'Perfect, back to work.'] },
+  boon: { hello: ['Working since 6am, hungry already!', 'Same as last time, can?', 'Boss, need energy for work!'],
+    thanks: ['Shiok! Can carry bricks now.', 'Wah, power!'] },
+};
+const THANKS = ['Shiok!', 'Thank you, boss!'];
+const pick = list => (list?.length ? list[Math.floor(Math.random() * list.length)] : '');
+function sayLine(seat, text) {
+  if (!text) return;
+  seat.querySelector('.say-line')?.remove();
+  const line = el('span', { className: 'say-line', textContent: text });
+  line.setAttribute('aria-hidden', 'true');
+  seat.append(line);
+  setTimeout(() => line.remove(), 2800);
 }
 
 /** 🧾 Under a customer's one dish, how it's made, step by step on tiles like the buttons (what, and how): the cup,
@@ -2134,6 +2164,7 @@ function finishCoop() {
   setText($('saveNote'), '');
   setText($('shareNote'), '');
   storyRow();
+  askFeedback();
   openDialog('results');
   celebrate();
 }
@@ -2519,7 +2550,13 @@ function renderSeats() {
       if (customer) {
         void el.offsetWidth;
         el.classList.add('arrive');
+        if (customer.regular) sayLine(el, pick(SAYINGS[customer.regular]?.hello));
       }
+    }
+    // (a regular, served: a word of thanks)
+    if (customer?.regular && customer.leaving === 'happy' && el.dataset.thanked !== String(customer.id)) {
+      el.dataset.thanked = String(customer.id);
+      sayLine(el, pick(SAYINGS[customer.regular]?.thanks ?? THANKS));
     }
     if (!customer) {
       el.setAttribute('aria-label', `Seat ${index + 1} empty`);
@@ -3191,10 +3228,82 @@ function finish() {
   F.sfx.stars(run.mode === 'speed' ? (shift.served === E.SPEED_CUSTOMERS ? 3 : 0) : stars);
   renderResults();
   storyRow();
+  askFeedback();
   openDialog('results');
   celebrate();
   updateTicket(result);
 }
+
+// 💬 Feedback from players: now and then, under a shift's results, how was it (three faces) and an optional note. It goes
+// to the owner (anonymous, cleaned like chat). Asked after the first shift, the third, then at most every three days.
+const FEEDBACK_KEY = 'hawker-rush-feedback';
+let feedbackId = null;
+function feedbackState() {
+  try {
+    const s = JSON.parse(localStorage.getItem(FEEDBACK_KEY) ?? 'null');
+    return s && Number.isInteger(s.asks) ? s : { asks: 0, last: '' };
+  } catch {
+    return { asks: 0, last: '' };
+  }
+}
+function askFeedback() {
+  const st = feedbackState();
+  const days = st.last ? (Date.parse(localDay()) - Date.parse(st.last)) / 86400000 : Infinity;
+  const due = (st.asks === 0 && save.totals.shifts >= 1) || (st.asks === 1 && save.totals.shifts >= 3) || (st.asks >= 2 && days >= 3);
+  $('feedback').hidden = !due;
+  if (!due) return;
+  feedbackId = Math.random().toString(36).slice(2, 12);
+  try {
+    localStorage.setItem(FEEDBACK_KEY, JSON.stringify({ asks: st.asks + 1, last: localDay() }));
+  } catch {
+    // (asked again next time: fine)
+  }
+  for (const b of document.querySelectorAll('[data-rate]')) b.setAttribute('aria-pressed', 'false');
+  $('feedbackMore').hidden = true;
+  $('feedbackDone').hidden = true;
+  $('feedbackNote').value = '';
+}
+let feedbackRating = 0;
+async function sendFeedback(note = '') {
+  try {
+    const server = await arcadeServer();
+    if (!server || !feedbackId) return;
+    await fetch(server + '/ai/arcade/hawker-rush/feedback', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(8000),
+      body: JSON.stringify({ id: feedbackDevice(), fid: feedbackId, rating: feedbackRating, note, mode: run?.coop ? 'coop' : run?.mode ?? 'day',
+        ...(E.stallOf(shift?.stall) ? { stall: shift.stall } : {}), level: Math.max(1, Math.min(99999, run?.day ?? 1)),
+        build: Number(document.querySelector('meta[name="hawker-rush-build"]')?.content) || 0,
+        platform: ['android', 'ios', 'steam', 'desktop'].includes(globalThis.HR_PLATFORM) ? globalThis.HR_PLATFORM : 'web', ...(isOwner() ? { owner: true } : {}) }),
+    });
+  } catch {
+    // (offline: it's only feedback)
+  }
+}
+// (the same random id the stats use, kept on this phone; a new one if stats are off)
+function feedbackDevice() {
+  try {
+    let id = localStorage.getItem('hawker-rush-anon-id');
+    if (!/^[A-Za-z0-9_-]{16,40}$/.test(id ?? '')) {
+      id = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(18)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      if (statsOn()) localStorage.setItem('hawker-rush-anon-id', id);
+    }
+    return id;
+  } catch {
+    return 'feedback-phone-0000';
+  }
+}
+for (const b of document.querySelectorAll('[data-rate]')) b.addEventListener('click', () => {
+  feedbackRating = Number(b.dataset.rate);
+  for (const other of document.querySelectorAll('[data-rate]')) other.setAttribute('aria-pressed', String(other === b));
+  $('feedbackMore').hidden = false;
+  sendFeedback();
+});
+$('feedbackSend').addEventListener('click', () => {
+  const note = $('feedbackNote').value.trim();
+  if (note) sendFeedback(note);
+  $('feedbackMore').hidden = true;
+  $('feedbackDone').hidden = false;
+});
 
 /** 🎉 The results, the first time they open after a shift: the stars pop in with their chimes, the money counts up,
  * and each line slides in after the one before. (Not from the shop, and not with reduced motion.) */

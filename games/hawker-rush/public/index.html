@@ -159,6 +159,19 @@
         <div class="score-form"><input id="name" maxlength="16" autocomplete="nickname" placeholder="Name" spellcheck="false" required><button id="saveBtn" type="submit" class="small-btn">Save</button></div>
         <p id="saveNote" class="note" role="status"></p>
       </form>
+      <div id="feedback" class="feedback" hidden>
+        <p class="feedback-q">How was that shift?</p>
+        <div class="feedback-faces" role="group" aria-label="Rate this shift">
+          <button type="button" data-rate="3" aria-label="Fun">😀</button>
+          <button type="button" data-rate="2" aria-label="Okay">😐</button>
+          <button type="button" data-rate="1" aria-label="Not fun">🙁</button>
+        </div>
+        <div id="feedbackMore" class="feedback-more" hidden>
+          <textarea id="feedbackNote" maxlength="200" rows="2" placeholder="Anything to tell us? What was fun, or confusing? (optional)"></textarea>
+          <button id="feedbackSend" class="small-btn" type="button">Send</button>
+        </div>
+        <p id="feedbackDone" class="note" role="status" hidden>Thank you! 🙏</p>
+      </div>
       <button id="resNext" class="big" type="button">Next day</button>
       <div class="row2">
         <button id="resRetry" class="ghost" type="button" autofocus>Play again</button>

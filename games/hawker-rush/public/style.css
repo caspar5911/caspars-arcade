@@ -1526,3 +1526,23 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
   font: 900 calc(var(--dish1, 34px) * .9)/1 system-ui, sans-serif; text-shadow: 0 0 4px #fff, 0 0 2px #fff; animation: stamp .35s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes stamp { from { transform: scale(2); opacity: 0; } }
 #shift .seat[data-time=""] .orders:not(.served) { background: #fffaf0; } /* (no timer once they're done waiting) */
+
+/* ▶️ home: the Play button stays on screen (above the tab bar) however long the page is */
+#home #play { position: sticky; z-index: 6; bottom: calc(84px + env(safe-area-inset-bottom)); box-shadow: 0 6px 16px #0004; }
+/* (a new player's single stall: centred, with the note under it saying more stalls open soon) */
+.stall-pick.calm { grid-template-columns: minmax(0, 160px); justify-content: center; }
+/* 🗣️ a regular's line, over their head for a moment */
+#shift .seat .say-line { position: absolute; z-index: 6; left: 50%; bottom: 62%; transform: translateX(-50%); width: max-content; max-width: min(150px, 34vw);
+  padding: 4px 8px; border-radius: 10px; background: #2b1a12; color: #fff7e8; font: 750 .7rem/1.25 system-ui, sans-serif; text-align: center;
+  box-shadow: 0 2px 6px #0005; pointer-events: none; animation: say-in .25s ease-out both, say-out .4s 2.4s ease-in both; }
+#shift .seat .say-line::after { content: ''; position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #2b1a12; border-bottom: 0; }
+@keyframes say-in { from { opacity: 0; transform: translateX(-50%) translateY(6px); } }
+@keyframes say-out { to { opacity: 0; } }
+/* 💬 feedback under the results */
+.feedback { margin: 8px 0; padding: 8px 10px; border-radius: 14px; background: var(--soft); text-align: center; }
+.feedback-q { margin: 0 0 6px; font-weight: 800; }
+.feedback-faces { display: flex; justify-content: center; gap: 10px; }
+.feedback-faces button { width: 52px; height: 46px; border-radius: 14px; font-size: 1.6rem; line-height: 1; border: 2px solid var(--line); background: var(--deep); }
+.feedback-faces button[aria-pressed="true"] { border-color: var(--gold); background: var(--raised); transform: scale(1.08); }
+.feedback-more { display: flex; gap: 6px; align-items: flex-end; margin-top: 8px; }
+.feedback-more textarea { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--deep); color: var(--ink); font: inherit; font-size: .85rem; resize: none; }
