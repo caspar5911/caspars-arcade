@@ -71,8 +71,13 @@ export function setBuzz(on) {
   if (buzzOn) buzz(30);
 }
 
+// (a teammate's move plays its sounds here too, but buzzes only the phone that made it)
+let buzzHeld = false;
+export function holdBuzz(on) {
+  buzzHeld = Boolean(on);
+}
 function buzz(pattern) {
-  if (!buzzOn) return;
+  if (!buzzOn || buzzHeld || document.hidden) return;
   try {
     if (navigator.vibrate) navigator.vibrate(pattern);
   } catch {
@@ -120,16 +125,16 @@ function hiss(type, from, to, seconds, volume, delay = 0, out = master) {
 
 // ---------------------------------------------------------------------------------------------------- sounds
 export const sfx = {
-  base() { buzz(6); if (ready()) { tone('sine', 2200, 2000, .06, .09); tone('sine', 3300, 3100, .05, .04); } },
+  base() { buzz(14); if (ready()) { tone('sine', 2200, 2000, .06, .09); tone('sine', 3300, 3100, .05, .04); } },
   add(liquid) {
-    buzz(8);
+    buzz(14);
     if (!ready()) return;
     if (liquid) hiss('bandpass', 1200, 500, .22, .3); // (a pour)
     else tone('sine', 380, 220, .09, .14); // (a plop)
   },
   // (each kind of stove starts with its own sound: oil sizzling, water bubbling, steam, a crackling fire, a deep fryer, a motor)
   cook(kind = 'sizzle') {
-    buzz(8);
+    buzz(14);
     if (!ready()) return;
     tone('square', 520, 380, .05, .04);
     if (kind === 'sizzle') { hiss('highpass', 5200, 3800, .45, .2); hiss('bandpass', 2600, 1800, .3, .1, .05); }
@@ -141,9 +146,9 @@ export const sfx = {
     else if (kind === 'scoop') { hiss('bandpass', 900, 500, .25, .18); tone('sine', 300, 180, .12, .07, .08); }
   },
   ready() { if (ready()) { tone('sine', 1320, 1320, .12, .12); tone('sine', 1760, 1760, .1, .08, .07); } },
-  serve() { buzz(10); if (ready()) { hiss('bandpass', 1400, 500, .15, .25); tone('triangle', 660, 880, .08, .1); } },
+  serve() { buzz(22); if (ready()) { hiss('bandpass', 1400, 500, .15, .25); tone('triangle', 660, 880, .08, .1); } },
   paid(combo = 1) {
-    buzz(18);
+    buzz(30);
     if (!ready()) return;
     const up = 2 ** (Math.min(combo, 8) / 12); // (higher with every combo)
     tone('square', 1046 * up, 1046 * up, .08, .09);
