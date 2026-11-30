@@ -987,6 +987,7 @@ function buildKitchen() {
   const menu = shift.menu ?? E.servedMenu(run.spec);
   run.menu = menu;
   let shown = 0;
+  run.rowInfo = [];
   const placed = new Set(); // (cai fan's trays: each in its own row only)
   for (const line of linesFor(shift.stall)) {
     // (a row that lists its own trays (and bases) shows those the day uses; else a row is a base and its dishes' parts)
@@ -1013,9 +1014,89 @@ function buildKitchen() {
     for (const ing of parts) if (!E.INGREDIENTS[ing].cooked) items.append(stockButton('add', ing, E.INGREDIENTS[ing].name));
     row.append(items);
     lines.append(row);
+    run.rowInfo.push({ row, name: rowName, dishes });
     shown++;
   }
   lines.classList.toggle('roomy', shown <= 2);
+  if (run.coop) assignJobs();
+}
+
+// 🧑‍🍳 A party's jobs: the stall's rows (and the stoves, as one job) shared out between the cooks by how much work each
+// is today, the same way on every phone (seats in order, the heaviest job to whoever has least so far). Yours stand out,
+// the others' are dimmed but still yours to help with; each customer carries the colour of whose job their dish is.
+function assignJobs() {
+  run.jobs = null;
+  const cooks = (Co.current()?.players ?? []).map(p => p.seat).sort((x, y) => x - y).slice(0, Math.max(1, shift.players ?? 1));
+  if (cooks.length < 2) return;
+  const stoveWork = run.menu.filter(d => E.DISHES[d].cook || E.DISHES[d].has.some(i => E.INGREDIENTS[i].cooked)).length;
+  const units = [...run.rowInfo.map(info => ({ info, weight: Math.max(1, info.dishes.length) })),
+    ...(run.stations.length && stoveWork ? [{ stove: true, weight: Math.max(1, Math.ceil(stoveWork / 2)) }] : [])];
+  const load = new Map(cooks.map(c => [c, 0]));
+  const owner = new Map();
+  for (const unit of [...units].sort((x, y) => y.weight - x.weight)) {
+    const who = cooks.reduce((best, c) => (load.get(c) < load.get(best) ? c : best), cooks[0]);
+    load.set(who, load.get(who) + unit.weight);
+    owner.set(unit, who);
+  }
+  const me = mySeat();
+  const dishOwner = new Map();
+  const mine = [];
+  for (const unit of units) {
+    const who = owner.get(unit);
+    const colour = Co.COLOURS[who] ?? '#fff';
+    const els = unit.stove ? run.stations.map(v => v.el) : [unit.info.row];
+    for (const node of els) {
+      node.classList.toggle('job-mine', who === me);
+      node.classList.toggle('job-theirs', who !== me);
+      node.style.setProperty('--cook', colour);
+    }
+    if (unit.stove) {
+      if (who === me) mine.push('🔥 the stoves');
+    } else {
+      setText(unit.info.row.querySelector('.line-name'), `${unit.info.name} · ${who === me ? 'You' : nameOf(who)}`);
+      for (const d of unit.info.dishes) if (!dishOwner.has(d)) dishOwner.set(d, who);
+      if (who === me) mine.push(unit.info.name);
+    }
+  }
+  run.jobs = { dishOwner };
+  setTimeout(() => banner(mine.length ? `🧑‍🍳 Your job: ${mine.join(' + ')}` : '🧑‍🍳 You\'re the helper: jump in where it\'s busy', 'wrap', 3200), 900);
+}
+
+// 🏆 Who did what in a party's shift (from the moves every phone plays, so every phone agrees): served, at the stoves,
+// served a dish from someone else's job, saved a customer at the last moment.
+function teamCredit(who, kind, state, mark) {
+  if (!run?.coop || !Number.isInteger(who)) return;
+  const t = (run.team ??= {});
+  const me = (t[who] ??= { served: 0, stove: 0, helped: 0, clutch: 0 });
+  if (kind === 'cook' || kind === 'cook-dish' || kind === 'take' || kind === 'flip') me.stove++;
+  for (const e of state.events.slice(mark)) {
+    if (e.type !== 'serve') continue;
+    me.served++;
+    const c = state.seats[e.seat];
+    if (c && c.patience && c.left / c.patience < .2) me.clutch++;
+    const owner = run.jobs?.dishOwner.get(e.dish);
+    if (owner !== undefined && owner !== who) me.helped++;
+  }
+}
+function teamAwards() {
+  // (everyone gets a moment: the most served is the real most; the other awards go to different cooks where they can,
+  // each with their own count; anyone left is a team player)
+  const t = run.team ?? {};
+  const cooks = Object.keys(t).map(Number);
+  const given = new Set();
+  const out = [];
+  for (const [title, key, spread] of [['🍽️ Most served', 'served', false], ['🔥 Stove hero', 'stove', true], ['🤝 Helping hand', 'helped', true],
+    ['⏱️ Last-second save', 'clutch', true]]) {
+    const ranked = cooks.filter(c => t[c][key] > 0).sort((x, y) => t[y][key] - t[x][key] || x - y);
+    const who = spread ? ranked.find(c => !given.has(c)) ?? ranked[0] : ranked[0];
+    if (who === undefined) continue;
+    given.add(who);
+    out.push([title, `${nameOf(who)} (${t[who][key]})`]);
+  }
+  for (const seat of (Co.current()?.players ?? []).map(p => p.seat)) {
+    if (!given.has(seat)) out.push(['🙌 Team player', `${nameOf(seat)} (${t[seat]?.served ?? 0} served)`]);
+  }
+  return out;
 }
 
 /** What the dishes on the counter need next: those buttons glow. */
@@ -1864,6 +1945,7 @@ function remoteAct(m) {
   const mark = shift.events.length;
   if (E.act(shift, m.kind, m.a, m.b)) {
     noteSpots(shift.events, mark, m.from);
+    teamCredit(m.from, m.kind, shift, mark);
     run.actions.push([shift.ticks, m.kind, m.a, m.b]);
     run.coop.out.push([shift.ticks, m.kind, m.a, m.b, m.from]);
     tagMoves(m.from, mark);
@@ -1908,6 +1990,7 @@ function guestTick(now) {
       const mine = c.conf && who === c.seat && settlePending(c, kind, a, b);
       if (E.act(live, kind, a, b)) {
         noteSpots(live.events, mark, who);
+        teamCredit(who, kind, live, mark);
         if (mine) confirmed.push(...live.events.splice(mark));
         else if (!quiet) tagMoves(who, mark, live.events);
       }
@@ -2142,7 +2225,7 @@ function finishCoop() {
   $('resStars').setAttribute('aria-label', `${stars} out of 3 stars`);
   $('resMoney').textContent = money(shift.coins) + ' earned together';
   $('resRecord').hidden = true;
-  const rows = [['Cooks', (Co.current()?.players ?? []).map(p => p.name).join(', ') || '—'], ['Customers served', shift.served],
+  const rows = [['Cooks', (Co.current()?.players ?? []).map(p => p.name).join(', ') || '—'], ...teamAwards(), ['Customers served', shift.served],
     ['Left or walked past', shift.lost + shift.passed], ['Tips and combos', money(shift.tips)]];
   if (shift.early) rows.push(['Closed early', `${shift.early} s early · +${money(shift.earlyBonus)}`]);
   if (shift.bestCombo > 1) rows.push(['Best combo', shift.bestCombo]);
@@ -2353,6 +2436,7 @@ function action(kind, a, b = -1) {
   const ok = E.act(shift, kind, a, b);
   if (ok) {
     noteSpots(shift.events, marked, mySeat());
+    if (run.coop) teamCredit(run.coop.seat, kind, shift, marked);
     run.actions.push([shift.ticks, kind, a, b]);
     if (run.coop) {
       run.coop.out.push([shift.ticks, kind, a, b, run.coop.seat]); // (whoever leads now: its own seat)
@@ -2596,6 +2680,10 @@ function renderSeats() {
           `${single && !customer.got[i] ? howItsMade(id, plate) : ''}</span>`;
       }).join(''));
     orders.classList.toggle('served', served);
+    const job = run.jobs?.dishOwner.get(customer.order[0]);
+    orders.classList.toggle('job', job !== undefined && waiting);
+    orders.classList.toggle('job-mine', job !== undefined && job === mySeat());
+    if (job !== undefined) orders.style.setProperty('--cook', Co.COLOURS[job] ?? '#fff');
     setContent(portrait, Art.customer(customer, mood));
     const mark = run.selected >= 0 ? E.dishOf(shift.prep[run.selected]) : null;
     el.classList.toggle('eligible', Boolean(waiting && mark && E.servingFor(shift, mark, index) === index));
@@ -2982,6 +3070,7 @@ function banner(text, tone = '', ms = 1300) {
   const b = document.createElement('div');
   b.className = 'banner ' + tone;
   b.textContent = text;
+  if (ms > 1300) b.style.animationDuration = ms + 'ms'; // (a longer message stays up as long as it's meant to)
   document.body.append(b);
   window.setTimeout(() => b.remove(), ms);
 }
