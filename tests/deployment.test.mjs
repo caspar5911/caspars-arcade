@@ -92,7 +92,7 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   for (const asset of [
     'app.mjs', 'campaign.mjs', 'draw.mjs', 'engine.mjs', 'feel.mjs', 'postcard.mjs', 'style.css',
     'objects.png', 'bag-labels.mjs', 'home-art.mjs', 'opening.mjs', 'learn.mjs',
-    'daily.mjs', 'weekly.mjs', 'progress.mjs', 'sync.mjs', 'account-ui.mjs', 'journey.mjs',
+    'daily.mjs', 'weekly.mjs', 'progress.mjs', 'sync.mjs', 'account-ui.mjs', 'journey.mjs', 'motion.mjs',
   ]) {
     const actual = await readFile(join(fit, 'assets', '42', asset));
     const source = await readFile(join('games', 'will-it-fit', 'public', asset));

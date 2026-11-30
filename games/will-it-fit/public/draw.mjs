@@ -353,6 +353,56 @@ export function drawConflicts(ctx, board, cells) {
   ctx.restore();
 }
 
+/** Exact footprint feedback; legality remains the engine's decision. */
+export function drawDropPreview(ctx, board, piece, rotation, target, valid) {
+  const shape = dimensions(piece, rotation);
+  ctx.save();
+  ctx.translate(board.x + target.x * board.cell, board.y + target.y * board.cell);
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = valid ? '#206d48' : '#a23e36';
+  ctx.lineWidth = Math.max(2, board.cell * .045);
+  ctx.setLineDash(valid ? [] : [5, 4]);
+  silhouette(ctx, shape.cells, board.cell);
+  ctx.fillStyle = valid ? '#7dd79a42' : '#bc4f3820';
+  ctx.fill();
+  outline(ctx, shape.cells, board.cell);
+  if (valid) {
+    const [x, y] = shape.cells[0];
+    const radius = Math.min(11, board.cell * .2);
+    const centerX = (x + .5) * board.cell;
+    const centerY = (y + .5) * board.cell;
+    oval(ctx, centerX, centerY, radius, radius, '#206d48');
+    ctx.fillStyle = '#fffdf2';
+    ctx.font = `800 ${Math.max(10, radius * 1.45)}px system-ui`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('✓', centerX, centerY + .5);
+  }
+  ctx.restore();
+}
+
+/** Render a result's actual arrangement, never a solution or animation state. */
+export function drawPackedBag(canvas, puzzle, placements) {
+  const { width, height } = canvas.getBoundingClientRect();
+  if (!(width > 0) || !(height > 0)) return;
+  const ratio = Math.min(2, globalThis.devicePixelRatio || 1);
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  const cell = Math.min((width - 48) / puzzle.cols, (height - 54) / puzzle.rows);
+  const board = { x: (width - puzzle.cols * cell) / 2, y: (height - puzzle.rows * cell) / 2 + 5,
+    width: puzzle.cols * cell, height: puzzle.rows * cell, cell };
+  drawSuitcase(ctx, board, puzzle, { theme: 'coast' });
+  for (const piece of puzzle.pieces) {
+    const placement = placements[piece.id];
+    if (!placement) continue;
+    drawPiece(ctx, piece, placement.rotation, board.x + placement.x * cell,
+      board.y + placement.y * cell, cell, { surface: 'bag' });
+  }
+}
+
 export function drawCoach(ctx, board, piece, solution, slot, progress = 0, active = false) {
   if (!slot) return;
   const phase = (Math.sin(progress * Math.PI * 2) + 1) / 2;

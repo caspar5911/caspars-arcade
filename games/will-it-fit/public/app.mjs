@@ -1,7 +1,7 @@
 import * as E from './engine.mjs';
 import * as C from './campaign.mjs';
 import * as Feel from './feel.mjs';
-import { INK, dimensions, drawCoach, drawConflicts, drawLid, drawPiece, drawSuitcase, loadArt, setTheme } from './draw.mjs';
+import { INK, dimensions, drawCoach, drawConflicts, drawDropPreview, drawPackedBag, drawLid, drawPiece, drawSuitcase, loadArt, setTheme } from './draw.mjs';
 import { createPostcard } from './postcard.mjs';
 import { restoreActive } from './progress.mjs';
 import { createProgressSync } from './sync.mjs';
@@ -12,6 +12,7 @@ import { dailyDeparture, singaporeDay } from './daily.mjs';
 import { openingStep } from './opening.mjs';
 import { createLearn } from './learn.mjs';
 import { bagLabel, bagInstruction } from './bag-labels.mjs';
+import { placementMotion } from './motion.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas');
@@ -75,8 +76,8 @@ function persist() {
   journey?.render(snapshot(), sync.status());
 }
 
-function sound(kind) {
-  Feel.play(kind);
+function sound(kind, material) {
+  Feel.play(kind, material);
 }
 
 const isDaily = () => ['daily', 'daily2', 'daily3'].includes(mode);
@@ -316,8 +317,17 @@ function draw() {
   for (const piece of game.puzzle.pieces) {
     const placement = game.placements[piece.id];
     if (placement && !(pointer?.moved && pointer.id === piece.id)) {
+      const pose = dimensions(piece, placement.rotation);
+      const motion = placementMotion(lastPlaced?.id === piece.id && !closing ? performance.now() - lastPlaced.at : Infinity, reducedMotion);
+      const centerX = board.x + (placement.x + pose.cols / 2) * board.cell;
+      const centerY = board.y + (placement.y + pose.rows / 2) * board.cell;
+      ctx.save();
+      ctx.translate(centerX, centerY + motion.lift);
+      ctx.scale(motion.scaleX, motion.scaleY);
+      ctx.translate(-centerX, -centerY);
       drawPiece(ctx, piece, placement.rotation, board.x + placement.x * board.cell,
         board.y + placement.y * board.cell, board.cell, { selected: selected?.id === piece.id, surface: 'bag' });
+      ctx.restore();
     }
   }
   ctx.fillStyle = '#8d9b8b';
@@ -362,7 +372,9 @@ function draw() {
     conflicts = conflictingCells(piece, selected.rotation, aim);
     drawPiece(ctx, piece, selected.rotation, board.x + aim.x * board.cell,
       board.y + aim.y * board.cell, board.cell,
-      { alpha: pointer?.moved ? .6 : .8, shadow: false, ghost: true, surface: 'bag' });
+      { alpha: pointer?.moved ? .6 : .8, shadow: false, ghost: true, invalid: conflicts.length > 0, surface: 'bag' });
+    drawDropPreview(ctx, board, piece, selected.rotation, aim,
+      E.canPlace(game, selected.id, aim.x, aim.y, selected.rotation));
   }
   if (pointer?.moved && pointer.id && selected) {
     const piece = game.puzzle.pieces.find(item => item.id === selected.id);
@@ -584,7 +596,7 @@ function placeSelected(target) {
   lastPlaced = { id, at: performance.now() };
   selected = null;
   aim = null;
-  sound('place');
+  sound('place', game.puzzle.pieces.find(piece => piece.id === id)?.kind);
   message(E.isComplete(game) ? 'Everything fits. Zip the bag to finish.' : 'Nice fit. What goes in next?');
   refresh();
   if (!reducedMotion) {
@@ -814,6 +826,13 @@ function celebrate() {
   $('shareStatus').textContent = '';
   sound('win');
   $('win').showModal();
+  paintResult();
+}
+
+function paintResult() {
+  if (!$('win').open) return;
+  $('winBag').setAttribute('aria-label', `${bagLabel(game.puzzle)}. All ${game.puzzle.pieces.length} items packed.`);
+  drawPackedBag($('winBag'), game.puzzle, game.placements);
 }
 
 $('close').addEventListener('click', () => {
@@ -1080,6 +1099,7 @@ function applyProgress(progress) {
 }
 
 window.addEventListener('resize', resize);
+window.addEventListener('resize', paintResult);
 $('win').addEventListener('cancel', () => {
   postcard = null;
   closing = 0;
@@ -1187,7 +1207,7 @@ function scheduleDailyRollover() {
   }, Math.max(1000, nextMidnight - Date.now() + 1000));
 }
 scheduleDailyRollover();
-loadArt().then(() => draw());
+loadArt().then(() => { draw(); paintResult(); });
 if (document.fonts) document.fonts.ready.then(() => resize());
 if (params.get('learn') === '1') {
   const welcomeUrl = new URL(location.href);
