@@ -840,15 +840,16 @@ const LINES = [
 ];
 
 // ⌨️ On a computer, every kitchen button has a key: pressing it is exactly clicking it (the same game, nothing extra).
-// Ingredients 1 to 0 (then - and =), stoves Q W E R T Y, plates on the counter A S D F G, customers Z X C V B N M,
-// Backspace bins your plate, Esc or P pauses. The keys show on the buttons only where there's a mouse (never on a phone).
-const KEY_ROWS = { stock: [...'1234567890-='], station: [...'qwerty'], prep: [...'asdfg'], seat: [...'zxcvbnm'] };
+// The keyboard mirrors the screen, top to bottom: customers on the number keys (1 is the leftmost), the counter's
+// plates and then the stoves on the row below (Q W E..., as they sit left to right), the ingredients on the rows below
+// that (A S D F..., then Z X C V...). Space serves your finished plate to the customer waiting for it, Backspace bins
+// your plate, Esc or P pauses. The keys show on the buttons only where there's a mouse (never on a phone).
+const KEY_ROWS = { seat: [...'1234567'], middle: [...'qwertyuiop'], stock: [...'asdfghjkl', ';', ...'zxcvbnm', ',', '.'] };
 function assignKeys() {
   const groups = {
-    stock: [...$('kitchen').querySelectorAll('[data-stock]')],
-    station: [...$('kitchen').querySelectorAll('[data-station]')],
-    prep: (run?.prep ?? []).map(v => v.el),
     seat: (run?.seats ?? []).map(v => v.el),
+    middle: [...(run?.prep ?? []).map(v => v.el), ...$('kitchen').querySelectorAll('[data-station]')],
+    stock: [...$('kitchen').querySelectorAll('[data-stock]')],
   };
   for (const [kind, list] of Object.entries(groups)) {
     list.forEach((el, i) => {
@@ -857,6 +858,18 @@ function assignKeys() {
       else delete el.dataset.key;
     });
   }
+}
+/** Space: the customer a finished plate on the counter is for (your own plate first; whoever has least time left). */
+function serveWithSpace() {
+  const plates = [run.working, ...shift.prep.keys()].filter((i, k, all) => i >= 0 && all.indexOf(i) === k && E.dishOf(shift.prep[i]));
+  const seats = [...shift.seats.keys()].filter(i => shift.seats[i] && !shift.seats[i].leaving)
+    .sort((a, b) => shift.seats[a].left / shift.seats[a].patience - shift.seats[b].left / shift.seats[b].patience);
+  for (const p of plates) {
+    const dish = E.dishOf(shift.prep[p]);
+    const seat = seats.find(i => E.servingFor(shift, dish, i) === i);
+    if (seat !== undefined) return action('serve', p, seat);
+  }
+  F.sfx.nope();
 }
 addEventListener('keydown', event => {
   if (page !== 'shift' || !run || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
@@ -870,6 +883,11 @@ addEventListener('keydown', event => {
     return;
   }
   if (!playing()) return;
+  if (key === ' ' || key === 'Enter') {
+    event.preventDefault(); // (not the button last clicked)
+    serveWithSpace();
+    return;
+  }
   if (key === 'Backspace' || key === 'Delete') {
     const bin = run.working >= 0 ? run.prep[run.working]?.bin : null;
     if (bin && !bin.hidden) {
