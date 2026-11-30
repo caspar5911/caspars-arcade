@@ -1511,6 +1511,12 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 .prep-for { position: absolute; z-index: 4; right: 3px; bottom: calc(var(--prep-name, 16px) + 6px); min-width: 22px; height: 18px; padding: 0 5px; border-radius: 9px; white-space: nowrap;
   display: grid; place-items: center; background: var(--dot); color: #fff; font: 900 .7rem/1 system-ui, sans-serif; box-shadow: 0 1px 3px #0006; }
 .prep-for:empty { display: none; }
+/* (no customer for it: top-left, clear of the cook badge and the bin) */
+.prep-for.lost, .prep-for.dead { top: 3px; left: 3px; right: auto; bottom: auto; height: 16px; padding: 0 5px; font-size: .62rem; line-height: 16px; }
+.prep-for.lost { background: rgba(0, 0, 0, .55); color: #e8e8e8; }
+.prep-for.dead { background: #b3261e; color: #fff; }
+.prep.dead .prep-art { opacity: .5; filter: grayscale(.7); }
+#shift .prep-bin.next { opacity: 1; border-radius: 50%; animation: glow 1s ease-in-out infinite alternate; }
 #shift .orders .for-dot { position: absolute; z-index: 2; top: -8px; left: -8px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
   display: grid; place-items: center; background: var(--dot); color: #fff; font: 900 .68rem/1 system-ui, sans-serif; box-shadow: 0 1px 3px #0006; }
 /* ⏳ an order running low glows amber before it turns red (the one to do first) */
