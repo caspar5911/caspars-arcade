@@ -36,6 +36,7 @@
       <div class="departure-ticket">
         <div class="ticket-copy">
           <h2 id="homeTitle">Fit everything in the bag.</h2>
+          <p class="home-instruction">Tap an item, then tap a space in the bag.</p>
         </div>
         <button id="homeContinue" class="continue-button" type="button">
           <span><strong id="continueLabel">Play</strong><span id="continueDetail">Bag 1</span></span>
@@ -43,6 +44,20 @@
         </button>
       </div>
     </section>
+    <nav class="home-actions" aria-label="Get started">
+      <button id="homeLearn" type="button" aria-haspopup="dialog" aria-controls="instructions">
+        <span class="home-action-icon" aria-hidden="true">?</span><span>How to play</span>
+      </button>
+      <button id="homeChoose" type="button" aria-haspopup="dialog" aria-controls="levelPicker">
+        <svg class="home-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Choose a bag</span>
+      </button>
+    </nav>
+    <div class="home-utilities" role="group" aria-label="Sound and settings">
+      <button id="homeSound" class="text-button" type="button" aria-label="Turn sound off" aria-pressed="false">Sound on</button>
+      <span aria-hidden="true">·</span>
+      <button id="homeSettings" class="text-button" type="button" aria-haspopup="dialog" aria-controls="settingsDialog">Settings</button>
+    </div>
     <p id="homeSaveNote" class="home-save-note" role="status"></p>
   </main>
   <dialog id="dailyPicker" aria-labelledby="dailyPickerTitle">

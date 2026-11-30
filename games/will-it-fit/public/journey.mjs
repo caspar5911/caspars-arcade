@@ -133,6 +133,10 @@ export function createJourney(actions) {
     }
   });
   $('homeContinue').addEventListener('click', actions.continue);
+  $('homeLearn').addEventListener('click', actions.learn);
+  $('homeChoose').addEventListener('click', actions.passport);
+  $('homeSettings').addEventListener('click', () => settings.showModal());
+  $('homeSound').addEventListener('click', () => $('sound').click());
   $('homeDaily').addEventListener('click', actions.daily);
   const paint = () => paintHome($('homeScene'));
   window.addEventListener('resize', paint);

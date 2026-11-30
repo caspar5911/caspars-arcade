@@ -924,9 +924,10 @@ $('sound').addEventListener('click', () => {
 
 function updateSound() {
   Feel.setMuted(muted);
-  for (const id of ['sound', 'navSound']) {
+  for (const id of ['sound', 'navSound', 'homeSound']) {
     $(id).textContent = muted ? 'Sound off' : 'Sound on';
     $(id).setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off');
+    $(id).setAttribute('aria-pressed', String(muted));
   }
 }
 
