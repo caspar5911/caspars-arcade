@@ -1933,7 +1933,9 @@ function coopClosed(reason) {
 }
 
 /** The host plays a friend's tap (and sends it on with the next frame). */
-const OPERANDS = { base: E.BASES, add: E.INGREDIENTS, cook: E.STATIONS, 'bin-burnt': E.STATIONS };
+// (what each move names: a cup, plate or bowl; an ingredient; a stove. Taking a dish out and flipping name their stove
+// too: missing here, every friend's take-out and flip was turned away, so their dish vanished a moment after the tap)
+const OPERANDS = { base: E.BASES, add: E.INGREDIENTS, cook: E.STATIONS, 'bin-burnt': E.STATIONS, take: E.STATIONS, flip: E.STATIONS };
 function remoteAct(m) {
   if (!run?.coop || run.coop.role !== 'host' || shift.phase !== 'running') return;
   // (only real kitchen things: a name like "constructor" must not reach the rules)
