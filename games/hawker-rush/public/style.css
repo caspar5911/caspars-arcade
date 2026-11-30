@@ -1438,3 +1438,17 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
   #shift [data-key].key-press { transform: scale(.94); filter: brightness(1.15); }
   .stock:hover, .station:hover, .prep-item:hover, .seat:not(.empty):hover { filter: brightness(1.08); }
 }
+
+/* 🧾 one dish an order: the dish, and under it how it's made (small: the cup, plate or bowl, each ingredient, the stoves) */
+#shift .orders .order:has(.order-recipe) { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+#shift .order-recipe { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 104px; margin-top: 1px; line-height: 0; }
+/* (each part on a little tile, like its button below: the cup, plate or bowl and ingredients light, the stoves dark) */
+#shift .order-recipe > svg, #shift .order-recipe .from-stove { box-sizing: border-box; width: var(--recipe, 21px) !important; height: var(--recipe, 21px) !important;
+  padding: 1px; border-radius: 5px; background: #efe2cc; box-shadow: inset 0 0 0 1px #d9c19c; }
+#shift .order-recipe .from-stove { display: inline-grid; place-items: center; background: #3a2a22; box-shadow: none; }
+#shift .order-recipe .from-base { box-sizing: border-box; display: inline-grid; place-items: center; width: var(--recipe, 21px); height: var(--recipe, 21px);
+  padding: 1px; border-radius: 5px; background: #d9a066; box-shadow: inset 0 0 0 1px #b57a40; }
+#shift .order-recipe .from-base svg { width: 100% !important; height: 100% !important; }
+#shift .order-recipe .from-stove svg { width: 100% !important; height: 100% !important; }
+.seats.many { --recipe: 15px; }
+@media (min-width: 900px) and (min-height: 600px) { #shift { --recipe: 26px; } }

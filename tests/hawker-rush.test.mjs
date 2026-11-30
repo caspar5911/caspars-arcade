@@ -350,7 +350,7 @@ test('the leaderboard server replays with this exact copy of the rules', async (
   const { createHash } = await import('node:crypto');
   const { readFile } = await import('node:fs/promises');
   const text = await readFile(new URL('../games/hawker-rush/public/engine.mjs', import.meta.url));
-  assert.equal(createHash('sha256').update(text).digest('hex'), '8e4b7f442a31b84615bcf7b1cdd901eff7302f7414ddbbbc30dd192d90c6382e');
+  assert.equal(createHash('sha256').update(text).digest('hex'), 'b6bfa5719c5d86e7999680da51832ee4587efe0935be3d62b4566df830775b76');
 });
 
 test('a phone showing an old copy moves to a newer release (and only a newer one)', async () => {
@@ -785,4 +785,19 @@ test('a local party: short pairing codes come back as the same connection detail
   assert.match(told[0].refused, /different versions/);
   stop();
   hub.close('done');
+});
+
+test('one dish a customer at every stall (a group: friends together, one dish each); the current boards as they began', async () => {
+  const E = await import('../games/hawker-rush/public/engine.mjs');
+  for (const stall of Object.keys(STALLS)) for (const day of [3, 9, 15, 30]) {
+    const people = schedule({ day, seed: 'one', stall });
+    assert.ok(people.every(p => p.order.length === 1), `${stall} ${day}`);
+  }
+  const groups = schedule({ day: 12, seed: 'g', stall: 'laksa' }).filter(p => p.kind === 'group');
+  assert.ok(groups.length >= 2);
+  // (the Daily Rush from 1 Dec, the Speed Run from the week of 7 Dec; before them, as they were)
+  assert.ok(schedule(E.daily('2026-12-01').spec).every(p => p.order.length === 1));
+  assert.ok(schedule(E.daily('2026-11-30').spec).some(p => p.order.length > 1));
+  assert.ok(schedule(E.speedRun(new Date(Date.UTC(2026, 11, 8))).spec).every(p => p.order.length === 1));
+  assert.ok(schedule(E.speedRun(new Date(Date.UTC(2026, 11, 2))).spec).some(p => p.order.length > 1));
 });
