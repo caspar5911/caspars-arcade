@@ -1443,13 +1443,29 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 #shift .orders .order:has(.order-recipe) { display: flex; flex-direction: column; align-items: center; gap: 1px; }
 #shift .order-recipe { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; max-width: 104px; margin-top: 1px; line-height: 0; }
 /* (each part on a little tile, like its button below: the cup, plate or bowl and ingredients light, the stoves dark) */
-#shift .order-recipe > svg, #shift .order-recipe .from-stove { box-sizing: border-box; width: var(--recipe, 21px) !important; height: var(--recipe, 21px) !important;
-  padding: 1px; border-radius: 5px; background: #efe2cc; box-shadow: inset 0 0 0 1px #d9c19c; }
-#shift .order-recipe .from-stove { display: inline-grid; place-items: center; background: #3a2a22; box-shadow: none; }
-#shift .order-recipe .from-base { box-sizing: border-box; display: inline-grid; place-items: center; width: var(--recipe, 21px); height: var(--recipe, 21px);
-  padding: 1px; border-radius: 5px; background: #d9a066; box-shadow: inset 0 0 0 1px #b57a40; }
-#shift .order-recipe .from-base svg { width: 100% !important; height: 100% !important; }
-#shift .order-recipe .from-stove svg { width: 100% !important; height: 100% !important; }
+/* each step a tile, like its button: the cup, plate or bowl (tan), an ingredient (light; a cooked one with its stove
+   in the corner), the stove the whole dish goes into (dark, with a flame). Done steps tick off; the next one is outlined */
+:is(#shift .order-recipe, .recipe-sum) .step { position: relative; box-sizing: border-box; display: inline-grid; place-items: center;
+  width: var(--recipe, 21px); height: var(--recipe, 21px); padding: 1px; border-radius: 5px; background: #efe2cc; box-shadow: inset 0 0 0 1px #d9c19c; }
+:is(#shift .order-recipe, .recipe-sum) .step > svg { width: 100% !important; height: 100% !important; }
+:is(#shift .order-recipe, .recipe-sum) .step-base { background: #d9a066; box-shadow: inset 0 0 0 1px #b57a40; }
+:is(#shift .order-recipe, .recipe-sum) .step-cook { background: #3a2a22; box-shadow: none; }
+:is(#shift .order-recipe, .recipe-sum) .step .how { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 58%; height: 58%;
+  border-radius: 50%; background: #3a2a22; box-shadow: 0 0 0 1.5px #fffaf0; }
+:is(#shift .order-recipe, .recipe-sum) .step .how svg { width: 82% !important; height: 82% !important; }
+:is(#shift .order-recipe, .recipe-sum) .step .fire { position: absolute; right: -4px; top: -6px; font-size: calc(var(--recipe, 21px) * .5); line-height: 1; font-style: normal; }
+:is(#shift .order-recipe, .recipe-sum) .step.got { opacity: .38; }
+:is(#shift .order-recipe, .recipe-sum) .step.got::after { content: '✓'; position: absolute; inset: 0; display: grid; place-items: center; color: #1f7a3a;
+  font: 900 calc(var(--recipe, 21px) * .8)/1 system-ui, sans-serif; text-shadow: 0 0 2px #fff, 0 0 3px #fff; }
+:is(#shift .order-recipe, .recipe-sum) .step.next { box-shadow: 0 0 0 2px var(--gold), 0 0 6px var(--gold); }
+/* ⏱️ the bubble is the timer: its bottom edge empties green, then amber, then red, and it wiggles at the very end */
+#shift .seat .orders { --time-colour: #3fa45b;
+  background: linear-gradient(var(--time-colour) 0 0) left bottom / calc(var(--left, 1) * 100%) 6px no-repeat, #fffaf0; padding-bottom: 8px; }
+#shift .seat[data-time="low"] .orders { --time-colour: #e0a21b; }
+#shift .seat[data-time="urgent"] .orders { --time-colour: #d94a35; animation: hurry .5s ease-in-out infinite; }
+@keyframes hurry { 0%, 100% { rotate: 0deg; } 25% { rotate: -2.5deg; } 75% { rotate: 2.5deg; } }
+@media (prefers-reduced-motion: reduce) { #shift .seat[data-time="urgent"] .orders { animation: none; } }
+#shift .seat .patience { display: none; } /* (the bubble shows it now) */
 /* (the one dish itself: bigger than a dish in a list) */
 #shift .orders .order:has(.order-recipe) > svg { width: var(--dish1, 34px); height: calc(var(--dish1, 34px) * .9); }
 /* upright: room above the customers, so a tall bubble: the dish on top, the tiles two to a row under it */
@@ -1469,3 +1485,8 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
   /* (in a party the cheers ride on the awning, top right: the bubbles start under them, never behind) */
   #shift:has(#team:not([hidden])) .seats { padding-top: calc(var(--team-room, 46px)); }
 }
+
+/* 🧮 a recipe as a picture sum (the day's page, the recipe book) */
+.recipe-sum { --recipe: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 3px 0 2px; line-height: 0; }
+.recipe-sum > i { font: 900 .95rem/1 system-ui, sans-serif; font-style: normal; color: var(--muted); }
+.recipe-sum .recipe-made svg { width: 34px; height: 30px; }
