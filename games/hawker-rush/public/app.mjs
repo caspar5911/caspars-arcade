@@ -1945,6 +1945,7 @@ function remoteAct(m) {
   const mark = shift.events.length;
   if (E.act(shift, m.kind, m.a, m.b)) {
     noteSpots(shift.events, mark, m.from);
+    for (const e of shift.events.slice(mark)) if (!TEAM_MOMENTS.has(e.type)) e.mate = true; // (a friend's move: its buzz is on their phone)
     teamCredit(m.from, m.kind, shift, mark);
     run.actions.push([shift.ticks, m.kind, m.a, m.b]);
     run.coop.out.push([shift.ticks, m.kind, m.a, m.b, m.from]);
@@ -1990,6 +1991,7 @@ function guestTick(now) {
       const mine = c.conf && who === c.seat && settlePending(c, kind, a, b);
       if (E.act(live, kind, a, b)) {
         noteSpots(live.events, mark, who);
+        if (who !== c.seat) for (const e of live.events.slice(mark)) if (!TEAM_MOMENTS.has(e.type)) e.mate = true;
         teamCredit(who, kind, live, mark);
         if (mine) confirmed.push(...live.events.splice(mark));
         else if (!quiet) tagMoves(who, mark, live.events);
@@ -3109,13 +3111,23 @@ function countEvent(event) {
 
 /** What happened, shown (sounds, effects, tips) and counted (the shift's stats). `mode`: 'effects' (a friend's phone's
  * own tap, shown at once: counted when the host confirms it), 'books' (that confirmation: counted, not shown again). */
+// (what happens to the whole team buzzes everyone, whoever's move set it off)
+const TEAM_MOMENTS = new Set(['fever', 'fever-end', 'review']);
 function handleEvents(mode = 'all') {
+  try {
+    handleEach(mode);
+  } finally {
+    F.holdBuzz(false);
+  }
+}
+function handleEach(mode) {
   for (const event of shift.events.splice(0)) {
     if (mode !== 'effects') countEvent(event);
     if (mode === 'books') continue;
     const seat = run.seats[event.seat]?.el;
     const station = run.stations.find(view => view.id === event.station)?.el;
     const spot = run.prep[event.spot]?.wrap;
+    F.holdBuzz(Boolean(event.mate)); // (📳 only your own moves buzz, and what happens to everyone: a burn, a walk-out, Fever)
     switch (event.type) {
       case 'arrive': {
         F.sfx.arrive();
