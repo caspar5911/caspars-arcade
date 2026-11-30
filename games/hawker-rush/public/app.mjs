@@ -812,10 +812,19 @@ function stationTap(id, k = -1) {
   const base = E.INGREDIENTS[make].base;
   const ready = slots.some(slot => slot?.state === 'ready');
   if (ready) {
+    // (where it goes, as for an ingredient button: the plate you chose, if you chose one; else your working plate, else
+    // the one that needs it. Never quietly onto another plate while yours is outlined)
     const item = shift.prep[run.selected];
-    const fits = item && item.base === base && !item.has.includes(make) &&
-      E.couldBe({ base, has: [...item.has, make] }, E.poolFor(shift.stall)).length > 0;
-    const spot = fits ? run.selected : E.autoSpot(shift, make);
+    if (item) {
+      const fits = item.base === base && !item.has.includes(make) &&
+        E.couldBe({ base, has: [...item.has, make] }, E.poolFor(shift.stall)).length > 0;
+      if (fits) return action('add', make, run.selected);
+      F.sfx.nope();
+      transient(item.has.includes(make) ? `That ${E.BASES[item.base].name.toLowerCase()} has ${E.INGREDIENTS[make].name.toLowerCase()} already.`
+        : `${E.INGREDIENTS[make].name} doesn't go on that ${E.BASES[item.base].name.toLowerCase()}.`);
+      return false;
+    }
+    const spot = spotFor(make);
     if (spot >= 0) return action('add', make, spot);
   }
   if (slots.includes(null)) return action('cook', id, slots[k] === null ? k : -1);
