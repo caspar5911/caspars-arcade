@@ -1099,22 +1099,50 @@ function teamAwards() {
   return out;
 }
 
-/** What your plate needs next (the one your ingredients go onto), for the customer it's on its way to: that button
- * glows, the same step that's outlined in their bubble. Never a teammate's plate: their next step doesn't light yours. */
+/** What to press next lights up: with a plate of yours on the go, its next step for the customer it's for (the step
+ * outlined in their bubble; or, if no customer is free for it, the most urgent one it could still become); finished,
+ * the customer to serve; with none, the cup, plate or bowl for the most urgent customer nobody's plate is for yet (yours
+ * first in a party). Only in that dish's own row, where several rows have the same container. */
 function renderNext() {
   const next = new Set();
-  for (const [p, s] of run.links?.toSeat ?? []) {
-    const item = shift.prep[p], c = shift.seats[s];
-    if (!item || !c || p !== run.working) continue;
-    const id = c.order.find((d, i) => !c.got[i] && plateFits(item, d));
-    if (!id || E.dishOf(item) === id) continue; // (finished: it's for serving)
-    const missing = E.DISHES[id].has.find(x => !item.has.includes(x));
-    if (missing) next.add(E.INGREDIENTS[missing].cooked ?? missing);
-    else if (E.DISHES[id].cook) next.add(E.DISHES[id].cook); // (all in: into the wok or onto the griddle)
+  let serveSeat = -1, dishNow = null;
+  const links = run.links ?? { toSeat: new Map(), toPlate: new Map() };
+  const waiting = s => shift.seats[s] && !shift.seats[s].leaving;
+  const urgency = s => shift.seats[s].left / shift.seats[s].patience;
+  const w = run.working, item = w >= 0 ? shift.prep[w] : null;
+  if (item) {
+    let seat = links.toSeat.get(w);
+    if (seat === undefined) {
+      const fits = shift.seats.map((_, s) => s).filter(s => waiting(s) && shift.seats[s].order.some((d, i) => !shift.seats[s].got[i] && plateFits(item, d)));
+      seat = fits.sort((x, y) => urgency(x) - urgency(y))[0];
+    }
+    if (seat !== undefined) {
+      const c = shift.seats[seat];
+      const id = c.order.find((d, i) => !c.got[i] && plateFits(item, d));
+      dishNow = id;
+      if (E.dishOf(item) === id) serveSeat = seat;
+      else {
+        const missing = E.DISHES[id].has.find(x => !item.has.includes(x));
+        if (missing) next.add(E.INGREDIENTS[missing].cooked ?? missing);
+        else if (E.DISHES[id].cook) next.add(E.DISHES[id].cook);
+      }
+    }
+  } else {
+    const mine = s => run.jobs?.dishOwner.get(shift.seats[s].order.find((d, i) => !shift.seats[s].got[i])) === mySeat();
+    const open = shift.seats.map((_, s) => s).filter(s => waiting(s) && !links.toPlate.has(s))
+      .sort((x, y) => Number(mine(y)) - Number(mine(x)) || urgency(x) - urgency(y));
+    if (open.length) {
+      const c = shift.seats[open[0]];
+      dishNow = c.order.find((d, i) => !c.got[i]);
+      if (dishNow && !isCaifan(E.DISHES[dishNow])) next.add(E.DISHES[dishNow].base);
+    }
   }
+  const row = dishNow ? run.rowInfo?.find(r => r.dishes.includes(dishNow))?.row : null;
   for (const el of $('kitchen').querySelectorAll('[data-stock], [data-station]')) {
-    el.classList.toggle('next', next.has(el.dataset.stock ?? el.dataset.station));
+    const line = el.closest('.line');
+    el.classList.toggle('next', next.has(el.dataset.stock ?? el.dataset.station) && (!row || !line || line === row));
   }
+  if (serveSeat >= 0) run.seats[serveSeat]?.el.classList.add('eligible'); // (finished: the customer it's for, lit up)
 }
 
 function buildGoals() {
@@ -1553,10 +1581,34 @@ function cookFriendButton(p, room) {
 
 /** 👋 On the party page: your friends who are on, to invite in one tap (not the ones here already). */
 const invitedAt = new Map();
+/** Whether a friend is in your party now (by their account, or the name they cook under). */
+function inParty(name) {
+  const n = String(name).toLowerCase();
+  return (Co.current()?.players ?? []).some(p => p.user?.toLowerCase() === n || p.name?.toLowerCase() === n);
+}
+/** A friend's invite button: 'In your party' once they're here, 'Invited ✓' for two minutes after you asked, else Invite. */
+function inviteButton(name) {
+  if (inParty(name)) {
+    const here = btn('👫 In your party', () => {});
+    here.disabled = true;
+    return here;
+  }
+  const recently = Date.now() - (invitedAt.get(name.toLowerCase()) ?? 0) < 120000;
+  const b = btn(recently ? 'Invited ✓' : 'Invite', async () => {
+    b.disabled = true;
+    await inviteFriend(name);
+    invitedAt.set(name.toLowerCase(), Date.now());
+    if (page === 'coop') renderRoom();
+    if (page === 'friends') renderFriends();
+  });
+  b.disabled = recently;
+  return b;
+}
+
 function renderPartyFriends(room) {
   const signedIn = Boolean(Acct.current());
   const st = Social.current();
-  const here = new Set((room.players ?? []).map(p => p.user?.toLowerCase()).filter(Boolean));
+  const here = new Set((room.players ?? []).flatMap(p => [p.user?.toLowerCase(), p.name?.toLowerCase()]).filter(Boolean));
   for (const name of here) invitedAt.delete(name); // (they came: if they leave again, they can be invited again)
   const on = (st?.friends ?? []).filter(f => f.online && !here.has(f.name.toLowerCase()));
   if (!signedIn) {
@@ -1567,17 +1619,7 @@ function renderPartyFriends(room) {
     $('coopFriendList').replaceChildren();
     return;
   }
-  const rows = on.map(f => {
-    const recently = Date.now() - (invitedAt.get(f.name.toLowerCase()) ?? 0) < 120000;
-    const b = btn(recently ? 'Invited ✓' : 'Invite', async () => {
-      b.disabled = true;
-      await inviteFriend(f.name);
-      invitedAt.set(f.name.toLowerCase(), Date.now());
-      renderRoom();
-    });
-    b.disabled = recently;
-    return friendRow(f.name, friendStatus(f), b);
-  });
+  const rows = on.map(f => friendRow(f.name, friendStatus(f), inviteButton(f.name)));
   $('coopFriendList').replaceChildren(...(rows.length ? rows
     : [st.friends.some(f => f.online)
       ? friendRow('Your friends who are on are all here 🎉', 'Tap “+ Friend” on a cook to add them too')
@@ -1915,6 +1957,7 @@ function coopInfo() {
     joinPartyShift();
   }
   if (page === 'coop') renderRoom();
+  if (page === 'friends') renderFriends(); // (a friend who just joined: 'In your party', not 'Invite')
   if (run?.coop) renderTeam();
   renderPartyBar();
 }
@@ -4669,7 +4712,7 @@ function renderFriends() {
     const chat = btn('💬 Chat', () => openChat(f.name));
     if (n) chat.append(el('b', { className: 'count-badge', textContent: String(n) }));
     const title = W.titleName(f.title);
-    const li = friendRow(f.name + (title ? ` · 🏅 ${title}` : ''), friendStatus(f), ...(Co.current() && f.online ? [btn('Invite', () => inviteFriend(f.name))] : []), chat);
+    const li = friendRow(f.name + (title ? ` · 🏅 ${title}` : ''), friendStatus(f), ...(Co.current() && f.online ? [inviteButton(f.name)] : []), chat);
     li.classList.toggle('off', !f.online);
     return li;
   }));
