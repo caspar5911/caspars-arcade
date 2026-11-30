@@ -53,6 +53,12 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   for (const asset of ['app.mjs', 'challenges.mjs', 'engine.mjs', 'updates.mjs', 'style.css']) {
     assert.ok((await readFile(join(game, 'assets', '42', asset))).length > 0, asset);
   }
+  // 📴 Hawker Rush's offline worker: told its release and every file it keeps
+  const worker = await readFile(join(output, 'games', 'hawker-rush', 'sw.js'), 'utf8');
+  assert.match(worker, /const BUILD = "42";/);
+  const kept = JSON.parse(worker.match(/const FILES = (\[.*\]);/)[1]);
+  for (const file of ['./assets/42/app.mjs', './assets/42/engine.mjs', './assets/42/style.css', './icon-192.png', './manifest.webmanifest']) assert.ok(kept.includes(file), file);
+  for (const file of kept) assert.ok((await readFile(join(output, 'games', 'hawker-rush', file))).length > 0, file);
   const snap = join(output, 'games', 'snap-ruler');
   const snapIndex = await readFile(join(snap, 'index.html'), 'utf8');
   assert.match(snapIndex, /name="snap-ruler-build" content="42"/);

@@ -24,7 +24,7 @@ const versioned = new Map([
   ['snap-ruler', { modules: '', meta: 'snap-ruler-build' }],
   ['ceiling-punch', { modules: '', meta: 'ceiling-punch-build' }], // (each release gets new file addresses: phones never keep an old copy)
   ['kopi-sort', { modules: '', meta: 'kopi-sort-build' }],
-  ['hawker-rush', { modules: '', meta: 'hawker-rush-build' }],
+  ['hawker-rush', { modules: '', meta: 'hawker-rush-build', worker: 'sw.js' }],
 ]);
 
 async function hasFile(path) {
@@ -36,7 +36,7 @@ async function hasFile(path) {
   }
 }
 
-async function buildVersionedGame(publicFiles, target, { modules, meta, files = [] }) {
+async function buildVersionedGame(publicFiles, target, { modules, meta, files = [], worker = null }) {
   const assets = join(target, 'assets', version);
   await mkdir(assets, { recursive: true });
   const moduleDirectory = join(publicFiles, modules);
@@ -58,10 +58,18 @@ async function buildVersionedGame(publicFiles, target, { modules, meta, files = 
   await writeFile(join(target, 'index.html'), page);
   await writeFile(join(target, 'version.json'), manifest);
   // (an installable game's home-screen icons and its web app manifest sit beside its page)
+  const beside = [];
   for (const entry of await readdir(publicFiles, { withFileTypes: true })) {
     if (entry.isFile() && /^(icon-\d+\.png|manifest\.webmanifest)$/.test(entry.name)) {
       await copyFile(join(publicFiles, entry.name), join(target, entry.name));
+      beside.push('./' + entry.name);
     }
+  }
+  // 📴 a game that plays offline: its offline worker, told this release and every file it needs
+  if (worker) {
+    const kept = [...(await readdir(assets)).sort().map(name => assetUrl + '/' + name), ...beside.sort()];
+    const source = await readFile(join(publicFiles, worker), 'utf8');
+    await writeFile(join(target, worker), source.replace("'__BUILD__'", JSON.stringify(String(build))).replace('__FILES__', JSON.stringify(kept)));
   }
 }
 

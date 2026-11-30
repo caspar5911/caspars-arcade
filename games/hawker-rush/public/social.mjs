@@ -41,7 +41,7 @@ async function call(what, body = {}, wait = null) {
   const a = Acct.current();
   if (!a) throw new SocialError('Sign in to have friends.', 401);
   const server = await arcadeServer().catch(() => null);
-  if (!server) throw new SocialError('Can’t reach the game server right now.');
+  if (!server) throw new SocialError(navigator.onLine === false ? 'You’re offline. Friends and chat need the internet.' : 'Can’t reach the game server right now.');
   let response;
   try {
     response = await fetch(server + '/ai/arcade/hawker-rush/social/' + what, {
@@ -50,7 +50,7 @@ async function call(what, body = {}, wait = null) {
       signal: within(wait ? 25000 : 10000, wait),
     });
   } catch (error) {
-    throw Object.assign(new SocialError('Can’t reach the game server right now.'), { stopped: wait?.signal.aborted });
+    throw Object.assign(new SocialError(navigator.onLine === false ? 'You’re offline. Friends and chat need the internet.' : 'Can’t reach the game server right now.'), { stopped: wait?.signal.aborted });
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new SocialError(typeof data.detail === 'string' ? data.detail : 'Something went wrong. Try again.', response.status);
