@@ -811,3 +811,42 @@ test('a bigger team gets bigger stoves (one more place per extra cook, up to two
     assert.equal(four.stations[id].slots.length, one.stations[id].slots.length + 2);
   }
 });
+
+test('Daily Rush pays its first run each day, with a streak bonus; Speed Run medals pay once a week', async () => {
+  const { dailyPay, dailyStreakNow, speedMedals, medalFor } = await import('../games/hawker-rush/public/rewards.mjs');
+  let s = null;
+  const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07'];
+  const bonuses = [];
+  for (const d of days) {
+    const got = dailyPay(s, d, 123.456);
+    assert.equal(got.pay, 123.46);
+    bonuses.push(got.bonus);
+    s = got.state;
+    assert.equal(dailyPay(s, d, 999), null, 'a second run the same day pays nothing');
+  }
+  assert.deepEqual(bonuses, [0, 0, 20, 0, 0, 0, 50]);
+  assert.equal(s.streak, 7);
+  assert.equal(dailyStreakNow(s, '2026-12-08'), 7, 'still alive the next day');
+  assert.equal(dailyStreakNow(s, '2026-12-09'), 0, 'a missed day ends it');
+  const after = dailyPay(s, '2026-12-09', 10);
+  assert.equal(after.streak, 1);
+  assert.equal(after.state.best, 7, 'the best streak is kept (for the title)');
+  assert.equal(dailyPay({ last: '2026-12-10', streak: 3 }, '2026-12-09', 10), null, 'the clock wound back: nothing');
+
+  assert.equal(medalFor(49.9).id, 'gold');
+  assert.equal(medalFor(50).id, 'silver');
+  assert.equal(medalFor(119.9).id, 'bronze');
+  assert.equal(medalFor(120), null);
+  let m = speedMedals(null, '2026-11-30', 80);
+  assert.deepEqual(m.fresh.map(x => x.id), ['bronze']);
+  assert.equal(m.pay, 20);
+  m = speedMedals(m.state, '2026-11-30', 45);
+  assert.deepEqual(m.fresh.map(x => x.id), ['gold', 'silver'], 'gold first time: the silver comes too');
+  assert.equal(m.pay, 80);
+  assert.equal(m.state.goldWeeks, 1);
+  m = speedMedals(m.state, '2026-11-30', 40);
+  assert.equal(m.pay, 0, 'a medal pays once a week');
+  m = speedMedals(m.state, '2026-12-07', 48);
+  assert.equal(m.pay, 100, 'a new week: all three again');
+  assert.equal(m.state.goldWeeks, 2);
+});

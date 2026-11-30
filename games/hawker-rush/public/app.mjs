@@ -5,7 +5,7 @@ import * as Co from './coop.mjs';
 import { arcadeServer, challengeUrl, parseChallenge, readBoard, startRankedRun, submitScore } from './competition.mjs';
 import { keepUpdated } from './updates.mjs';
 import { canPlay, clearDay } from './progress.mjs';
-import { teamPay, teamBonus } from './rewards.mjs';
+import { teamPay, teamBonus, dailyPay, dailyStreakNow, SPEED_MEDALS, GOLD_WEEKS_FOR_TITLE, medalFor, speedMedals, medalsThisWeek } from './rewards.mjs';
 import { bonusGoal, goalProgress } from './goals.mjs';
 import { ACHIEVEMENTS, MASTERY, REGULAR_HEARTS, STICKER_GOLD, collect, masteryOf, newAchievements } from './collection.mjs';
 import { GIFTS, claimGift, localDay } from './gift.mjs';
@@ -136,10 +136,17 @@ function loadSave() {
   }
   const gift = /^\d{4}-\d{2}-\d{2}$/.test(raw?.gift?.last ?? '')
     ? { last: raw.gift.last, streak: boundedInt(raw.gift.streak, 1, 100000, 1) } : null;
+  // (☀ the Daily's pay streak and ⏱ this week's Speed Run medals: only in their checked shapes)
+  const dailyPaid = /^\d{4}-\d{2}-\d{2}$/.test(raw?.dailyPaid?.last ?? '')
+    ? { last: raw.dailyPaid.last, streak: boundedInt(raw.dailyPaid.streak, 1, 100000, 1), best: boundedInt(raw.dailyPaid.best, 1, 100000, 1) } : null;
+  const medals = /^\d{4}-\d{2}-\d{2}$/.test(raw?.medals?.week ?? '') ? {
+    week: raw.medals.week, got: SPEED_MEDALS.map(m => m.id).filter(id => raw.medals.got?.includes?.(id)),
+    goldWeeks: boundedInt(raw.medals.goldWeeks, 0, 100000),
+  } : { week: '', got: [], goldWeeks: boundedInt(raw?.medals?.goldWeeks, 0, 100000) };
   // 🛍️ the shop's looks: outfits, the cat's, festive sets, each stall's makeover (only known things, checked)
   const wardrobe = W.cleanWardrobe(raw?.wardrobe, Object.keys(E.STALLS));
   return {
-    version: 2, stalls, stall: E.stallOf(raw?.stall) ?? 'kopitiam', upgrades, decor, wardrobe, records, collection, achievements, gift,
+    version: 2, stalls, stall: E.stallOf(raw?.stall) ?? 'kopitiam', upgrades, decor, wardrobe, records, collection, achievements, gift, dailyPaid, medals,
     regulars: regularHearts, seen, missions,
     xp: boundedInt(raw?.xp, 0, Number.MAX_SAFE_INTEGER),
     wallet: Number.isFinite(raw?.wallet) && raw.wallet > 0 ? raw.wallet : 0,
@@ -320,6 +327,8 @@ function hasTitle(id) {
   if (t.stall) return done(t.stall);
   if (id === 'tHero') return STALL_IDS.every(done);
   if (id === 'tCollector') return ACHIEVEMENTS.every(a => save.achievements[a.id]);
+  if (id === 'tLightning') return (save.medals?.goldWeeks ?? 0) >= GOLD_WEEKS_FOR_TITLE;
+  if (id === 'tEveryDay') return (save.dailyPaid?.best ?? 0) >= 7;
   const w = save.wardrobe;
   if (id === 'tDesigner') return STALL_IDS.some(st => {
     const m = w.stalls[st];
@@ -419,8 +428,13 @@ function home({ focus = true } = {}) {
   const today = E.daily();
   const dailyBest = save.records.daily[today.key];
   const speedBest = save.records.speed[activeKey('speed')];
-  $('dailyBest').textContent = dailyBest === undefined ? 'A new shift every day' : `Best ${scoreText('daily', dailyBest)}`;
-  $('speedBest').textContent = speedBest === undefined ? `Serve ${E.SPEED_CUSTOMERS} customers` : `Best ${scoreText('speed', speedBest)}`;
+  const paidToday = save.dailyPaid?.last === E.dayKey();
+  const streak = dailyStreakNow(save.dailyPaid, E.dayKey());
+  $('dailyBest').textContent = (paidToday ? dailyBest === undefined ? 'Paid today' : `Best ${scoreText('daily', dailyBest)}` : 'Today’s run pays 👛') +
+    (streak > 1 ? ` · 🔥${streak}` : '');
+  const medals = medalsThisWeek(save.medals, activeKey('speed'));
+  $('speedBest').textContent = (speedBest === undefined ? 'Win 🥉🥈🥇 medals' : `Best ${scoreText('speed', speedBest)}`) +
+    (medals.length ? ' ' + SPEED_MEDALS.filter(m => medals.includes(m.id)).map(m => m.icon).join('') : '');
   if (focus) focusHeading($('homeTitle'));
 }
 
@@ -683,15 +697,18 @@ function prepare(mode, day = save.day, challenge = null, previous = null) {
     : (fresh.length ? `<h3>${day === 1 ? 'Your first order' + (fresh.length > 1 ? 's' : '') : 'New on the menu'}</h3>${fresh.map(recipeCard).join('')}` : '') + todayRow;
   const orders = E.schedule(spec);
   $('introGoals').textContent = mode === 'speed'
-    ? `${E.SPEED_CUSTOMERS} customers · 10 s penalty per missed customer`
+    ? `${E.SPEED_CUSTOMERS} customers · 10 s per missed one · ` + SPEED_MEDALS.map(m => `${m.icon} under ${m.under} s`).join('  ')
     : E.createShift(spec).goal.map((goal, index) => `${'★'.repeat(index + 1)} ${money(goal)}`).join('   ·   ');
   $('introTip').textContent = mode === 'day'
     ? day === 1 ? (at && at !== 'kopitiam'
       ? `Your first day at the ${E.STALLS[at].name}! Build the ${fresh.map(id => E.DISHES[id].name.toLowerCase()).join(' and the ')} from scratch and serve your first customer.`
       : 'Build a kopi from scratch and serve it to your first customer.')
       : `${orders.length} customers in this shift. Earn one star to ${day >= E.DAYS ? 'open' : 'unlock'} the next day.`
-    : mode === 'daily' ? `Two minutes, ${today.length < 10 ? 'today’s menu of ' + today.length + ' dishes' : 'the full menu'} and a standard stall. Earn as much as you can.`
-      : 'Clear the orders as quickly as you can. Everyone gets the same queue this week.';
+    : mode === 'daily' ? `Two minutes, ${today.length < 10 ? 'today’s menu of ' + today.length + ' dishes' : 'the full menu'} and a standard stall. Earn as much as you can.` +
+      (key !== E.dayKey() ? '' : save.dailyPaid?.last === key ? ' Today’s pay is in your wallet: this run is for the leaderboard.'
+        : ` Your first run today pays what you earn into your wallet 👛${dailyStreakNow(save.dailyPaid, key) ? ` (🔥 ${dailyStreakNow(save.dailyPaid, key)} days in a row: keep it going)` : ''}.`)
+      : 'Clear the orders as quickly as you can. Everyone gets the same queue this week. Each medal pays the first time you win it this week.' +
+        (medalsThisWeek(save.medals, key).length ? ` Yours so far: ${SPEED_MEDALS.filter(m => medalsThisWeek(save.medals, key).includes(m.id)).map(m => m.icon).join('')}.` : '');
   focusHeading($('introTitle'));
 }
 
@@ -2245,6 +2262,39 @@ function achievementFacts(stars) {
   };
 }
 
+/** ☀ ⏱ The Daily's pay (first run today, and its streak) and the Speed Run's medals (new this week): paid into the
+ * wallet. Only today's Daily and this week's Speed Run (not an old one from a friend's link). Rows for the results. */
+function modePay(time) {
+  const rows = [];
+  const pay = amount => { save.wallet = (cents(save.wallet) + cents(amount)) / 100; };
+  const titlesBefore = Object.keys(W.TITLES).filter(hasTitle);
+  if (run.mode === 'daily' && run.key === E.dayKey() && shift.served > 0) {
+    const got = dailyPay(save.dailyPaid, run.key, shift.coins);
+    if (!got) rows.push(['👛 Daily pay', 'Paid on your first run today']);
+    else {
+      save.dailyPaid = got.state;
+      pay(got.pay + got.bonus);
+      rows.push(['👛 Today’s Daily pay', '+' + money(got.pay)]);
+      rows.push([`🔥 ${got.streak} day${got.streak > 1 ? 's' : ''} in a row`, got.bonus ? '+' + money(got.bonus) : nextStreakText(got.streak)]);
+    }
+  }
+  if (run.mode === 'speed' && run.key === E.speedRun().key && shift.served + shift.lost + shift.passed >= E.SPEED_CUSTOMERS) {
+    const got = speedMedals(save.medals, run.key, time);
+    save.medals = got.state;
+    if (got.fresh.length) {
+      pay(got.pay);
+      rows.push([got.fresh.map(m => m.icon).join('') + ' ' + got.fresh.map(m => m.name).join(', ') + (got.fresh.length > 1 ? ' medals' : ' medal'), '+' + money(got.pay)]);
+    }
+    const best = SPEED_MEDALS.find(m => got.state.got.includes(m.id));
+    const next = SPEED_MEDALS.filter(m => !got.state.got.includes(m.id)).at(-1);
+    if (next && (!best || next.under < best.under)) rows.push([`Next: ${next.icon} ${next.name}`, `under ${next.under} s (${(time - next.under).toFixed(1)} s to go)`]);
+    else if (!got.fresh.length && best) rows.push([`${best.icon} This week`, best.id === 'gold' ? 'Gold already won' : `${best.name} already won`]);
+  }
+  for (const id of Object.keys(W.TITLES).filter(id => hasTitle(id) && !titlesBefore.includes(id))) rows.push(['🏅 New title', W.TITLES[id].name]);
+  return rows;
+}
+const nextStreakText = streak => { const at = [3, 7, 14].find(n => n > streak) ?? (Math.floor(streak / 7) + 1) * 7; return `bonus at ${at} days`; };
+
 /** After a shift: the bonus goal, dish mastery, stickers and achievements (paid into the wallet). Rows for the results. */
 function settle(stars) {
   const rows = [];
@@ -3479,7 +3529,9 @@ function finish() {
     save.wallet = (cents(save.wallet) + cents(shift.coins)) / 100;
     if (clearDay(progOf(shift.stall), run.day, stars) === E.DAYS + 1) storyComplete();
   }
-  result.rewards = settle(stars);
+  const modeRows = modePay(time);
+  result.rewards = [...modeRows, ...settle(stars)];
+  result.paid = modeRows.length > 0;
   persist();
   shiftStat();
   F.sfx.stars(run.mode === 'speed' ? (shift.served === E.SPEED_CUSTOMERS ? 3 : 0) : stars);
@@ -3617,7 +3669,7 @@ function renderResults() {
   if (burnt) rows.push(['Food burnt', burnt]);
   if (wasted) rows.push(['Dishes binned', wasted]);
   rows.push(...(done.rewards ?? []));
-  if (story) rows.push(['Wallet', money(save.wallet)]);
+  if (story || done.paid) rows.push(['Wallet', money(save.wallet)]);
   if (mode !== 'speed' && stars < 3) rows.push(['Next star', money(shift.goal[stars])]);
   if (done.challenge) {
     const diff = value - done.challenge.value;
