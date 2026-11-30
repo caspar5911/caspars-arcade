@@ -163,9 +163,6 @@ body[data-view="home"] #navHome { background: #e6ebdd; }
 .home-actions button:hover { background: #e9eedf; border-color: #96ad91; }
 .home-action-icon { display: grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; font: 800 16px/1 var(--display); }
 span.home-action-icon { border: 1.5px solid currentColor; border-radius: 50%; width: 23px; height: 23px; flex-basis: 23px; }
-.home-utilities { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; margin-top: 6px; color: var(--muted); }
-.home-utilities button { padding-inline: 10px; font-size: .875rem; font-weight: 650; color: var(--muted); }
-.home-utilities button:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 .home-hero {
   position: relative;

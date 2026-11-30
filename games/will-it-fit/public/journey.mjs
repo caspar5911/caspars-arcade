@@ -115,10 +115,8 @@ export function createJourney(actions) {
   $('navHome').addEventListener('click', fromMenu(actions.home));
   $('navSettings').addEventListener('click', fromMenu(() => settings.showModal()));
   $('settingsClose').addEventListener('click', () => settings.close());
-  $('navLearn').addEventListener('click', fromSettings(actions.learn));
   $('navSound').addEventListener('click', () => $('sound').click());
   $('packHome').addEventListener('click', actions.home);
-  $('navPassport').addEventListener('click', fromMenu(actions.passport));
   $('navAccount').addEventListener('click', fromSettings(actions.account));
   $('navDaily').addEventListener('click', fromMenu(() => $('dailyPicker').showModal()));
   $('dailyPickerClose').addEventListener('click', () => $('dailyPicker').close());
@@ -135,8 +133,6 @@ export function createJourney(actions) {
   $('homeContinue').addEventListener('click', actions.continue);
   $('homeLearn').addEventListener('click', actions.learn);
   $('homeChoose').addEventListener('click', actions.passport);
-  $('homeSettings').addEventListener('click', () => settings.showModal());
-  $('homeSound').addEventListener('click', () => $('sound').click());
   $('homeDaily').addEventListener('click', actions.daily);
   const paint = () => paintHome($('homeScene'));
   window.addEventListener('resize', paint);
