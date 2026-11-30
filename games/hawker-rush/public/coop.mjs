@@ -6,6 +6,8 @@
 
 import { arcadeServer } from './competition.mjs';
 import * as Acct from './account.mjs';
+import * as Local from './local.mjs';
+import { RULES } from './engine.mjs';
 
 const path = '/ai/arcade/hawker-rush/room/';
 // 👫 what this game can do in a party (2: leads when the leader leaves or goes quiet, heartbeats, rejoins its seat).
@@ -20,6 +22,9 @@ let nextId = 0; // (every message gets a rising id: the server passes a resent o
 // at once (`unacked` until the server says it has them: if the connection drops, they're sent again over HTTP)
 let socket = null;
 let unacked = new Map();
+// 📶 a local party (no internet): the leader's phone keeps it (`hub`); a friend's talks to the leader's (`local`)
+let hub = null;
+let local = null;
 
 // (📴 no connection at all: say so, rather than blame the server)
 const OFFLINE = () => (navigator.onLine === false ? 'You’re offline. Parties need the internet: connect, then try again.' : null);
@@ -57,7 +62,47 @@ export function setAfter(seq) {
   if (room) room.after = seq;
 }
 /** How this phone is talking to the others: 'live' (WebSocket) or 'polling' (HTTP), for a test or a status line. */
-export const link = () => (socket?.readyState === 1 ? 'live' : 'polling');
+export const link = () => (room?.local ? 'local' : socket?.readyState === 1 ? 'live' : 'polling');
+/** Whether this party is a local one (phones nearby, no internet). */
+export const isLocal = () => Boolean(room?.local);
+
+/** 📶 Start a local party: this phone keeps it. */
+export function createLocal(name) {
+  const clean = Local.cleanName(name);
+  if (!clean) throw new Error('Choose a name: 2 to 16 letters or numbers.');
+  shutLocal();
+  hub = Local.makeHub(clean, lookOf());
+  hub.rules = RULES;
+  return Object.assign(fresh(hub.welcome()), { local: true });
+}
+/** The leader: a pairing code (QR) for one more friend nearby. `onJoin(name)` when someone comes in. */
+export function nearby(onJoin) {
+  if (!hub) throw new Error('Only the leader of a local party can add friends to it.');
+  hub.onJoin(onJoin);
+  return Local.offer(hub);
+}
+/** A friend: from the leader's code, the code to show back; `joined` resolves once in the party. */
+export async function joinLocal(code, name) {
+  const clean = Local.cleanName(name);
+  if (!clean) throw new Error('Choose a name: 2 to 16 letters or numbers.');
+  const pairing = await Local.answer(code, { name: clean, look: lookOf(), rules: RULES });
+  if (!pairing) return null;
+  return {
+    code: pairing.code,
+    cancel: pairing.cancel,
+    joined: pairing.joined.then(({ room: welcome, link }) => {
+      shutLocal();
+      local = link;
+      return Object.assign(fresh(welcome), { local: true });
+    }),
+  };
+}
+function shutLocal(reason = 'The leader ended the local party.') {
+  hub?.close(reason);
+  hub = null;
+  local?.leave();
+  local = null;
+}
 
 function fresh(data) {
   room = { ...data, after: 0 };
@@ -89,6 +134,7 @@ export async function join(code, name) {
 /** 👫 Back in a party this phone was in (after a reload or reopening the game): the same seat, if it's still there.
  * Goes on from the last message the server had from this phone. Throws (status 404/403) if the party is gone. */
 export async function resume({ code, token }) {
+  if (code === Local.CODE) throw Object.assign(new Error('The local party has ended.'), { status: 404 });
   room = { code, token, after: 0 };
   queue = [];
   unacked = new Map();
@@ -106,6 +152,7 @@ export async function resume({ code, token }) {
 /** The shift in progress, from its start: every message (from everyone), for a phone joining late or coming back. */
 export async function replayShift() {
   if (!room) return [];
+  if (room.local) return (hub ? hub.replay(0) : await local.replay(0)).messages;
   const out = [];
   let after = 0;
   for (let page = 0; page < 20 && room; page++) {
@@ -121,6 +168,11 @@ export async function replayShift() {
  * merged while one is on its way). */
 export function send(msg) {
   if (!room) return;
+  if (room.local) {
+    if (hub) hub.send(0, msg);
+    else local?.send(msg);
+    return;
+  }
   if (socket?.readyState === 1 && !queue.length && !sending) {
     const item = { id: ++nextId, msg };
     unacked.set(item.id, item);
@@ -261,6 +313,23 @@ if (typeof window !== 'undefined') {
 
 export function listen(on) {
   const id = ++listening;
+  if (room?.local) {
+    const hear = data => { if (id === listening && room) deliver(data, on); };
+    if (hub) {
+      const stop = hub.watch(hear);
+      return () => { stop(); if (id === listening) listening++; };
+    }
+    if (local) {
+      local.closed = reason => {
+        if (id !== listening) return;
+        room = null;
+        local = null;
+        on.closed?.(reason);
+      };
+      local.listen(hear);
+    }
+    return () => { if (id === listening) listening++; };
+  }
   (async () => {
     let failures = 0, nextTry = 0;
     retryNow = () => { nextTry = 0; failures = 0; };
@@ -301,6 +370,11 @@ export function listen(on) {
 export async function leave() {
   const was = room;
   room = null;
+  if (was?.local) {
+    listening++;
+    shutLocal();
+    return;
+  }
   listening++;
   queue = [];
   unacked = new Map();

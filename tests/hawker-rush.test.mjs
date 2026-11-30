@@ -734,3 +734,55 @@ test('the extra table brings more, more patient customers; second chance and ope
   assert.equal(JSON.stringify(createShift({ ...d, upgrades: { mercy: 1, opening: 1 } })), JSON.stringify(createShift(d)));
   assert.ok(E.BOOSTS.mercy && E.BOOSTS.opening && E.MERCY >= 1);
 });
+
+test('a local party: short pairing codes come back as the same connection details; the leader keeps the party', async () => {
+  const L = await import('../games/hawker-rush/public/local.mjs');
+  const sdp = ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'a=candidate:1 1 udp 2113937151 192.168.43.12 39811 typ host generation 0', 'a=candidate:2 1 tcp 1518280447 192.168.43.12 9 typ host tcptype active',
+    'a=candidate:3 1 udp 2113939711 4b1c2c9e-1111-4222-8333-944455556666.local 50000 typ host', 'a=ice-ufrag:UPrZ', 'a=ice-pwd:X7K6Rl/18+drmiRpPVJB19VM',
+    'a=fingerprint:sha-256 ' + Array.from({ length: 32 }, (_, i) => (i * 7).toString(16).toUpperCase().padStart(2, '0')).join(':'), 'a=setup:actpass'].join('\r\n') + '\r\n';
+  const code = await L.pack('o', sdp);
+  assert.ok(code.startsWith('HR2o') && code.length < 200, code);
+  assert.equal(L.codeKind(code), 'o');
+  assert.equal(await L.unpack(code, 'a'), null); // (a leader's code is never taken for a friend's)
+  const back = await L.unpack(code, 'o');
+  for (const part of ['a=ice-ufrag:UPrZ', 'a=ice-pwd:X7K6Rl/18+drmiRpPVJB19VM', sdp.match(/a=fingerprint:.*/)[0], '192.168.43.12 39811 typ host',
+    '4b1c2c9e-1111-4222-8333-944455556666.local 50000 typ host', 'a=setup:actpass']) assert.ok(back.includes(part), part);
+  assert.ok(!back.includes('tcp'));
+  assert.equal(L.codeKind('https://example.com'), null);
+  assert.equal(L.cleanName('  Ah   Hock!! '), 'Ah Hock');
+  assert.equal(L.cleanName('x'), '');
+
+  // the leader's party: a friend may only tap and cheer; a new friend hears nothing old
+  const hub = L.makeHub('Mei', { hat: 'chefHat' });
+  hub.rules = 15;
+  const heard = [];
+  const stop = hub.watch(d => heard.push(d));
+  const channel = new EventTarget();
+  channel.readyState = 'open';
+  const said = [];
+  channel.send = text => said.push(JSON.parse(text));
+  channel.close = () => {};
+  hub.send(0, { t: 'day', day: 3, stall: 'laksa' });
+  hub.attach(channel);
+  channel.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify({ hello: { name: 'Bo', rules: 15 } }) }));
+  assert.equal(said[0].welcome.seat, 1);
+  channel.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify({ id: 1, msg: { t: 'start', spec: {} } }) })); // (not a friend's to send)
+  channel.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify({ id: 2, msg: { t: 'emote', e: 'hi' } }) }));
+  await new Promise(r => setTimeout(r, 20));
+  const toFriend = said.filter(d => d.messages).flatMap(d => d.messages);
+  assert.deepEqual(toFriend.map(m => m.t), ['day', 'roster']); // (the day picked, then the roster)
+  assert.deepEqual(heard.flatMap(d => d.messages ?? []).filter(m => m.from === 1).map(m => m.t), ['emote']);
+  assert.equal(hub.info().players.length, 2);
+  // a friend on another version is turned away
+  const other = new EventTarget();
+  other.readyState = 'open';
+  const told = [];
+  other.send = text => told.push(JSON.parse(text));
+  other.close = () => {};
+  hub.attach(other);
+  other.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify({ hello: { name: 'Ah Hock', rules: 14 } }) }));
+  assert.match(told[0].refused, /different versions/);
+  stop();
+  hub.close('done');
+});

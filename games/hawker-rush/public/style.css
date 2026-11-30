@@ -1411,3 +1411,17 @@ body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 /* ⭐ the signature dish in an order */
 .order.signature { position: relative; }
 .order.signature::after { content: '⭐'; position: absolute; top: -6px; right: -6px; font-size: .7rem; pointer-events: none; }
+
+/* 📶 a local party: pairing phones by QR code */
+.local-party { margin-top: 18px; padding: 12px; border-radius: 16px; background: var(--soft); border: 2px dashed var(--line); }
+.local-party h3 { margin: 0 0 4px; font-size: 1rem; }
+.local-party .note { margin: 0 0 10px; }
+.local-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.local-row button { flex: 1 1 140px; }
+.local-line { font-weight: 800; }
+.local-pair { text-align: center; }
+.local-qr { margin: 6px auto; width: min(78vw, 300px); background: #fff; border-radius: 12px; padding: 6px; }
+.local-qr svg { display: block; width: 100%; height: auto; }
+.local-cam { display: block; margin: 6px auto; width: min(60vw, 220px); aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: #222; }
+.local-pair.both .local-cam { width: min(34vw, 130px); }
+#localPairStep { white-space: pre-line; }
