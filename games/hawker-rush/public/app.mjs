@@ -531,21 +531,9 @@ function dishSteps(id) {
   }
   return stepsOf.get(id);
 }
-/** The plate on the counter on its way to this dish (yours first): what it has so far, or null. */
-function plateToward(id) {
-  const dish = E.DISHES[id];
-  const fits = i => {
-    const it = shift.prep[i];
-    return it && it.base === dish.base && it.has.every(x => dish.has.includes(x)) && (!it.cooked || E.dishOf(it) === id);
-  };
-  const order = [run.working, ...shift.prep.keys()].filter(i => i >= 0);
-  const best = order.find(fits);
-  return best === undefined ? null : shift.prep[best];
-}
-function howItsMade(id) {
+function howItsMade(id, plate = null) {
   const steps = dishSteps(id);
   if (!steps.length) return '';
-  const plate = plateToward(id);
   const got = step => Boolean(plate) && (step.kind === 'base' || (step.kind === 'cook' ? plate.cooked : plate.has.includes(step.key)));
   const next = steps.findIndex(step => !got(step));
   return `<i class="order-recipe" aria-hidden="true">${steps.map((step, k) =>
@@ -716,13 +704,17 @@ function buildCounter() {
     tag.className = 'prep-owner';
     tag.setAttribute('aria-hidden', 'true');
     wrap.append(tag);
+    const forTag = document.createElement('span'); // (🔗 which customer this plate is on its way to)
+    forTag.className = 'prep-for';
+    forTag.setAttribute('aria-hidden', 'true');
+    wrap.append(forTag);
     const bin = button('×', 'prep-bin');
     bin.setAttribute('aria-label', `Bin dish in spot ${index + 1}`);
     bin.title = `Bin dish (costs ${money(E.WASTE_COST)})`;
     bin.addEventListener('click', () => action('bin-dish', index));
     wrap.append(el, bin);
     counter.append(wrap);
-    return { wrap, el, bin, tag, art: el.querySelector('.prep-art'), name: el.querySelector('.prep-name') };
+    return { wrap, el, bin, tag, forTag, art: el.querySelector('.prep-art'), name: el.querySelector('.prep-name') };
   });
   return views;
 }
@@ -1142,6 +1134,9 @@ function startShift() {
   if (run.coop) renderTeam();
   run.prep = buildCounter();
   run.owner = []; // (whose each plate is: a seat, or nobody)
+  // (✨ today's new dishes (or Hard mode's special): marked on a customer's bubble until you've served one)
+  const farDay = shift.stall ? E.endless(shift.day, shift.stall) : null;
+  run.newDishes = new Set(shift.stall ? (farDay ? farDay.special : E.newOn(shift.day, shift.stall)) : []);
   run.working = -1; // (this phone's plate: the next ingredient goes there)
   buildKitchen();
   assignKeys();
@@ -2486,7 +2481,31 @@ addEventListener('pointerdown', event => {
   if (!$('orderCard').hidden && !event.target.closest?.('[data-seat]')) hideOrderRecipe();
 }, true);
 
+// 🔗 Each plate on the counter and the waiting customer it's on its way to (whoever has least time left), both marked
+// with that customer's number and colour; a customer's ticks follow their plate (yours first).
+const SEAT_COLOURS = ['#e8604a', '#3b86d6', '#3aa55a', '#a862d0', '#e09a1a', '#1fa3a0', '#d85593'];
+function plateLinks() {
+  const toSeat = new Map(), toPlate = new Map();
+  shift.prep.forEach((it, p) => {
+    if (!it) return;
+    let best = -1, bestLeft = Infinity;
+    shift.seats.forEach((c, s) => {
+      if (!c || c.leaving) return;
+      c.order.forEach((id, k) => {
+        const dish = E.DISHES[id];
+        if (c.got[k] || it.base !== dish.base || !it.has.every(x => dish.has.includes(x)) || (it.cooked && E.dishOf(it) !== id)) return;
+        if (c.left / c.patience < bestLeft) { bestLeft = c.left / c.patience; best = s; }
+      });
+    });
+    if (best < 0) return;
+    toSeat.set(p, best);
+    if (!toPlate.has(best) || p === run.working) toPlate.set(best, p);
+  });
+  return { toSeat, toPlate };
+}
+
 function renderSeats() {
+  run.links = plateLinks();
   run.seats.forEach(({ el, orders, portrait, patience, tag }, index) => {
     const customer = shift.seats[index];
     const waiting = Boolean(customer && !customer.leaving);
@@ -2523,12 +2542,19 @@ function renderSeats() {
     }
     el.setAttribute('aria-label', `${was}: ${waiting ? wanted.join(', ') : customer.leaving === 'happy' ? 'served' : 'leaving'}`);
     const single = customer.order.length === 1; // (one dish: room for how it's made, under it)
-    setContent(orders, customer.order.map((id, i) => {
-      const dish = E.DISHES[id];
-      const starred = id === E.sigDish(shift.upgrades, shift.stall) ? ' signature' : ''; // (⭐ the stall's signature dish)
-      return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}${starred}">${orderArt(id)}<span>${dish.name}</span>` +
-        `${single && !customer.got[i] ? howItsMade(id) : ''}</span>`;
-    }).join(''));
+    const linked = run.links.toPlate.get(index);
+    const plate = linked === undefined ? null : shift.prep[linked];
+    const served = customer.leaving === 'happy';
+    setContent(orders, (linked !== undefined && waiting ? `<b class="for-dot" style="--dot:${SEAT_COLOURS[index % 7]}">${index + 1}</b>` : '') +
+      (served ? '<b class="served-stamp">✓</b>' : '') +
+      customer.order.map((id, i) => {
+        const dish = E.DISHES[id];
+        const starred = id === E.sigDish(shift.upgrades, shift.stall) ? ' signature' : ''; // (⭐ the stall's signature dish)
+        const fresh = waiting && !customer.got[i] && run.newDishes?.has(id) ? '<b class="new-badge">✨ New</b>' : '';
+        return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}${starred}">${fresh}${orderArt(id)}<span>${dish.name}</span>` +
+          `${single && !customer.got[i] ? howItsMade(id, plate) : ''}</span>`;
+      }).join(''));
+    orders.classList.toggle('served', served);
     setContent(portrait, Art.customer(customer, mood));
     const mark = run.selected >= 0 ? E.dishOf(shift.prep[run.selected]) : null;
     el.classList.toggle('eligible', Boolean(waiting && mark && E.servingFor(shift, mark, index) === index));
@@ -2558,6 +2584,9 @@ function renderPrep() {
       setText(run.prep[index].tag, owner !== null && owner !== mySeat() ? nameOf(owner) : owner === mySeat() && item ? 'You' : '');
     }
     wrap.classList.toggle('ready', ready);
+    const forSeat = run.links?.toSeat.get(index);
+    setText(run.prep[index].forTag, forSeat === undefined ? '' : `${ready ? '✓' : '→'} ${forSeat + 1}`);
+    run.prep[index].forTag.style.setProperty('--dot', forSeat === undefined ? 'transparent' : SEAT_COLOURS[forSeat % 7]);
     el.setAttribute('aria-pressed', String(index === run.selected));
     el.setAttribute('aria-label', `Prep spot ${index + 1}: ${label}${ingredients.length ? ', ' + ingredients.join(', ') : ''}${ready ? ', ready to serve' : ''}`);
     const toCook = E.readyToCook(item);
@@ -2988,6 +3017,7 @@ function handleEvents(mode = 'all') {
         break;
       case 'ready': F.sfx.ready(); float('Ready!', station, 'good'); break;
       case 'serve':
+        run.newDishes?.delete(event.dish);
         F.sfx.serve();
         break;
       case 'paid': {
