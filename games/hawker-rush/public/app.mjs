@@ -28,7 +28,7 @@ const regulars = Object.fromEntries(E.REGULARS.map(r => [r.id, r]));
 const SHORT = { huat: 'Huat', meiling: 'Mei Ling', lily: 'Lily', siti: 'Siti', rajan: 'Rajan', boon: 'Boon' }; // (seat tags)
 /** What a customer is called at the counter: a regular by name, the critic, a group, or just who they are. */
 const nameOf_ = c => c.regular ? regulars[c.regular]?.name ?? people[c.who]
-  : c.kind === 'critic' ? 'Food critic' : c.kind === 'group' ? 'Big group' : people[c.who];
+  : c.kind === 'critic' ? 'Food critic' : c.kind === 'group' ? 'Group of friends' : people[c.who];
 // (short names for the kitchen trays: about seven letters fit)
 const ingredientLabels = { milk: 'Milk', soy: 'Soy', peanut: 'Peanut', evap: 'Evap', pepper: 'Pepper', ginger: 'Ginger',
   scallion: 'Onion', blackSauce: 'Black', mince: 'Mince', driedChilli: 'Chilli', fish: 'Fish', peppercorn: 'Sichuan',
@@ -55,7 +55,7 @@ const scoreText = (mode, value) => mode === 'speed' ? `${(value / 100).toFixed(2
 const TIPS = {
   fever: { icon: '🔥', title: 'Fever time!', text: 'You served 5 in a row: tips are doubled for 8 seconds. Keep going! If someone storms off, Fever ends.' },
   critic: { icon: '📝', title: 'A food critic!', text: 'Critics are less patient. Serve them quickly for a glowing review (worth the dishes again). If they storm off, you lose $5.' },
-  group: { icon: '👥', title: 'A big group', text: 'They order three dishes at once, wait a bit longer, and tip big.' },
+  group: { icon: '👥', title: 'A group of friends', text: 'Two or three friends come in together, one dish each. They wait a bit longer, and tip big.' },
   regular: { icon: '♥', title: 'A regular!', text: 'Regulars always order their favourite. Every visit you serve fills a heart: see them on the Collection page.' },
   cookdish: { icon: '🔥', title: 'Cook it whole', text: 'This dish is built first, then cooked: tap it to send it to its cooker, then tap the cooker to take it out when it’s done.' },
   flip: { icon: '🫓', title: 'Flip it!', text: 'Prata needs flipping halfway. When the griddle says Flip!, tap it, or it burns.' },
@@ -513,6 +513,20 @@ function storyRow() {
   li.className = 'story-done';
   li.innerHTML = '<span>🎉 Story complete!</span><b>🔥 Hard mode is open</b>';
   $('resList').prepend(li);
+}
+
+/** 🧾 Under a customer's one dish, how it's made: the cup, plate or bowl, then each ingredient (a cooked one shows the
+ * stove it comes from, as its button looks), then the stove the whole dish goes into. (Cai fan's ticket shows it already.) */
+const madeOf = new Map();
+function howItsMade(id) {
+  if (!madeOf.has(id)) {
+    const dish = E.DISHES[id];
+    const parts = isCaifan(dish) ? [] : [`<b class="from-base">${Art.icon(dish.base)}</b>`,
+      ...dish.has.map(i => (E.INGREDIENTS[i].cooked ? `<b class="from-stove">${Art.station(E.INGREDIENTS[i].cooked, [])}</b>` : Art.icon(i))),
+      ...(dish.cook ? [`<b class="from-stove">${Art.station(dish.cook, [])}</b>`] : [])];
+    madeOf.set(id, parts.length ? `<i class="order-recipe" aria-hidden="true">${parts.join('')}</i>` : '');
+  }
+  return madeOf.get(id);
 }
 
 /** 🎫 A cai fan order as a ticket you can read: the base and the gravy as small marks, each dish big on its own. */
@@ -2478,10 +2492,12 @@ function renderSeats() {
       tag.dataset.kind = customer.kind;
     }
     el.setAttribute('aria-label', `${was}: ${waiting ? wanted.join(', ') : customer.leaving === 'happy' ? 'served' : 'leaving'}`);
+    const single = customer.order.length === 1; // (one dish: room for how it's made, under it)
     setContent(orders, customer.order.map((id, i) => {
       const dish = E.DISHES[id];
       const starred = id === E.sigDish(shift.upgrades, shift.stall) ? ' signature' : ''; // (⭐ the stall's signature dish)
-      return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}${starred}">${orderArt(id)}<span>${dish.name}</span></span>`;
+      return `<span class="order${customer.got[i] ? ' done' : ''}${isCaifan(dish) ? ' cf-ticket' : ''}${starred}">${orderArt(id)}<span>${dish.name}</span>` +
+        `${single && !customer.got[i] ? howItsMade(id) : ''}</span>`;
     }).join(''));
     setContent(portrait, Art.customer(customer, mood));
     const mark = run.selected >= 0 ? E.dishOf(shift.prep[run.selected]) : null;
