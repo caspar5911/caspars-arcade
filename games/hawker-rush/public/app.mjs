@@ -987,7 +987,7 @@ function buildKitchen() {
   const menu = shift.menu ?? E.servedMenu(run.spec);
   run.menu = menu;
   let shown = 0;
-  const placed = new Set(); // (an ingredient two rows share sits in the first of them)
+  const placed = new Set(); // (cai fan's trays: each in its own row only)
   for (const line of linesFor(shift.stall)) {
     // (a row that lists its own trays (and bases) shows those the day uses; else a row is a base and its dishes' parts)
     const own = Boolean(line.parts);
@@ -995,13 +995,17 @@ function buildKitchen() {
     const bases = own ? (line.bases ?? []).filter(b => shift.kitchen.bases.includes(b)) : [line.base];
     const parts = own ? line.parts.filter(i => shift.kitchen.ingredients.includes(i)) : [];
     if (own ? !bases.length && !parts.length : !dishes.length) continue;
-    for (const d of dishes) for (const ing of E.DISHES[d].has) if (!parts.includes(ing) && !placed.has(ing)) parts.push(ing);
-    for (const ing of parts) placed.add(ing);
+    // (each row is a recipe: an ingredient two rows' dishes share today sits in both, so every row has all it needs)
+    for (const d of dishes) for (const ing of E.DISHES[d].has) if (!parts.includes(ing)) parts.push(ing);
+    if (own) for (const ing of parts) placed.add(ing);
     const row = document.createElement('div');
     const raw = parts.filter(i => !E.INGREDIENTS[i].cooked).length;
     row.style.setProperty('--n', raw + bases.length);
     row.className = 'line ' + line.family + (raw + bases.length >= 4 ? ' wide' : '');
-    row.innerHTML = `<span class="line-label" title="${line.label.slice(2).trim()}">${line.label.split(' ')[0]}</span>`;
+    // (the row's own name and a picture of its dish, down its side: three bowls in three rows are three different dishes)
+    const rowName = line.label.slice(line.label.indexOf(' ') + 1).trim();
+    const pic = dishes.length ? dishArt(dishes[0]) : Art.icon(bases[0] ?? parts[0]);
+    row.innerHTML = `<span class="line-label" title="${rowName}"><span class="line-pic" aria-hidden="true">${pic}</span><span class="line-name">${rowName}</span></span>`;
     row.setAttribute('aria-label', line.label.slice(2).trim());
     const items = document.createElement('div');
     items.className = 'line-items';

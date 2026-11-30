@@ -1546,3 +1546,17 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 .feedback-faces button[aria-pressed="true"] { border-color: var(--gold); background: var(--raised); transform: scale(1.08); }
 .feedback-more { display: flex; gap: 6px; align-items: flex-end; margin-top: 8px; }
 .feedback-more textarea { flex: 1; min-width: 0; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--deep); color: var(--ink); font: inherit; font-size: .85rem; resize: none; }
+
+/* 🏷️ each kitchen row's label: a picture of its dish in the side strip, and its name on a tab across the row's top edge
+   (like a label on a box: no room taken from the buttons) */
+#lines { row-gap: 11px; padding-top: 6px; }
+#lines .line { position: relative; }
+#lines .line .line-label { width: 22px; display: grid; place-items: center; padding: 2px 0; overflow: visible; font-size: 0; }
+#lines .line .line-pic { display: grid; place-items: center; width: 20px; height: 20px; }
+#lines .line .line-pic svg { width: 20px; height: 19px; }
+#lines .line .line-name { position: absolute; z-index: 2; top: -8px; left: 6px; max-width: calc(100% - 12px); padding: 1px 7px; border-radius: 7px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #2b1a12f0; border: 1px solid #ffffff40; color: #fff8ea;
+  font: 850 .6rem/1.25 system-ui, sans-serif; box-shadow: 0 1px 2px #0006; pointer-events: none; }
+.lines.roomy .line .line-label { width: 28px; }
+.lines.roomy .line .line-pic, .lines.roomy .line .line-pic svg { width: 26px; height: 24px; }
+.lines.roomy .line .line-name { font-size: .68rem; }
