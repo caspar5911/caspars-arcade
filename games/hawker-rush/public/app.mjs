@@ -839,6 +839,53 @@ const LINES = [
   { label: '🫓 Prata', family: 'doughfam', base: 'dough', dishes: ['prata', 'rotiTelur'] },
 ];
 
+// ⌨️ On a computer, every kitchen button has a key: pressing it is exactly clicking it (the same game, nothing extra).
+// Ingredients 1 to 0 (then - and =), stoves Q W E R T Y, plates on the counter A S D F G, customers Z X C V B N M,
+// Backspace bins your plate, Esc or P pauses. The keys show on the buttons only where there's a mouse (never on a phone).
+const KEY_ROWS = { stock: [...'1234567890-='], station: [...'qwerty'], prep: [...'asdfg'], seat: [...'zxcvbnm'] };
+function assignKeys() {
+  const groups = {
+    stock: [...$('kitchen').querySelectorAll('[data-stock]')],
+    station: [...$('kitchen').querySelectorAll('[data-station]')],
+    prep: (run?.prep ?? []).map(v => v.el),
+    seat: (run?.seats ?? []).map(v => v.el),
+  };
+  for (const [kind, list] of Object.entries(groups)) {
+    list.forEach((el, i) => {
+      const key = KEY_ROWS[kind][i];
+      if (key) el.dataset.key = key.toUpperCase();
+      else delete el.dataset.key;
+    });
+  }
+}
+addEventListener('keydown', event => {
+  if (page !== 'shift' || !run || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') || document.querySelector('dialog[open]')) return;
+  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  if (key === 'Escape' || key === 'P') {
+    if (!$('pause').hidden) {
+      event.preventDefault();
+      $('pause').click();
+    }
+    return;
+  }
+  if (!playing()) return;
+  if (key === 'Backspace' || key === 'Delete') {
+    const bin = run.working >= 0 ? run.prep[run.working]?.bin : null;
+    if (bin && !bin.hidden) {
+      event.preventDefault();
+      bin.click();
+    }
+    return;
+  }
+  const target = $('shift').querySelector(`[data-key="${CSS.escape(key)}"]`);
+  if (!target || target.disabled) return;
+  event.preventDefault();
+  target.click();
+  target.classList.add('key-press');
+  setTimeout(() => target.classList.remove('key-press'), 120);
+});
+
 function buildKitchen() {
   const lines = $('lines');
   lines.replaceChildren();
@@ -1036,6 +1083,7 @@ function startShift() {
   run.owner = []; // (whose each plate is: a seat, or nobody)
   run.working = -1; // (this phone's plate: the next ingredient goes there)
   buildKitchen();
+  assignKeys();
   dressStall();
   $('props').innerHTML = Art.props(shift.upgrades); // (what you bought in the shop, standing in your stall)
   buildGoals();

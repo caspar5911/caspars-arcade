@@ -1,0 +1,16 @@
+{
+  "name": "hawker-rush-desktop",
+  "productName": "Hawker Rush",
+  "version": "0.1.0",
+  "description": "Hawker Rush on a computer: the game in its own window.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-packager . \"Hawker Rush\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --ignore=^/dist"
+  },
+  "devDependencies": {
+    "@electron/packager": "18.3.6",
+    "electron": "33.2.1"
+  }
+}

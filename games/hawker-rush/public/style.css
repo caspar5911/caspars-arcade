@@ -1425,3 +1425,16 @@ body.has-tabbar { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 .local-cam { display: block; margin: 6px auto; width: min(60vw, 220px); aspect-ratio: 1; object-fit: cover; border-radius: 14px; background: #222; }
 .local-pair.both .local-cam { width: min(34vw, 130px); }
 #localPairStep { white-space: pre-line; }
+
+/* ⌨️ a computer (a mouse, and a keyboard): each kitchen button shows its key; nothing changes on a touch screen */
+.key-help { display: none; }
+kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5px; border: 1px solid currentColor; font: 800 .8em/1.4 inherit; text-align: center; opacity: .9; }
+@media (hover: hover) and (pointer: fine) {
+  .key-help { display: block; }
+  .stock { position: relative; }
+  #shift [data-key]::before { content: attr(data-key); position: absolute; z-index: 3; top: 3px; left: 4px; min-width: 15px; padding: 0 3px;
+    border-radius: 5px; background: #00000066; color: #fff; font: 800 .62rem/15px system-ui, sans-serif; text-align: center; pointer-events: none; }
+  #shift .seat[data-key]::before { top: auto; bottom: 10px; }
+  #shift [data-key].key-press { transform: scale(.94); filter: brightness(1.15); }
+  .stock:hover, .station:hover, .prep-item:hover, .seat:not(.empty):hover { filter: brightness(1.08); }
+}
