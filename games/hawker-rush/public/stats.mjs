@@ -1,5 +1,6 @@
-// 📊 Anonymous play stats, to balance the game from real play: which day you reach, stars, customers served and lost,
-// how long you play. A random id made on this phone (no name, account or address), sent in the background (never in
+// 📊 Anonymous play stats, to balance the game from real play: which stall and day you reach, stars, customers served
+// and lost, how long you play, what you buy in the shop (with the game's coins), and where the game runs (web, or an
+// app: an app wrapper sets `globalThis.HR_PLATFORM`). A random id made on this phone (no name, account or address), sent in the background (never in
 // the way of a shift), skipped on a local copy of the game, and off if the player says "Don't" in More settings.
 import { arcadeServer } from './competition.mjs';
 
@@ -34,8 +35,11 @@ function phoneId() {
 }
 
 const build = () => Number(document.querySelector('meta[name="hawker-rush-build"]')?.content);
+const PLATFORMS = ['android', 'ios', 'steam', 'desktop'];
+const platform = () => (PLATFORMS.includes(globalThis.HR_PLATFORM) ? globalThis.HR_PLATFORM : 'web');
 
-/** Sends one event: { event: 'open' | 'shift', level, theme, ...for a shift: mode, stars, served, lost, seconds, quit, players }. */
+/** Sends one event: { event: 'open' | 'shift' | 'buy', level, theme, ...for a shift: mode, stall, stars, served, lost, seconds,
+ * quit, players, local; for a purchase: item, cat, cost }. */
 export async function sendStat(event) {
   try {
     if (!statsOn() || !Number.isSafeInteger(build()) || build() <= 0) return; // (a local copy: never counted)
@@ -43,7 +47,7 @@ export async function sendStat(event) {
     if (!server) return;
     await fetch(server + '/ai/arcade/hawker-rush/stats', {
       method: 'POST', headers: { 'content-type': 'application/json' }, keepalive: true,
-      body: JSON.stringify({ id: phoneId(), build: build(), ...event }), signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({ id: phoneId(), build: build(), platform: platform(), ...event }), signal: AbortSignal.timeout(5000),
     });
   } catch {
     // (offline, or the server's busy: it doesn't matter)

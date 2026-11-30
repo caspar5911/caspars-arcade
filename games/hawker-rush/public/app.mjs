@@ -1881,7 +1881,7 @@ function shiftStat(quit = false) {
     event: 'shift', mode: run.coop ? 'coop' : run.mode, level: Math.max(1, Math.min(99999, run.day ?? E.DAYS)),
     stars: run.mode === 'speed' ? 0 : E.starsFor(shift.coins, shift.goal), served: Math.min(500, shift.served),
     lost: Math.min(500, shift.lost + shift.passed), seconds: Math.min(3600, Math.round(shift.t)), quit,
-    players: shift.players ?? 1, theme,
+    players: shift.players ?? 1, theme, ...(E.stallOf(shift.stall) ? { stall: shift.stall } : {}), local: Boolean(run.coop && Co.isLocal()),
   });
 }
 
@@ -3246,6 +3246,9 @@ function shopRow(list, { icon = '', name, what = '', note = '', cost = null, lab
       onBuy();
       persist();
       F.sfx.buy();
+      // 📊 (what sells: the item's name as a plain slug, the shop tab and the price; anonymous, like every stat)
+      const item = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'item';
+      sendStat({ event: 'buy', level: Math.max(1, Math.min(99999, save.day)), item, cat: shopTab, cost: Math.round(cost), theme });
       showShopItems();
     });
   } else if (onUse) {
