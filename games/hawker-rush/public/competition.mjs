@@ -59,7 +59,7 @@ async function getServer() {
 }
 
 function boardError(message = "Can't reach the leaderboard right now.") {
-  return new Error(message);
+  return new Error(navigator.onLine === false ? 'You’re offline. Leaderboards need the internet (your shift still plays).' : message);
 }
 
 async function call(path, body, timeout) {

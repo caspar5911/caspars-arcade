@@ -21,9 +21,12 @@ let nextId = 0; // (every message gets a rising id: the server passes a resent o
 let socket = null;
 let unacked = new Map();
 
+// (📴 no connection at all: say so, rather than blame the server)
+const OFFLINE = () => (navigator.onLine === false ? 'You’re offline. Parties need the internet: connect, then try again.' : null);
+
 async function call(what, body, timeout = 8000) {
   const server = await arcadeServer();
-  if (!server) throw Object.assign(new Error('Co-op needs the arcade server, which isn’t available here.'), { offline: true });
+  if (!server) throw Object.assign(new Error(OFFLINE() ?? 'Co-op needs the arcade server, which isn’t available here.'), { offline: true });
   let response;
   try {
     response = await fetch(server + path + what, {
@@ -33,7 +36,7 @@ async function call(what, body, timeout = 8000) {
       signal: AbortSignal.timeout(timeout),
     });
   } catch {
-    throw Object.assign(new Error("Can't reach the hawker centre right now."), { offline: true });
+    throw Object.assign(new Error(OFFLINE() ?? "Can't reach the hawker centre right now."), { offline: true });
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) {

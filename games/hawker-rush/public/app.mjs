@@ -3815,6 +3815,10 @@ const challenge = parseChallenge(location.href);
 // (a newer release reloads itself in, but only from the home page with no co-op stall open)
 // (a reload loses nothing on the home page now: a party comes straight back, the same seat; so it updates there too)
 // (any of the menus, now that there are tabs: a player may sit on the Shop or Friends tab)
+// 📴 offline: a released game keeps a copy of itself on the phone, to open and play without internet (see sw.js)
+if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[name="hawker-rush-build"]')?.content ?? '')) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}
 const applyUpdate = keepUpdated(() => Boolean(TAB_OF[page]) && !inPartyShift() && !document.querySelector('dialog[open]'));
 // ---------------------------------------------------------------------------------------------------- 🏪 the account
 // Signed in, the progress is also kept on the server: uploaded a moment after every change (and when back online),
