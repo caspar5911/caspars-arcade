@@ -575,13 +575,16 @@ function dishSteps(id) {
   }
   return stepsOf.get(id);
 }
+/** The button a recipe step is pressed on: the cup/plate/bowl, the ingredient (or the stove that cooks it), the stove. */
+const stepKey = (id, step) => step.kind === 'base' ? E.DISHES[id].base : step.kind === 'cook' ? E.DISHES[id].cook
+  : E.INGREDIENTS[step.key].cooked ?? step.key;
 function howItsMade(id, plate = null) {
   const steps = dishSteps(id);
   if (!steps.length) return '';
   const got = step => Boolean(plate) && (step.kind === 'base' || (step.kind === 'cook' ? plate.cooked : plate.has.includes(step.key)));
   const next = steps.findIndex(step => !got(step));
   return `<i class="order-recipe" aria-hidden="true">${steps.map((step, k) =>
-    `<b class="step step-${step.kind}${got(step) ? ' got' : ''}${k === next && plate ? ' next' : ''}">${step.art}</b>`).join('')}</i>`;
+    `<b class="step step-${step.kind}${got(step) ? ' got' : ''}${k === next && plate ? ' next' : ''}" data-key="${stepKey(id, step)}">${step.art}</b>`).join('')}</i>`;
 }
 
 /** 🎫 A cai fan order as a ticket you can read: the base and the gravy as small marks, each dish big on its own. */
@@ -1159,22 +1162,21 @@ function renderNext() {
     if (missing) { const st = E.INGREDIENTS[missing].cooked; return !st ? { key: missing } : usable(st) ? { key: st } : null; }
     return d.cook && !item.cooked && usable(d.cook) ? { key: d.cook } : null;
   };
-  const seatFor = (p, item) => {
-    const linked = links.toSeat.get(p);
-    if (linked !== undefined) return linked;
-    return shift.seats.map((_, s) => s).filter(s => waiting(s) && shift.seats[s].order.some((d, i) => !shift.seats[s].got[i] && plateFits(item, d)))
-      .sort((x, y) => urgency(x) - urgency(y))[0];
-  };
+  // (only a plate on its way to a customer is carried on: one marked 'no order' (its customer has another plate, or
+  // left) would be work for nobody)
+  const seatFor = p => links.toSeat.get(p);
   const plateStep = p => {
-    const item = shift.prep[p], seat = item ? seatFor(p, item) : undefined;
+    const item = shift.prep[p], seat = item ? seatFor(p) : undefined;
     if (seat === undefined) return null;
     const c = shift.seats[seat];
     const id = c.order.find((d, i) => !c.got[i] && plateFits(item, d));
     const step = stepFor(item, seat, id);
-    return step && { ...step, id };
+    return step && { ...step, id, seat };
   };
+  let leadSeat = -1, leadKey = null;
   const use = step => {
     dishNow = step.id;
+    if (step.key && step.seat !== undefined) { leadSeat = step.seat; leadKey = step.key; }
     if (step.serve !== undefined) serveSeat = step.serve;
     else if (step.bin !== undefined) binSpot = step.bin;
     else next.add(step.key);
@@ -1215,7 +1217,7 @@ function renderNext() {
       const id = firstDish(s);
       if (!id) continue;
       if (onStove.get(id)) { onStove.set(id, onStove.get(id) - 1); continue; }
-      if (room) return use({ key: E.DISHES[id].base, id });
+      if (room) return use({ key: E.DISHES[id].base, id, seat: s });
       const spot = binnable();
       if (spot !== undefined) return use({ bin: spot, id: null });
     }
@@ -1234,7 +1236,16 @@ function renderNext() {
     el.classList.toggle('next', found && next.has(el.dataset.stock ?? el.dataset.station) && (!row || !line || line === row));
   }
   run.prep.forEach(({ bin }, p) => bin.classList.toggle('next', p === binSpot));
+  // (a seat whose customer has gone is never lit: its light could outlast them)
+  run.seats.forEach((v, s) => { if (!waiting(s)) v.el.classList.remove('eligible'); });
   if (serveSeat >= 0) run.seats[serveSeat]?.el.classList.add('eligible'); // (finished: the customer it's for, lit up)
+  // 🔢 the glowing button's own step, in gold, in the bubble of the customer it's for (a new cup: that customer's cup);
+  // other bubbles' next steps stay faint, so the one gold step always matches the button
+  for (const old of $('seats').querySelectorAll('.step.lead')) old.classList.remove('lead');
+  if (found && leadSeat >= 0) {
+    const steps = [...(run.seats[leadSeat]?.el.querySelectorAll('.step:not(.got)') ?? [])];
+    steps.find(x => x.dataset.key === leadKey)?.classList.add('lead');
+  }
 }
 
 function buildGoals() {
