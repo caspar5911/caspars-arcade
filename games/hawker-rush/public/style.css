@@ -425,7 +425,7 @@ h2 small { color: var(--gold); font-size: .92rem; margin-left: 6px; }
   75% { opacity: 1; }
   100% { transform: translate(-50%, -35px); opacity: 0; }
 }
-@keyframes settle { 45% { transform: translateY(-5px) rotate(3deg); } }
+@keyframes settle { 45% { transform: rotate(4deg); } } /* (a happy little tilt, feet on the ground) */
 @keyframes shake { 25%, 75% { transform: translateX(-3px); } 50% { transform: translateX(3px); } }
 @keyframes sway { 50% { transform: rotate(3deg); } }
 @keyframes puff { to { opacity: .42; transform: translateY(-3px); } }
@@ -605,9 +605,9 @@ input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--lin
 .particle.spark { color: #ffd23f; text-shadow: 0 0 6px #fff6a0; }
 @keyframes burst { 0% { transform: translate(-50%, -50%) scale(.4); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.1); opacity: 0; } }
 
-.seat.arrive .portrait { animation: walkin .55s cubic-bezier(.3, 1.4, .5, 1); }
+.seat.arrive .portrait { animation: walkin .45s ease-out; } /* (in from the side, level: no hop up and down) */
 .seat.arrive .orders { animation: popin .4s .25s both cubic-bezier(.3, 1.6, .5, 1); }
-@keyframes walkin { 0% { transform: translateX(-46px) translateY(8px); opacity: 0; } 60% { transform: translateY(-6px); opacity: 1; } }
+@keyframes walkin { 0% { transform: translateX(-40px); opacity: 0; } 70% { opacity: 1; } }
 @keyframes popin { from { transform: scale(.3); opacity: 0; } }
 .seat.happy .portrait { animation: hop .5s ease-out 2; }
 .seat.angry .portrait { animation: stomp 1s ease-in forwards; }
@@ -1490,3 +1490,15 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 .recipe-sum { --recipe: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 3px 0 2px; line-height: 0; }
 .recipe-sum > i { font: 900 .95rem/1 system-ui, sans-serif; font-style: normal; color: var(--muted); }
 .recipe-sum .recipe-made svg { width: 34px; height: 30px; }
+
+/* 🪑 every seat keeps the same room for its bubble (sized for a six-step dish), so customers stay level and the same
+   size, whatever they ordered and after they're served; a longer order grows upwards into the space above */
+#shift .seat .bubble-room { flex: none; display: flex; align-items: flex-end; justify-content: center; width: 100%; min-height: 0; }
+#shift .seat .bubble-room .orders { flex: none; }
+@media not all and (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  #shift .seat .bubble-room { height: calc(var(--dish1, 34px) * .9 + var(--recipe, 21px) * 3 + 28px); }
+}
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  #shift .seat .bubble-room { height: calc(max(var(--dish1, 34px) * .9, var(--recipe, 21px)) + 20px); }
+  #shift .seats.many .seat .bubble-room { height: calc(max(var(--dish1, 34px) * .9, var(--recipe, 21px) * 2 + 2px) + 20px); }
+}

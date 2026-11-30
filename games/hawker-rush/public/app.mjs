@@ -685,7 +685,9 @@ function buildSeats() {
   return shift.seats.map((_, index) => {
     const el = button('', 'seat empty');
     el.dataset.seat = index;
-    el.innerHTML = '<span class="orders"></span><span class="portrait"></span><span class="tag" aria-hidden="true" hidden></span><span class="patience" aria-hidden="true"><span></span></span>';
+    // (the bubble sits in a room of its own, the same size at every seat: a customer never moves when an order is longer
+    // or shorter, or once it's served)
+    el.innerHTML = '<span class="bubble-room"><span class="orders"></span></span><span class="portrait"></span><span class="tag" aria-hidden="true" hidden></span><span class="patience" aria-hidden="true"><span></span></span>';
     el.addEventListener('click', () => serveSeat(index));
     seats.append(el);
     return {
