@@ -515,18 +515,41 @@ function storyRow() {
   $('resList').prepend(li);
 }
 
-/** 🧾 Under a customer's one dish, how it's made: the cup, plate or bowl, then each ingredient (a cooked one shows the
- * stove it comes from, as its button looks), then the stove the whole dish goes into. (Cai fan's ticket shows it already.) */
-const madeOf = new Map();
-function howItsMade(id) {
-  if (!madeOf.has(id)) {
+/** 🧾 Under a customer's one dish, how it's made, step by step on tiles like the buttons (what, and how): the cup,
+ * plate or bowl; each ingredient (a cooked one shows its stove in the corner); then the stove the whole dish goes into,
+ * with a flame. Cai fan's ticket shows it already. (The steps, made once a dish; their ticks change as a plate fills.) */
+const stepsOf = new Map();
+function dishSteps(id) {
+  if (!stepsOf.has(id)) {
     const dish = E.DISHES[id];
-    const parts = isCaifan(dish) ? [] : [`<b class="from-base">${Art.icon(dish.base)}</b>`,
-      ...dish.has.map(i => (E.INGREDIENTS[i].cooked ? `<b class="from-stove">${Art.station(E.INGREDIENTS[i].cooked, [])}</b>` : Art.icon(i))),
-      ...(dish.cook ? [`<b class="from-stove">${Art.station(dish.cook, [])}</b>`] : [])];
-    madeOf.set(id, parts.length ? `<i class="order-recipe" aria-hidden="true">${parts.join('')}</i>` : '');
+    const steps = isCaifan(dish) ? [] : [{ key: 'base', kind: 'base', art: Art.icon(dish.base) },
+      ...dish.has.map(i => (E.INGREDIENTS[i].cooked
+        ? { key: i, kind: 'ing', art: Art.dish(E.INGREDIENTS[i].base, [i]) + `<i class="how">${Art.station(E.INGREDIENTS[i].cooked, [])}</i>` }
+        : { key: i, kind: 'ing', art: Art.icon(i) })),
+      ...(dish.cook ? [{ key: 'cook', kind: 'cook', art: Art.station(dish.cook, []) + '<i class="fire">🔥</i>' }] : [])];
+    stepsOf.set(id, steps);
   }
-  return madeOf.get(id);
+  return stepsOf.get(id);
+}
+/** The plate on the counter on its way to this dish (yours first): what it has so far, or null. */
+function plateToward(id) {
+  const dish = E.DISHES[id];
+  const fits = i => {
+    const it = shift.prep[i];
+    return it && it.base === dish.base && it.has.every(x => dish.has.includes(x)) && (!it.cooked || E.dishOf(it) === id);
+  };
+  const order = [run.working, ...shift.prep.keys()].filter(i => i >= 0);
+  const best = order.find(fits);
+  return best === undefined ? null : shift.prep[best];
+}
+function howItsMade(id) {
+  const steps = dishSteps(id);
+  if (!steps.length) return '';
+  const plate = plateToward(id);
+  const got = step => Boolean(plate) && (step.kind === 'base' || (step.kind === 'cook' ? plate.cooked : plate.has.includes(step.key)));
+  const next = steps.findIndex(step => !got(step));
+  return `<i class="order-recipe" aria-hidden="true">${steps.map((step, k) =>
+    `<b class="step step-${step.kind}${got(step) ? ' got' : ''}${k === next && plate ? ' next' : ''}">${step.art}</b>`).join('')}</i>`;
 }
 
 /** 🎫 A cai fan order as a ticket you can read: the base and the gravy as small marks, each dish big on its own. */
@@ -586,8 +609,12 @@ function recipeCard(id) {
     return ing.cooked ? `${ing.name} from the ${E.STATIONS[ing.cooked].name.toLowerCase()}` : ing.name;
   });
   if (recipe.cook) steps.push(`🔥 then into the ${E.STATIONS[recipe.cook].name.toLowerCase()}` + (E.STATIONS[recipe.cook].flip ? ' (flip it halfway!)' : ''));
+  // (🧮 the steps as a picture sum, as on a customer's bubble: cup + kopi + milk = kopi)
+  const sum = dishSteps(id);
+  const picture = sum.length ? `<span class="recipe-sum" aria-hidden="true">${sum.map(step => `<b class="step step-${step.kind}">${step.art}</b>`)
+    .join('<i>+</i>')}<i>=</i><b class="recipe-made">${dishArt(id)}</b></span>` : '';
   return `<article class="recipe"><span class="recipe-art">${dishArt(id)}</span>
-    <div><strong>${recipe.name}</strong><span>${E.BASES[recipe.base].name} · ${steps.join(' · ')}</span></div></article>`;
+    <div><strong>${recipe.name}</strong>${picture}<span>${E.BASES[recipe.base].name} · ${steps.join(' · ')}</span></div></article>`;
 }
 
 /** An endless day on the intro page: the street, the day's twist, its special and its menu. */
@@ -2479,6 +2506,7 @@ function renderSeats() {
       setContent(portrait, '<span class="stool"></span>');
       tag.hidden = true;
       patience.style.width = '0%';
+      delete el.dataset.time;
       return;
     }
     const remaining = customer.left / customer.patience;
@@ -2504,6 +2532,9 @@ function renderSeats() {
     el.classList.toggle('eligible', Boolean(waiting && mark && E.servingFor(shift, mark, index) === index));
     patience.style.width = `${Math.max(0, remaining) * 100}%`;
     patience.dataset.state = remaining < .22 ? 'urgent' : remaining < .45 ? 'low' : '';
+    // (⏱️ the bubble's own timer: how much waiting is left, and its colour)
+    el.style.setProperty('--left', Math.max(0, Math.min(1, remaining)).toFixed(3));
+    el.dataset.time = waiting ? patience.dataset.state : '';
   });
 }
 
