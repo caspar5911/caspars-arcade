@@ -1450,5 +1450,19 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
   padding: 1px; border-radius: 5px; background: #d9a066; box-shadow: inset 0 0 0 1px #b57a40; }
 #shift .order-recipe .from-base svg { width: 100% !important; height: 100% !important; }
 #shift .order-recipe .from-stove svg { width: 100% !important; height: 100% !important; }
-.seats.many { --recipe: 15px; }
-@media (min-width: 900px) and (min-height: 600px) { #shift { --recipe: 26px; } }
+/* (the one dish itself: bigger than a dish in a list) */
+#shift .orders .order:has(.order-recipe) > svg { width: var(--dish1, 34px); height: calc(var(--dish1, 34px) * .9); }
+/* upright: room above the customers, so a tall bubble: the dish on top, the tiles two to a row under it */
+@media not all and (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  #shift { --recipe: clamp(20px, 3.5vh, 31px); --dish1: clamp(30px, 5.2vh, 46px); }
+  #shift .order-recipe { display: grid; grid-template-columns: repeat(2, var(--recipe)); gap: 2px; max-width: none; }
+  #shift .seats.many { --recipe: clamp(16px, 2.7vh, 24px); --dish1: clamp(24px, 4vh, 34px); }
+}
+/* sideways: room across, so a wide bubble: the dish on the left, the tiles in a row beside it */
+@media (orientation: landscape) and (min-aspect-ratio: 5/4) {
+  #shift { --recipe: clamp(20px, 6.4vh, 36px); --dish1: clamp(30px, 9vh, 56px); }
+  #shift .orders .order:has(.order-recipe) { flex-direction: row; gap: 5px; }
+  #shift .order-recipe { flex-wrap: nowrap; max-width: none; margin-top: 0; }
+  #shift .seats.many { --recipe: clamp(16px, 4.4vh, 28px); --dish1: clamp(24px, 7vh, 42px); }
+  #shift .seats.many .order-recipe { flex-wrap: wrap; max-width: calc(var(--recipe) * 3 + 6px); }
+}
