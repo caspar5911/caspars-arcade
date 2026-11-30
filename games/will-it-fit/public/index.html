@@ -22,7 +22,6 @@
         <summary id="menuToggle">Menu <span aria-hidden="true">☰</span></summary>
         <nav class="site-nav menu-panel" aria-label="Game menu">
         <button id="navHome" type="button">Home</button>
-        <button id="navPassport" type="button">Choose a bag</button>
         <button id="navDaily" type="button">Daily puzzle</button>
         <button id="navSettings" type="button">Settings</button>
         <a href="../../" class="arcade">Back to Caspar’s Arcade</a>
@@ -53,11 +52,6 @@
         <span>Choose a bag</span>
       </button>
     </nav>
-    <div class="home-utilities" role="group" aria-label="Sound and settings">
-      <button id="homeSound" class="text-button" type="button" aria-label="Turn sound off" aria-pressed="false">Sound on</button>
-      <span aria-hidden="true">·</span>
-      <button id="homeSettings" class="text-button" type="button" aria-haspopup="dialog" aria-controls="settingsDialog">Settings</button>
-    </div>
     <p id="homeSaveNote" class="home-save-note" role="status"></p>
   </main>
   <dialog id="dailyPicker" aria-labelledby="dailyPickerTitle">
@@ -83,7 +77,6 @@
   <dialog id="settingsDialog" aria-labelledby="settingsTitle">
     <div class="dialog-heading"><h2 id="settingsTitle">Settings</h2><button id="settingsClose" class="text-button" type="button">Done</button></div>
     <div class="settings-options">
-      <button id="navLearn" class="secondary" type="button">Show me how to play</button>
       <button id="navSound" class="secondary" type="button">Sound on</button>
       <button id="navAccount" class="secondary nav-account" type="button"><span id="accountLabel">Save &amp; account</span><small id="saveLabel">Guest</small></button>
     </div>
