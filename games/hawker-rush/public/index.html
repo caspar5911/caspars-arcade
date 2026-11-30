@@ -184,10 +184,20 @@
         <input id="coopCode" class="field code" maxlength="5" placeholder="CODE" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Stall code">
         <button id="coopJoin" class="small-btn" type="button">Join</button>
       </div>
+      <div class="local-party">
+        <h3>📶 No internet? Play nearby</h3>
+        <p class="note">Friends in the same place, on one Wi-Fi or a phone’s hotspot. You pair by scanning each other’s QR codes (the camera is only for that).</p>
+        <div class="local-row">
+          <button id="coopLocalNew" class="ghost" type="button">Start a local party</button>
+          <button id="coopLocalJoin" class="ghost" type="button">Join a local party</button>
+        </div>
+      </div>
     </div>
     <div id="coopRoom" hidden>
-      <p class="room-code">Stall code <b id="coopCodeShow"></b></p>
+      <p class="room-code" id="coopCodeLine">Stall code <b id="coopCodeShow"></b></p>
       <button id="coopShare" class="ghost" type="button">Send the code to friends</button>
+      <p class="room-code local-line" id="coopLocalLine" hidden>📶 Local party: no internet needed</p>
+      <button id="coopLocalAdd" class="ghost" type="button" hidden>📷 Add a friend nearby</button>
       <ul id="coopPlayers" class="coop-players" aria-label="Cooks"></ul>
       <div id="coopFriends" class="coop-friends">
         <h3>👋 Invite friends</h3>
@@ -440,6 +450,16 @@
         <button id="chatBlock" class="link" type="button">🚫 Block</button>
         <button id="chatRemove" class="link" type="button">Remove friend</button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="localPair" class="overlay" aria-labelledby="localPairTitle">
+    <div class="card tip-card local-pair">
+      <h2 class="res-title" id="localPairTitle">Pair a phone</h2>
+      <p id="localPairStep" class="intro"></p>
+      <div id="localPairQr" class="local-qr" hidden></div>
+      <video id="localPairCam" class="local-cam" playsinline muted hidden></video>
+      <p id="localPairNote" class="note" role="status"></p>
+      <button id="localPairClose" class="ghost" type="button">Cancel</button>
     </div>
   </dialog>
   <dialog id="angpao" class="overlay" aria-labelledby="angpaoTitle">

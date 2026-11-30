@@ -14,6 +14,8 @@ import { resultPicture, sharePicture } from './share.mjs';
 import * as Acct from './account.mjs';
 import * as Social from './social.mjs';
 import * as W from './wardrobe.mjs';
+import * as Scan from './scan.mjs';
+import * as Local from './local.mjs';
 import { ALL_DONE_BONUS, LEVEL_DECOR, decorAt, levelAt, levelPay, missionsFor, progress, xpFor, xpForLevel } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1248,6 +1250,13 @@ function renderRoom() {
   if (!room) return;
   const host = Co.leading();
   setText($('coopCodeShow'), room.code);
+  // (📶 a local party: no code to send, no friends to invite over the internet; the leader pairs phones nearby)
+  const local = Co.isLocal();
+  $('coopCodeLine').hidden = local;
+  $('coopShare').hidden = local;
+  $('coopFriends').hidden = local;
+  $('coopLocalLine').hidden = !local;
+  $('coopLocalAdd').hidden = !(local && host);
   const list = $('coopPlayers');
   // (only redrawn when something changed: each card pops in when it's drawn)
   const st = Social.current();
@@ -1383,20 +1392,150 @@ async function coopOpen(code) {
       await Co.leave();
       forgetParty();
     }
-    const room = code === null ? await Co.create(name) : await Co.join(code, name);
-    saveParty(room);
-    save.nickname = room.players.find(p => p.seat === room.seat)?.name ?? save.nickname;
-    persist();
-    stopListening?.();
-    stopListening = partyListeners();
-    coopNote('');
-    $('coopDay').replaceChildren();
-    $('coopStall').replaceChildren();
-    renderRoom();
-    coopPickSent();
+    enteredParty(code === null ? await Co.create(name) : await Co.join(code, name));
+  } catch (error) {
+    coopNote(error.message + (error.offline ? ' No internet? Start a local party below.' : ''), true);
+  }
+}
+
+/** In a party (just opened or joined): kept for a reload (not a local one: it lives on the phones), and heard. */
+function enteredParty(room) {
+  if (room.local) forgetParty();
+  else saveParty(room);
+  save.nickname = room.players.find(p => p.seat === room.seat)?.name ?? save.nickname;
+  persist();
+  stopListening?.();
+  stopListening = partyListeners();
+  coopNote('');
+  $('coopDay').replaceChildren();
+  $('coopStall').replaceChildren();
+  renderRoom();
+  coopPickSent();
+}
+
+// ---------------------------------------------------------------------------------------------------- 📶 local party
+// No internet: the leader's phone keeps the party, and friends nearby pair with it by scanning QR codes (see local.mjs)
+let pairing = null; // { stopCam, cancel }
+const CAMERA_NEEDED = 'Allow the camera: with no internet, phones pair by scanning each other’s codes. (Check the browser’s camera permission for this game.)';
+const NO_LINK = 'Couldn’t connect. Both phones need to be on the same Wi-Fi or hotspot. Some hotspots keep phones apart: try another (e.g. a different phone’s hotspot), then pair again.';
+const waitMs = ms => new Promise(done => setTimeout(done, ms));
+function pairUi({ title = null, step, qr = null, cam = false, note = '' }) {
+  if (title) setText($('localPairTitle'), title);
+  setText($('localPairStep'), step);
+  $('localPairQr').hidden = !qr;
+  if (qr) $('localPairQr').innerHTML = Scan.qrSvg(qr);
+  $('localPairCam').hidden = !cam;
+  $('localPair').querySelector('.local-pair').classList.toggle('both', Boolean(qr && cam));
+  setText($('localPairNote'), note);
+}
+function endPairing(close = true) {
+  const p = pairing;
+  pairing = null;
+  p?.stopCam?.();
+  p?.cancel?.();
+  if (close) closeDialog('localPair');
+}
+const camera = found => Scan.startScanner($('localPairCam'), found).catch(() => null);
+async function leaveAnyParty() {
+  if (!Co.current()) return;
+  stopListening?.();
+  await Co.leave();
+  forgetParty();
+}
+
+/** Start a local party (this phone leads it), then pair the first friend. */
+async function localNew() {
+  try {
+    await leaveAnyParty();
+    enteredParty(Co.createLocal($('coopName').value));
+    renderPartyBar();
+    localAdd();
   } catch (error) {
     coopNote(error.message, true);
   }
+}
+
+/** The leader pairs one more friend: shows a code to scan, then scans the friend's. */
+async function localAdd() {
+  if (!Co.isLocal() || !Co.leading()) return;
+  endPairing(false);
+  const p = pairing = {};
+  const title = '📷 Add a friend nearby';
+  openDialog('localPair');
+  pairUi({ title, step: 'Starting the camera…' });
+  let offer = null;
+  let scanned = false;
+  // (the camera first: it's on while the code is made, which lets phones see each other's addresses on the network)
+  p.stopCam = await camera(async text => {
+    if (pairing !== p || !offer || scanned || Local.codeKind(text) !== 'a') return;
+    scanned = true;
+    pairUi({ step: 'Connecting…', cam: true });
+    const ok = await offer.accept(text).then(fine => fine && Promise.race([offer.opened, waitMs(15000).then(() => false)])).catch(() => false);
+    if (pairing === p && !ok) pairUi({ step: NO_LINK });
+  });
+  if (pairing !== p) return p.stopCam?.();
+  if (!p.stopCam) return pairUi({ step: CAMERA_NEEDED });
+  try {
+    offer = await Co.nearby(name => {
+      if (pairing !== p) return;
+      endPairing();
+      banner(`👋 ${name} joined the party!`, '', 2400);
+      if (page === 'coop') renderRoom();
+    });
+  } catch (error) {
+    return pairUi({ step: error.message });
+  }
+  if (pairing !== p) return offer.cancel();
+  p.cancel = offer.cancel;
+  pairUi({ step: '1. Your friend opens Hawker Rush → Party → “Join a local party”, and scans this code.\n2. Then point your camera at the code on their phone.', qr: offer.code, cam: true });
+}
+
+/** A friend joins a local party: scans the leader's code, then shows one back for the leader to scan. */
+async function localJoin() {
+  const name = $('coopName').value;
+  if (!$('coopName').value.trim() || $('coopName').value.trim().length < 2) {
+    coopNote('Type your name first: 2 to 16 letters or numbers.', true);
+    return;
+  }
+  endPairing(false);
+  const p = pairing = {};
+  const title = '📷 Join a local party';
+  openDialog('localPair');
+  pairUi({ title, step: 'Starting the camera…' });
+  let answering = false;
+  p.stopCam = await camera(async text => {
+    if (pairing !== p || answering || Local.codeKind(text) !== 'o') return;
+    answering = true;
+    pairUi({ step: 'Got it! Making your code…', cam: true });
+    let link;
+    try {
+      await leaveAnyParty();
+      link = await Co.joinLocal(text, name);
+    } catch (error) {
+      answering = false;
+      return pairUi({ step: error.message, cam: true });
+    }
+    if (pairing !== p) return link?.cancel();
+    if (!link) {
+      answering = false;
+      return pairUi({ step: 'That’s not a party code. Scan the code on the leader’s phone.', cam: true });
+    }
+    p.cancel = link.cancel;
+    p.stopCam?.(); // (the code's made: the camera can go)
+    p.stopCam = null;
+    pairUi({ step: 'Now the leader points their camera at this code.', qr: link.code });
+    const out = await Promise.race([link.joined.then(room => ({ room }), error => ({ error: error.message })), waitMs(90000).then(() => ({ error: NO_LINK }))]);
+    if (pairing !== p) return;
+    if (!out.room) return pairUi({ step: out.error || NO_LINK });
+    p.cancel = null;
+    endPairing();
+    enteredParty(out.room);
+    renderPartyBar();
+    banner('📶 You’re in the local party!', '', 2400);
+  });
+  if (pairing !== p) return p.stopCam?.();
+  if (!p.stopCam) return pairUi({ step: CAMERA_NEEDED });
+  pairUi({ step: 'Point your camera at the code on the leader’s phone.', cam: true });
 }
 
 async function coopShare() {
@@ -3760,6 +3899,11 @@ $('coopCreate').addEventListener('click', () => coopOpen(null));
 $('coopJoin').addEventListener('click', () => coopOpen($('coopCode').value));
 $('coopCode').addEventListener('keydown', event => { if (event.key === 'Enter') coopOpen($('coopCode').value); });
 $('coopShare').addEventListener('click', coopShare);
+$('coopLocalNew').addEventListener('click', localNew);
+$('coopLocalJoin').addEventListener('click', localJoin);
+$('coopLocalAdd').addEventListener('click', localAdd);
+$('localPairClose').addEventListener('click', () => endPairing());
+$('localPair').addEventListener('close', () => { if (pairing) endPairing(false); });
 $('coopGo').addEventListener('click', coopGo);
 $('coopLeave').addEventListener('click', async () => {
   stopListening?.();
