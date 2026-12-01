@@ -811,7 +811,7 @@ function buildCounter() {
 }
 
 function stockButton(kind, id, name) {
-  const el = button('', 'stock ' + FAMILY[kind === 'base' ? id : E.INGREDIENTS[id].base]);
+  const el = button('', 'stock ' + FAMILY[kind === 'base' ? id : E.INGREDIENTS[id].base] + (kind === 'base' ? ' base-stock' : ''));
   const html = Art.icon(id);
   el.dataset.stock = id;
   const label = ingredientLabels[id] ?? name;
@@ -1326,7 +1326,8 @@ function dressStall() {
   scene.dataset.dressed = dressed;
   $('awning').innerHTML = stall(save.decor, sideways ? Math.max(400, Math.round(w * 1.55)) : 400, shift?.stall ?? save.stall);
   // (drawn no bigger than 1.2×, so on a big screen the hawker centre keeps a sensible size behind the customers)
-  $('backdrop').innerHTML = Art.backdrop(sideways ? Math.max(400, Math.round(w / Math.min(1.2, Math.max(.3, h / 160)))) : 400);
+  // (upright: drawn as tall as the scene, so the ceiling is at the top and the stalls stand at the bottom)
+  $('backdrop').innerHTML = sideways ? Art.backdrop(Math.max(400, Math.round(w / Math.min(1.2, Math.max(.3, h / 240))))) : Art.backdrop(400, Math.min(900, 400 * h / Math.max(1, w)));
 }
 addEventListener('resize', () => { if (run) { dressStall(); requestAnimationFrame(placeWall); } });
 
@@ -3361,8 +3362,14 @@ function banner(text, tone = '', ms = 1300) {
   b.className = 'banner ' + tone;
   b.textContent = text;
   if (ms > 1300) b.style.animationDuration = ms + 'ms'; // (a longer message stays up as long as it's meant to)
-  const hint = page === 'shift' ? $('hint')?.getBoundingClientRect() : null;
-  if (hint?.height) b.style.top = Math.round(hint.top + hint.height / 2) + 'px';
+  // (upright: over the hint line, under the counter. Sideways the hint is up in the top bar, so: over the stoves, or
+  // the counter)
+  if (page === 'shift') {
+    const hint = $('hint')?.getBoundingClientRect(), scene = $('shift').querySelector('.scene')?.getBoundingClientRect();
+    const spot = hint?.height && scene && hint.top > scene.bottom - 4 ? hint
+      : ($('stove')?.hidden ? $('counter') : $('stove'))?.getBoundingClientRect();
+    if (spot?.height) b.style.top = Math.round(spot.top + spot.height / 2) + 'px';
+  }
   document.body.append(b);
   bannerUp = b;
   window.setTimeout(() => {
