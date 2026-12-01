@@ -590,7 +590,8 @@ input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--lin
 .prep.to-cook { border-color: #ff8a3a; box-shadow: 0 0 0 2px #ff8a3a66; }
 .cook-badge { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); padding: 1px 7px; border-radius: 9px; background: #ff6a2a; color: #fff; font-size: .66rem; font-weight: 900; white-space: nowrap; animation: glow 1s ease-in-out infinite alternate; }
 .prep-art { position: relative; }
-.flying { position: fixed; z-index: 29; width: 52px; height: 52px; pointer-events: none; transition: left .38s ease-in, top .38s cubic-bezier(.3, -.6, .7, 1), transform .38s; }
+.flying { position: fixed; z-index: 29; width: 52px; height: 52px; pointer-events: none; transition: transform .38s ease-in-out; will-change: transform; }
+.flying .fly-y { width: 100%; height: 100%; transition: transform .38s cubic-bezier(.3, -.6, .7, 1); will-change: transform; }
 .flying svg { width: 100%; height: 100%; }
 
 /* ------------------------------------------------ alive: the hawker centre, Mochi, the bell, little bursts */
@@ -1221,7 +1222,8 @@ body.in-shift .hud-sub { display: none; }
 .how-nav .ghost[hidden] + .big { flex: 1; }
 
 /* 🎉 feel: an ingredient hops onto the dish, the dish bounces as it lands, the till jumps when the coins arrive */
-.flying.small { width: 34px; height: 34px; transition: left .24s ease-out, top .24s cubic-bezier(.3, -.8, .7, 1), transform .24s; }
+.flying.small { width: 34px; height: 34px; transition: transform .24s ease-out; }
+.flying.small .fly-y { transition: transform .24s cubic-bezier(.3, -.8, .7, 1); }
 .prep-art.plop { animation: plop .32s ease-out; }
 @keyframes plop { 0% { transform: scale(1); } 35% { transform: scale(1.12, .86) translateY(2px); } 70% { transform: scale(.95, 1.06) translateY(-2px); } 100% { transform: none; } }
 .money.bump { animation: till .35s ease-out; }
@@ -1635,3 +1637,19 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 #shift .line .stock.base-stock { border-color: #b0773f; background: linear-gradient(#f6cf9c, #e2aa6c 70%, #d29457); box-shadow: var(--lift); }
 /* the customers' bubbles: a card that floats a little */
 
+
+/* 3. everything you tap answers: counter spots and stoves press down too */
+#shift .prep-item, #shift .station { transition: transform .08s; }
+#shift .prep-item:active, #shift .station:active, #shift .station.key-press, #shift .prep-item.key-press { transform: translateY(2px) scale(.98); }
+@media (prefers-reduced-motion: reduce) { .flying, .flying .fly-y, .coin { transition-duration: .01s !important; } }
+
+/* 🐱 the stall cat: tap it (only the cat itself, not the space around it); on alert it hops and its '!' shakes */
+#shift .mascot svg { pointer-events: auto; cursor: pointer; }
+.cat-alert { animation: hop .38s ease-out infinite; }
+.cat-alert .bang { animation: shake .3s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+.cat-party { animation: hop .32s ease-out infinite; }
+.cat-party .tail { animation: swish .3s ease-in-out infinite alternate; }
+#shift .mascot { transition: transform .18s ease-out; transform-origin: left bottom; }
+#shift .mascot.alert { z-index: 6; transform: scale(1.35); }
+#shift .mascot.alert::after { content: 'Meow! 🔥'; position: absolute; left: 88%; bottom: 72%; padding: 1px 7px; border-radius: 9px 9px 9px 2px;
+  background: #fff; color: #c0392b; font-size: .62rem; font-weight: 900; white-space: nowrap; box-shadow: 0 2px 4px #0003; pointer-events: none; }

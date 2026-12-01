@@ -3138,7 +3138,29 @@ function tutorialHint() {
 }
 
 /** Mochi the stall cat: cheers when you do well, worries when someone storms off, naps when it's quiet. */
+/** 🐱 What the stall cat is doing: purring (you petted it); on alert, a paw pointing, when food on a stove is about to
+ * burn (not with hints Off); dancing in Fever; cheering a great serve; worried when something burnt; asleep when
+ * nobody's there; else just sitting, blinking. */
+function drawCat() {
+  const mood = catMood();
+  setContent($('cat'), Art.cat(mood, catWear()));
+  $('cat').classList.toggle('alert', mood === 'alert'); // (in front, bigger, calling out)
+}
+
+function petCat(event) {
+  if (!run || !shift || !event.target.closest?.('svg')) return;
+  if ((run.petAt ?? -9) > shift.t - .6) return;
+  run.petAt = shift.t;
+  run.petUntil = shift.t + 1.4;
+  F.sfx.meow();
+  burst($('cat'), '♥', 4, 'heart');
+  drawCat();
+}
+
 function catMood() {
+  if (shift.t < (run.petUntil ?? 0)) return 'cheer';
+  if (run.hints !== 'off' && $('kitchen').querySelector('.station.danger, .station.needs-flip')) return 'alert';
+  if (shift.t < (shift.feverUntil ?? 0)) return 'party';
   if (shift.t < (run.cheerUntil ?? 0)) return 'cheer';
   if (shift.t < (run.worryUntil ?? 0)) return 'worried';
   if (!shift.seats.some(c => c && !c.leaving)) return 'sleep';
@@ -3214,7 +3236,7 @@ function render() {
   renderStations();
   renderNext();
   renderHint();
-  setContent($('cat'), Art.cat(catMood(), catWear()));
+  drawCat();
   const wave = E.WAVES[shift.wave]?.[2];
   $('shift').classList.toggle('rush', wave === 'lunch' || wave === 'dinner');
   const fever = shift.t < shift.feverUntil;
@@ -3291,15 +3313,15 @@ function fly(fromEl, toEl, html, small = false) {
   const a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
   const f = document.createElement('div');
   f.className = 'flying' + (small ? ' small' : '');
-  f.innerHTML = html;
+  f.innerHTML = `<div class="fly-y">${html}</div>`;
   const half = small ? 17 : 26;
-  f.style.left = a.left + a.width / 2 - half + 'px';
-  f.style.top = a.top + a.height / 2 - half + 'px';
+  const x0 = a.left + a.width / 2 - half, y0 = a.top + a.height / 2 - half;
+  f.style.left = x0 + 'px';
+  f.style.top = y0 + 'px';
   document.body.append(f);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    f.style.left = b.left + b.width / 2 - half + 'px';
-    f.style.top = b.top + b.height / 2 - half - 4 + 'px';
-    f.style.transform = 'scale(.8) rotate(-12deg)';
+    f.style.transform = `translateX(${b.left + b.width / 2 - half - x0}px)`;
+    f.firstChild.style.transform = `translateY(${b.top + b.height / 2 - half - 4 - y0}px) scale(.8) rotate(-12deg)`;
   }));
   window.setTimeout(() => f.remove(), small ? 280 : 420);
 }
@@ -3461,10 +3483,13 @@ function handleEach(mode) {
         fly(station, run.prep[event.spot]?.wrap, dishArt(event.dish));
         break;
       case 'ready': F.sfx.ready(); float('Ready!', station, 'good'); break;
-      case 'serve':
+      case 'serve': {
         run.newDishes?.delete(event.dish);
         F.sfx.serve();
+        const to = run.seats[event.seat]?.el;
+        if (event.dish && to && performance.now() - (run.droppedAt ?? 0) > 400) fly(run.prep[event.spot]?.wrap, to.querySelector('.portrait') ?? to, dishArt(event.dish));
         break;
+      }
       case 'paid': {
         F.sfx.paid(event.combo);
         float('+' + money(event.amount) + (event.fever ? ' 🔥' : '') + (event.perfect ? ' · Perfect!' : ''), seat, 'good');
@@ -4296,6 +4321,7 @@ $('paused').addEventListener('close', () => {
   showTip();
 });
 $('tipOk').addEventListener('click', () => closeDialog('tipCard'));
+$('cat').addEventListener('click', petCat);
 $('tipCard').addEventListener('close', () => {
   if (tipQueue.length) showTip();
   else if (!$('paused').open && !$('recipes').open && page === 'shift') F.musicPause(false);

@@ -1338,20 +1338,27 @@ const CAT_WEAR = {
 };
 
 export function cat(mood = 'idle', wear = '') {
+  const cls = mood;
+  if (mood === 'party') mood = 'cheer'; // (Fever: the cheer, danced faster)
   const eyes = {
+    alert: '<circle cx="32" cy="45" r="5.2" fill="#fff" stroke="#2b1a10" stroke-width="1.4"/><circle cx="48" cy="45" r="5.2" fill="#fff" stroke="#2b1a10" stroke-width="1.4"/><circle cx="33" cy="46" r="2.6" fill="#2b1a10"/><circle cx="49" cy="46" r="2.6" fill="#2b1a10"/>',
     idle: '<g class="blink" style="transform-origin:40px 46px"><ellipse cx="32" cy="46" rx="3" ry="3.8" fill="#2b1a10"/><ellipse cx="48" cy="46" rx="3" ry="3.8" fill="#2b1a10"/><circle cx="31" cy="44.5" r="1.1" fill="#fff"/><circle cx="47" cy="44.5" r="1.1" fill="#fff"/></g>',
     sleep: '<path d="M28 47 q4 3 8 0 M44 47 q4 3 8 0" stroke="#2b1a10" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
     cheer: '<path d="M28 47 q4 -5 8 0 M44 47 q4 -5 8 0" stroke="#2b1a10" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
     worried: '<ellipse cx="32" cy="46" rx="3.4" ry="4.4" fill="#2b1a10"/><ellipse cx="48" cy="46" rx="3.4" ry="4.4" fill="#2b1a10"/><circle cx="31" cy="44.5" r="1.4" fill="#fff"/><circle cx="47" cy="44.5" r="1.4" fill="#fff"/><path d="M27 39 l7 2 M53 39 l-7 2" stroke="#2b1a10" stroke-width="1.8" stroke-linecap="round"/>',
   }[mood] ?? '';
-  const mouth = mood === 'cheer'
+  const mouth = mood === 'alert' ? '<ellipse cx="40" cy="54" rx="3" ry="3.6" fill="#e0475a" stroke="#2b1a10" stroke-width="1.4"/>'
+    : mood === 'cheer'
     ? '<path d="M36 52 q4 6 8 0 Z" fill="#e0475a" stroke="#2b1a10" stroke-width="1.5"/>'
     : '<path d="M36 52 q2 2 4 0 q2 2 4 0" fill="none" stroke="#2b1a10" stroke-width="1.6" stroke-linecap="round"/>';
-  const paws = mood === 'cheer'
+  const paws = mood === 'alert' // (one paw up, pointing: 'look, over there!')
+    ? '<ellipse cx="30" cy="74" rx="6" ry="4" fill="#fffaf0" stroke="#e0a060" stroke-width="1.5"/><ellipse cx="68" cy="38" rx="6" ry="5" fill="#fffaf0" stroke="#e0a060" stroke-width="1.5" transform="rotate(-20 68 38)"/>'
+    : mood === 'cheer'
     ? '<ellipse cx="16" cy="40" rx="6" ry="5" fill="#fffaf0" stroke="#e0a060" stroke-width="1.5"/><ellipse cx="64" cy="40" rx="6" ry="5" fill="#fffaf0" stroke="#e0a060" stroke-width="1.5"/>'
     : '<ellipse cx="30" cy="74" rx="6" ry="4" fill="#fffaf0" stroke="#e0a060" stroke-width="1.5"/><ellipse cx="50" cy="74" rx="6" ry="4" fill="#fffaf0" stroke="#e0a060" stroke-width="1.5"/>';
   const zzz = mood === 'sleep' ? '<g class="zzz" fill="#7a5a40" font-family="system-ui" font-weight="900"><text x="58" y="26" font-size="10">z</text><text x="66" y="16" font-size="13">Z</text></g>' : '';
   const sparkle = mood === 'cheer' ? '<g class="twinkle" fill="#ffd23f"><path d="M8 18 l2 4.5 l4.5 2 l-4.5 2 l-2 4.5 l-2 -4.5 l-4.5 -2 l4.5 -2 Z"/><path d="M72 22 l1.6 3.6 l3.6 1.6 l-3.6 1.6 l-1.6 3.6 l-1.6 -3.6 l-3.6 -1.6 l3.6 -1.6 Z"/></g>' : '';
+  const bang = mood === 'alert' ? '<g class="bang"><path d="M70 4 l-3 16 h5 Z" fill="#ff4a3d" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/><circle cx="68.5" cy="25" r="2.6" fill="#ff4a3d" stroke="#fff" stroke-width="1"/></g>' : '';
   const sweat = mood === 'worried' ? '<path class="sweat" d="M60 32 q3 6 0 8 q-3 -2 0 -8 Z" fill="#7fd0ff" stroke="#3a8fc4" stroke-width=".8"/>' : '';
   return svg(80, 80,
     '<path class="tail" d="M60 70 q18 -2 14 -22 q-2 -6 -6 -3 q2 14 -10 17" fill="#f2a24a" stroke="#c97a2a" stroke-width="1.5" style="transform-origin:60px 70px"/>' +
@@ -1363,7 +1370,7 @@ export function cat(mood = 'idle', wear = '') {
     '<path d="M38 49 l2 2 l2 -2 Z" fill="#ff7a9a"/>' +
     '<ellipse cx="27" cy="52" rx="4.5" ry="2.6" fill="#ff9aaa" opacity=".6"/><ellipse cx="53" cy="52" rx="4.5" ry="2.6" fill="#ff9aaa" opacity=".6"/>' +
     '<path d="M18 50 h-9 M18 54 l-8 3 M62 50 h9 M62 54 l8 3" stroke="#c9a080" stroke-width="1.2" stroke-linecap="round"/>' +
-    eyes + mouth + paws + zzz + sparkle + sweat + (CAT_WEAR[wear] ?? ''), 'cat cat-' + mood);
+    eyes + mouth + paws + zzz + sparkle + sweat + bang + (CAT_WEAR[wear] ?? ''), 'cat cat-' + cls);
 }
 
 // ---------------------------------------------------------------------------------------------------- the stall
