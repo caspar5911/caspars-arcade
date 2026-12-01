@@ -814,7 +814,9 @@ function stockButton(kind, id, name) {
   const el = button('', 'stock ' + FAMILY[kind === 'base' ? id : E.INGREDIENTS[id].base]);
   const html = Art.icon(id);
   el.dataset.stock = id;
-  el.innerHTML = `${html}<span>${ingredientLabels[id] ?? name}</span>`;
+  const label = ingredientLabels[id] ?? name;
+  el.innerHTML = `${html}<span>${label}</span>`;
+  el.style.setProperty('--chars', Math.max(4, label.length));
   el.setAttribute('aria-label', name);
   el.addEventListener('click', () => useStock(kind, id));
   bindDrag(el, () => ({ kind, value: id, html }));
@@ -3233,6 +3235,8 @@ function float(text, anchor, tone = '') {
   const node = document.createElement('span');
   node.textContent = text;
   node.className = `pop ${tone}`;
+  const up = [...$('fx').querySelectorAll('.pop:not(.mate)')]; // (a rush of words is noise: at most four at once)
+  if (up.length >= 4 && !tone.includes('mate')) up[0].remove();
   node.style.left = rect.left + rect.width / 2 + 'px';
   node.style.top = rect.top + rect.height / 3 + 'px';
   $('fx').append(node);
@@ -3243,18 +3247,18 @@ function float(text, anchor, tone = '') {
 function coins(from, n) {
   if (!from || !run) return;
   const a = from.getBoundingClientRect(), b = $('money').getBoundingClientRect();
-  for (let k = 0; k < Math.min(8, n); k++) {
+  for (let k = 0; k < Math.min(5, n); k++) {
     const c = document.createElement('span');
     c.className = 'coin';
-    c.style.left = a.left + a.width / 2 - 17 + (k % 3) * 8 + 'px';
-    c.style.top = a.top + a.height / 3 - Math.floor(k / 3) * 6 + 'px';
+    const x = a.left + a.width / 2 - 17 + (k % 3) * 8, y = a.top + a.height / 3 - Math.floor(k / 3) * 6;
+    c.style.left = x + 'px';
+    c.style.top = y + 'px';
     document.body.append(c);
     window.setTimeout(() => {
-      c.style.left = b.left + b.width / 2 - 9 + 'px';
-      c.style.top = b.top + b.height / 2 - 9 + 'px';
-      c.style.opacity = '.3';
+      c.style.transform = `translate(${b.left + 12 - x}px, ${b.top + b.height / 2 - 9 - y}px) scale(.5)`;
+      c.style.opacity = '0';
     }, 30 + k * 45);
-    window.setTimeout(() => c.remove(), 750 + k * 45);
+    window.setTimeout(() => c.remove(), 720 + k * 45);
   }
   // (the till jumps as the coins land)
   window.setTimeout(() => {
@@ -3343,13 +3347,30 @@ function showTip() {
   openDialog('tipCard');
 }
 
+// 📣 One banner at a time (two at once stacked into an unreadable pile): the next waits its turn (at most two
+// waiting; the same message never twice). In a shift it shows between the customers and the kitchen, over the hint
+// line, never over the order bubbles.
+const bannerQueue = [];
+let bannerUp = null;
 function banner(text, tone = '', ms = 1300) {
+  if (bannerUp) {
+    if (bannerUp.textContent !== text && bannerQueue.length < 2 && !bannerQueue.some(q => q.text === text)) bannerQueue.push({ text, tone, ms });
+    return;
+  }
   const b = document.createElement('div');
   b.className = 'banner ' + tone;
   b.textContent = text;
   if (ms > 1300) b.style.animationDuration = ms + 'ms'; // (a longer message stays up as long as it's meant to)
+  const hint = page === 'shift' ? $('hint')?.getBoundingClientRect() : null;
+  if (hint?.height) b.style.top = Math.round(hint.top + hint.height / 2) + 'px';
   document.body.append(b);
-  window.setTimeout(() => b.remove(), ms);
+  bannerUp = b;
+  window.setTimeout(() => {
+    b.remove();
+    bannerUp = null;
+    const next = bannerQueue.shift();
+    if (next) banner(next.text, next.tone, next.ms);
+  }, ms);
 }
 
 /** The shift's stats, from what happened (dishes served, who was served, perfect serves, regulars). */
@@ -3439,7 +3460,7 @@ function handleEach(mode) {
         break;
       case 'paid': {
         F.sfx.paid(event.combo);
-        float('+' + money(event.amount) + (event.fever ? ' 🔥' : ''), seat, 'good');
+        float('+' + money(event.amount) + (event.fever ? ' 🔥' : '') + (event.perfect ? ' · Perfect!' : ''), seat, 'good');
         if (event.review === 'great') {
           F.sfx.review();
           banner('★★★★★ A glowing review!');
@@ -3452,7 +3473,6 @@ function handleEach(mode) {
         coins(seat, Math.ceil(event.amount));
         burst(seat, '♥', 7, 'heart');
         if (event.combo >= 3 || event.perfect) run.cheerUntil = shift.t + 1.6;
-        if (event.perfect) window.setTimeout(() => float('Perfect!', seat, 'good'), 300);
         if ([5, 10, 15, 20].includes(event.combo)) banner(`Combo ×${event.combo}!`);
         break;
       }

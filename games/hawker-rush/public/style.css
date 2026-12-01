@@ -71,7 +71,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .home-stall .stall-top, .awning .stall-top { position: absolute; top: 0; left: 0; width: 100%; }
 .home-stall .stall-top { z-index: 1; }
-.home-portraits { position: absolute; display: flex; justify-content: center; align-items: flex-end; bottom: 0; width: 100%; height: 73%; }
+.home-portraits { position: absolute; z-index: 2; display: flex; justify-content: center; align-items: flex-end; bottom: 0; width: 100%; height: 73%; }
 .home-portraits svg { height: 100%; width: min(27%, 135px); }
 .home-portraits svg:not(.person) { height: 75%; filter: drop-shadow(0 4px 1px #0008); }
 .plant { position: absolute; z-index: 2; bottom: 0; font-size: clamp(1.3rem, 6vw, 2.6rem); }
@@ -502,9 +502,9 @@ input { width: 100%; min-width: 0; min-height: 44px; border: 1px solid var(--lin
 .bases .stock.cupfam { background: #24465f; }
 .bases .stock.platefam { background: #5f3d1f; }
 .bases .stock.bowlfam { background: #22524c; }
-.coin { position: fixed; z-index: 30; width: 18px; height: 18px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffc21a 50%, #c98a00); box-shadow: 0 0 0 2px #a86f00; transition: left .6s cubic-bezier(.5, -.4, .7, 1), top .6s cubic-bezier(.5, -.4, .7, 1), opacity .6s; }
-.banner { position: fixed; z-index: 30; left: 50%; top: 34%; padding: 8px 18px; border-radius: 14px; background: #2f9a5af0; color: #fff; font-size: 1.45rem; font-weight: 900; white-space: nowrap; pointer-events: none; animation: shout 1.3s ease-out forwards; }
-.banner.bad { background: #d8432ff0; }
+.coin { position: fixed; z-index: 30; width: 18px; height: 18px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 35%, #fff3b0, #ffc21a 50%, #c98a00); box-shadow: 0 0 0 2px #a86f00; transition: transform .6s cubic-bezier(.5, -.4, .7, 1), opacity .6s cubic-bezier(.8, 0, 1, 1); will-change: transform; }
+.banner { position: fixed; z-index: 30; left: 50%; top: 34%; max-width: calc(100vw - 24px); padding: 7px 20px; border: 2px solid #ffffffcc; border-radius: 999px; background: linear-gradient(#3cb36a, #23864c); color: #fff; font-size: clamp(1rem, 5vw, 1.35rem); font-weight: 900; text-align: center; text-shadow: 0 2px 0 #0003; box-shadow: 0 6px 16px #0004, inset 0 2px 0 #ffffff55; pointer-events: none; animation: shout 1.3s ease-out forwards; }
+.banner.bad { background: linear-gradient(#e85a3c, #b7351f); }
 @keyframes shout { 0% { transform: translate(-50%, -50%) scale(.5); } 20% { transform: translate(-50%, -50%) scale(1.1); } 30%, 80% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 
 /* ------------------------------------------------ 👫 co-op */
@@ -815,7 +815,7 @@ body.in-shift .hud-sub { display: none; }
   #shift .hint.long { font-size: clamp(.58rem, 3vw, .66rem); }
   #shift .kitchen { flex: none; }
   /* (top right, under the speech bubbles: the bottom is the customers' tags and patience) */
-  #shift .queue { position: absolute; z-index: 0; right: 6px; top: 34px; bottom: auto; padding: 1px 8px; border-radius: 9px; font-size: .66rem; }
+  #shift .queue { position: absolute; z-index: 3; right: 6px; top: 34px; bottom: auto; padding: 1px 8px; border-radius: 9px; font-size: .66rem; background: #000000a6; }
   #shift .seats { position: relative; z-index: 1; }
   .prop-timer { right: auto; left: 8px; }
 }
@@ -912,7 +912,7 @@ body.in-shift .hud-sub { display: none; }
 
 /* ingredient names shrink to fit their button (never cut off) */
 .line .stock { container-type: inline-size; }
-.line .stock span { font-size: clamp(.5rem, 19cqi, .78rem) !important; text-overflow: clip; letter-spacing: -.01em; }
+.line .stock span { font-size: clamp(.44rem, min(19cqi, calc(165cqi / var(--chars, 6))), .78rem) !important; text-overflow: clip; letter-spacing: -.02em; }
 /* an order too narrow for its name shows just the dish picture */
 .order { container-type: inline-size; }
 @container (max-width: 62px) { .order span { display: none; } }
