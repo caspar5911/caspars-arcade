@@ -3741,7 +3741,21 @@ $('feedbackSend').addEventListener('click', () => {
 
 /** 🎉 The results, the first time they open after a shift: the stars pop in with their chimes, the money counts up,
  * and each line slides in after the one before. (Not from the shop, and not with reduced motion.) */
+/** The results' lines, sorted for the eye: plain numbers as small tiles two to a row, rewards as gold-edged cards,
+ * the wallet as the total. (Only how they look: the lines and their order stay.) */
+function dressResultRows() {
+  for (const li of $('resList').children) {
+    if (li.classList.contains('story-done')) continue;
+    const label = li.firstElementChild?.textContent ?? '', value = li.lastElementChild?.textContent ?? '';
+    const kind = /^(Wallet|Your wallet)$/.test(label) ? 'total' : /^(Next star|Friend’s target|Challenge)$/.test(label) ? 'wide'
+      : /\+\$|^\p{Extended_Pictographic}/u.test(label + ' ' + value) || /^\p{Extended_Pictographic}/u.test(label) ? 'reward'
+        : value.length <= 10 && label.length <= 22 ? 'stat' : 'wide';
+    li.classList.add('row-' + kind);
+  }
+}
+
 function celebrate() {
+  dressResultRows();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const starsEl = $('resStars');
   if (!starsEl.hidden) {
@@ -3803,6 +3817,7 @@ function renderResults() {
     rows.push(['Challenge', diff === 0 ? 'Tied' : beat ? 'Target beaten!' : 'Target still open']);
   }
   $('resList').innerHTML = rows.map(([label, amount]) => `<li><span>${label}</span><b>${amount}</b></li>`).join('');
+  dressResultRows();
   const next = progOf(done.stall).day;
   $('resNext').hidden = !story || day >= next;
   // (on to your next day still to clear: days you already cleared with friends are skipped)
