@@ -59,3 +59,12 @@ export function speedMedals(state, week, seconds) {
 }
 /** This week's medals so far (ids), from the saved state. */
 export const medalsThisWeek = (state, week) => state?.week === week ? state.got ?? [] : [];
+
+// 🧭 Hints: Full (the glowing next button, the gold step, the customer to serve), Light (the bubbles tick off what's
+// done and show the next step faintly; no glow) or Off (just the orders and their recipes). Less help, more pay: a
+// bonus on what a shift pays into the wallet (not missions, medals or the shift's own score: the boards are as ever).
+export const HINT_LEVELS = ['full', 'light', 'off'];
+export const HINT_BONUS = { full: 0, light: 0.1, off: 0.2 };
+export const NO_HINT_DAYS_FOR_TITLE = 5;
+/** The bonus for playing a shift with less help (to the cent). */
+export const hintBonus = (amount, level) => Math.round(Math.max(0, amount) * (HINT_BONUS[level] ?? 0) * 100) / 100;

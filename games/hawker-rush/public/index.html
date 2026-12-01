@@ -287,6 +287,13 @@
       <button type="button" data-theme-pick="lavender" aria-label="Lavender" title="Lavender" aria-pressed="false" style="--sw-a:#e6dcff;--sw-b:#e6dcff"><span aria-hidden="true">⭐</span></button>
       <button type="button" data-theme-pick="classic" aria-label="Classic kopi (dark)" title="Classic kopi (dark)" aria-pressed="false" style="--sw-a:#4a3424;--sw-b:#4a3424"><span aria-hidden="true">🟤</span></button>
     </div>
+    <div class="screen-pick hints-pick" role="group" aria-label="Hints">
+      <span>Hints</span>
+      <button type="button" data-hints="full" aria-pressed="true">🧭 Full</button>
+      <button type="button" data-hints="light" aria-pressed="false">💡 Light</button>
+      <button type="button" data-hints="off" aria-pressed="false">🔥 Off</button>
+    </div>
+    <p id="hintsNote" class="note settings-note"></p>
     <details class="settings">
       <summary>⚙️ More settings</summary>
       <div class="screen-pick" role="group" aria-label="Vibration">
@@ -510,6 +517,15 @@
         <button id="howBack" class="ghost" type="button">Back</button>
         <button id="howNext" class="big" type="button" autofocus>Next</button>
       </div>
+    </div>
+  </dialog>
+  <dialog id="hintOffer" class="overlay" aria-labelledby="hintOfferTitle">
+    <div class="card tip-card">
+      <span class="tip-icon" aria-hidden="true">🧭</span>
+      <h2 class="res-title" id="hintOfferTitle">Getting the hang of it?</h2>
+      <p class="intro">Try <b>Light hints</b>: the bubbles still tick off each step, but no buttons glow, so you find the ingredients yourself. You earn <b>10% more</b> each shift (with hints Off: 20%). Change it any time on the Me page.</p>
+      <button id="hintTryLight" class="big" type="button">💡 Try Light hints</button>
+      <button id="hintKeepFull" class="link" type="button">Keep Full hints</button>
     </div>
   </dialog>
   <dialog id="tipCard" class="overlay" aria-labelledby="tipTitle">
