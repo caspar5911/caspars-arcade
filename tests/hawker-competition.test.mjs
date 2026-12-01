@@ -67,7 +67,7 @@ test('online scores use the dated server ticket and the complete action log', as
   assert.deepEqual(requests.slice(1), [
     ['ticket', { mode: 'daily', engine: 17 }],
     ['ticket', { mode: 'speed', engine: 17 }],
-    ['score', { ticket: 'test-ticket', engine: 17, mode: 'daily', period: dailyKey, actions, name: 'Mei', value: 650 }],
+    ['score', { ticket: 'test-ticket', engine: 17, mode: 'daily', period: dailyKey, actions, name: 'Mei', value: 650, assist: false }],
     ['top', { mode: 'daily' }],
     ['top', { mode: 'daily' }],
   ]);

@@ -850,3 +850,13 @@ test('Daily Rush pays its first run each day, with a streak bonus; Speed Run med
   assert.equal(m.pay, 100, 'a new week: all three again');
   assert.equal(m.state.goldWeeks, 2);
 });
+
+test('hints: less help, more pay (Light +10%, Off +20%), to the cent', async () => {
+  const { hintBonus, HINT_LEVELS } = await import('../games/hawker-rush/public/rewards.mjs');
+  assert.deepEqual(HINT_LEVELS, ['full', 'light', 'off']);
+  assert.equal(hintBonus(123.45, 'full'), 0);
+  assert.equal(hintBonus(123.45, 'light'), 12.35);
+  assert.equal(hintBonus(123.45, 'off'), 24.69);
+  assert.equal(hintBonus(-5, 'off'), 0);
+  assert.equal(hintBonus(100, 'nonsense'), 0);
+});

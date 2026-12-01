@@ -116,7 +116,8 @@ export async function readBoard(mode, key) {
   return board(data, mode, key);
 }
 
-export async function submitScore({ ticket, mode, key, actions, name, value }) {
-  const data = await call('score', { ticket, engine, mode, period: key, actions, name, value }, 12000);
+export async function submitScore({ ticket, mode, key, actions, name, value, assist = false }) {
+  // (assist: played with Full hints, shown as 🧭 on the board)
+  const data = await call('score', { ticket, engine, mode, period: key, actions, name, value, assist: assist === true }, 12000);
   return { ...board(data, mode, key), saved: data.saved, name: data.name, value: data.value };
 }

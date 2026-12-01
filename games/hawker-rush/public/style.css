@@ -1581,3 +1581,11 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 #shift .orders.job-mine { border-top-width: 5px; }
 
 .banner.wrap { white-space: normal; max-width: min(90vw, 420px); text-align: center; line-height: 1.25; font-size: 1.1rem; }
+
+/* 🧭 Hints: Light keeps the bubbles' ticks and a faint next step; Off shows just the recipe (no ticks, no next step, no
+   'which customer' tags on plates, except a plate that can't be finished today) */
+#shift.hints-off .order-recipe .step.got { opacity: 1; }
+#shift.hints-off .order-recipe .step.got::after { content: none; }
+#shift.hints-off .order-recipe .step.next { box-shadow: none; }
+#shift.hints-off .prep-for:not(.dead) { display: none; }
+.hints-pick button { flex: 1 1 0; min-width: 0; }

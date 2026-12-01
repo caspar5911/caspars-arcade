@@ -5,7 +5,7 @@ import * as Co from './coop.mjs';
 import { arcadeServer, challengeUrl, parseChallenge, readBoard, startRankedRun, submitScore } from './competition.mjs';
 import { keepUpdated } from './updates.mjs';
 import { canPlay, clearDay } from './progress.mjs';
-import { teamPay, teamBonus, dailyPay, dailyStreakNow, SPEED_MEDALS, GOLD_WEEKS_FOR_TITLE, medalFor, speedMedals, medalsThisWeek } from './rewards.mjs';
+import { teamPay, teamBonus, hintBonus, HINT_LEVELS, HINT_BONUS, NO_HINT_DAYS_FOR_TITLE, dailyPay, dailyStreakNow, SPEED_MEDALS, GOLD_WEEKS_FOR_TITLE, medalFor, speedMedals, medalsThisWeek } from './rewards.mjs';
 import { bonusGoal, goalProgress } from './goals.mjs';
 import { ACHIEVEMENTS, MASTERY, REGULAR_HEARTS, STICKER_GOLD, collect, masteryOf, newAchievements } from './collection.mjs';
 import { GIFTS, claimGift, localDay } from './gift.mjs';
@@ -68,6 +68,44 @@ const starsText = count => '★'.repeat(count) + '☆'.repeat(3 - count);
 
 function boundedInt(value, min, max, fallback = min) {
   return Number.isSafeInteger(value) ? Math.max(min, Math.min(value, max)) : fallback;
+}
+
+// 🧭 Hints: this phone's own setting (like Buzz and Screen). A shift keeps the level it began with (run.hints): a
+// change mid-shift counts from the next one, so the bonus can't be had by turning hints off at the end.
+const HINTS_KEY = 'hawker-rush-hints';
+const HINT_OFFER_AFTER = 10; // (shifts played: then, once, the game offers Light hints)
+function offerLightHints() {
+  try {
+    if (hintsPref() !== 'full' || (save.totals?.shifts ?? 0) < HINT_OFFER_AFTER || localStorage.getItem(HINTS_KEY + '-offered')) return;
+    if (page !== 'home' || document.querySelector('dialog[open]')) return;
+    localStorage.setItem(HINTS_KEY + '-offered', '1');
+  } catch {
+    return;
+  }
+  openDialog('hintOffer');
+}
+function hintsPref() {
+  try {
+    const v = localStorage.getItem(HINTS_KEY);
+    return HINT_LEVELS.includes(v) ? v : 'full';
+  } catch {
+    return 'full';
+  }
+}
+function setHints(level) {
+  try {
+    localStorage.setItem(HINTS_KEY, level);
+  } catch {
+    // (just for this visit)
+  }
+  showHints();
+}
+function showHints() {
+  const level = hintsPref();
+  for (const b of document.querySelectorAll('[data-hints]')) b.setAttribute('aria-pressed', String(b.dataset.hints === level));
+  setText($('hintsNote'), (level === 'full' ? 'Full: the next button glows, its step is gold in the bubble, the customer to serve lights up.'
+    : level === 'light' ? `Light: bubbles tick off what’s done and show the next step faintly. No glow. +${HINT_BONUS.light * 100}% shift pay.`
+      : `Off: just the orders and their recipes. +${HINT_BONUS.off * 100}% shift pay.`) + (run && page === 'shift' ? ' (From your next shift.)' : ''));
 }
 
 function loadSave() {
@@ -147,6 +185,7 @@ function loadSave() {
   const wardrobe = W.cleanWardrobe(raw?.wardrobe, Object.keys(E.STALLS));
   return {
     version: 2, stalls, stall: E.stallOf(raw?.stall) ?? 'kopitiam', upgrades, decor, wardrobe, records, collection, achievements, gift, dailyPaid, medals,
+    noHints: boundedInt(raw?.noHints, 0, 100000),
     regulars: regularHearts, seen, missions,
     xp: boundedInt(raw?.xp, 0, Number.MAX_SAFE_INTEGER),
     wallet: Number.isFinite(raw?.wallet) && raw.wallet > 0 ? raw.wallet : 0,
@@ -329,6 +368,7 @@ function hasTitle(id) {
   if (id === 'tCollector') return ACHIEVEMENTS.every(a => save.achievements[a.id]);
   if (id === 'tLightning') return (save.medals?.goldWeeks ?? 0) >= GOLD_WEEKS_FOR_TITLE;
   if (id === 'tEveryDay') return (save.dailyPaid?.best ?? 0) >= 7;
+  if (id === 'tNoHints') return (save.noHints ?? 0) >= NO_HINT_DAYS_FOR_TITLE;
   const w = save.wardrobe;
   if (id === 'tDesigner') return STALL_IDS.some(st => {
     const m = w.stalls[st];
@@ -421,6 +461,7 @@ function home({ focus = true } = {}) {
   renderToday();
   renderAccountTile();
   adoptWhenSafe(); // (newer progress from another phone goes in here, never mid-shift)
+  offerLightHints();
   $('homeStall').innerHTML = stall(save.decor) +
     `<div class="home-portraits">${Art.person('auntie', 'happy', myLook())}${Art.cat('cheer', catWear())}${Art.dish('cup', ['kopi', 'milk'], { face: true })}${Art.person('uncle', 'happy')}</div>`;
   renderStory();
@@ -1139,6 +1180,13 @@ function teamAwards() {
  * nobody wants). A step that has to wait (its stove is full and cooking) passes to the next job. Last, a plate that
  * can't be finished today, or burnt food: the bin. Only in the dish's own row, where several rows share a container. */
 function renderNext() {
+  $('shift').classList.toggle('hints-light', run.hints === 'light');
+  $('shift').classList.toggle('hints-off', run.hints === 'off');
+  if (run.hints && run.hints !== 'full') { // (Light or Off: nothing glows, no gold step, no customer lit for you)
+    run.nextKeys = new Set();
+    for (const old of $('shift').querySelectorAll('#kitchen .next, .prep-bin.next, .step.lead')) old.classList.remove('next', 'lead');
+    return;
+  }
   const next = new Set();
   let serveSeat = -1, dishNow = null, binSpot = -1;
   const links = run.links ?? { toSeat: new Map(), toPlate: new Map() };
@@ -1353,7 +1401,7 @@ function startShift() {
     }
   }
   run = {
-    ...config, actions: [], frame: 0, last: null, acc: 0, selected: -1,
+    ...config, actions: [], frame: 0, last: null, acc: 0, selected: -1, hints: hintsPref(),
     // 🧭 a stall's first day is guided, step by step, until its day 1 is cleared (the Kopitiam's: until the first kopi)
     guided: config.mode === 'day' && config.day === 1 && !config.coop && Boolean(E.stallOf(config.spec.stall)) &&
       (config.spec.stall === 'kopitiam' ? !save.guided : !((progOf(config.spec.stall).best[1] ?? 0) > 0)),
@@ -2279,6 +2327,17 @@ function modePay(time) {
   const rows = [];
   const pay = amount => { save.wallet = (cents(save.wallet) + cents(amount)) / 100; };
   const titlesBefore = Object.keys(W.TITLES).filter(hasTitle);
+  const hintRow = amount => {
+    const extra = hintBonus(amount, run.hints);
+    if (extra > 0) {
+      pay(extra);
+      rows.push([`🧭 ${run.hints === 'off' ? 'No hints' : 'Light hints'} bonus`, '+' + money(extra)]);
+    }
+  };
+  if (run.mode === 'day') {
+    hintRow(shift.coins);
+    if (run.hints === 'off' && E.starsFor(shift.coins, shift.goal) === 3) save.noHints = Math.min(100000, (save.noHints ?? 0) + 1);
+  }
   if (run.mode === 'daily' && run.key === E.dayKey() && shift.served > 0) {
     const got = dailyPay(save.dailyPaid, run.key, shift.coins);
     if (!got) rows.push(['👛 Daily pay', 'Paid on your first run today']);
@@ -2286,6 +2345,7 @@ function modePay(time) {
       save.dailyPaid = got.state;
       pay(got.pay + got.bonus);
       rows.push(['👛 Today’s Daily pay', '+' + money(got.pay)]);
+      hintRow(got.pay);
       rows.push([`🔥 ${got.streak} day${got.streak > 1 ? 's' : ''} in a row`, got.bonus ? '+' + money(got.bonus) : nextStreakText(got.streak)]);
     }
   }
@@ -2389,7 +2449,8 @@ function finishCoop() {
   }
   const stars = E.starsFor(shift.coins, shift.goal);
   const share = teamPay(shift.coins, shift.players); // (a solo shift's pay, plus the teamwork bonus)
-  save.wallet = (cents(save.wallet) + cents(share)) / 100;
+  const hinted = hintBonus(share, run.hints); // (🧭 each cook's own hints, on their own share)
+  save.wallet = (cents(save.wallet) + cents(share) + cents(hinted)) / 100;
   const prog = progOf(shift.stall);
   const before = prog.best[run.day] ?? 0;
   const opened = clearDay(prog, run.day, stars); // (and everyone gets the day cleared on their own list, at that stall)
@@ -2412,6 +2473,7 @@ function finishCoop() {
   if (shift.early) rows.push(['Closed early', `${shift.early} s early · +${money(shift.earlyBonus)}`]);
   if (shift.bestCombo > 1) rows.push(['Best combo', shift.bestCombo]);
   rows.push(['Your share', `${money(share)}` + (shift.players >= 2 ? ` (incl. +${Math.round(teamBonus(shift.players) * 100)}% teamwork bonus)` : '')]);
+  if (hinted > 0) rows.push([`🧭 ${run.hints === 'off' ? 'No hints' : 'Light hints'} bonus`, '+' + money(hinted)]);
   rows.push([`Your days (${E.STALLS[shift.stall ?? 'kopitiam'].name})`, stars
     ? `Day ${run.day} ${starsText(prog.best[run.day])}${stars > before ? ' saved' : ''}` + (opened ? ` · Day ${opened} open` : '')
     : `Day ${run.day} not cleared yet`]);
@@ -3532,7 +3594,7 @@ function finish() {
   };
   result = {
     mode: run.mode, title: run.title, day: run.day, key: run.key, spec: run.spec, actions: run.actions,
-    ticketPromise: run.ticket, challenge: run.challenge, value, newBest, summary, stall: shift.stall ?? null,
+    ticketPromise: run.ticket, challenge: run.challenge, value, newBest, summary, stall: shift.stall ?? null, hints: run.hints,
   };
   save.totals.served += shift.served;
   save.totals.shifts++;
@@ -3745,7 +3807,7 @@ async function saveScore(event) {
   $('saveNote').textContent = 'Saving…';
   try {
     const response = await submitScore({
-      ...done.ranked, name, actions: done.actions, value: done.value,
+      ...done.ranked, name, actions: done.actions, value: done.value, assist: done.hints === 'full',
     });
     save.nickname = name;
     persist();
@@ -4102,7 +4164,8 @@ async function boards(mode = boardMode) {
     for (const entry of board.entries) {
       const node = document.createElement('li');
       const name = document.createElement('span');
-      name.textContent = entry.name;
+      name.textContent = entry.name + (entry.assist ? ' 🧭' : '');
+      if (entry.assist) name.title = 'Played with Full hints';
       const score = document.createElement('b');
       score.textContent = scoreText(mode, entry.value);
       node.append(name, score);
@@ -4220,6 +4283,10 @@ function showBuzz() {
   for (const b of document.querySelectorAll('[data-buzz]')) b.setAttribute('aria-pressed', String((b.dataset.buzz === 'on') === F.isBuzzOn()));
 }
 for (const b of document.querySelectorAll('[data-buzz]')) b.addEventListener('click', () => { F.setBuzz(b.dataset.buzz === 'on'); showBuzz(); });
+for (const b of document.querySelectorAll('[data-hints]')) b.addEventListener('click', () => setHints(b.dataset.hints));
+showHints();
+$('hintTryLight').addEventListener('click', () => { closeDialog('hintOffer'); setHints('light'); banner('🧭 Light hints on: +10% shift pay. Change it any time on the Me page.'); });
+$('hintKeepFull').addEventListener('click', () => closeDialog('hintOffer'));
 function showMusicPick() {
   for (const b of document.querySelectorAll('[data-music]')) b.setAttribute('aria-pressed', String((b.dataset.music === 'stall') === musicByStall));
 }

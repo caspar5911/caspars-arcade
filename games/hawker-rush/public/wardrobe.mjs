@@ -115,6 +115,7 @@ export const TITLES = {
   tCollector: { name: 'Collector', earn: 'Every achievement' },
   tLightning: { name: 'Lightning Hands', earn: 'A gold medal in the Speed Run in 4 different weeks' },
   tEveryDay: { name: 'Every Day Hawker', earn: 'A Daily Rush 7 days in a row' },
+  tNoHints: { name: 'No Hints Needed', earn: '3 stars on 5 story days with hints Off' },
   tDesigner: { name: 'Interior Designer', earn: 'Every makeover (awnings, signboards, decorations) at one stall' },
   tFashion: { name: 'Fashionista', earn: 'Every hat, apron and extra' },
   tCatLover: { name: 'Cat Lover', earn: 'Every cat outfit' },
