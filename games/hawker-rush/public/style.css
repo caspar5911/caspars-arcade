@@ -1589,3 +1589,49 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 #shift.hints-off .order-recipe .step.next { box-shadow: none; }
 #shift.hints-off .prep-for:not(.dead) { display: none; }
 .hints-pick button { flex: 1 1 0; min-width: 0; }
+
+
+/* ================================================ the look: one light from above, the same soft shadows, real materials
+   (one block, last, so it wins; only box-shadow and gradients, painted once: nothing here changes frame to frame) */
+:root { --lift: 0 1px 0 #ffffff59 inset, 0 -2px 0 #00000026 inset, 0 3px 6px #0000002e; --press: 0 1px 0 #ffffff40 inset, 0 1px 2px #0003; }
+/* the top bar: a glossy dark pill */
+#shift .topline { border-radius: 14px; background: linear-gradient(#3b2d25f2, #221812f2); box-shadow: 0 1px 0 #ffffff2e inset, 0 3px 8px #0003; }
+/* the counter: planks under a warm light, a lit front edge, a shadow under it */
+#shift .counter {
+  background:
+    linear-gradient(#ffffff2b, #ffffff00 7px),
+    repeating-linear-gradient(90deg, #0000 0 calc(33.3% - 1px), #00000022 calc(33.3% - 1px) 33.3%),
+    repeating-linear-gradient(2deg, var(--wood-1) 0 5px, var(--wood-2) 5px 8px);
+  box-shadow: 0 -1px 0 #ffffff40 inset, 0 -6px 0 var(--wood-edge) inset, 0 5px 10px #00000033;
+}
+/* a spot on the counter: a shallow, sunken tray; a dish sits on its own shadow */
+#shift .prep { background: linear-gradient(#0000001f, #00000008); box-shadow: 0 2px 4px #00000040 inset, 0 1px 0 #ffffff26; }
+#shift .prep.occupied { background: radial-gradient(ellipse 42% 16% at 50% 72%, #0000003d, #0000 70%), linear-gradient(#ffffff14, #00000010); }
+/* the stoves: brushed steel, a lip of light along the top, the fire's glow from below */
+#shift .stove .station {
+  border-color: #8a9199;
+  background:
+    radial-gradient(ellipse 70% 40% at 50% 100%, #ff7a2a33, #0000 70%),
+    repeating-linear-gradient(90deg, #ffffff06 0 2px, #0000 2px 5px),
+    linear-gradient(#5d646c, #3a3f45 55%, #2c3035);
+  box-shadow: 0 2px 0 #ffffff33 inset, 0 -3px 0 #00000059 inset, 0 3px 0 #1d1f22, 0 5px 10px #0000003d;
+}
+#shift .stove .station.cooking, #shift .stove .station.has-ready { background:
+    radial-gradient(ellipse 75% 45% at 50% 100%, #ff7a2a66, #0000 72%),
+    repeating-linear-gradient(90deg, #ffffff06 0 2px, #0000 2px 5px),
+    linear-gradient(#5d646c, #3a3f45 55%, #2c3035); }
+/* the ingredient trays: a deep shelf; each ingredient a glazed tile that presses down */
+#shift .line { box-shadow: 0 2px 6px #00000040 inset, 0 1px 0 #ffffff1f; }
+#shift .line .stock {
+  color: #4a3426;
+  border-color: #e7d7c1;
+  background: linear-gradient(#fffdf8, #f3e8d8 70%, #eadbc5);
+  box-shadow: var(--lift);
+  transition: transform .08s, box-shadow .08s;
+}
+#shift .line .stock:active, #shift .line .stock.key-press { transform: translateY(2px) scale(.97); box-shadow: var(--press); }
+#shift .line .stock span { background: #ffffffc8; color: #4a3426; }
+/* (a dish's cup, plate or bowl: its own warm clay colour, so where a dish starts stands out from what goes in it) */
+#shift .line .stock.base-stock { border-color: #b0773f; background: linear-gradient(#f6cf9c, #e2aa6c 70%, #d29457); box-shadow: var(--lift); }
+/* the customers' bubbles: a card that floats a little */
+

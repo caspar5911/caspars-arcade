@@ -1456,18 +1456,71 @@ export function props(upgrades = {}) {
 
 /** Behind the customers: the hawker centre (other stalls, hanging lamps, a ceiling fan, a crowd that grows in a rush).
  * `w` widens it for the sideways screen (more stalls, more lamps, a bigger crowd). */
-export function backdrop(w = 400) {
-  const colours = [['#ffe3a3', '#ff9f43'], ['#c8f0d8', '#3fb37f'], ['#d8e4ff', '#5a7ee0'], ['#ffd6e4', '#e0567e']];
-  const stalls = Array.from({ length: Math.ceil(w / 140) }, (_, k) => [k * 140, ...colours[k % colours.length]]).map(([x, wall, sign], k) =>
-    `<g><rect x="${x + 6}" y="40" width="128" height="120" rx="8" fill="${wall}" opacity=".75"/>` +
-    `<rect x="${x + 22}" y="48" width="96" height="22" rx="7" fill="${sign}"/>` +
-    `<g fill="#fff" opacity=".9">${[0, 1, 2].map(j => `<circle cx="${x + 44 + j * 26}" cy="59" r="5"/>`).join('')}</g>` +
-    `<rect x="${x + 16}" y="80" width="108" height="10" rx="4" fill="#ffffffaa"/>` +
-    `<g class="steam" stroke="#ffffffcc" stroke-width="2.4" fill="none" stroke-linecap="round" style="animation-delay:-${k * .5}s"><path d="M${x + 50} 104 q-4 -6 0 -12"/><path d="M${x + 90} 104 q-4 -6 0 -12"/></g></g>`).join('');
-  const lamps = Array.from({ length: Math.round(w / 130) }, (_, k) => 70 + k * 130).map((x, k) => `<g class="sway" style="transform-origin:${x}px 0px;animation-delay:-${k * .8}s"><line x1="${x}" y1="0" x2="${x}" y2="26" stroke="#7a5a40" stroke-width="1.5"/><path d="M${x - 14} 36 Q${x} 18 ${x + 14} 36 Z" fill="#ffcf6b"/><ellipse cx="${x}" cy="38" rx="16" ry="5" fill="#fff3b8" opacity=".55"/></g>`).join('');
-  const fan = `<g transform="translate(${w / 2} 16)">` + '<g class="spin">' + [0, 120, 240].map(a => `<ellipse cx="0" cy="-15" rx="5" ry="15" fill="#e8d8c0" stroke="#bba58a" transform="rotate(${a})"/>`).join('') + '</g><circle r="5" fill="#bba58a"/></g>';
+/** 🏙️ The hawker centre behind your stall: the ceiling (beam, tube lights, fans), a row of other stalls (shutters,
+ * signboards, lit menu boards, steaming pots on steel counters, tiled fronts), pillars, marble tables with green
+ * stools, the passing crowd, and a soft haze so the customers in front stand out. 240 high, drawn once a size. */
+export function backdrop(w = 400, h = 240) {
+  const H = Math.max(240, Math.round(h)), dy = H - 240; // (a taller scene: more wall between the ceiling and the stalls)
+  const signs = ['#e2463b', '#2f8f5b', '#2f6fbf', '#e08a1e', '#8a4fc0', '#c23b6e'];
+  const glyphs = [
+    x => `<path d="M${x - 9} 63 h18 q-2 9 -9 9 q-7 0 -9 -9 Z" fill="#fff"/><path d="M${x - 5} 59 q2 -4 0 -6 M${x + 1} 59 q2 -4 0 -6" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round"/>`, // (a bowl, steaming)
+    x => `<rect x="${x - 6}" y="56" width="12" height="15" rx="2" fill="#fff"/><path d="M${x + 6} 59 q5 0 5 4 q0 4 -5 4" stroke="#fff" stroke-width="2" fill="none"/>`, // (a cup)
+    x => `<circle cx="${x}" cy="64" r="8" fill="#fff"/><circle cx="${x}" cy="64" r="4.2" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".5"/>`, // (a plate)
+    x => `<path d="M${x - 8} 70 l3 -14 h10 l3 14 Z" fill="#fff"/><path d="M${x - 2} 56 v-4 M${x + 2} 56 v-5" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>`, // (a skewer cup)
+  ];
+  const n = Math.max(3, Math.round(w / 128));
+  const step = w / n;
+  let stalls = '', pillars = '';
+  for (let k = 0; k < n; k++) {
+    const x = k * step + 7, sw = step - 14, cx = x + sw / 2, sign = signs[k % signs.length];
+    stalls += `<g>` +
+      // (the roller shutter, rolled up; the signboard with its picture and its name, as bars)
+      `<rect x="${x}" y="36" width="${sw}" height="13" fill="#c9ced3"/><path d="M${x} 40 h${sw} M${x} 44 h${sw}" stroke="#a9afb5" stroke-width="1"/>` +
+      `<rect x="${x + 2}" y="49" width="${sw - 4}" height="29" rx="4" fill="${sign}" style="color:${sign}"/><rect x="${x + 2}" y="49" width="${sw - 4}" height="6" rx="3" fill="#ffffff33"/>` +
+      glyphs[k % glyphs.length](x + 20) +
+      `<rect x="${x + 34}" y="57" width="${Math.max(10, sw - 46)}" height="5" rx="2.5" fill="#fff" opacity=".92"/><rect x="${x + 34}" y="66" width="${Math.max(8, (sw - 46) * .62)}" height="4" rx="2" fill="#fff" opacity=".7"/>` +
+      // (inside: the warm-lit stall, its menu board)
+      `<rect x="${x + 2}" y="78" width="${sw - 4}" height="62" fill="url(#bdInside)"/>` +
+      `<rect x="${cx - 26}" y="84" width="52" height="27" rx="3" fill="#2d2a26"/>` +
+      [0, 1, 2].map(r => `<circle cx="${cx - 17}" cy="${90 + r * 8}" r="2.6" fill="${['#ffb347', '#ff7a6b', '#8fd18a'][(r + k) % 3]}"/><rect x="${cx - 11}" y="${88.6 + r * 8}" width="${22 - ((r + k) % 2) * 6}" height="2.8" rx="1.4" fill="#f4eee4" opacity=".85"/><rect x="${cx + 14}" y="${88.6 + r * 8}" width="7" height="2.8" rx="1.4" fill="#ffd36b"/>`).join('') +
+      // (the steel counter, a pot steaming on it, a stack of bowls; the tiled front)
+      `<rect x="${x + 6}" y="122" width="18" height="16" rx="3" fill="#8a9097"/><ellipse cx="${x + 15}" cy="122" rx="10" ry="3" fill="#b5bbc2"/>` +
+      `<g class="steam" stroke="#ffffffcc" stroke-width="2" fill="none" stroke-linecap="round" style="animation-delay:-${k * .55}s"><path d="M${x + 11} 116 q-3 -5 0 -10"/><path d="M${x + 19} 116 q-3 -5 0 -10"/></g>` +
+      `<path d="M${x + sw - 26} 136 h16 l-2 -5 h-12 Z M${x + sw - 25} 130 h14 l-2 -4 h-10 Z" fill="#f4f1ea" stroke="#d8d2c6" stroke-width=".8"/>` +
+      `<rect x="${x}" y="138" width="${sw}" height="6" rx="1.5" fill="#dfe3e7"/><rect x="${x}" y="138" width="${sw}" height="1.6" fill="#ffffff"/>` +
+      `<rect x="${x}" y="144" width="${sw}" height="26" fill="url(#bdTiles)"/>` +
+      `</g>`;
+    pillars += `<rect x="${k * step - 5}" y="14" width="10" height="${H - 14}" fill="#ece4d8"/><rect x="${k * step + 2}" y="14" width="3" height="${H - 14}" fill="#d6ccbd"/>`;
+  }
+  pillars += `<rect x="${w - 5}" y="14" width="10" height="${H - 14}" fill="#ece4d8"/>`;
+  // (the ceiling: a beam, tube lights with their glow, two fans)
+  const tubes = Array.from({ length: Math.max(2, Math.round(w / 150)) }, (_, k) => (k + .5) * w / Math.max(2, Math.round(w / 150))).map(x =>
+    `<ellipse cx="${x}" cy="20" rx="46" ry="12" fill="#fffbe0" opacity=".55"/><rect x="${x - 30}" y="15" width="60" height="5" rx="2.5" fill="#fffef6" stroke="#e6e0cc" stroke-width=".8"/>`).join('');
+  const fan = x => `<g transform="translate(${x} 22)"><line x1="0" y1="-10" x2="0" y2="-2" stroke="#9c8a74" stroke-width="2"/><g class="spin">` +
+    [0, 120, 240].map(a => `<ellipse cx="0" cy="-12" rx="4.5" ry="13" fill="#efe6d6" stroke="#bfae96" stroke-width=".8" transform="rotate(${a})"/>`).join('') + '</g><circle r="4" fill="#bfae96"/></g>';
+  const ceiling = `<rect x="0" y="0" width="${w}" height="14" fill="#cdbda6"/><rect x="0" y="12" width="${w}" height="3" fill="#b5a48b"/>` + tubes + fan(w * .3) + fan(w * .72);
+  // (marble tables, green stools; on one, a packet of tissues: chope!)
+  const tables = Array.from({ length: Math.max(2, Math.round(w / 135)) }, (_, k) => (k + .5) * w / Math.max(2, Math.round(w / 135)) + (k % 2 ? 14 : -10)).map((x, k) =>
+    `<g><ellipse cx="${x - 30}" cy="222" rx="9" ry="4" fill="#2f9a62"/><rect x="${x - 32}" y="222" width="4" height="14" fill="#257c4f"/>` +
+    `<ellipse cx="${x + 30}" cy="222" rx="9" ry="4" fill="#2f9a62"/><rect x="${x + 28}" y="222" width="4" height="14" fill="#257c4f"/>` +
+    `<rect x="${x - 3}" y="206" width="6" height="30" fill="#8f969d"/><ellipse cx="${x}" cy="236" rx="13" ry="3" fill="#7c838a"/>` +
+    `<ellipse cx="${x}" cy="205" rx="27" ry="8" fill="#f3f0ea"/><ellipse cx="${x}" cy="203.5" rx="27" ry="6.5" fill="#fbfaf7"/><path d="M${x - 16} 203 q8 3 18 -1" stroke="#ddd6ca" stroke-width=".8" fill="none"/>` +
+    (k === 1 ? `<rect x="${x + 6}" y="199" width="11" height="6" rx="1.5" fill="#fff" stroke="#9fd3f0" stroke-width="1"/><rect x="${x + 9}" y="201" width="5" height="1.6" fill="#7fc2ea"/>` : '') +
+    (k === 0 ? `<ellipse cx="${x - 9}" cy="201" rx="6" ry="2.2" fill="#d98a3a"/><ellipse cx="${x - 9}" cy="200" rx="5" ry="1.6" fill="#8a4a1a"/>` : '') + `</g>`).join('');
   const tints = ['#ffb3c6', '#b8e0ff', '#ffe0a3', '#c6f0c0', '#e0c8ff', '#ffd0b0'];
   const crowd = Array.from({ length: Math.round(w / 65) }, (_, k) => [30 + k * 65, tints[k % tints.length]]).map(([x, c], k) =>
-    `<g class="walker ${k % 2 ? 'rush-only' : ''}" style="animation-delay:-${k * 1.7}s"><circle cx="${x}" cy="128" r="11" fill="${c}"/><path d="M${x - 14} 160 Q${x - 14} 140 ${x} 139 Q${x + 14} 140 ${x + 14} 160 Z" fill="${c}"/></g>`).join('');
-  return svg(w, 160, stalls + crowd + fan + lamps, 'backdrop-art').replace('<svg ', '<svg preserveAspectRatio="xMidYMax meet" ');
+    `<g class="walker ${k % 2 ? 'rush-only' : ''}" style="animation-delay:-${k * 1.7}s"><circle cx="${x}" cy="188" r="11" fill="${c}"/><path d="M${x - 14} 222 Q${x - 14} 200 ${x} 199 Q${x + 14} 200 ${x + 14} 222 Z" fill="${c}"/></g>`).join('');
+  const defs = `<defs>` +
+    `<linearGradient id="bdInside" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d2"/><stop offset=".55" stop-color="#ffe6b8"/><stop offset="1" stop-color="#f3cf95"/></linearGradient>` +
+    `<pattern id="bdTiles" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#7fc9a9"/><rect width="3.6" height="3.6" fill="#a6dcc4"/><rect x="4" y="4" width="3.6" height="3.6" fill="#a6dcc4"/></pattern>` +
+    `<linearGradient id="bdHaze" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--wall-1, #f7e6c2)" stop-opacity=".35"/><stop offset=".5" stop-color="var(--wall-1, #f7e6c2)" stop-opacity=".25"/><stop offset="1" stop-color="var(--wall-1, #f7e6c2)" stop-opacity=".5"/></linearGradient>` +
+    `</defs>`;
+  const wall = `<rect x="0" y="14" width="${w}" height="${H - 14}" fill="var(--wall-2, #edcf98)"/><rect x="0" y="${dy + 170}" width="${w}" height="70" fill="url(#bdTiles)" opacity=".55"/>`;
+  // (up the wall, in a tall scene: banners strung between the pillars)
+  const banners = dy > 60 ? Array.from({ length: n }, (_, k) => k * step + step / 2).map((x, k) =>
+    `<path d="M${x - step / 2 + 6} ${dy * .45} q${step / 2 - 6} 16 ${step - 12} 0" stroke="#a88f70" stroke-width="1" fill="none"/>` +
+    Array.from({ length: 5 }, (_, j) => { const t = (j + .5) / 5, bx = x - step / 2 + 6 + t * (step - 12), by = dy * .45 + 16 * 4 * t * (1 - t) * .5;
+      return `<path d="M${bx - 5} ${by} h10 l-5 9 Z" fill="${signs[(k + j) % signs.length]}" opacity=".85"/>`; }).join('')).join('') : '';
+  return svg(w, H, defs + wall + banners + pillars + `<g transform="translate(0 ${dy})">${stalls}${crowd}${tables}</g>` + ceiling + `<rect x="0" y="0" width="${w}" height="${H}" fill="url(#bdHaze)"/>`, 'backdrop-art')
+    .replace('<svg ', '<svg preserveAspectRatio="xMidYMax meet" ');
 }
