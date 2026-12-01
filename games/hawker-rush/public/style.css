@@ -1673,3 +1673,14 @@ kbd { display: inline-block; min-width: 1.3em; padding: 0 4px; border-radius: 5p
 #shopWallet { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 3px 11px 3px 8px; border-radius: 999px; vertical-align: middle;
   background: linear-gradient(#ffe39a, #f5c451); color: #5a3a10; font-size: .95rem; font-weight: 900; letter-spacing: .01em; box-shadow: 0 1px 0 #fff8 inset, 0 2px 4px #0002; }
 #shopWallet::before { content: '💰'; font-size: .9em; }
+
+/* ✅ ready to serve: a finished dish, and the customer it's for, must be seen at a glance (a thin pale border wasn't):
+   a thick, saturated green ring that breathes (opacity and size only: cheap), and a green glow under the dish */
+@keyframes ready-ring { from { opacity: .55; transform: scale(1); } to { opacity: 1; transform: scale(1.035); } }
+#shift .prep.ready { border: 3px solid #1fa954; background: radial-gradient(ellipse 60% 45% at 50% 60%, #49d17a66, #0000 75%), linear-gradient(#2fbf6a33, #1fa95422); }
+#shift .prep.ready::after, #shift .seat.eligible .orders::before {
+  content: ''; position: absolute; inset: -5px; border: 3px solid #1fa954; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 2px #ffffffb0, 0 0 12px #1fa954aa; animation: ready-ring .7s ease-in-out infinite alternate; }
+#shift .seat.eligible .orders { position: relative; box-shadow: 0 0 0 3px #1fa954, 0 3px 6px #0003; }
+#shift .seat.eligible .orders::before { border-radius: 16px; }
+@media (prefers-reduced-motion: reduce) { #shift .prep.ready::after, #shift .seat.eligible .orders::before { animation: none; opacity: 1; } }
