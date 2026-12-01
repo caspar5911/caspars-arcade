@@ -145,6 +145,8 @@ export const sfx = {
     else if (kind === 'whirr') { tone('sawtooth', 110, 150, .5, .05); hiss('bandpass', 900, 1400, .5, .08); }
     else if (kind === 'scoop') { hiss('bandpass', 900, 500, .25, .18); tone('sine', 300, 180, .12, .07, .08); }
   },
+  // (the stall cat, tapped: a little mew, up then down)
+  meow() { buzz(10); if (ready()) { tone('sine', 640, 1050, .11, .07); tone('sine', 1050, 560, .24, .07, .1); tone('triangle', 1300, 820, .2, .025, .1); } },
   ready() { if (ready()) { tone('sine', 1320, 1320, .12, .12); tone('sine', 1760, 1760, .1, .08, .07); } },
   serve() { buzz(22); if (ready()) { hiss('bandpass', 1400, 500, .15, .25); tone('triangle', 660, 880, .08, .1); } },
   paid(combo = 1) {
