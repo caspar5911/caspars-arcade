@@ -123,3 +123,63 @@ canvas { display: block; width: 100%; height: 85px; }
 #result-icon { font-size: 2.5rem; margin: 0 0 6px; }
 #summary { line-height: 1.5; }
 #share-status { display: block; margin-top: 8px; font-size: .85rem; }
+
+#mode, #share-text {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid #57737a;
+  border-radius: 8px;
+  background: #192e39;
+  color: inherit;
+  font: inherit;
+}
+#mode:focus-visible, #share-text:focus-visible, summary:focus-visible {
+  outline: 3px solid #9edeca;
+  outline-offset: 2px;
+}
+#mode-brief, #menu-record { font-size: .9rem; line-height: 1.4; }
+#menu-record, #best, #tile-target, #stage { color: var(--muted); }
+#tile-target { display: block; margin: 0 3px 6px; }
+#best, #medals { font-size: .9rem; line-height: 1.4; }
+#results button { margin: 0 2px 5px 0; }
+#share-fallback { display: block; margin-top: 8px; }
+#tool { display: inline; font-size: inherit; }
+#room {
+  position: relative;
+  width: 76px;
+  max-width: 100%;
+  height: 35px;
+  overflow: hidden;
+  border: 2px solid #caa683;
+  border-radius: 3px;
+  background: linear-gradient(#696560 72%, #8d7369 72%);
+}
+#room i { position: absolute; display: none; }
+#room i:nth-child(1) { inset: 0; background: repeating-linear-gradient(0deg, #a36954 0 5px, #5d4845 5px 6px); }
+#room i:nth-child(2) { width: 57%; height: 45%; top: 13%; left: 12%; border: 2px solid #efd168; border-right: 0; border-bottom: 0; }
+#room i:nth-child(3) { inset: 0 0 28%; background: #efd4a9; }
+#room i:nth-child(4) { inset: 72% 0 0; background: repeating-linear-gradient(105deg, #916b54 0 7px, #4f4140 7px 8px); }
+#room i:nth-child(5) { width: 34%; height: 52%; top: 9%; right: 10%; border: 3px solid #faf0d4; background: linear-gradient(90deg, #8ecabf 44%, #faf0d4 44% 56%, #8ecabf 56%); }
+#room i:nth-child(6) { width: 36%; height: 27%; left: 10%; bottom: 16%; border-radius: 5px 5px 2px 2px; background: #328171; box-shadow: 0 2px #244944; }
+#room[data-milestone="1"] i:nth-child(1),
+#room[data-milestone="2"] i:nth-child(-n+2),
+#room[data-milestone="3"] i:nth-child(3),
+#room[data-milestone="4"] i:nth-child(n+3):nth-child(-n+4),
+#room[data-milestone="5"] i:nth-child(n+3):nth-child(-n+5),
+#room[data-milestone="6"] i:nth-child(n+3) { display: block; }
+#dust {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 28% 60%, #fae2ba 0 3px, transparent 4px),
+    radial-gradient(circle at 49% 40%, #f6cc95 0 4px, transparent 5px),
+    radial-gradient(circle at 66% 55%, #fae2ba 0 2px, transparent 3px);
+}
+@media (max-width: 380px) {
+  .flat { min-width: 0; }
+  .flat small { font-size: .61rem; }
+  .windows { gap: 5px; }
+}
