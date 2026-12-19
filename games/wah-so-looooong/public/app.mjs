@@ -1,9 +1,14 @@
 import {
-  CAPTURE_TICKS, FPS, HEIGHT, PHOTO_COUNT, PREVIEW_TICKS, REEL_WIDTH, ROUNDS,
-  ROUND_TICKS, STRIP, WIDTH, captureTick, createPhoto, sceneAt, scorePhoto,
+  CAPTURE_TICKS, FPS, HEIGHT, PHOTO_COUNT, PREVIEW_TICKS, REEL_WIDTH,
+  ROUND_TICKS, STRIP, WIDTH, bodySpan, captureTick, createPhoto, sceneAt, scorePhoto,
 } from './engine.mjs';
 import { drawScene } from './scene.mjs';
 import { createCameraClock, createShutterInput, pointerPosition, THUMB_WIDTH } from './camera.mjs';
+
+import {
+  GALLERY_LIMIT, bestPhotoIndex, dailyRiver, linkedRiver, loadGallery, loadProgress, metres,
+  photoCaption, recordRun, saveGallery, saveProgress, shareLine, todayInSingapore,
+} from './progress.mjs';
 
 const $ = id => document.getElementById(id);
 const live = $('live').getContext('2d');
@@ -14,15 +19,11 @@ const drag = $('drag');
 const clock = createCameraClock();
 const input = createShutterInput();
 drag.style.setProperty('--thumb-width', THUMB_WIDTH + 'px');
-const storageKey = 'wah-so-looooong';
-let settings = {};
-try {
-  settings = JSON.parse(localStorage.getItem(storageKey)) || {};
-} catch { /* Playing works without storage. */ }
-let best = Number.isSafeInteger(settings.bestV2) && settings.bestV2 > 0 ? settings.bestV2 : 0;
-let sound = settings.sound === true;
-let reduced = typeof settings.reduced === 'boolean' ? settings.reduced : matchMedia('(prefers-reduced-motion: reduce)').matches;
-let seen = settings.seen === true;
+let storage;
+try { storage = window.localStorage; } catch { /* Browser settings can block storage. */ }
+const progress = loadProgress(storage, matchMedia('(prefers-reduced-motion: reduce)').matches);
+let gallery = loadGallery(storage);
+const sharedRiver = linkedRiver(document.baseURI);
 let audio;
 let run;
 let pointer = null;
@@ -35,14 +36,8 @@ function newCanvas(width, height) {
   return result;
 }
 
-function save() {
-  try {
-    localStorage.setItem(storageKey, JSON.stringify({ seen, best: settings.best, bestV2: best, sound, reduced }));
-  } catch { /* Storage is optional. */ }
-}
-
 function blip(frequency, length = 0.11) {
-  if (!sound || !audio || audio.state !== 'running') return;
+  if (!progress.sound || !audio || audio.state !== 'running') return;
   const oscillator = audio.createOscillator();
   const volume = audio.createGain();
   const time = audio.currentTime;
@@ -56,7 +51,7 @@ function blip(frequency, length = 0.11) {
 }
 
 function wakeAudio() {
-  if (!sound || !window.AudioContext) return;
+  if (!progress.sound || !window.AudioContext) return;
   try {
     audio ??= new AudioContext();
     audio.resume().catch(() => {});
@@ -64,38 +59,36 @@ function wakeAudio() {
 }
 
 function updateSettings() {
-  $('sound').setAttribute('aria-pressed', sound);
-  $('sound').textContent = sound ? 'Sound on' : 'Sound off';
-  $('motion').setAttribute('aria-pressed', reduced);
-  document.documentElement.classList.toggle('reduced', reduced);
+  $('sound').setAttribute('aria-pressed', progress.sound);
+  $('sound').textContent = progress.sound ? 'Sound on' : 'Sound off';
+  $('motion').setAttribute('aria-pressed', progress.reduced);
+  document.documentElement.classList.toggle('reduced', progress.reduced);
 }
 
 function show(section) {
   for (const name of ['menu', 'play', 'results']) $(name).hidden = name !== section;
 }
 
-function metres(tenths) {
-  return (tenths / 10).toFixed(1) + ' m';
-}
-
 function updateBest() {
-  $('best').textContent = best > 0 ? 'Personal best · ' + metres(best) : '';
+  const records = [];
+  if (progress.best) records.push('Best outing ' + metres(progress.best));
+  if (progress.longest) records.push('Longest otter ' + metres(progress.longest));
+  const today = progress.daily[todayInSingapore()];
+  if (today !== undefined) records.push('Today’s best ' + metres(today));
+  $('best').textContent = records.join(' · ');
 }
 
-function dateSeed(date) {
-  return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
-}
-
-function start(mode) {
-  const date = new Date();
-  const seed = mode === 'daily' ? dateSeed(date) : Math.floor(Math.random() * 0x100000000);
-  run = { seed, mode, date, photos: [], round: 0, paused: false };
-  seen = true;
+function start(mode, river = dailyRiver(todayInSingapore())) {
+  const seed = mode === 'daily' ? river.seed : Math.floor(Math.random() * 0x100000000);
+  run = { seed, mode, date: river.date, schedule: mode === 'daily' ? river.schedule : undefined,
+    photos: [], round: 0, paused: false };
+  progress.seen = true;
   wakeAudio();
-  save();
+  saveProgress(storage, progress);
   showHelp(false);
   show('play');
   beginRound();
+  $('round-name').focus({ preventScroll: true });
   startClock();
 }
 
@@ -114,18 +107,19 @@ function setCue(text) {
 
 function beginRound() {
   Object.assign(run, {
-    config: createPhoto(run.seed, run.round), phase: 'preview', tick: 0,
-    shutter: 0, columns: [], cue: roundHint(),
+    config: createPhoto(run.seed, run.round, run.schedule), phase: 'preview', tick: 0,
+    shutter: 0, columns: [], spans: [], cue: roundHint(),
   });
   clearInput();
   drag.value = 0;
   drag.disabled = true;
   $('play').classList.remove('developed', 'tracking', 'opening');
-  $('round-number').textContent = 'Photo ' + (run.round + 1) + ' / ' + PHOTO_COUNT;
-  $('round-name').textContent = ROUNDS[run.round];
+  $('round-number').textContent = 'Photo ' + (run.round + 1) + ' / ' + PHOTO_COUNT + ' · ' + run.config.location;
+  $('round-name').textContent = run.config.name;
   $('caption').textContent = 'Drag on the strip below the river when the shutter opens.';
   $('film-note').textContent = 'Ready';
   $('tape').hidden = true;
+  $('photo-hint').textContent = '';
   $('skip').hidden = true;
   $('guide').hidden = true;
   setCue(run.cue);
@@ -155,18 +149,6 @@ function renderTimer() {
   }
 }
 
-function caption(score) {
-  const date = run.date.toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
-  let joke = 'Camera shy, lah.';
-  if (score.length) {
-    if (score.heads > 1) joke = 'Has ' + score.heads + ' heads. All looking for fish, ah?';
-    else if (score.bombs) joke = 'Got tourist in the middle, hor.';
-    else if (score.bonus) joke = 'One head, one tail. Everything in between, extra.';
-    else joke = 'So long, the fish had time to go home.';
-  }
-  return metres(score.length) + ' otter. ' + joke + ' Bishan Park, ' + date;
-}
-
 function finishPhoto(timedOut) {
   const focusWasOnDrag = document.activeElement === drag;
   clearInput();
@@ -176,17 +158,23 @@ function finishPhoto(timedOut) {
   const score = scorePhoto(run.columns, { timedOut });
   const picture = newCanvas(run.columns.length, HEIGHT);
   picture.getContext('2d').drawImage(reel.canvas, 0, 0, picture.width, HEIGHT, 0, 0, picture.width, HEIGHT);
-  const label = caption(score);
+  const photo = { picture, score, location: run.config.location, spans: run.spans };
+  photo.label = photoCaption(photo);
+  paintOutline(reel, photo, REEL_WIDTH, HEIGHT);
   run.cue = timedOut ? 'Time’s up! Partial panorama.' : 'Click! Panorama complete.';
   setCue(run.cue);
   const adjustments = [];
   if (score.bonus) adjustments.push('25% head-and-tail bonus');
   if (score.bombs) adjustments.push('−' + metres(score.bombs * 30) + ' photobomb');
   if (timedOut) adjustments.push('−25% for stopping short');
-  const review = label + ' · ' + metres(score.points) + ' scored' +
+  const counts = score.heads + (score.heads === 1 ? ' head' : ' heads')
+    + ' · ' + score.tails + (score.tails === 1 ? ' tail' : ' tails');
+  photo.details = counts + ' · ' + metres(score.points) + ' scored' +
     (adjustments.length ? ' (' + adjustments.join(', ') + ')' : '');
-  run.photos.push({ picture, score, label, review });
-  $('caption').textContent = review;
+  run.photos.push(photo);
+  $('caption').textContent = photo.label + ' ' + photo.details;
+  $('photo-hint').textContent = !score.length ? 'Next time, hold the line over the otter’s belly.'
+    : timedOut ? 'Start sweeping when 2 seconds are left.' : '';
   const tape = $('tape');
   tape.hidden = score.length === 0;
   tape.style.left = (score.start / REEL_WIDTH * 100) + '%';
@@ -206,7 +194,7 @@ function advanceTick() {
   if (run.tick === PREVIEW_TICKS) {
     run.phase = 'capture';
     drag.disabled = false;
-    if (document.activeElement === document.body) {
+    if ([document.body, $('round-name')].includes(document.activeElement)) {
       drag.focus({ preventScroll: true });
     }
     $('caption').textContent = run.round === 0 ? 'Put the line through the ring and follow it.' : 'Keep the line on the otter’s body.';
@@ -216,12 +204,13 @@ function advanceTick() {
 
   if (run.phase === 'preview') {
     const preview = sceneAt(run.config, 0);
-    if (!reduced) drawScene(sceneContext, { ...preview, time: run.tick / FPS });
+    if (!progress.reduced) drawScene(sceneContext, { ...preview, time: run.tick / FPS });
   } else if (run.phase === 'capture') {
     const captureTime = run.tick - PREVIEW_TICKS;
     const sample = captureTick(run.config, captureTime, run.shutter, input.next(run.shutter));
     run.shutter = sample.shutter;
-    drawScene(sceneContext, reduced ? { ...sample.scene, time: 0 } : sample.scene);
+    drawScene(sceneContext, sample.scene, progress.reduced);
+    run.spans.push(bodySpan(sample.scene, sample.columns[0], sample.sourceX + STRIP / 2));
     reel.drawImage(sceneCanvas, sample.sourceX, 0, STRIP, HEIGHT, run.columns.length, 0, STRIP, HEIGHT);
     run.columns.push(...sample.columns);
     const finishing = CAPTURE_TICKS - captureTime <= 2 * FPS;
@@ -300,6 +289,7 @@ function setPaused(paused) {
   }
   wakeAudio();
   if (run.phase === 'capture') drag.focus({ preventScroll: true });
+  if (run.phase === 'preview') $('round-name').focus({ preventScroll: true });
   startClock();
 }
 
@@ -358,54 +348,133 @@ function paintPrint(destination, picture) {
   ctx.drawImage(picture, 0, 0, drawWidth, destination.height);
 }
 
+function paintOutline(ctx, { score, spans }, width, height) {
+  if (!score.length) return;
+  const first = score.start / STRIP;
+  const end = (score.start + score.length) / STRIP;
+  const x = index => index * STRIP * width / REEL_WIDTH;
+  const y = value => value * height / HEIGHT;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x(first), y(spans[first].top));
+  for (let i = first; i < end; i++) ctx.lineTo(x(i + 1), y(spans[i].top));
+  for (let i = end - 1; i >= first; i--) ctx.lineTo(x(i), y(spans[i].bottom));
+  ctx.closePath();
+  ctx.fillStyle = '#f7cc6640';
+  ctx.strokeStyle = '#fff3b4';
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function showResults() {
   if (frameId !== null) cancelAnimationFrame(frameId);
   frameId = null;
   run.phase = 'results';
   run.total = run.photos.reduce((total, photo) => total + photo.score.points, 0);
-  best = Math.max(best, run.total);
-  save();
+  const previous = run.mode === 'daily' ? progress.daily[run.date] : progress.best || undefined;
+  recordRun(progress, run);
+  saveProgress(storage, progress);
   updateBest();
   show('results');
   $('restart').focus({ preventScroll: true });
-  $('result-mode').textContent = run.mode === 'daily' ? 'Today’s river' : 'Random practice';
+  $('result-mode').textContent = run.mode === 'daily' ? 'Daily River · ' + run.date : 'Random Practice';
   $('total').textContent = metres(run.total) + ' total';
+  $('comparison').textContent = previous === undefined ? '' : run.total > previous
+    ? 'New best · +' + metres(run.total - previous)
+    : run.total === previous ? 'Matched your best' : metres(previous - run.total) + ' short of your best';
   $('share-status').textContent = '';
   $('share-copy').hidden = true;
   const strip = $('photo-strip');
   strip.replaceChildren();
-  const bestIndex = run.photos.reduce((index, photo, current) =>
-    photo.score.points > run.photos[index].score.points ? current : index, 0);
+  run.bestIndex = bestPhotoIndex(run.photos);
   run.photos.forEach((photo, index) => {
     const button = document.createElement('button');
     const thumb = newCanvas(160, 46);
     paintPrint(thumb, photo.picture);
     button.type = 'button';
-    button.append(thumb, 'Photo ' + (index + 1));
+    const name = 'Photo ' + (index + 1) + (index === run.bestIndex ? ' · Best' : '');
+    button.setAttribute('aria-label', name + ', ' + metres(photo.score.points) + ' scored');
+    button.append(thumb, name);
     button.addEventListener('click', () => selectPrint(index));
     strip.append(button);
   });
-  selectPrint(bestIndex);
-  prepareShare(run.photos[bestIndex]);
+  selectPrint(run.bestIndex);
+  prepareShare(run.photos[run.bestIndex]);
 }
 
 function selectPrint(index) {
+  run.selected = index;
   const photo = run.photos[index];
-  paintPrint($('result-photo'), photo.picture);
-  $('result-caption').textContent = photo.review;
+  const canvas = $('result-photo');
+  paintPrint(canvas, photo.picture);
+  paintOutline(canvas.getContext('2d'), photo, canvas.width, canvas.height);
+  $('result-caption').textContent = photo.label + ' ' + photo.details;
+  $('favorite').disabled = gallery.includes(photo.favorite);
+  $('favorite').textContent = $('favorite').disabled ? 'Saved to favourites' : 'Save selected photo';
   Array.from($('photo-strip').children).forEach((button, number) => {
     button.setAttribute('aria-pressed', number === index);
   });
 }
 
-function shareLine() {
-  return 'Wah, So Looooong! · ' + metres(run.total) + ' total · This otter needs its own postcode, lah.';
+function renderGallery() {
+  const list = $('gallery-photos');
+  list.replaceChildren();
+  $('gallery-heading').textContent = 'Favourites (' + gallery.length + '/' + GALLERY_LIMIT + ')';
+  for (const photo of gallery) {
+    const card = document.createElement('li');
+    const img = document.createElement('img');
+    img.src = photo.image;
+    img.alt = 'Saved otter panorama';
+    const label = document.createElement('p');
+    label.textContent = photo.label;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Delete photo';
+    remove.setAttribute('aria-label', 'Delete photo: ' + photo.label);
+    remove.addEventListener('click', () => {
+      const remaining = gallery.filter(item => item !== photo);
+      if (saveGallery(storage, remaining)) {
+        gallery = remaining;
+        $('gallery-status').textContent = 'Photo deleted.';
+        renderGallery();
+        $('gallery-heading').focus();
+      } else $('gallery-status').textContent = 'Could not update your favourites.';
+    });
+    card.append(img, label, remove);
+    list.append(card);
+  }
+}
+
+function keepFavorite() {
+  const status = $('share-status');
+  const photo = run.photos[run.selected];
+  if (gallery.includes(photo.favorite)) return;
+  if (gallery.length >= GALLERY_LIMIT) {
+    status.textContent = 'Favourites are full. Delete a photo in Choose mode to make space.';
+    return;
+  }
+  const print = newCanvas(480, 100);
+  paintPrint(print, photo.picture);
+  const favorite = { image: print.toDataURL('image/png'), label: photo.label };
+  const next = [...gallery, favorite];
+  if (!saveGallery(storage, next)) {
+    status.textContent = 'Could not save to this device. Try downloading your best photo.';
+    return;
+  }
+  gallery = next;
+  photo.favorite = favorite;
+  $('favorite').disabled = true;
+  $('favorite').textContent = 'Saved to favourites';
+  status.textContent = 'Photo saved to favourites.';
+  renderGallery();
 }
 
 function prepareShare(photo) {
   const currentRun = run;
-  const button = $('share-photo');
-  button.disabled = true;
+  const buttons = [$('share-photo'), $('download')];
+  buttons.forEach(button => { button.disabled = true; });
   const postcard = newCanvas(960, 350);
   const ctx = postcard.getContext('2d');
   ctx.fillStyle = '#f6eed9';
@@ -413,43 +482,58 @@ function prepareShare(photo) {
   ctx.fillStyle = '#163c38';
   ctx.font = 'bold 38px Georgia';
   ctx.fillText('Wah, So Looooong!', 24, 51);
+  ctx.font = 'bold 22px system-ui';
+  ctx.textAlign = 'right';
+  ctx.fillText(metres(photo.score.points) + ' scored', 936, 51);
+  ctx.textAlign = 'left';
   ctx.fillStyle = '#263e3a';
   ctx.fillRect(24, 70, 912, 209);
   ctx.drawImage(photo.picture, 24, 70, Math.max(1, 912 * photo.picture.width / REEL_WIDTH), 209);
+  ctx.fillStyle = '#163c38';
   ctx.font = '20px system-ui';
   ctx.fillText(photo.label, 24, 315, 912);
   postcard.toBlob(blob => {
     if (currentRun !== run) return;
     if (!blob) {
-      $('share-status').textContent = 'Photo export unavailable.';
+      $('share-status').textContent = 'Photo export unavailable. You can still share text.';
       return;
     }
-    run.shareFile = new File([blob], 'wah-so-looooong.png', { type: 'image/png' });
-    button.disabled = false;
+    run.shareBlob = blob;
+    buttons.forEach(button => { button.disabled = false; });
   }, 'image/png');
 }
 
+function downloadPhoto() {
+  if (!run.shareBlob) return;
+  const link = document.createElement('a');
+  const url = URL.createObjectURL(run.shareBlob);
+  link.href = url;
+  link.download = 'wah-so-looooong.png';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $('share-status').textContent = 'PNG download requested.';
+}
+
 async function sharePhoto() {
-  const file = run.shareFile;
-  const data = { files: [file], text: shareLine() };
-  if (navigator.share && navigator.canShare?.({ files: [file] })) {
+  const currentRun = run;
+  if (!run.shareBlob) return;
+  if (navigator.share && typeof File === 'function') {
+    const file = new File([run.shareBlob], 'wah-so-looooong.png', { type: 'image/png' });
     try {
-      await navigator.share(data);
-      return;
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], text: shareLine(run, document.baseURI) });
+        return;
+      }
     } catch (error) {
       if (error.name === 'AbortError') return;
     }
   }
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(file);
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  $('share-status').textContent = 'Photo downloaded.';
+  if (currentRun === run) downloadPhoto();
 }
 
 async function shareText() {
-  const text = shareLine();
+  const currentRun = run;
+  const text = shareLine(run, document.baseURI);
   if (navigator.share) {
     try {
       await navigator.share({ text });
@@ -459,12 +543,15 @@ async function shareText() {
     }
   }
   try {
+    if (currentRun !== run) return;
     await navigator.clipboard.writeText(text);
-    $('share-status').textContent = 'Share text copied.';
+    if (currentRun === run) $('share-status').textContent = 'Share text copied.';
   } catch {
+    if (currentRun !== run) return;
     const field = $('share-copy');
     field.value = text;
     field.hidden = false;
+    field.focus({ preventScroll: true });
     field.select();
     $('share-status').textContent = 'Copy the selected text.';
   }
@@ -472,8 +559,11 @@ async function shareText() {
 
 $('daily').addEventListener('click', () => start('daily'));
 $('practice').addEventListener('click', () => start('practice'));
-$('restart').addEventListener('click', () => start(run.mode));
-$('to-menu').addEventListener('click', () => show('menu'));
+$('restart').addEventListener('click', () => start(run.mode, dailyRiver(run.date)));
+$('to-menu').addEventListener('click', () => {
+  show('menu');
+  $('daily').focus({ preventScroll: true });
+});
 $('help').addEventListener('click', () => showHelp($('instructions').hidden));
 $('pause').addEventListener('click', () => setPaused(!run.paused));
 $('skip').addEventListener('click', () => {
@@ -482,20 +572,33 @@ $('skip').addEventListener('click', () => {
   nextPhoto();
 });
 $('share-photo').addEventListener('click', sharePhoto);
+$('favorite').addEventListener('click', keepFavorite);
+$('download').addEventListener('click', downloadPhoto);
 $('share-text').addEventListener('click', shareText);
 $('sound').addEventListener('click', () => {
-  sound = !sound;
+  progress.sound = !progress.sound;
   wakeAudio();
   updateSettings();
-  save();
+  saveProgress(storage, progress);
 });
 $('motion').addEventListener('click', () => {
-  reduced = !reduced;
+  progress.reduced = !progress.reduced;
   updateSettings();
-  save();
+  saveProgress(storage, progress);
 });
 
-showHelp(!seen);
+if (sharedRiver) {
+  $('shared-river').hidden = false;
+  $('shared-river').textContent = 'Play Daily River · ' + sharedRiver.date;
+  $('shared-river').addEventListener('click', () => start('daily', sharedRiver));
+}
+
+showHelp(!progress.seen);
 updateSettings();
 updateBest();
-drawScene($('cover').getContext('2d'), sceneAt(createPhoto(31, 0), 260));
+renderGallery();
+drawScene($('cover').getContext('2d'), sceneAt(createPhoto(4, 0), 270));
+
+if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[name="wah-so-looooong-build"]')?.content ?? '')) {
+  Promise.resolve().then(() => navigator.serviceWorker.register('./sw.js')).catch(() => {});
+}
