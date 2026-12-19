@@ -1,4 +1,4 @@
-import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, speedAt, step, stepReplay, tap, TICK, WANTED_TIME, WIDTH } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
@@ -229,7 +229,7 @@ function updateHUD() {
   }
   if (run.wanted !== shownWanted) {
     shownWanted = run.wanted;
-    wantedBar.value = shownWanted / WANTED_TIME;
+    wantedBar.value = shownWanted ? shownWanted / run.wantedDuration : 0;
   }
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
@@ -454,6 +454,7 @@ function tick() {
   const wasPlaying = run.phase === 'playing';
   const wasRush = run.rush;
   const previousScore = run.score;
+  const previousThrower = run.thrower;
   const previousThrows = run.throws;
   // Flaps stay immediate. Defer presents to the tick so any flaps at that tick apply first.
   for (; queuedDrops > 0; queuedDrops--) {
@@ -517,6 +518,9 @@ function tick() {
   const warning = run.phase === 'playing' ? rushCountdown(run.time) : 0;
   if (warning && warning !== countdown) sound.play('bell');
   countdown = warning;
+  if (run.phase === 'playing' && run.thrower !== previousThrower && run.thrower?.release > run.time) {
+    sound.play('slipperWindup');
+  }
   if (run.throws !== previousThrows) {
     sound.play('throw');
     if (!taughtSlipper && run.phase === 'playing') {
@@ -561,13 +565,11 @@ function tick() {
       fullBellyShown = true;
       fullBellyUntil = Math.max(run.time, dropTipUntil) + 1.8;
     }
-    const worldX = run.distance + PIGEON_X;
-    const speed = speedAt(run.time);
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (shoe.number <= warnedSlipper) continue;
-      const threat = slipperThreat(shoe, worldX, speed);
-      if (threat && threat.time <= .4 && Math.abs(threat.y - (run.y + run.vy * Math.min(.12, threat.time))) <= 40) {
+      const threat = slipperThreat(shoe, run.time);
+      if (threat && threat.time <= SLIPPER_CHIRP_TIME && Math.abs(threat.y - (run.y + run.vy * Math.min(.12, threat.time))) <= 40) {
         warnedSlipper = shoe.number;
         sound.play('slipperWarning');
       }
