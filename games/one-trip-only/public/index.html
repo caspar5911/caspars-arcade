@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#183f39">
+  <meta name="one-trip-only-build" content="development">
   <meta name="description" content="Carry a boot full of groceries up to your HDB flat in one trip.">
   <title>One Trip Only! · Caspar’s Arcade</title>
   <link rel="stylesheet" href="./style.css">
@@ -30,7 +31,7 @@
       <div class="route"><span id="location">Car park</span><progress id="route" value="0" max="1" aria-label="Route progress"></progress><span>Home</span></div>
       <div id="cue" class="cue" role="status"></div>
       <div id="warning" class="warning" hidden>
-        <strong id="hazard"></strong><span id="hint"></span>
+        <strong id="hazard"></strong><span id="hint" aria-live="polite"></span>
         <progress id="countdown" aria-label="Hazard countdown" max="66" value="66"></progress>
       </div>
       <div id="pause" class="pause" hidden>
@@ -61,38 +62,50 @@
       </div>
       <div id="walking" hidden>
         <div class="steer">
-          <button id="lean-left" type="button" aria-label="Hold to lean left">← Hold</button>
+          <button id="lean-left" type="button" aria-label="Hold to lean left">← Lean</button>
           <button id="dash" type="button">Dash</button>
-          <button id="lean-right" type="button" aria-label="Hold to lean right">Hold →</button>
+          <button id="lean-right" type="button" aria-label="Hold to lean right">Lean →</button>
         </div>
         <p class="controls-tip"><strong id="walk-multiplier"></strong> · ← / → to lean · D to dash</p>
       </div>
     </section>
 
     <section id="welcome" class="card">
-      <h2 id="welcome-title">How to play</h2>
-      <ol id="tutorial">
-        <li>Load <b>Left</b> or <b>Right</b>. Check each hand’s balance and crush risk.</li>
-        <li><b>Skip</b> risky items or tap <b>GO</b> early. Heavy bags wobble. Intact groceries boost your score.</li>
-        <li><b>Hold</b> a side to steady yourself. At the lift, wait for <b>DASH NOW</b>.</li>
-      </ol>
-      <button id="start" class="primary" type="button">Start loading</button>
+      <div class="modes">
+        <button id="start" class="primary" type="button">Start Standard Run</button>
+        <button id="daily" type="button" aria-describedby="daily-detail">Daily Shopping List</button>
+        <button id="practice" type="button">Single-trip practice</button>
+      </div>
+      <p id="daily-detail"></p>
+      <details id="tutorial" open>
+        <summary>How to play</summary>
+        <ol>
+          <li>Load <b>Left</b> or <b>Right</b>. Aim for an even load and put fragile items on top.</li>
+          <li><b>Skip</b> risky groceries or tap <b>GO</b> early. Heavy bags wobble and intact groceries boost your score.</li>
+          <li><b>Lean</b> against pushes. At the lift, let go and tap <b>DASH NOW</b>.</li>
+        </ol>
+      </details>
     </section>
 
     <section id="between" class="card" hidden>
       <h2>Doorstep delivery!</h2>
-      <p id="trip-points"></p>
+      <p id="trip-points" role="status"></p>
     </section>
 
     <section id="results" class="card" hidden>
-      <h2 id="result-title"></h2>
+      <h2 id="result-title" tabindex="-1"></h2>
       <p id="result-detail"></p>
+      <p id="result-record"></p>
+      <p id="result-tip"></p>
       <div class="result-buttons">
-        <button id="restart" class="primary" type="button">Restart</button>
+        <button id="restart" class="primary" type="button">Play again</button>
         <button id="share" type="button">Share result</button>
+        <button id="menu" type="button">Choose a mode</button>
       </div>
       <p id="share-status" role="status" hidden></p>
-      <input id="share-copy" type="text" aria-label="Share text" readonly hidden>
+      <textarea id="share-copy" rows="4" aria-label="Share text" readonly hidden></textarea>
+      <h3>Trip receipts</h3>
+      <ol id="receipts" class="receipts"></ol>
     </section>
   </main>
   <script type="module" src="./app.mjs"></script>

@@ -1,7 +1,8 @@
 import {
   HEAVY_LOAD, HZ, ITEMS, STUMBLE_TILT, TRIPS, WARNING, casualtyText, createRun, crushIndex,
-  currentOffer, handWeight, loadOptions, multiplierFor, secondsLeft, shareText, step, warningFor,
+  currentOffer, handWeight, loadOptions, multiplierFor, secondsLeft, shareText, step, warningFor, windFor,
 } from './engine.mjs';
+import { bestFor, dailyChallenge, dailyFromUrl, loadProgress, recordResult, resultUrl, saveProgress } from './progress.mjs';
 import { locationFor, makeRenderer } from './render.mjs';
 
 const nodes = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -10,22 +11,15 @@ const loadButtons = [...document.querySelectorAll('[data-load]')];
 const controls = { left: nodes['lean-left'], right: nodes['lean-right'] };
 const frameMs = 1000 / HZ;
 
-function read(key) {
-  try { return localStorage.getItem('one-trip-only:' + key); } catch { return null; }
-}
-
-function save(key, value) {
-  try { localStorage.setItem('one-trip-only:' + key, value); } catch { /* private storage */ }
-}
-
-let best = Math.max(0, Number(read('best')) || 0);
-let gentle = (read('gentle') ?? String(matchMedia('(prefers-reduced-motion: reduce)').matches)) === 'true';
-let sound = read('sound') === 'true';
+const getStorage = () => window.localStorage;
+const linkedDaily = dailyFromUrl(window.location.href);
+let progress = loadProgress(getStorage, matchMedia('(prefers-reduced-motion: reduce)').matches);
+let { gentle, sound } = progress;
 let audio;
 let run = createRun();
 let playing = false;
 let paused = false;
-let action;
+const actions = [];
 let cueEnd = 0;
 let phase = '';
 let previous = 0;
@@ -74,7 +68,7 @@ function blip(kind) {
 }
 
 function clearInput() {
-  action = undefined;
+  actions.length = 0;
   held.clear();
   tap = null;
   for (const [id, target] of captures) {
@@ -124,10 +118,11 @@ function showCue(cues, now) {
   blip(cue.kind);
 }
 
-function startRun() {
+function startRun(mode, challenge = null) {
   wakeAudio();
-  save('tutorial', 'seen');
-  run = createRun(Math.floor(Math.random() * 2 ** 32));
+  progress.tutorialSeen = true;
+  saveProgress(getStorage, progress);
+  run = createRun(challenge?.seed ?? Math.floor(Math.random() * 2 ** 32), { mode, date: challenge?.date });
   playing = true;
   setPaused(false);
   phase = '';
@@ -142,13 +137,79 @@ function startRun() {
   update(performance.now());
 }
 
+function showMenu() {
+  playing = false;
+  phase = '';
+  clearInput();
+  run = createRun();
+  cueEnd = 0;
+  shareAttempt++;
+  renderer.reset();
+  nodes.cue.replaceChildren();
+  nodes.results.hidden = true;
+  nodes.welcome.hidden = false;
+  nodes.tutorial.open = !progress.tutorialSeen;
+  const daily = linkedDaily ?? dailyChallenge();
+  const dailyBest = progress.daily[daily.date];
+  setText(nodes['daily-detail'], daily.date + ' UTC' + (dailyBest === undefined ? '' : ' · Best ' + dailyBest + ' pts'));
+  nodes.start.classList.toggle('primary', !linkedDaily);
+  nodes.daily.classList.toggle('primary', Boolean(linkedDaily));
+  if (linkedDaily) nodes.daily.focus({ preventScroll: true });
+}
+
 function queue(buttonAction) {
   if (!playing || paused || document.hidden) return;
   if (run.phase === 'loading') {
     if (buttonAction !== 'go' && (!currentOffer(run) || !['left', 'skip', 'right'].includes(buttonAction))) return;
   } else if (run.phase !== 'walking' || buttonAction !== 'dash' || warningFor(run)?.id !== 'lift' || run.dash) return;
   wakeAudio();
-  action ??= buttonAction;
+  const queued = run.phase === 'loading' ? run.queue.length - run.cursor : 1;
+  if (!actions.includes('go') && (buttonAction === 'go' || actions.length < queued)) actions.push(buttonAction);
+}
+
+function describeReceipt(receipt) {
+  const undelivered = receipt.undelivered ? ` · ${receipt.undelivered} still in hand` : '';
+  return `${receipt.loaded} loaded · ${receipt.delivered} delivered · ${receipt.lost} lost${undelivered} · +${receipt.points} pts`;
+}
+
+function showResults() {
+  const oldBest = bestFor(progress, run);
+  const oldTrip = progress.bestTrip;
+  progress = recordResult(progress, run);
+  saveProgress(getStorage, progress);
+  const titles = {
+    delivered: run.tripCount === 1 ? 'Practice delivery sorted!' : 'Three trips sorted!',
+    dropped: 'Alamak, empty hands!',
+    empty: 'Forgot the groceries!',
+    timeout: 'Took too long, lah!',
+  };
+  const tips = {
+    dropped: 'Try loading fewer heavy bags and leaning opposite the tilt.',
+    empty: 'Load at least one grocery before you leave the boot.',
+    timeout: run.dash === 'early' ? 'Wait for DASH NOW to catch the lift.' : 'Stay near the middle of the balance meter to keep walking at full speed.',
+  };
+  setText(nodes['result-title'], titles[run.reason]);
+  const mode = run.mode === 'daily' ? `Daily ${run.date} · ` : '';
+  setText(nodes['result-detail'], `${mode}${run.score} pts · ${run.delivered} delivered · Casualties: ${casualtyText(run.losses)}.`);
+  const best = run.score > oldBest ? 'New score best!' : run.score && run.score === oldBest
+    ? 'Matched your score best!' : oldBest ? `${oldBest - run.score} pts from your score best.` : '';
+  const tripRecord = run.bestTrip > oldTrip ? 'New one-trip record!' : `One-trip record: ${progress.bestTrip} items.`;
+  setText(nodes['result-record'], [best, `Best this run: ${run.bestTrip} in one trip.`, tripRecord].filter(Boolean).join(' '));
+  const fragileLoss = run.losses.eggs || run.losses.bread;
+  setText(nodes['result-tip'], tips[run.reason] ?? (fragileLoss ? 'Put eggs and bread on top to protect them on bumps.' : ''));
+  nodes.receipts.replaceChildren(...run.receipts.map((receipt, index) => {
+    const line = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = 'Trip ' + (index + 1);
+    line.append(title, describeReceipt(receipt));
+    if (receipt.lost) {
+      const losses = document.createElement('small');
+      losses.textContent = ' Casualties: ' + casualtyText(receipt.losses) + '.';
+      line.append(losses);
+    }
+    return line;
+  }));
+  nodes['result-title'].focus({ preventScroll: true });
 }
 
 function updatePhase() {
@@ -167,23 +228,8 @@ function updatePhase() {
   } else if (phase === 'walking') {
     controls.left.focus({ preventScroll: true });
   } else if (phase === 'between') {
-    const load = run.hands.left.length + run.hands.right.length;
-    setText(nodes['trip-points'], `${load} delivered · +${run.lastPoints} pts · next boot coming up!`);
-  } else if (phase === 'results') {
-    if (run.score > best) {
-      best = run.score;
-      save('best', best);
-    }
-    const titles = {
-      delivered: 'Three trips sorted!',
-      dropped: 'Alamak, empty hands!',
-      empty: 'Forgot the groceries!',
-      timeout: 'Took too long, lah!',
-    };
-    setText(nodes['result-title'], titles[run.reason]);
-    setText(nodes['result-detail'], `${run.score} pts · ${run.delivered} delivered · Casualties: ${casualtyText(run.losses)}.`);
-    nodes.restart.focus({ preventScroll: true });
-  }
+    setText(nodes['trip-points'], describeReceipt(run.receipts.at(-1)) + '. Next boot coming up!');
+  } else if (phase === 'results') showResults();
 }
 
 function balanceLabel(difference) {
@@ -201,12 +247,13 @@ function update(now) {
   const difference = right - left;
   const location = locationFor(run);
   const warning = warningFor(run);
+  const wind = windFor(run);
   const walking = phase === 'walking';
-  setText(nodes.trip, (run.trip + 1) + '/' + TRIPS.length);
-  setText(nodes.best, best);
+  setText(nodes.trip, (run.trip + 1) + '/' + run.tripCount);
+  setText(nodes.best, bestFor(progress, run));
   setText(nodes.score, run.score);
   setText(nodes.clock, phase === 'loading' || walking ? secondsLeft(run) + 's' : '–');
-  setText(nodes.location, location);
+  setText(nodes.location, playing && phase === 'loading' ? run.route : location);
   nodes.route.value = run.distance / (TRIPS[run.trip].walkSeconds * HZ);
   setText(nodes['left-load'], left + ' kg');
   setText(nodes['right-load'], right + ' kg');
@@ -214,7 +261,9 @@ function update(now) {
   nodes['right-risk'].hidden = crushIndex(run.hands.right) < 0;
   const wobbling = Math.abs(run.tilt) >= STUMBLE_TILT;
   setText(nodes['meter-label'], walking ? (wobbling ? 'Stumbling' : 'Balance') : left + right + ' kg total');
-  const walkHint = wobbling ? (run.tilt < 0 ? 'Lean right →' : '← Lean left') : run.grip ? 'Recovering grip' : balanceLabel(difference);
+  const leanAgainst = force => force < 0 ? 'Lean right →' : '← Lean left';
+  const walkHint = wobbling ? leanAgainst(run.tilt)
+    : run.grip ? 'Recovering grip' : wind ? leanAgainst(wind.direction) : balanceLabel(difference);
   setText(nodes.difference, walking ? walkHint : left + right > HEAVY_LOAD ? 'Heavy load' : balanceLabel(difference));
   if (walking) setText(nodes['walk-multiplier'], '×' + Number(run.multiplier.toFixed(3)));
   const needle = walking ? run.tilt : difference / 12;
@@ -254,16 +303,17 @@ function update(now) {
   nodes.warning.classList.toggle('ready', Boolean(dashReady));
   if (warning) {
     setText(nodes.hazard, warning.name);
-    const push = warning.direction < 0 ? 'Push left · Hold right →' : 'Push right · ← Hold left';
+    const counter = warning.direction < 0 ? 'Hold right →' : '← Hold left';
+    const approach = { kerb: 'Brace for the bump', gust: 'Lean into the wind', scooter: 'Counter the swerve' };
     const liftHint = run.dash === 'hit' ? 'You’re through!' : run.dash === 'early' ? 'Missed it. Next lift coming.' : dashReady ? 'DASH NOW!' : warning.hint;
-    setText(nodes.hint, warning.id === 'lift' ? liftHint : warning.id === 'auntie' ? warning.hint : push);
+    setText(nodes.hint, warning.id === 'lift' ? liftHint : warning.id === 'auntie' ? warning.hint : `${approach[warning.id]} · ${counter}`);
     nodes.countdown.max = WARNING;
     nodes.countdown.value = warning.remaining;
   }
   const lean = currentLean();
   controls.left.classList.toggle('held', walking && lean === -1);
   controls.right.classList.toggle('held', walking && lean === 1);
-  renderer.draw(run, location, warning, now, gentle);
+  renderer.draw(run, location, warning, now, gentle, wind);
 }
 
 function currentLean() {
@@ -274,10 +324,9 @@ function frame(now) {
   if (!paused && !document.hidden) {
     if (previous && playing && run.phase !== 'results') lag += Math.min(now - previous, 100);
     previous = now;
-    while (lag >= frameMs && run.phase !== 'results') {
+    while (playing && lag >= frameMs && run.phase !== 'results') {
       const oldPhase = run.phase;
-      run = step(run, { action, lean: currentLean() });
-      action = undefined;
+      run = step(run, { action: actions.shift(), lean: currentLean() });
       if (tap && --tap.ticks <= 0) tap = null;
       if (run.cues.length) showCue(run.cues, now);
       if (oldPhase !== run.phase) updatePhase();
@@ -356,16 +405,18 @@ document.addEventListener('visibilitychange', () => {
 });
 
 async function shareResult() {
-  const label = shareText(run);
+  const url = resultUrl(window.location.href, run);
+  const label = shareText(run, url);
   const attempt = ++shareAttempt;
   try {
     if (navigator.share) {
-      await navigator.share({ text: label });
+      await navigator.share({ text: shareText(run), url });
       return;
     }
   } catch (error) {
-    if (error.name === 'AbortError') return;
+    if (error?.name === 'AbortError') return;
   }
+  if (attempt !== shareAttempt) return;
   try {
     await navigator.clipboard.writeText(label);
     if (attempt !== shareAttempt) return;
@@ -377,6 +428,7 @@ async function shareResult() {
     setText(nodes['share-status'], 'Select and copy your result.');
     nodes['share-copy'].hidden = false;
     nodes['share-copy'].value = label;
+    nodes['share-copy'].focus();
     nodes['share-copy'].select();
   }
 }
@@ -385,30 +437,43 @@ for (const button of loadButtons) button.addEventListener('click', () => queue(b
 nodes.go.addEventListener('click', () => queue('go'));
 nodes.dash.addEventListener('click', () => queue('dash'));
 nodes.resume.addEventListener('click', resumeRun);
-nodes.start.addEventListener('click', startRun);
-nodes.restart.addEventListener('click', startRun);
+nodes.start.addEventListener('click', () => startRun('standard'));
+nodes.daily.addEventListener('click', () => startRun('daily', linkedDaily ?? dailyChallenge()));
+nodes.practice.addEventListener('click', () => startRun('practice'));
+nodes.restart.addEventListener('click', () => startRun(run.mode, run.mode === 'daily' ? dailyChallenge(run.date) : null));
+nodes.menu.addEventListener('click', () => {
+  showMenu();
+  (linkedDaily ? nodes.daily : nodes.start).focus({ preventScroll: true });
+});
 nodes.share.addEventListener('click', shareResult);
+for (const [direction, button] of [[-1, controls.left], [1, controls.right]]) {
+  button.addEventListener('click', event => {
+    if (event.detail === 0 && playing && !paused && run.phase === 'walking') tap = { direction, ticks: 7 };
+  });
+}
 nodes.sound.setAttribute('aria-pressed', String(sound));
 nodes.motion.setAttribute('aria-pressed', String(gentle));
 nodes.sound.addEventListener('click', () => {
   sound = !sound;
+  progress.sound = sound;
   nodes.sound.setAttribute('aria-pressed', String(sound));
-  save('sound', sound);
+  saveProgress(getStorage, progress);
   if (sound) wakeAudio();
   else if (audio?.state === 'running') audio.suspend().catch(() => {});
 });
 nodes.motion.addEventListener('click', () => {
   gentle = !gentle;
+  progress.gentle = gentle;
   nodes.motion.setAttribute('aria-pressed', String(gentle));
-  save('gentle', gentle);
+  saveProgress(getStorage, progress);
   if (gentle) {
     for (const node of [nodes.cue.firstChild, nodes['item-icon']]) {
       for (const animation of node?.getAnimations() ?? []) animation.cancel();
     }
   }
 });
-if (read('tutorial')) {
-  nodes.tutorial.hidden = true;
-  setText(nodes['welcome-title'], 'All the groceries. One trip.');
+if (/^\d+$/.test(document.querySelector('meta[name="one-trip-only-build"]')?.content ?? '')) {
+  try { navigator.serviceWorker?.register('./sw.js').catch(() => {}); } catch { /* offline support is optional */ }
 }
+showMenu();
 requestAnimationFrame(frame);

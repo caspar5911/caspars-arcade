@@ -1,8 +1,8 @@
 export const HZ = 60;
 export const TRIPS = Object.freeze([
-  Object.freeze({ items: 8, loadSeconds: 8, walkSeconds: 11, force: 0.85 }),
-  Object.freeze({ items: 10, loadSeconds: 9, walkSeconds: 12, force: 1 }),
-  Object.freeze({ items: 12, loadSeconds: 10, walkSeconds: 13, force: 1.17 }),
+  Object.freeze({ items: 8, loadSeconds: 8, walkSeconds: 11, slackTicks: 117, force: 0.85 }),
+  Object.freeze({ items: 10, loadSeconds: 9, walkSeconds: 12, slackTicks: 144, force: 1 }),
+  Object.freeze({ items: 12, loadSeconds: 10, walkSeconds: 13, slackTicks: 144, force: 1.17 }),
 ]);
 
 const item = (name, icon, kg, value, extra = {}) => Object.freeze({ name, icon, kg, value, ...extra });
@@ -26,13 +26,29 @@ export const HAZARDS = Object.freeze([
   Object.freeze({ id: 'kerb', name: 'Kerb ahead!', hint: 'Counter the bump to protect fragile items', at: 0.19 }),
   Object.freeze({ id: 'gust', name: 'Gust incoming!', hint: 'Lean against the wind', at: 0.35 }),
   Object.freeze({ id: 'scooter', name: 'Scooter coming!', hint: 'Lean against the push as the scooter passes', at: 0.51 }),
-  Object.freeze({ id: 'lift', name: 'Lift doors closing!', hint: 'Tap DASH when it turns green', at: 0.73 }),
+  Object.freeze({ id: 'lift', name: 'Lift doors closing!', hint: 'Wait for DASH NOW', at: 0.73 }),
   Object.freeze({ id: 'auntie', name: 'Auntie wants to chat!', hint: 'Stay centred and wave on the way', at: 0.90 }),
 ]);
+// The last two events stay in the lobby and corridor. The approach hazards
+// can trade places, and the route sets the side from which each push arrives.
+export const ROUTES = Object.freeze([
+  ['Sheltered walkway', 'kerb gust scooter', [0.19, 0.35, 0.51, 0.73, 0.90], [-1, -1, 1]],
+  ['Car park loop', 'scooter gust kerb', [0.18, 0.35, 0.53, 0.72, 0.89], [-1, 1, -1]],
+  ['Wind tunnel', 'gust kerb scooter', [0.18, 0.36, 0.51, 0.74, 0.91], [1, 1, -1]],
+  ['Back lane', 'kerb scooter gust', [0.19, 0.34, 0.52, 0.73, 0.90], [-1, 1, -1]],
+  ['Drop-off bay', 'scooter kerb gust', [0.20, 0.36, 0.52, 0.74, 0.90], [1, -1, -1]],
+  ['Service ramp', 'gust scooter kerb', [0.19, 0.35, 0.52, 0.73, 0.89], [-1, -1, 1]],
+].map(([name, order, positions, directions]) => Object.freeze({
+  name,
+  hazards: Object.freeze([...order.split(' '), 'lift', 'auntie'].map((id, index) => Object.freeze({
+    ...HAZARDS.find(hazard => hazard.id === id),
+    at: positions[index],
+    direction: directions[index] ?? 0,
+  }))),
+})));
 export const WARNING = 66;
 const DASH_WINDOW = 29;
 const DROP_TILT = 1;
-const WALK_SLACK = 2.4 * HZ;
 const RECOVERY_TICKS = 36;
 export const STUMBLE_TILT = 0.5;
 export const HEAVY_LOAD = 15;
@@ -52,19 +68,23 @@ function prepareTrip(run, trip) {
     const other = 2 + Math.floor(rng / 2 ** 32 * (index - 1));
     [queue[index], queue[other]] = [queue[other], queue[index]];
   }
-  const hazards = HAZARDS.map(hazard => {
-    rng = nextSeed(rng);
-    return { ...hazard, tick: Math.round(hazard.at * TRIPS[trip].walkSeconds * HZ), direction: rng < 2 ** 31 ? -1 : 1 };
-  });
+  const route = ROUTES[(run.seed % ROUTES.length + ROUTES.length - 1 + trip) % ROUTES.length];
+  const hazards = route.hazards.map(hazard => ({
+    ...hazard, tick: Math.round(hazard.at * TRIPS[trip].walkSeconds * HZ),
+  }));
   return {
-    ...run, rng, trip, phase: 'loading', elapsed: 0, distance: 0, stall: 0, queue, hazards,
+    ...run, rng, trip, route: route.name, phase: 'loading', elapsed: 0, distance: 0, stall: 0, queue, hazards,
     cursor: 0, hands: { left: [], right: [] }, tilt: 0, grip: 0, dash: '', multiplier: 1,
-    departureCount: 0, lastPoints: 0, reason: '', cues: [],
+    departureCount: 0, lastPoints: 0, tripLosses: {}, lossCount: 0, reason: '', cues: [],
   };
 }
 
-export function createRun(seed = 1) {
-  return prepareTrip({ rng: seed >>> 0, score: 0, delivered: 0, bestTrip: 0, losses: {} }, 0);
+export function createRun(seed = 1, { mode = 'standard', date = null } = {}) {
+  seed >>>= 0;
+  return prepareTrip({
+    seed, rng: seed, mode, date, tripCount: mode === 'practice' ? 1 : TRIPS.length,
+    score: 0, delivered: 0, bestTrip: 0, losses: {}, receipts: [],
+  }, 0);
 }
 
 export function handWeight(stack) {
@@ -105,7 +125,7 @@ export function scoreDelivery(hands, multiplier) {
 
 export function secondsLeft(state) {
   const trip = TRIPS[state.trip];
-  const ticks = state.phase === 'loading' ? trip.loadSeconds * HZ : trip.walkSeconds * HZ + WALK_SLACK;
+  const ticks = state.phase === 'loading' ? trip.loadSeconds * HZ : trip.walkSeconds * HZ + trip.slackTicks;
   return Math.max(0, Math.ceil((ticks - state.elapsed) / HZ));
 }
 
@@ -119,12 +139,21 @@ export function warningFor(state) {
   return hazard && { ...hazard, remaining: hazard.tick - state.distance, ready: hazard.id === 'lift' && hazard.tick - state.distance <= DASH_WINDOW };
 }
 
+export function windFor(state) {
+  if (state.phase !== 'walking') return null;
+  const gust = state.hazards.find(event => event.id === 'gust');
+  return state.distance >= gust.tick && state.distance < gust.tick + 45 ? gust : null;
+}
+
 function lose(state, side, index, reason) {
   const stack = state.hands[side].slice();
   const [id] = stack.splice(index, 1);
   const grocery = ITEMS[id];
   state.hands = { ...state.hands, [side]: stack };
-  state.losses = { ...state.losses, [id]: (state.losses[id] ?? 0) + (grocery.units ?? 1) };
+  const units = grocery.units ?? 1;
+  state.losses = { ...state.losses, [id]: (state.losses[id] ?? 0) + units };
+  state.tripLosses = { ...state.tripLosses, [id]: (state.tripLosses[id] ?? 0) + units };
+  state.lossCount++;
   state.grip = RECOVERY_TICKS;
   state.multiplier = intactMultiplier(state.departureCount, state.hands.left.length + state.hands.right.length);
   const cause = reason === 'crush' ? 'Crushed in the stack!' : reason === 'roll' ? 'Rolled out!' : 'Lost your balance!';
@@ -139,7 +168,17 @@ function beginWalk(state) {
   state.elapsed = 0;
   state.phase = count ? 'walking' : 'results';
   state.reason = count ? '' : 'empty';
+  if (!count) addReceipt(state);
   state.cues.push({ kind: 'go', text: count ? 'One trip can lah!' : 'Empty hands, empty score.' });
+}
+
+function addReceipt(state) {
+  const delivered = state.reason === 'delivered' ? state.departureCount - state.lossCount : 0;
+  state.receipts = [...state.receipts, {
+    loaded: state.departureCount, delivered, lost: state.lossCount,
+    undelivered: state.departureCount - delivered - state.lossCount,
+    points: state.lastPoints, losses: state.tripLosses, reason: state.reason,
+  }];
 }
 
 function finishTrip(state) {
@@ -148,8 +187,9 @@ function finishTrip(state) {
   state.score += state.lastPoints;
   state.delivered += count;
   state.bestTrip = Math.max(state.bestTrip, count);
-  state.phase = state.trip === TRIPS.length - 1 ? 'results' : 'between';
+  state.phase = state.trip === state.tripCount - 1 ? 'results' : 'between';
   state.reason = 'delivered';
+  addReceipt(state);
   state.elapsed = 0;
   state.cues.push({ kind: 'score', text: 'Doorstep! +' + state.lastPoints });
 }
@@ -159,16 +199,18 @@ function applyHazard(state, hazard, heavier) {
   switch (hazard.id) {
     case 'kerb':
     case 'scooter': {
-      state.tilt += hazard.direction * (hazard.id === 'kerb' ? 0.38 : 0.52) * force;
+      const scooter = hazard.id === 'scooter';
+      state.tilt += hazard.direction * (scooter ? 0.52 : 0.38) * force;
+      const top = state.hands[heavier].length - 1;
+      if (!state.grip && scooter && Math.abs(state.tilt) > 0.48 && state.hands[heavier][top] === 'oranges') {
+        lose(state, heavier, top, 'roll');
+      }
+      if (state.grip || Math.abs(state.tilt) < (scooter ? 0.40 : 0.36)) break;
       const crushed = crushIndex(state.hands[heavier]);
       const other = heavier === 'left' ? 'right' : 'left';
       const otherCrushed = crushIndex(state.hands[other]);
-      if (state.grip || Math.abs(state.tilt) < 0.36) break;
       if (crushed >= 0) lose(state, heavier, crushed, 'crush');
       else if (otherCrushed >= 0) lose(state, other, otherCrushed, 'crush');
-      else if (state.hands[heavier].at(-1) === 'oranges' && Math.abs(state.tilt) > 0.58) {
-        lose(state, heavier, state.hands[heavier].length - 1, 'roll');
-      }
       break;
     }
     case 'lift':
@@ -204,8 +246,7 @@ function walk(state, input, trip) {
   const left = handWeight(state.hands.left);
   const right = handWeight(state.hands.right);
   const heavier = right > left || (right === left && state.tilt > 0 && right > 0) ? 'right' : 'left';
-  const gust = state.hazards[1];
-  const wind = state.distance >= gust.tick && state.distance < gust.tick + 45 ? gust.direction * 1.20 : 0;
+  const wind = (windFor(state)?.direction ?? 0) * 1.20;
   const steer = input.lean === -1 || input.lean === 1 ? input.lean : 0;
   const load = left + right;
   const wobble = Math.sin(state.elapsed * (0.039 + state.trip * 0.006))
@@ -230,11 +271,13 @@ function walk(state, input, trip) {
   if (!state.hands.left.length && !state.hands.right.length) {
     state.phase = 'results';
     state.reason = 'dropped';
+    addReceipt(state);
   } else if (state.distance >= trip.walkSeconds * HZ) {
     finishTrip(state);
-  } else if (state.elapsed >= trip.walkSeconds * HZ + WALK_SLACK) {
+  } else if (state.elapsed >= trip.walkSeconds * HZ + trip.slackTicks) {
     state.phase = 'results';
     state.reason = 'timeout';
+    addReceipt(state);
   }
 }
 
@@ -274,7 +317,11 @@ export function casualtyText(losses) {
   }).join(', ') || 'none';
 }
 
-export function shareText(state) {
+export function shareText(state, gameUrl) {
   const count = state.bestTrip;
-  return `One Trip Only! ${state.score} pts. Carried ${count} ${count === 1 ? 'item' : 'items'} in ONE trip. Casualties: ${casualtyText(state.losses)}. Pride: intact.`;
+  const mode = state.mode === 'daily' ? ` · Daily Shopping List ${state.date}`
+    : state.mode === 'practice' ? ' · Single-trip practice' : '';
+  const delivery = count ? `Carried ${count} ${count === 1 ? 'item' : 'items'} in ONE trip.` : 'No groceries reached the doorstep.';
+  const pride = state.reason === 'delivered' ? 'intact' : 'bruised';
+  return `One Trip Only!${mode} ${state.score} pts. ${delivery} Casualties: ${casualtyText(state.losses)}. Pride: ${pride}.${gameUrl ? '\n' + gameUrl : ''}`;
 }
