@@ -1,5 +1,5 @@
-import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK, WANTED_TIME, WIDTH } from './engine.mjs';
-import { createRenderer } from './render.mjs';
+import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, speedAt, step, stepReplay, tap, TICK, WANTED_TIME, WIDTH } from './engine.mjs';
+import { createRenderer, slipperThreat } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -19,6 +19,7 @@ const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
 const slipperLessonKey = 'shoo-slipper-lesson';
 const tipsKey = 'shoo-tips-seen';
+const flightsKey = 'shoo-flights';
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
 const flightStatus = belly.parentElement;
@@ -37,6 +38,9 @@ const daily = $('daily');
 const dailyStatus = $('dailyStatus');
 const localOnly = $('localOnly');
 const flightNote = $('flightNote');
+const dropButton = $('dropButton');
+const dropCount = $('dropCount');
+const bellyMultiplier = $('bellyMultiplier');
 const share = $('share');
 const chase = $('chase');
 const target = $('target');
@@ -76,11 +80,22 @@ const QUIPS = {
   floor: ['Found the crumbs the hard way.', 'Five-second rule, can?', 'The floor ate first.'],
 };
 const TIPS = [
-  'Tap before the pigeon drops too low. Small, steady flaps follow the crumbs.',
   'Swoop just above the first plate to steal the wing.',
-  'After a steal, watch for flying slippers. Flap over them!',
+  'Food makes you heavier but worth more. Drop presents to fly lighter.',
 ];
-const DROP_TIP = 'Swipe ↓ to drop. A lighter bird flies better!';
+// Advice for the first few crashes, by what the pigeon hit.
+const HIGH_CAUSES = new Set(['lamp', 'fan', 'sign']);
+const CAUSE_TIPS = {
+  high: 'Let the pigeon fall a little between flaps. Don’t flap too fast!',
+  low: 'Flap a bit sooner. Keep the pigeon off the floor!',
+  slipper: 'Slipper coming? Watch the orange arrows. Flap over it, or drop a present on it to block it!',
+};
+const causeTip = cause => CAUSE_TIPS[cause === 'slipper' ? 'slipper' : HIGH_CAUSES.has(cause) ? 'high' : 'low'];
+const CAUSE_TIP_FLIGHTS = 10;
+const OPENING_TIP_FLIGHTS = 3;
+const OPENING_TIP = 'Let it fall between flaps';
+const FULL_BELLY_TIP = 'FULL BELLY ×2.25! Drop a present to fly lighter';
+const DROP_TIP = 'Tap ⬇ or swipe ↓ to drop. A lighter bird flies better!';
 const DESKTOP_DROP_TIP = 'Press ArrowDown or S, or right-click to drop. A lighter bird flies better!';
 
 function read(key) {
@@ -136,6 +151,11 @@ let taughtSteal = read(stealLessonKey) === 'true';
 let taughtSlipper = read(slipperLessonKey) === 'true';
 let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey))) || 0));
 let dropTipUntil = 0;
+let fullBellyUntil = 0;
+let fullBellyShown = false;
+let warnedSlipper = 0;
+let shownDropCharges = -1;
+let flights = Math.max(0, Math.trunc(Number(read(flightsKey))) || 0);
 let touchFlight = matchMedia('(pointer: coarse)').matches;
 let paused = false;
 let shownWeight = -1;
@@ -213,6 +233,8 @@ function updateHUD() {
     belly.classList.toggle('present-ready', shownWeight >= 1);
     for (let i = 0; i < bellyStops.length; i++) bellyStops[i].setAttribute('offset', BELLY_OFFSETS[shownWeight * 2]);
     belly.setAttribute('aria-valuenow', String(shownWeight));
+    bellyMultiplier.hidden = shownWeight === 0;
+    bellyMultiplier.textContent = `×${1 + .25 * shownWeight}`;
   }
   const scoreChanged = run.score !== shownScore;
   if (scoreChanged) {
@@ -220,6 +242,12 @@ function updateHUD() {
     score.textContent = shownScore;
   }
   const flying = run.phase === 'playing';
+  const dropCharges = flying && touchFlight ? run.weight : 0;
+  if (dropCharges !== shownDropCharges) {
+    shownDropCharges = dropCharges;
+    dropButton.hidden = dropCharges === 0;
+    dropCount.textContent = dropCharges;
+  }
   const hideStreak = run.streak === 1;
   if (streak.hidden !== hideStreak) streak.hidden = hideStreak;
   if (run.streak !== shownStreak) {
@@ -278,8 +306,11 @@ function setHUDText(element, value) {
 }
 
 function updateFlightNote() {
+  const playing = run.phase === 'playing';
   const message = paused ? 'Tap to continue' :
-    run.phase === 'playing' && run.time < dropTipUntil ? (touchFlight ? DROP_TIP : DESKTOP_DROP_TIP) : '';
+    playing && run.time < dropTipUntil ? (touchFlight ? DROP_TIP : DESKTOP_DROP_TIP) :
+    playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
+    playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);
@@ -319,8 +350,12 @@ function showResults() {
   status.hidden = true;
   const quips = QUIPS[run.cause];
   quip.textContent = quips[Math.floor(Math.random() * quips.length)];
-  $('resultTip').textContent = TIPS[tipsSeen] ?? '';
-  if (tipsSeen < TIPS.length) save(tipsKey, ++tipsSeen);
+  let tip = '';
+  if (run.cause !== 'slipper' && flights > OPENING_TIP_FLIGHTS && tipsSeen < TIPS.length) {
+    tip = TIPS[tipsSeen];
+    save(tipsKey, ++tipsSeen);
+  } else if (run.cause === 'slipper' || flights <= CAUSE_TIP_FLIGHTS) tip = causeTip(run.cause);
+  $('resultTip').textContent = tip;
   play.setAttribute('aria-describedby', 'quip');
   play.textContent = mode === 'daily' ? 'Endless' : 'Again';
   overlay.hidden = false;
@@ -349,6 +384,10 @@ function takeInput(requestedMode = mode) {
     dailyDay = currentTicket?.day;
     localOnly.hidden = Boolean(currentTicket);
     dropTipUntil = 0;
+    fullBellyUntil = 0;
+    fullBellyShown = false;
+    warnedSlipper = 0;
+    if (!fastForward) save(flightsKey, ++flights);
     ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
@@ -497,6 +536,23 @@ function tick() {
       if (!landedPresent) {
         landedPresent = true;
         save(prankKey, 'true');
+      }
+    }
+  }
+  if (run.phase === 'playing') {
+    if (run.weight >= 5 && !fullBellyShown) {
+      fullBellyShown = true;
+      fullBellyUntil = Math.max(run.time, dropTipUntil) + 1.8;
+    }
+    const worldX = run.distance + PIGEON_X;
+    const speed = speedAt(run.time);
+    for (let i = 0; i < run.slippers.length; i++) {
+      const shoe = run.slippers[i];
+      if (shoe.number <= warnedSlipper) continue;
+      const threat = slipperThreat(shoe, worldX, speed);
+      if (threat && threat.time <= .4 && Math.abs(threat.y - (run.y + run.vy * Math.min(.12, threat.time))) <= 40) {
+        warnedSlipper = shoe.number;
+        sound.play('slipperWarning');
       }
     }
   }
@@ -843,7 +899,7 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings';
+const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #dropButton';
 function queueDrop() {
   if (frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
@@ -851,6 +907,11 @@ function queueDrop() {
   scheduleFrame();
 }
 
+dropButton.addEventListener('pointerdown', event => {
+  if (!event.isPrimary) return;
+  event.preventDefault();
+  queueDrop();
+});
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
   if (event.pointerType === 'mouse' && event.button === 2) {

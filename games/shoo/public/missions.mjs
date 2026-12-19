@@ -39,13 +39,20 @@ export function unlocked(progress, category) {
     .filter(mission => mission[2] === category).map(mission => mission[3]))];
 }
 
+const FEATURED = 3; // 'Pull off 2 heists in one run': heists are the heart of the game.
+const incomplete = progress => missions.flatMap(([label], id) => progress.completed.includes(id) ? [] : [{ id, label }]);
+
+// The three goals shown on the menu. Every incomplete mission still counts on every run.
 export function activeMissions(progress) {
-  return missions.flatMap(([label], id) => progress.completed.includes(id) ? [] : [{ id, label }]).slice(0, 3);
+  const open = incomplete(progress);
+  const featured = open.findIndex(mission => mission.id === FEATURED);
+  if (featured > 0) open.unshift(...open.splice(featured, 1));
+  return open.slice(0, 3);
 }
 
 export function completeMissions(progress, run, stats) {
   const rewards = [];
-  for (const { id } of activeMissions(progress)) {
+  for (const { id } of incomplete(progress)) {
     const [, count, category, value, goal] = missions[id];
     if ((count(run, stats) || 0) < goal) continue;
     progress.completed.push(id);

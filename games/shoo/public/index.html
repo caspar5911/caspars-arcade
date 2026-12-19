@@ -32,6 +32,7 @@
             <circle cx="40" cy="10" r="1.5" fill="#26313d"/>
           </svg>
         </div>
+        <b id="bellyMultiplier" hidden aria-label="Food points multiplier"></b>
         <div id="wanted" hidden>
           <b id="wantedLabel">WANTED</b>
           <progress id="wantedBar" aria-label="Wanted time remaining" max="1" value="0"></progress>
@@ -50,6 +51,7 @@
     </button>
   </div>
   <p id="flightNote" role="status" hidden></p>
+  <button id="dropButton" type="button" hidden aria-label="Drop a present"><span aria-hidden="true">⬇</span><b id="dropCount"></b></button>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">

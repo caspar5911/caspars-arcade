@@ -148,6 +148,10 @@ export function play(event, streak = 1) {
       duckMusic();
       tone('square', 190, 65, .14, .3);
       break;
+    case 'slipperWarning':
+      tone('square', 880, 1480, .07, .09);
+      tone('square', 880, 1480, .07, .09, .1);
+      break;
     case 'drop': tone('sine', 510, 180, .13, .17); break;
     case 'emptyBelly': tone('triangle', 148, 74, .085, .14); break;
     case 'escape':

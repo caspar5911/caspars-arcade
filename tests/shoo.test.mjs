@@ -733,10 +733,21 @@ test('missions replace completed goals and only allow earned cosmetics from stor
   const progress = loadProgress();
   assert.deepEqual(progress.completed, [0]);
   assert.deepEqual(progress.selected, { colour: 'white', hat: 'default', trail: 'default' });
-  assert.deepEqual(activeMissions(progress).map(mission => mission.id), [1, 2, 3]);
+  assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 1, 2]);
   assert.deepEqual(completeMissions(progress, { longestStreak: 3, heists: 0 }, { survivedRush: true }), ['Kopi cup', 'Crumbs']);
   assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 4, 5]);
   assert.deepEqual(unlocked(loadProgress(), 'hat'), ['default', 'kopi']);
+  localStorage.removeItem('shoo-progress');
+});
+
+test('every unfinished mission counts on every run, and the heist mission is featured first', t => {
+  mockStorage(t);
+  const progress = loadProgress();
+  assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 0, 1]);
+  const run = { nearMisses: 0, longestStreak: 1, heists: 2, score: 520 };
+  const stats = { survivedRush: false, hitAunty: true, daily: true };
+  assert.deepEqual(completeMissions(progress, run, stats), ['Brown', 'Flower', 'Sparkles', 'Chef hat']);
+  assert.deepEqual(activeMissions(progress).map(mission => mission.id), [0, 1, 2]);
   localStorage.removeItem('shoo-progress');
 });
 

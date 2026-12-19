@@ -333,6 +333,40 @@ h1 {
   pointer-events: none;
 }
 #flightNote[data-paused="true"] { bottom: 48%; }
+#bellyMultiplier { color: #b45309; font-size: .8rem; font-weight: 900; }
+#dropButton {
+  position: fixed;
+  z-index: 2;
+  left: max(12px, env(safe-area-inset-left), calc((100vw - min(100vw, 56.25dvh)) / 2 + 10px));
+  bottom: calc(max(18px, env(safe-area-inset-bottom), calc((100dvh - min(100dvh, 177.78vw)) / 2 + 14px)) + 84px);
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: rgb(255 246 225 / .72);
+  color: var(--ink);
+  font-size: 1.35rem;
+  line-height: 1;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#dropButton[hidden] { display: none; }
+#dropButton b {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 22px;
+  padding: 2px 5px;
+  border-radius: 11px;
+  background: #f8bb56;
+  border: 2px solid var(--ink);
+  font-size: .75rem;
+}
+#dropButton:active { background: #f8bb56; }
 
 #settings { margin-top: 6px; text-align: left; font-size: .8rem; }
 #settings summary { min-height: 28px; cursor: pointer; font-weight: 750; }
