@@ -151,7 +151,7 @@ function crossingTime(x) {
   return (low + high) / 2;
 }
 
-// The first three cues follow the fixed-tick arc of taps at 0, .5 and 1 s.
+// The first three cues follow the fixed-tick arc of taps at 0, 65 and 130 ticks.
 function openingTrail() {
   const items = [];
   let y = START_Y;
@@ -160,7 +160,7 @@ function openingTrail() {
     if (tick === 60 || tick === 108 || tick === 156) {
       items.push({ x: PIGEON_X + speedAt(0) * tick * TICK, y, type: 'crumb' });
     }
-    if (tick % 60 === 0) vy = FLAP_VY;
+    if (tick % 65 === 0) vy = FLAP_VY;
     vy += GRAVITY * TICK;
     y += vy * TICK;
   }
@@ -322,9 +322,11 @@ function makeGate(seed, index, previous) {
   const topAmplitude = rng() < motionChance ? (topKind === 'fan' ? FAN_AMPLITUDE : SWAY_AMPLITUDE) * difficulty(crossing) : 0;
   const bottomAmplitude = bottomKind === 'aunty' && rng() < motionChance ? AUNTY_AMPLITUDE * difficulty(crossing) : 0;
   const phase = rng() * Math.PI * 2;
+  // Give quicker flaps room above the cue path at the first gate.
+  const topEdge = index === 0 ? Math.min(gapY - gapSize / 2, START_Y - 92) : gapY - gapSize / 2;
   const top = single && !topOnly ? null :
-    obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true,
-      topKind === 'fan' ? Math.min(topAmplitude, (gapY - gapSize / 2 - CEILING - 49) / 2) : topAmplitude, phase);
+    obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, topEdge, true,
+      topKind === 'fan' ? Math.min(topAmplitude, (topEdge - CEILING - 49) / 2) : topAmplitude, phase);
   const bottom = topOnly ? null :
     obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, demoDish ? 480 : gapY + gapSize / 2, false,
       Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
@@ -399,6 +401,19 @@ export function obstacleAt(seed, index) {
   }
   for (let i = gates.length; i <= index; i++) gates.push(makeGate(seed, i, gates[i - 1]));
   return gates[index];
+}
+
+export function nextDishWithin(run, seconds, gateAt = obstacleAt) {
+  for (let index = run.gateIndex; index < run.gateIndex + 3; index++) {
+    const gate = gateAt(run.seed, index);
+    if (!gate) break;
+    for (const item of gate.items) {
+      if (!Object.hasOwn(FOOD_POINTS, item.type) || run.collected.has(item.key ?? item.x)) continue;
+      const arrival = item.x === gate.x && gate.time !== undefined ? gate.time : crossingTime(item.x);
+      if (arrival >= run.time && arrival <= run.time + seconds) return true;
+    }
+  }
+  return false;
 }
 
 export function createRun(seed = 1) {

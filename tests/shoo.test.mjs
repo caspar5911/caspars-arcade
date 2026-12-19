@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import {
   autopilot, canPrankUncle, nextHeistMultiplier, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR, FOOD_POINTS,
   gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
-  EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
+  EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
 } from '../games/shoo/public/engine.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
@@ -98,11 +98,11 @@ test('large shifts leave 80 units of clear air across 18,000 generated gates', (
   }
 });
 
-test('the first three crumbs lie on the half-second tapping arc', () => {
+test('the first three crumbs keep their cue positions on the 65-tick tapping arc', () => {
   const run = createRun(0);
   const crumbs = obstacleAt(0, 0).items.slice(0, 3);
   for (let tick = 0; tick <= 156; tick++) {
-    if (tick % 60 === 0) tap(run);
+    if (tick % 65 === 0) tap(run);
     const cue = [60, 108, 156].indexOf(tick);
     if (cue !== -1) {
       assert.equal(crumbs[cue].type, 'crumb');
@@ -582,8 +582,8 @@ function recordedRun(seed) {
   return { seed, taps, drops, score: run.score };
 }
 
-test('v5 replay applies same-tick taps before drops and validates both streams', () => {
-  assert.equal(ENGINE_VERSION, 5);
+test('v6 replay applies same-tick taps before drops and validates both streams', () => {
+  assert.equal(ENGINE_VERSION, 6);
   const { seed, taps, drops, score } = recordedRun(4242);
   assert.ok(taps.includes(drops[0]));
   assert.equal(replay(seed, taps, drops), score);
@@ -687,7 +687,7 @@ test('a forged pending score cannot block a valid run', t => {
   leaderboard.clearPending(run);
 });
 
-test('the daily ghost keeps the better flight and matches v5 replay with drops', t => {
+test('the daily ghost keeps the better flight and matches v6 replay with drops', t => {
   mockStorage(t);
   const day = '2026-12-20';
   const flight = recordedRun(4242);
@@ -817,10 +817,10 @@ test('heists refresh wanted, raise heat, multiply points and schedule determinis
     const throws = [];
     const points = [];
     const heats = [];
-    for (let i = 0; i < 630; i++) {
+    const steals = [];
+    for (let i = 0; i < 8 / TICK; i++) {
       // Hold the flight path at a fixed height to isolate collection and throw timing.
-      const throwTick = run.lastThrow + (run.heat === 3 ? .8 : 1.1);
-      const launching = run.heat > 0 && run.time + TICK + 1e-9 >= throwTick;
+      const launching = run.nextThrow !== null && Math.abs(run.time + TICK - run.nextThrow) < TICK / 2;
       run.y = i < 90 ? y - hitRadius(run) - 10 : launching ? (run.throws % 2 ? 475 : 350) : CEILING + hitRadius(run);
       run.vy = -GRAVITY * (1 + .05 * run.weight) * TICK;
       const before = run.throws;
@@ -830,40 +830,56 @@ test('heists refresh wanted, raise heat, multiply points and schedule determinis
         if (pickup.type !== 'heist') continue;
         points.push(pickup.points);
         heats.push(run.heat);
-        assert.equal(run.wanted, 4);
+        steals.push(run.time);
+        assert.ok(Math.abs(run.wanted - [0, 4, 5.5, 6.1][run.heat]) < 1e-9);
+        assert.equal(run.wantedUntilTick, Math.round((run.time + run.wanted) / TICK));
       }
     }
+    assert.equal(run.phase, 'playing');
     assert.equal(run.wanted, 0);
     assert.equal(run.heat, 0);
-    return { throws, points, heats, weight: run.weight };
+    return { throws, points, heats, steals, weight: run.weight };
   }
-  for (const [count, interval] of [[1, 1.1], [4, .8]]) {
+  for (const [count, throws, interval] of [[1, 2, 1.8], [2, 3, 1.8], [4, 4, 1.4]]) {
     const served = steal(count);
     assert.deepEqual(served, steal(count));
     assert.deepEqual(served.heats, [1, 2, 3, 3].slice(0, count));
     assert.deepEqual(served.points, [35, 113, 315, 184].slice(0, count));
     assert.equal(served.weight, count);
-    assert.ok(served.throws.length >= 3);
-    assert.ok(Math.abs(served.throws[0].born - TICK - interval) < 1e-9);
-    for (let i = 1; i < served.throws.length; i++) {
-      assert.ok(Math.abs(served.throws[i].born - served.throws[i - 1].born - interval) < 1e-9);
+    assert.equal(served.throws.length, throws);
+    for (const [i, shoe] of served.throws.entries()) {
+      assert.ok(Math.abs(shoe.born - (served.steals.at(-1) + .8 + i * interval)) < 1e-9);
+      assert.ok(Math.abs(shoe.arrives - shoe.born - 1.1) < 1e-9);
     }
   }
 });
 
-test('a slipper is lethal on its arc and a timed flap dodges it', () => {
+test('a slipper is lethal at its crossing and a timed flap dodges it', () => {
   for (const dodge of [false, true]) {
     const run = createRun();
     tap(run);
-    run.time = 1.1 - TICK;
-    run.heat = 1;
-    run.wantedUntilTick = 480;
-    for (let i = 0; i < 110 && run.phase === 'playing'; i++) {
-      if (run.slippers.length && (dodge ? i === 40 : i === 10 || i === 25)) tap(run);
-      step(run, emptyGate);
-    }
+    Object.assign(run, { heat: 1, wantedUntilTick: 480, nextThrow: TICK, throwsLeft: 1,
+      y: 350, vy: -GRAVITY * TICK });
+    step(run, emptyGate);
     assert.equal(run.throws, 1);
+    const [shoe] = run.slippers;
+    const flightTicks = Math.round(SLIPPER_FLIGHT / TICK);
+    for (let i = 1; i <= flightTicks; i++) {
+      if (!dodge || i <= flightTicks - 10) {
+        run.y = 350;
+        run.vy = -GRAVITY * TICK;
+      } else if (i === flightTicks - 9) {
+        tap(run);
+      }
+      step(run, emptyGate);
+      if (i === flightTicks - 1 && !dodge) {
+        assert.ok(Math.hypot(shoe.x - run.distance - PIGEON_X, shoe.y - run.y) < RADIUS + SLIPPER_RADIUS);
+      }
+      if (i < flightTicks) assert.equal(run.phase, 'playing');
+    }
+    assert.ok(Math.abs(run.time - shoe.arrives) < 1e-9);
     assert.equal(run.cause, dodge ? null : 'slipper');
+    if (dodge) assert.ok(shoe.y - run.y > RADIUS + SLIPPER_RADIUS);
   }
 });
 
@@ -922,7 +938,7 @@ test('presents require weight, spend one unit and score only on a head hit', () 
   }
 });
 
-test('the next-steal multiplier and base dish points match the v5 rules', () => {
+test('the next-steal multiplier and base dish points match the v6 rules', () => {
   assert.deepEqual(FOOD_POINTS, { wing: 35, satay: 45, noodles: 70 });
   assert.deepEqual([0, 1, 2, 3].map(heat => nextHeistMultiplier({ heat })), [1, 2, 3, 3]);
 });
@@ -932,7 +948,7 @@ test('escape pays once on expiration and celebrates after the last slipper lands
     const run = createRun();
     tap(run);
     Object.assign(run, { heat, wanted: TICK, wantedUntilTick: 1, vy: 0 });
-    run.slippers.push({ x: 180, y: FLOOR - 1, vx: 0, vy: 0, born: 0, number: 1 });
+    run.slippers.push({ x: 180, y: FLOOR - 1, vx: 0, vy: 0, born: -SLIPPER_FLIGHT, arrives: 0, number: 1 });
     step(run, emptyGate);
     assert.deepEqual(run.pickups.map(event => event.type), ['escapeBonus']);
     assert.equal(run.itemPoints, 15 * heat);
@@ -948,7 +964,8 @@ test('escape pays once on expiration and celebrates after the last slipper lands
   const run = createRun();
   tap(run);
   Object.assign(run, { heat: 3, wantedUntilTick: 1, vy: 0 });
-  run.slippers.push({ x: PIGEON_X, y: START_Y, vx: 0, vy: 0, born: 0, number: 1 });
+  run.slippers.push({ x: PIGEON_X, y: START_Y, vx: 185, vy: -SLIPPER_GRAVITY * TICK,
+    born: TICK - SLIPPER_FLIGHT, arrives: TICK, number: 1 });
   step(run, emptyGate);
   assert.equal(run.cause, 'slipper');
   assert.equal(run.itemPoints, 0);
@@ -1260,12 +1277,14 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
   for (const [ghostTaps, finalScore, taps, expectedScore, expectedCues] of [
     [[60], 19, [110, 175], 16, 0],
     [[60], 19, [52, 92, 176], 46, 1],
-    [[48, 118, 184], 43, [52, 92, 176], 46, 1],
+    [[48, 118, 184], 38, [52, 92, 176], 46, 1],
   ]) {
     await t.test(`score ${expectedScore} against a ghost with ${finalScore}`, async t => {
       const { canvas, labels } = mockRenderer(t);
       mockStorage(t);
-      localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: 5, day, seed: 37, taps: ghostTaps }));
+      assert.equal(replay(37, ghostTaps), finalScore);
+      assert.equal(replay(37, taps), expectedScore);
+      localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: ENGINE_VERSION, day, seed: 37, taps: ghostTaps }));
       localStorage.setItem('shoo-best', String(finalScore));
       cues.length = 0;
       replays.length = 0;
@@ -1292,7 +1311,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
           const mode = url.endsWith('/daily') ? 'daily' : 'endless';
           if (mode === 'daily') dailyTickets++;
           const emptyBoard = { week: [], all: [], daily: [], day, week_from: day };
-          let body = { engine: 5, seed: 37, ticket: 'fixture', mode, day };
+          let body = { engine: ENGINE_VERSION, seed: 37, ticket: 'fixture', mode, day };
           if (url.endsWith('arcade-config.json')) body = { server: 'https://shoo.test' };
           if (url.endsWith('/top')) body = emptyBoard;
           if (url.endsWith('/score')) body = { ...emptyBoard, saved: true, name: 'Shoo', rank: { week: 15, daily: 4 } };
@@ -1353,7 +1372,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       assert.equal(getElementById('resultScore').textContent, expectedScore);
       assert.equal(ghostShown, !!expectedCues);
       assert.equal(bestShown, !!expectedCues);
-      if (finalScore === 43) assert.equal(bestAfterReaction, true);
+      if (finalScore === 38) assert.equal(bestAfterReaction, true);
       assert.equal(cues.filter(cue => cue === 'best').length, expectedCues);
       assert.equal(labels.has('GHOST BEATEN!') || labels.has('NEW BEST!'), false);
       assert.equal(frame, undefined);
