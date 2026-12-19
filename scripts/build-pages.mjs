@@ -26,6 +26,7 @@ const versioned = new Map([
   ['kopi-sort', { modules: '', meta: 'kopi-sort-build' }],
   ['hawker-rush', { modules: '', meta: 'hawker-rush-build', worker: 'sw.js' }],
   ['shoo', { modules: '', meta: 'shoo-build', worker: 'sw.js' }],
+  ['shoo-lab', { modules: '', meta: 'shoo-build', worker: 'sw.js' }], // (unlisted test copy for new rules)
 ]);
 
 async function hasFile(path) {
@@ -131,7 +132,8 @@ for (const entry of gameFolders.sort((a, b) => a.name.localeCompare(b.name))) {
   } else {
     await cp(publicFiles, target, { recursive: true, filter: publicAsset });
   }
-  cards.push({ archived: details.status === 'archived', html: gameCard(slug, details, cover) });
+  // An unlisted game is published at its address but gets no card in the hub.
+  if (details.unlisted !== true) cards.push({ archived: details.status === 'archived', html: gameCard(slug, details, cover) });
 }
 
 cards.sort((a, b) => Number(a.archived) - Number(b.archived));

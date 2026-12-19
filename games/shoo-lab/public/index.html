@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="shoo-build" content="development">
+  <meta name="theme-color" content="#f7d79c">
+  <meta name="description" content="Flap a cheeky pigeon through a Singapore hawker centre and grab a snack on the way.">
+  <title>Shoo! lab · Caspar’s Arcade</title>
+  <meta name="robots" content="noindex">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <canvas id="board" aria-label="A pigeon flying through a hawker centre"></canvas>
+  <div class="hud">
+    <a class="home" href="../../" aria-label="All games">‹</a>
+    <div class="score-stack">
+      <div class="scores">
+        <span>Score <strong id="score">0</strong> <b id="streak" hidden></b></span>
+        <span>Best <strong id="best">0</strong></span>
+      </div>
+      <div class="flight-status">
+        <div id="belly" role="meter" aria-label="Belly fullness" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
+          <svg viewBox="0 0 52 30" aria-hidden="true">
+            <defs>
+              <linearGradient id="bellyFill" x2="0%" y2="100%">
+                <stop offset="100%" stop-color="#fff6e1"/>
+                <stop offset="100%" stop-color="#f8bb56"/>
+              </linearGradient>
+            </defs>
+            <path fill="url(#bellyFill)" stroke="#26313d" stroke-width="2"
+              d="M4 13l11 3c4-4 9-4 15-4 1-8 11-11 15-3l5 2-5 3c0 8-6 13-16 13-9 0-14-3-18-7z"/>
+            <circle cx="40" cy="10" r="1.5" fill="#26313d"/>
+          </svg>
+        </div>
+        <b id="bellyMultiplier" hidden aria-label="Food points multiplier"></b>
+        <div id="wanted" hidden>
+          <b id="wantedLabel">WANTED</b>
+          <progress id="wantedBar" aria-label="Wanted time remaining" max="1" value="0"></progress>
+        </div>
+      </div>
+      <div class="targets"><span id="chase"></span><span id="target"></span></div>
+      <div id="rushBanner" hidden><b id="rushLabel"></b><progress id="rushBar" max="1" aria-label="Lunch Rush time remaining"></progress></div>
+      <p id="localOnly" hidden>Local only</p>
+    </div>
+    <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="currentColor" d="M3 9h4l6-5v16l-6-5H3z"/>
+        <path class="waves" d="M16 8a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12"/>
+        <path class="mute" d="m16 9 5 6m0-6-5 6"/>
+      </svg>
+    </button>
+  </div>
+  <p id="flightNote" role="status" hidden></p>
+  <button id="dropButton" type="button" hidden aria-label="Drop a present"><span aria-hidden="true">⬇</span><b id="dropCount"></b></button>
+  <output id="fps" hidden></output>
+  <section id="overlay" aria-label="Shoo!">
+    <div class="card">
+      <h1 id="title">Shoo! <small>lab</small></h1>
+      <div id="result" hidden>
+        <h2 id="quip" role="status"></h2>
+        <p id="resultTip" class="note"></p>
+        <p id="resultBadge" hidden>NEW BEST!</p>
+        <div class="result-scores">
+          <span>Score <strong id="resultScore">0</strong></span>
+          <span>Best <strong id="resultBest">0</strong></span>
+        </div>
+        <p id="resultStats"></p>
+        <p id="shortNote" class="note"></p>
+        <p id="unlocks" class="note"></p>
+        <p id="missionProgress" class="note"></p>
+      </div>
+      <p id="status" role="status">Tap to flap. Follow the crumbs!</p>
+      <div class="play-buttons">
+        <button id="play" type="button" aria-describedby="status">Play</button>
+        <button id="daily" type="button" aria-describedby="dailyStatus">Daily</button>
+      </div>
+      <p id="dailyStatus" class="note" role="status">Daily loading…</p>
+      <button id="share" class="link" type="button" hidden>Share daily result</button>
+      <p id="shareNote" class="note" role="status"></p>
+      <section id="missions" aria-label="Missions and cosmetics">
+        <h2>Missions</h2>
+        <ul id="missionList"></ul>
+        <details id="cosmetics">
+          <summary>Customize pigeon</summary>
+          <label>Colour <select name="colour"></select></label>
+          <label>Hat <select name="hat"></select></label>
+          <label>Trail <select name="trail"></select></label>
+        </details>
+      </section>
+      <details id="settings">
+        <summary>Settings</summary>
+        <label><input name="reduceMotion" type="checkbox"> Reduce motion</label>
+        <label><input name="music" type="checkbox"> Music</label>
+        <label><input name="vibration" type="checkbox"> Vibration</label>
+        <label><input name="largeText" type="checkbox"> Large text</label>
+      </details>
+      <button id="showBoard" class="link" type="button" hidden>🏆 Leaderboard</button>
+      <form id="save" hidden>
+        <label for="name">Your name for the leaderboard</label>
+        <div class="row">
+          <input id="name" name="name" maxlength="16" autocomplete="nickname" enterkeyhint="done" placeholder="Name" spellcheck="false">
+          <button id="saveButton" type="submit">Save</button>
+        </div>
+      </form>
+      <p id="saveNote" class="note" role="status"></p>
+      <section id="leaderboard" hidden aria-label="Leaderboard">
+        <div class="tabs" role="group" aria-label="Which leaderboard">
+          <button type="button" data-tab="week" aria-pressed="true">This week</button>
+          <button type="button" data-tab="all" aria-pressed="false">All time</button>
+          <button type="button" data-tab="daily" aria-pressed="false">Daily</button>
+        </div>
+        <ol id="boardList"></ol>
+        <p id="boardNote" class="note" data-bad="true" role="status"></p>
+        <button id="refreshBoard" class="link" type="button">🔄 Refresh</button>
+      </section>
+    </div>
+  </section>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>

@@ -69,6 +69,9 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   assert.match(shooIndex, /name="shoo-build" content="42"/);
   assert.match(shooIndex, /src="\.\/assets\/42\/app\.mjs"/);
   assert.match(hub, /href="\.\/games\/shoo\/"/);
+  // The unlisted lab copy is published but has no hub card.
+  assert.match(await readFile(join(output, 'games', 'shoo-lab', 'index.html'), 'utf8'), /name="shoo-build" content="42"/);
+  assert.doesNotMatch(hub, /games\/shoo-lab\//);
   for (const file of kept) assert.ok((await readFile(join(output, 'games', 'hawker-rush', file))).length > 0, file);
   const snap = join(output, 'games', 'snap-ruler');
   const snapIndex = await readFile(join(snap, 'index.html'), 'utf8');
