@@ -2,11 +2,43 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Shoo!</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="shoo-build" content="development">
+  <meta name="theme-color" content="#f7d79c">
+  <meta name="description" content="Flap a cheeky pigeon through a Singapore hawker centre and grab a snack on the way.">
+  <title>Shoo! · Caspar’s Arcade</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <nav><a href="../../">All games</a></nav>
-  <main><h1>Shoo!</h1></main>
+  <canvas id="board" aria-label="A pigeon flying through a hawker centre"></canvas>
+  <div class="hud">
+    <a class="home" href="../../" aria-label="All games">‹</a>
+    <div class="scores">
+      <span>Score <strong id="score">0</strong></span>
+      <span>Best <strong id="best">0</strong></span>
+    </div>
+    <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path fill="currentColor" d="M3 9h4l6-5v16l-6-5H3z"/>
+        <path class="waves" d="M16 8a6 6 0 0 1 0 8m2-10a9 9 0 0 1 0 12"/>
+        <path class="mute" d="m16 9 5 6m0-6-5 6"/>
+      </svg>
+    </button>
+  </div>
+  <section id="overlay" aria-label="Shoo!">
+    <div class="card">
+      <h1>Shoo!</h1>
+      <div id="result" hidden>
+        <p id="resultBadge" hidden>NEW BEST!</p>
+        <div class="result-scores">
+          <span>Score <strong id="resultScore">0</strong></span>
+          <span>Best <strong id="resultBest">0</strong></span>
+        </div>
+      </div>
+      <p id="status" role="status">Tap to flap. Grab snacks and dodge the lunch crowd.</p>
+      <button id="play" type="button" aria-describedby="status">Play</button>
+    </div>
+  </section>
+  <script type="module" src="./app.mjs"></script>
 </body>
 </html>
