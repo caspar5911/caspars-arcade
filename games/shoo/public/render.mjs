@@ -1,4 +1,4 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -108,7 +108,15 @@ function paintBackdrop(ctx, width, height, bleed) {
 
 const PIGEON_DRAW = .72;
 
-function pigeon(ctx, x, y, tilt, wing, squash, radius) {
+const plumage = {
+  white: ['#f9eddb', '#fffaf1', '#d4d3e0'],
+  brown: ['#b78054', '#ca9b74', '#8e5e41'],
+  gold: ['#ffc649', '#ffdb7b', '#cd8c40'],
+};
+const grey = ['#afadbd', '#9594a7', '#85879d'];
+
+function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic) {
+  const [bodyColour, headColour, wingColour] = plumage[cosmetic?.colour] ?? grey;
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
@@ -139,11 +147,11 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.2;
 
-  oval(ctx, -4, 1, 21, 16, '#afadbd', true);
+  oval(ctx, -4, 1, 21, 16, bodyColour, true);
   oval(ctx, 8, -5, 13, 15, '#467660', true);
   oval(ctx, 8, -1, 11, 8, '#6b5592');
   oval(ctx, 10, -7, 9, 5, '#649988');
-  oval(ctx, 12, -13, 12, 11, '#9594a7', true);
+  oval(ctx, 12, -13, 12, 11, headColour, true);
   ctx.beginPath();
   ctx.moveTo(22, -14);
   ctx.lineTo(32, -10);
@@ -157,9 +165,23 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius) {
   oval(ctx, 18.7, -16.8, .9, .9, '#fff');
   line(ctx, 11, -19, 20, -21);
 
+  if (cosmetic?.hat === 'kopi') {
+    round(ctx, 1, -39, 19, 15, 3, '#ffefc7', true);
+    oval(ctx, 10, -39, 9, 3, '#744024', true);
+    oval(ctx, 23, -34, 3, 4, '#ffefc7', true);
+  } else if (cosmetic?.hat === 'chef') {
+    round(ctx, 3, -35, 20, 11, 2, '#fffaf0', true);
+    oval(ctx, 12, -38, 15, 8, '#fffaf0', true);
+  } else if (cosmetic?.hat === 'flower') {
+    for (let i = 0; i < 5; i++) {
+      const angle = i * Math.PI * 2 / 5;
+      oval(ctx, 8 + 5 * Math.cos(angle), -25 + 5 * Math.sin(angle), 4, 4, '#e86b9e');
+    }
+    oval(ctx, 8, -25, 3, 3, '#ffcf54');
+  }
   ctx.translate(-6, 3);
   ctx.rotate(wing);
-  oval(ctx, -6, 0, 14, 8, '#85879d', true);
+  oval(ctx, -6, 0, 14, 8, wingColour, true);
   ctx.strokeStyle = '#5d647b';
   ctx.lineWidth = 2;
   line(ctx, -17, -2, -10, 0);
@@ -316,7 +338,7 @@ function standing(ctx, object, time, shake) {
   }
 }
 
-function drawItem(ctx, x, y, type, time) {
+function drawItem(ctx, x, y, type, time, run) {
   if (type === 'crumb') {
     oval(ctx, x, y, 4.7, 3.8, '#9d5029');
     oval(ctx, x - .7, y - .9, 3.3, 2.6, '#ffbf44');
@@ -331,14 +353,33 @@ function drawItem(ctx, x, y, type, time) {
     }
     round(ctx, x - 10, y - 4, 20, 15, 3, '#dd2d35', true);
     oval(ctx, x, y + 3.5, 4, 3, '#ffe284');
-  } else if (type === 'wing') {
+  } else {
+    const pulse = Math.sin(time * 6);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = '#925830';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      const angle = i * Math.PI / 2 + time * .9;
+      star(ctx, Math.cos(angle) * (24 + 2 * pulse), -12 + Math.sin(angle) * 12, 3.5 + pulse);
+    }
+    lettering(ctx, `+${heistPoints(run, type)}`, 0, -27, 14, '#fff1ad');
+    ctx.scale(1.35, 1.65);
+    drawFood(ctx, type);
+    ctx.restore();
+  }
+}
+
+function drawFood(ctx, type) {
+  const x = 0, y = 0;
+  if (type === 'wing') {
     oval(ctx, x, y - 3, 12, 3.5, '#fff3dc');
     oval(ctx, x - 3, y - 8, 6, 5, '#bb572a');
     oval(ctx, x - 3, y - 9, 4, 2.5, '#ed9644');
     oval(ctx, x + 4, y - 7, 6, 2.5, '#d47333');
     oval(ctx, x + 9, y - 7, 2, 2, '#ffe6ae');
   } else if (type === 'satay') {
-    oval(ctx, x, y - 3, 14, 3.5, '#f5eccc');
+    oval(ctx, x, y - 3, 12.6, 3.5, '#f5eccc');
     ctx.strokeStyle = '#e7b46d';
     ctx.lineWidth = 1.8;
     for (let i = 0; i < 3; i++) {
@@ -346,7 +387,7 @@ function drawItem(ctx, x, y, type, time) {
       round(ctx, x - 8, y - 12 + i * 3, 13, 3.6, 1, i % 2 ? '#ac4b23' : '#d37a32');
     }
   } else {
-    oval(ctx, x, y - 4, 16, 5, '#ffefcc');
+    oval(ctx, x, y - 4, 12.6, 5, '#ffefcc');
     oval(ctx, x, y - 8, 12, 5, '#78432d');
     ctx.strokeStyle = '#e4a65a';
     ctx.lineWidth = 1.6;
@@ -392,9 +433,9 @@ function slipper(ctx, x, y, angle) {
 function lettering(ctx, value, x, y, size, color) {
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  ctx.font = size === 44 ? '950 italic 44px system-ui, sans-serif' : '900 16px system-ui, sans-serif';
+  ctx.font = `${size >= 24 ? 'italic 950' : '900'} ${size}px system-ui, sans-serif`;
   ctx.strokeStyle = INK;
-  ctx.lineWidth = size === 44 ? 5 : 3;
+  ctx.lineWidth = size >= 32 ? 5 : 3;
   ctx.strokeText(value, x, y);
   ctx.fillStyle = color;
   ctx.fillText(value, x, y);
@@ -425,6 +466,7 @@ export function createRenderer(board) {
   const pose = createPose();
   let cursor = 0;
   let closeAt = -Infinity;
+  let bestAt = -Infinity;
   let milestoneAt = -Infinity;
   let milestone = '';
   let broomHitX = 0;
@@ -466,7 +508,7 @@ export function createRenderer(board) {
       p.y = y;
       p.born = time;
       p.type = event;
-      p.label = event === 'close' ? CLOSE_POP : event === 'heist' ? `+${pickup.points} HEIST!` :
+      p.label = event === 'close' ? CLOSE_POP : event === 'streakBroken' ? 'STREAK BROKEN' : event === 'heist' ? `+${pickup.points} HEIST!` :
         event === 'splat' && pickup.target ? `${pickup.target === 'uncle' ? 'EEYER!' : 'WAH LAO!'} +${pickup.points}` :
         event === 'fries' ? `+${pickup.points}${pickup.multiplier > 1 ? `  ×${pickup.multiplier}` : ''}` :
         event === 'crumb' ? '+5' : '';
@@ -478,7 +520,7 @@ export function createRenderer(board) {
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = milestoneAt = broomHitAt = -Infinity;
+    closeAt = bestAt = milestoneAt = broomHitAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -486,7 +528,11 @@ export function createRenderer(board) {
     milestoneAt = time;
   }
 
-  function draw(run, distance, y, time, reduced) {
+  function newBest(time) {
+    bestAt = time;
+  }
+
+  function draw(run, distance, y, time, reduced, cosmetic, ghost, ghostY) {
     ctx.setTransform(scale * ratio, 0, 0, scale * ratio, left * ratio, top * ratio);
     const viewLeft = -left / scale;
     const scroll = ((distance * .29 + viewLeft) % tileWidth + tileWidth) % tileWidth;
@@ -542,7 +588,7 @@ export function createRenderer(board) {
       if (gate.uncle) drawUncle(ctx, gate.uncle.x - distance, gate.uncle.y);
       if (i < run.gateIndex) continue;
       for (const item of gate.items) {
-        if (!run.collected.has(item.key ?? item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time);
+        if (!run.collected.has(item.key ?? item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time, run);
       }
     }
 
@@ -576,7 +622,7 @@ export function createRenderer(board) {
         ctx.save();
         ctx.translate(x, py - 13);
         ctx.scale(pop, pop);
-        lettering(ctx, p.label, 0, 0, p.type === 'close' ? 21 : 16, '#fff1ad');
+        lettering(ctx, p.label, 0, 0, p.type === 'close' ? 25 : 16, '#fff1ad');
         ctx.restore();
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
@@ -588,10 +634,36 @@ export function createRenderer(board) {
     }
     ctx.globalAlpha = 1;
 
+    if (ghost) {
+      ctx.globalAlpha = .32;
+      pigeon(ctx, PIGEON_X - 9, ghostY, Math.max(-.48, Math.min(.78, ghost.vy / 940)), 0, 0, hitRadius(ghost));
+      ctx.globalAlpha = 1;
+    }
     let x = PIGEON_X;
     let tilt = run.phase === 'playing' ? Math.max(-.48, Math.min(.78, run.vy / 940)) : 0;
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
+    if (run.phase === 'playing' && (run.streak === 3 || cosmetic?.trail !== 'default' && cosmetic?.trail)) {
+      for (let i = 0; i < 5; i++) {
+        const age = (i + (reduced ? 0 : time * 13 % 1)) / 5;
+        const px = PIGEON_X - 20 - age * 52;
+        const py = y + 5 + Math.sin(i * 2.4) * 9 * age;
+        ctx.globalAlpha = .9 * (1 - age);
+        if (run.streak === 3) {
+          ctx.strokeStyle = '#ad681f';
+          ctx.lineWidth = 1.2;
+          oval(ctx, px, py, 6 - age * 2, 2.7 - age, '#ffd76b', true);
+          line(ctx, px - 4, py + 1, px + 4, py - 1);
+        } else if (cosmetic.trail === 'sparkles') {
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 1;
+          star(ctx, px, py, 4);
+        } else {
+          oval(ctx, px, py, 3, 2, '#b56329');
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
     if (run.phase === 'dead') {
       const age = Math.min(REACTION_TIME, run.deadFor);
@@ -628,7 +700,7 @@ export function createRenderer(board) {
           break;
       }
       y = Math.min(FLOOR - 7, y);
-      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run));
+      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic);
       if (age < REACTION_TIME) {
         ctx.save();
         ctx.translate(181, run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60)));
@@ -638,7 +710,7 @@ export function createRenderer(board) {
         ctx.restore();
       }
     } else {
-      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run));
+      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic);
     }
     ctx.restore();
 
@@ -650,17 +722,22 @@ export function createRenderer(board) {
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
       ctx.globalAlpha = 1;
     }
-    if (run.phase === 'playing') {
-      if (run.rush) lettering(ctx, 'LUNCH RUSH!', WIDTH / 2, 58, 27, '#ffcf62');
-      const age = time - milestoneAt;
-      if (age >= 0 && age < 1.1) {
+    if (run.phase === 'playing' || run.phase === 'dead') {
+      const bestAge = time - bestAt;
+      const isBest = bestAge >= 0 && bestAge < 1.2;
+      const age = isBest ? bestAge : time - milestoneAt;
+      if (age >= 0 && age < 1.1 && (isBest || run.phase === 'playing')) {
+        ctx.save();
+        ctx.translate(WIDTH / 2, 145);
+        const pop = reduced ? 1 : 1 + .35 * Math.exp(-age * 8) * Math.sin(age * 25);
+        ctx.scale(pop, pop);
         ctx.globalAlpha = Math.min(1, (1.1 - age) * 5);
-        lettering(ctx, milestone, WIDTH / 2, run.rush ? 89 : 63, 23, '#fff1ad');
-        ctx.globalAlpha = 1;
+        lettering(ctx, isBest ? 'NEW BEST!' : milestone, 0, 0, isBest ? 34 : 23, '#fff1ad');
+        ctx.restore();
       }
     }
     ctx.restore();
   }
 
-  return { celebrate, clear, draw, emit, resize };
+  return { celebrate, clear, draw, emit, newBest, resize };
 }

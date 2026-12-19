@@ -1,11 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  autopilot, CEILING, CLOSE_POINTS, createPose, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR,
+  autopilot, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR,
   gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, hitRadius, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
-  EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, spacingAt, speedAt, START_Y, step, tap, TICK,
+  EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
+import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
+import { activeMissions, completeMissions, loadProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
+
+function mockStorage(t) {
+  const data = new Map();
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key),
+  } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+}
 
 test('gate generation is seeded, cached and independent of request order', () => {
   const seed = 8675309;
@@ -129,6 +145,43 @@ test('a visible-range bot deciding every 50 ms survives 90 seconds on 30 seeds w
   }
 });
 
+test('all three set pieces are traversable at 250-unit visibility and lead to a breather', () => {
+  assert.equal(LOOKAHEAD, 250);
+  const seen = new Set();
+  for (let seed = 0; seed < 3; seed++) {
+    const run = createRun(seed);
+    fly(run, 80, { delayed: true });
+    for (let i = 0; i <= run.gateIndex; i++) {
+      const gate = obstacleAt(seed, i);
+      if (!gate.pattern || gate.pattern === 'breather' || gate.patternStep !== 0) continue;
+      seen.add(gate.pattern);
+      assert.ok(gate.time > 15);
+      for (let offset = 0; offset < gate.patternLength; offset++) {
+        const part = obstacleAt(seed, i + offset);
+        assert.equal(part.pattern, gate.pattern);
+        assert.ok(part.bottom.edge - part.top.edge >= MIN_GAP);
+        if (gate.pattern === 'fan alley') {
+          assert.equal(gate.patternLength, 3);
+          assert.equal(part.top.kind, 'fan');
+          assert.equal(part.gapY, gate.gapY);
+        } else if (gate.pattern === 'broom brigade') {
+          assert.ok([2, 3].includes(gate.patternLength));
+          assert.equal(part.bottom.kind, 'aunty');
+          assert.equal(part.gapY, gate.gapY + (offset % 2 ? 34 : 0));
+        } else {
+          assert.equal(gate.patternLength, 3);
+          assert.equal(part.top.kind, 'lamp');
+          assert.equal(part.gapY, gate.gapY + 34 * offset);
+        }
+      }
+      const breather = obstacleAt(seed, i + gate.patternLength);
+      assert.equal(breather.pattern, 'breather');
+      assert.ok(breather.gapSize > gate.gapSize);
+    }
+  }
+  assert.deepEqual(seen, new Set(['fan alley', 'broom brigade', 'lamp staircase']));
+});
+
 test('the bot survives alternating maximum shifts at both gap clamp extremes', () => {
   const gapSize = gapAt(40);
   const topClamp = Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53);
@@ -210,6 +263,7 @@ test('distance, crumbs and consecutive fries score once per pickup and reset on 
       run.vy = 0;
       step(run);
       assert.equal(run.streak, 1);
+      assert.equal(run.pickups.filter(item => item.type === 'streakBroken').length, 1);
     }
     const item = obstacleAt(run.seed, index).items.find(item => item.type === type);
     run.gateIndex = index;
@@ -288,6 +342,15 @@ test('ready stays put and one tap restarts immediately after the lockout', () =>
 
 test('rush boundaries, distance, bonus fries and the stacked multiplier agree', () => {
   for (const start of [25, 55, 85, 115]) {
+    assert.equal(rushCountdown(start - 3 - TICK), 0);
+    assert.equal(rushCountdown(start - 3), 3);
+    assert.equal(rushCountdown(start - 2), 2);
+    assert.equal(rushCountdown(start - 1), 1);
+    assert.equal(rushCountdown(start), 0);
+    assert.equal(rushRemaining(start - TICK), 0);
+    assert.equal(rushRemaining(start), 5);
+    assert.equal(rushRemaining(start + 4), 1);
+    assert.equal(rushRemaining(start + 5), 0);
     assert.equal(isRush(start - TICK), false);
     assert.equal(isRush(start), true);
     assert.equal(isRush(start + 5 - TICK), true);
@@ -349,6 +412,7 @@ test('the same moving geometry bounds the gap, drawing and collision', () => {
 });
 
 test('close passes score once per obstacle, and touches never award them', () => {
+  assert.equal(CLOSE_POINTS, 8);
   const gate = { x: PIGEON_X + 30, top: obstacle('lamp', -15, 50, 220, true), items: [] };
   const gateAt = (_, index) => index ? { x: 1000, items: [] } : gate;
   for (const [clearance, expected, phase] of [[8, 1, 'playing'], [10.5, 0, 'playing'], [0, 0, 'dead']]) {
@@ -392,7 +456,8 @@ function recordedRun(seed) {
   return { seed, taps, drops, score: run.score };
 }
 
-test('replay applies same-tick taps before drops and validates both streams', () => {
+test('v3 replay applies same-tick taps before drops and validates both streams', () => {
+  assert.equal(ENGINE_VERSION, 3);
   const { seed, taps, drops, score } = recordedRun(4242);
   assert.ok(taps.includes(drops[0]));
   assert.equal(replay(seed, taps, drops), score);
@@ -407,27 +472,44 @@ test('replay applies same-tick taps before drops and validates both streams', ()
   assert.equal(typeof replay(4242, []), 'number', 'no taps: falls and scores');
 });
 
-test('the Shoo leaderboard checks the ticket version and submits a replayable score', async t => {
+test('v2 leaderboard sends a persistent device and keeps endless and Daily replays separate', async t => {
+  mockStorage(t);
   const server = 'https://arcade.example';
   const base = server + '/ai/arcade/shoo/';
   const run = { ...recordedRun(4242), ticket: 'server-ticket' };
-  const saved = { saved: true, name: 'Shoo', score: run.score, week: [], all: [] };
-  let engine = 1;
+  const day = leaderboard.singaporeDay();
+  const rank = { week: 15, all: null, daily: 4 };
+  const boards = { week: [], all: [], daily: [{ place: 4, name: 'Shoo', score: run.score, you: true }] };
+  const saved = { saved: true, name: 'Shoo', score: run.score, ...boards, rank };
+  const top = { ...boards, day, week_from: day, cutoff: { week: 0, all: 0, daily: 0 } };
+  let engine = 2;
+  let dailyTickets = 0;
+  let unavailable = false;
+  let nameError = false;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '../../arcade-config.json') return Response.json({ server });
     assert.equal(options.method, 'POST');
+    assert.equal(options.headers['content-type'], 'application/json');
     const body = JSON.parse(options.body);
+    const device = localStorage.getItem('shoo-device');
+    assert.match(device, /^[a-f0-9]{32}$/);
     switch (url) {
       case base + 'ticket':
-        assert.deepEqual(body, {});
-        return Response.json({ ticket: run.ticket, seed: run.seed, engine });
+        assert.deepEqual(body, { device });
+        return Response.json({ mode: 'endless', ticket: run.ticket, seed: run.seed, engine });
+      case base + 'daily':
+        assert.deepEqual(body, { device });
+        return Response.json({ mode: 'daily', day, ticket: 'daily-' + ++dailyTickets, seed: run.seed, engine });
       case base + 'score':
-        assert.deepEqual(body, { ...run, name: 'Shoo', engine: ENGINE_VERSION });
+        assert.deepEqual(body, { ...run, ticket: body.mode === 'daily' ? 'daily-1' : run.ticket,
+          mode: body.mode, name: 'Shoo', engine: ENGINE_VERSION, device });
         assert.equal(replay(body.seed, body.taps, body.drops), body.score);
+        if (unavailable) return Response.json({ detail: 'Replay unavailable' }, { status: 503 });
+        if (nameError) return Response.json({ detail: 'Choose another name' }, { status: 400 });
         return Response.json(saved);
       case base + 'top':
-        assert.deepEqual(body, { name: 'Shoo' });
-        return Response.json({ week: [], all: [] });
+        assert.deepEqual(body, { name: 'Shoo', device });
+        return Response.json(top);
       default:
         assert.fail(`Unexpected URL: ${url}`);
     }
@@ -435,9 +517,60 @@ test('the Shoo leaderboard checks the ticket version and submits a replayable sc
   assert.equal(await leaderboard.connect(), true);
   assert.equal(await leaderboard.ticket(), null);
   engine = ENGINE_VERSION;
-  assert.deepEqual(await leaderboard.ticket(), { ticket: run.ticket, seed: run.seed, engine });
-  assert.deepEqual(await leaderboard.save({ ...run, name: 'Shoo' }), saved);
-  assert.deepEqual(await leaderboard.top('Shoo'), { week: [], all: [] });
+  assert.deepEqual(await leaderboard.ticket(), { mode: 'endless', ticket: run.ticket, seed: run.seed, engine });
+  const daily = await leaderboard.ticket('daily');
+  const retry = await leaderboard.ticket('daily');
+  assert.deepEqual(daily, { mode: 'daily', day, ticket: 'daily-1', seed: run.seed, engine });
+  assert.equal(retry.seed, daily.seed);
+  assert.notEqual(retry.ticket, daily.ticket);
+  for (const entry of [{ ...run, mode: 'endless' }, { ...run, mode: 'daily', day, ticket: daily.ticket }]) {
+    leaderboard.keepPending(entry);
+    assert.equal(leaderboard.pending(entry.mode).ticket, entry.ticket);
+    assert.deepEqual(await leaderboard.save({ ...entry, name: 'Shoo' }), saved);
+  }
+  leaderboard.clearPending({ mode: 'daily', ticket: daily.ticket });
+  assert.equal(leaderboard.pending('daily'), null);
+  assert.equal(leaderboard.pending('endless').ticket, run.ticket);
+  leaderboard.clearPending({ mode: 'endless', ticket: run.ticket });
+  assert.deepEqual(await leaderboard.top('Shoo'), top);
+  unavailable = true;
+  const entry = { ...run, mode: 'endless', name: 'Shoo' };
+  await assert.rejects(leaderboard.save(entry), { message: 'Replay unavailable', offline: true });
+  unavailable = false;
+  nameError = true;
+  await assert.rejects(leaderboard.save(entry), { message: 'Choose another name', offline: false });
+  assert.equal(leaderboard.singaporeDay(Date.parse('2026-12-19T16:00:00Z')), '2026-12-20');
+});
+
+test('the daily ghost keeps the better flight and matches v3 replay with drops', t => {
+  mockStorage(t);
+  const day = '2026-12-20';
+  const flight = recordedRun(4242);
+  rememberGhost(day, flight);
+  rememberGhost(day, { ...flight, score: 0, taps: [], drops: [] });
+  assert.equal(dailyGhost(day, 11), null);
+  assert.equal(dailyGhost('2026-12-21', flight.seed), null);
+  const ghost = dailyGhost(day, flight.seed);
+  const live = createReplay(flight.seed, flight.taps, flight.drops);
+  while (stepReplay(ghost)) assert.equal(stepReplay(live), true);
+  assert.deepEqual(ghost.run, live.run);
+  assert.equal(ghost.run.score, flight.score);
+  assert.equal(ghost.run.presents, flight.drops.length);
+  assert.equal(ghost.run.phase, 'dead');
+});
+
+test('missions replace completed goals and only allow earned cosmetics from storage', t => {
+  mockStorage(t);
+  localStorage.setItem('shoo-progress', JSON.stringify({ completed: [-1, 0, 0, null, 999],
+    selected: { colour: 'white', hat: 'chef', trail: 'sparkles' } }));
+  const progress = loadProgress();
+  assert.deepEqual(progress.completed, [0]);
+  assert.deepEqual(progress.selected, { colour: 'white', hat: 'default', trail: 'default' });
+  assert.deepEqual(activeMissions(progress).map(mission => mission.id), [1, 2, 3]);
+  assert.deepEqual(completeMissions(progress, { longestStreak: 3, heists: 0 }, { survivedRush: true }), ['Kopi cup', 'Crumbs']);
+  assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 4, 5]);
+  assert.deepEqual(unlocked(loadProgress(), 'hat'), ['default', 'kopi']);
+  localStorage.removeItem('shoo-progress');
 });
 
 const emptyGate = (_, i) => ({ x: 5000 + 300 * i, items: [] });

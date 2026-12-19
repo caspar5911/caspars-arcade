@@ -30,7 +30,7 @@ canvas { display: block; cursor: pointer; touch-action: none; }
   z-index: 2;
   inset: 0 0 auto;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   max-width: 440px;
@@ -100,7 +100,7 @@ canvas { display: block; cursor: pointer; touch-action: none; }
   width: min(100%, 286px);
   max-height: 100%;
   min-height: 0;
-  touch-action: none;
+  touch-action: pan-y;
   overflow: auto;
   padding: 13px 16px 16px;
   border: 2px solid var(--ink);
@@ -135,10 +135,11 @@ h1 {
   letter-spacing: -.035em;
   line-height: 1.05;
 }
-#overlay[data-result] #play { margin-top: 12px; }
+#overlay[data-result] .play-buttons { margin-top: 12px; }
 #status { margin: 8px 0 11px; font-size: .94rem; font-weight: 650; }
-#play {
-  width: 100%;
+.play-buttons { display: flex; gap: 8px; }
+#play, #daily {
+  flex: 1;
   min-height: 46px;
   border: 2px solid var(--ink);
   border-radius: 12px;
@@ -170,7 +171,7 @@ h1 {
   .card, #score.bump-a, #score.bump-b { animation: none; }
 }
 
-.card:has(#showBoard:not([hidden])) { touch-action: pan-y; }
+
 /* 🏆 the leaderboard */
 #save { margin: 14px 0 0; text-align: left; }
 #save label { display: block; margin-bottom: 6px; color: #54515a; font-size: .85rem; font-weight: 700; }
@@ -248,25 +249,51 @@ h1 {
   text-underline-offset: .2em;
 }
 
-.flight-status {
-  position: absolute;
-  top: 100%;
-  left: max(10px, env(safe-area-inset-left));
+.score-stack { position: relative; min-width: 0; }
+.flight-status, .targets, #rushBanner {
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: .3rem;
-  padding: .25rem .4rem;
-  border-radius: .5rem;
-  background: var(--paper);
   color: var(--ink);
   font-size: .72rem;
   font-weight: 800;
 }
+#streak {
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+  border-radius: 10px;
+  background: #ffebc4;
+}
+#streak[data-level="2"] { box-shadow: 0 0 5px #f8ae3d; }
+#streak[data-level="3"] { background: #ffd76b; box-shadow: 0 0 9px 3px #ffb744; }
 #wanted {
   border-radius: .3rem;
   padding: .18rem .3rem;
   background: #a7192d;
   color: #fff5e4;
 }
-#belly { width: clamp(2rem, 9vw, 3.5rem); }
+#belly { width: 46px; height: 27px; }
+#belly svg { width: 100%; height: 100%; }
+.targets { flex-direction: column; gap: 2px; }
+.targets span, #rushBanner { padding: 2px 7px; border-radius: 9px; background: var(--paper); }
+.targets span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.targets span:empty { display: none; }
+#rushBanner {
+  flex-direction: column;
+  margin: 3px auto;
+  width: max-content;
+  color: #852b27;
+  border: 1px solid currentColor;
+}
+#rushBar { width: 100%; height: 7px; accent-color: #b8422c; }
+#daily { background: #fff6e1; }
+#missions { margin-top: 10px; font-size: .8rem; text-align: left; }
+#missions h2 { margin: 0; font-size: .85rem; }
+#missionList { margin: 3px 0 6px; padding-left: 17px; }
+#missions:has(#missionList:empty) h2, #missionList:empty { display: none; }
+#cosmetics summary { min-height: 28px; cursor: pointer; font-weight: 750; }
+#cosmetics label { display: flex; align-items: center; justify-content: space-between; margin-top: 3px; }
+#cosmetics select { min-height: 32px; width: 55%; font: inherit; color: var(--ink); }
 .drop-hint { font-size: .8rem; margin-top: -.35rem; }
