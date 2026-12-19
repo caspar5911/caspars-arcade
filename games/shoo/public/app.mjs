@@ -1,4 +1,4 @@
-import { autopilot, createRun, drop, FLOOR, MAX_REPLAY_TICKS, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK, WANTED_TIME } from './engine.mjs';
 import { createRenderer, REACTION_TIME } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
@@ -10,6 +10,10 @@ const board = $('board');
 const score = $('score');
 const streak = $('streak');
 const wanted = $('wanted');
+const wantedLabel = $('wantedLabel');
+const wantedBar = $('wantedBar');
+const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
+const prankKey = 'shoo-landed-present';
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
 const flightStatus = belly.parentElement;
@@ -54,14 +58,14 @@ const renderer = createRenderer(board);
 const MILESTONE_STEP = 100;
 const MILESTONES = ['Steady lah!', 'Power!', 'Wah, not bad!', 'Siao liao!', 'Pigeon king!'];
 const QUIPS = {
-  broom: 'Aunty says this table is reserved.',
-  fan: 'That fan had a bone to pick.',
-  lamp: 'Bright idea. Poor landing.',
-  sign: 'Today’s special is pigeon.',
-  table: 'Table for one?',
-  tray: 'Please return your pigeon.',
-  slipper: 'KENA! Caught by a flying slipper.',
-  floor: 'Found the crumbs the hard way.',
+  broom: ['Aunty says this table is reserved.', 'Aunty swept the floor with you.', 'Broom service!'],
+  fan: ['That fan had a bone to pick.', 'Wrong kind of fan club.', 'One pigeon, extra spin.'],
+  lamp: ['Bright idea. Poor landing.', 'Lights out, birdie.', 'A very short light show.'],
+  sign: ['Today’s special is pigeon.', 'Should have read the sign.', 'Free delivery to the signboard.'],
+  table: ['Table for one?', 'You forgot to book a table.', 'Dining in, head first.'],
+  tray: ['Please return your pigeon.', 'A full tray and an empty belly.', 'Tray return is for trays, leh.'],
+  slipper: ['KENA! Caught by a flying slipper.', 'Aunty never misses twice.', 'Special delivery from the footwear department.'],
+  floor: ['Found the crumbs the hard way.', 'Five-second rule, can?', 'The floor ate first.'],
 };
 
 function read(key) {
@@ -109,6 +113,9 @@ let shownScore = -1;
 let shownBest = -1;
 let shownStreak = -1;
 let shownHeat = -1;
+let shownWanted = -1;
+let landedPresent = read(prankKey) === 'true';
+let crumbChain = 0;
 let shownWeight = -1;
 let previousY = run.y;
 let previousDistance = run.distance;
@@ -171,10 +178,15 @@ function updateHUD() {
   if (run.heat !== shownHeat) {
     shownHeat = run.heat;
     wanted.hidden = shownHeat === 0;
-    wanted.textContent = shownHeat === 3 ? 'WANTED ×3' : 'WANTED ×2';
+    wantedLabel.textContent = WANTED_LABELS[nextHeistMultiplier(run)];
+  }
+  if (run.wanted !== shownWanted) {
+    shownWanted = run.wanted;
+    wantedBar.value = shownWanted / WANTED_TIME;
   }
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
+    belly.classList.toggle('present-ready', shownWeight >= 1);
     for (let i = 0; i < bellyStops.length; i++) bellyStops[i].setAttribute('offset', BELLY_OFFSETS[shownWeight * 2]);
     belly.setAttribute('aria-valuenow', String(shownWeight));
   }
@@ -269,11 +281,12 @@ function showResults() {
   $('shareNote').textContent = '';
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presents} presents`;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed`;
   title.hidden = true;
   status.hidden = true;
   $('dropHint').hidden = true;
-  quip.textContent = QUIPS[run.cause];
+  const quips = QUIPS[run.cause];
+  quip.textContent = quips[Math.floor(Math.random() * quips.length)];
   play.setAttribute('aria-describedby', 'quip');
   play.textContent = mode === 'daily' ? 'Endless' : 'Again';
   overlay.hidden = false;
@@ -302,6 +315,7 @@ function takeInput(requestedMode = mode) {
     ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
     ghostY = ghost?.run.y;
     countdown = 0;
+    crumbChain = 0;
     flightStats = { rewards: [], survivedRush: false, hitAunty: false, daily: mode === 'daily' };
     if (currentTicket) run.seed = currentTicket.seed;
     ticks = 0;
@@ -350,7 +364,13 @@ function tick() {
   const previousThrows = run.throws;
   // Flaps stay immediate. Defer presents to the tick so any flaps at that tick apply first.
   for (; queuedDrops > 0; queuedDrops--) {
-    if (!drop(run)) break;
+    if (!drop(run)) {
+      if (wasPlaying) {
+        renderer.emit('emptyBelly', run.distance + PIGEON_X, run.y, run.time);
+        sound.play('emptyBelly');
+      }
+      break;
+    }
     if (currentTicket) drops.push(ticks);
     sound.play('drop');
   }
@@ -358,9 +378,30 @@ function tick() {
   step(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
-    if (!stepReplay(ghost) || ghost.run.phase === 'dead') ghost = null;
+    if (!stepReplay(ghost) || ghost.run.phase === 'dead') {
+      if (ghost.run.phase === 'dead' && run.phase === 'playing' && run.distance >= ghost.run.distance) {
+        renderer.emit('ghostBeaten', run.distance + PIGEON_X, run.y, run.time);
+        sound.play('best');
+      }
+      ghost = null;
+    }
   }
-  if (wasPlaying && wasRush && !run.rush && run.phase === 'playing') flightStats.survivedRush = true;
+  if (run.phase === 'playing') {
+    const worldX = run.distance + PIGEON_X;
+    const before = previousDistance + PIGEON_X;
+    const gate = obstacleAt(run.seed, run.gateIndex);
+    if (gate.pattern && before < gate.x && worldX >= gate.x) {
+      if (gate.pattern === 'broom brigade') {
+        renderer.emit('oi', gate.x, obstacleEdge(gate.bottom, run.time) - 3, run.time);
+        sound.play('oi');
+      } else if (gate.pattern === 'fan alley') {
+        renderer.emit('fanFeathers', worldX - 14, run.y, run.time);
+        sound.play('fanFeathers');
+      } else if (gate.pattern === 'lamp staircase') {
+        sound.play('lampStep', gate.patternStep);
+      }
+    }
+  }
   const warning = run.phase === 'playing' ? rushCountdown(run.time) : 0;
   if (warning && warning !== countdown) sound.play('bell');
   countdown = warning;
@@ -381,9 +422,20 @@ function tick() {
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
     if (item.points > 0) bumpScore = true;
+    if (item.type === 'crumbMiss') {
+      crumbChain = 0;
+      continue;
+    }
     renderer.emit(item.type, item.x, item.y, run.time, item);
-    sound.play(item.type, item.multiplier);
-    if (item.type === 'splat' && item.target === 'aunty') flightStats.hitAunty = true;
+    sound.play(item.type, item.type === 'crumb' ? ++crumbChain : item.multiplier);
+    if (item.type === 'rushSurvived') flightStats.survivedRush = true;
+    if (item.type === 'splat' && item.target) {
+      if (item.target === 'aunty') flightStats.hitAunty = true;
+      if (!landedPresent) {
+        landedPresent = true;
+        save(prankKey, 'true');
+      }
+    }
   }
   if (bumpScore && !reducedMotion) {
     const alternate = score.classList.contains('bump-a');
@@ -419,7 +471,7 @@ function draw() {
   }
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
-    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0);
+    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, !landedPresent);
 }
 
 function frame(now) {
@@ -703,7 +755,7 @@ async function connectLeaderboard() {
 
 const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings';
 function queueDrop() {
-  if (frozen || document.hidden || run.phase !== 'playing' || run.weight < queuedDrops + 1) return;
+  if (frozen || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
   queuedDrops++;
   scheduleFrame();
