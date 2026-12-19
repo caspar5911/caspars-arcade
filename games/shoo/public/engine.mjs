@@ -7,23 +7,68 @@ export const PIGEON_X = 110;
 export const START_Y = 300;
 export const RADIUS = 13;
 export const TICK = 1 / 120;
-export const GRAVITY = 1500;
-export const FLAP_VY = -430;
-export const MAX_FALL = 620;
+export const GRAVITY = 1850;
+export const FLAP_VY = -500;
+export const MAX_FALL = 700;
 export const RESTART_DELAY = .35;
-export const PAIRED_SHIFT_MIN = 45;
-export const PAIRED_SHIFT_MAX = 105;
+export const PAIRED_SHIFT_MIN = 50;
+export const PAIRED_SHIFT_MAX = 115;
 export const SINGLE_SHIFT_MAX = 120;
 export const LARGE_SHIFT = 60;
 export const EDGE_CLEARANCE = 80;
 export const LOOKAHEAD = 360;
 export const PILOT_TICKS = 6;
 
+export const EASY_TIME = 10;
+export const FULL_DIFFICULTY_TIME = 40;
+export const MIN_SPEED = 185;
+export const MAX_SPEED = 300;
+export const MIN_GAP_Y = 180;
+export const MAX_GAP_Y = 450;
+export const EASY_GAP = 205;
+export const MIN_GAP = 125;
+export const EASY_SPACING = 250;
+export const MIN_SPACING = 190;
+export const GATE_REACH = 140;
+export const MOTION_START = 20;
+export const MOTION_RAMP = 1;
+export const MOTION_MAX_CHANCE = .8;
+export const SWAY_AMPLITUDE = 12;
+export const FAN_AMPLITUDE = 14;
+export const AUNTY_AMPLITUDE = 18;
+export const MOTION_PERIOD = 1.6;
+export const CLOSE_RANGE = 10;
+export const CLOSE_POINTS = 3;
+export const RUSH_START = 25;
+export const RUSH_INTERVAL = 30;
+export const RUSH_DURATION = 5;
+export const RUSH_SPEED = 1.15;
+export const RUSH_FRIES = 2;
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-export const difficulty = time => clamp((time - 10) / 60, 0, 1);
-export const speedAt = time => 150 + 75 * difficulty(time);
-export const gapAt = time => 225 - 60 * difficulty(time);
-export const spacingAt = time => 270 - 55 * difficulty(time);
+const ramp = FULL_DIFFICULTY_TIME - EASY_TIME;
+const acceleration = (MAX_SPEED - MIN_SPEED) / ramp;
+export const difficulty = time => clamp((time - EASY_TIME) / ramp, 0, 1);
+export const isRush = time => time >= RUSH_START && (time - RUSH_START) % RUSH_INTERVAL < RUSH_DURATION;
+const baseSpeed = time => MIN_SPEED + (MAX_SPEED - MIN_SPEED) * difficulty(time);
+export const speedAt = time => baseSpeed(time) * (isRush(time) ? RUSH_SPEED : 1);
+export const gapAt = time => EASY_GAP - (EASY_GAP - MIN_GAP) * difficulty(time);
+export const spacingAt = time => EASY_SPACING - (EASY_SPACING - MIN_SPACING) * difficulty(time);
+
+function baseDistance(time) {
+  const rampTime = clamp(time - EASY_TIME, 0, ramp);
+  return MIN_SPEED * time + acceleration * rampTime ** 2 / 2 +
+    (MAX_SPEED - MIN_SPEED) * Math.max(0, time - FULL_DIFFICULTY_TIME);
+}
+
+export function distanceAt(time) {
+  const rushTime = Math.max(0, time - RUSH_START);
+  const cycles = Math.floor(rushTime / RUSH_INTERVAL);
+  const first = baseDistance(RUSH_START + Math.min(RUSH_DURATION, rushTime)) - baseDistance(RUSH_START);
+  const later = cycles === 0 ? 0 :
+    MAX_SPEED * ((cycles - 1) * RUSH_DURATION + Math.min(RUSH_DURATION, rushTime % RUSH_INTERVAL));
+  return baseDistance(time) + (RUSH_SPEED - 1) * (first + later);
+}
 
 function mulberry32(state) {
   return () => {
@@ -48,10 +93,14 @@ export function nextSeed(seed) {
 // Invert the integrated scroll speed to get the time at a gate's centre.
 function crossingTime(x) {
   const distance = x - PIGEON_X;
-  if (distance <= 1500) return distance / 150;
-  if (distance >= 12750) return 70 + (distance - 12750) / 225;
-  const remaining = distance - 1500;
-  return 10 + 2 * remaining / (150 + Math.sqrt(150 ** 2 + 2.5 * remaining));
+  let low = distance / (MAX_SPEED * RUSH_SPEED);
+  let high = distance / MIN_SPEED;
+  while (high - low > 1e-7) {
+    const mid = (low + high) / 2;
+    if (distanceAt(mid) < distance) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
 }
 
 // The first three cues follow the fixed-tick arc of taps at 0, .5 and 1 s.
@@ -75,7 +124,7 @@ const bottomKinds = ['table', 'tray', 'aunty'];
 const cache = new Map();
 const rect = (x, y, w, h) => Object.freeze({ x, y, w, h });
 
-export function obstacle(kind, x, width, edge, top) {
+export function obstacle(kind, x, width, edge, top, amplitude = 0, phase = 0) {
   let parts;
   if (top) {
     const depth = kind === 'fan' ? 49 : kind === 'lamp' ? 29 : 41;
@@ -104,44 +153,101 @@ export function obstacle(kind, x, width, edge, top) {
   } else {
     parts = [rect(0, edge, width, FLOOR - edge)];
   }
-  return Object.freeze({ kind, x, width, parts: Object.freeze(parts) });
+  return Object.freeze({ kind, x, width, edge, amplitude, phase, parts: Object.freeze(parts) });
+}
+
+function motionWave(object, time) {
+  return Math.sin(time * 2 * Math.PI / MOTION_PERIOD + object.phase);
+}
+
+export function obstacleX(object, time) {
+  return object.amplitude && (object.kind === 'lamp' || object.kind === 'sign')
+    ? object.x + object.amplitude * motionWave(object, time) * clamp((time - MOTION_START) / MOTION_RAMP, 0, 1)
+    : object.x;
+}
+
+export function obstacleEdge(object, time) {
+  if (!object.amplitude || (object.kind !== 'fan' && object.kind !== 'aunty')) return object.edge;
+  // Each moving edge travels away from the nominal corridor, preserving its minimum width.
+  const offset = object.amplitude * (1 + motionWave(object, time)) *
+    clamp((time - MOTION_START) / MOTION_RAMP, 0, 1);
+  return object.edge + (object.kind === 'fan' ? -offset : offset);
+}
+
+export function createPose() {
+  return { parts: [], storage: Array.from({ length: 6 }, () => ({ x: 0, y: 0, w: 0, h: 0 })) };
+}
+
+export function obstaclePose(object, time, pose) {
+  if (!object.amplitude) return object;
+  pose.x = obstacleX(object, time);
+  pose.kind = object.kind;
+  pose.width = object.width;
+  const dy = obstacleEdge(object, time) - object.edge;
+  const verticalScale = dy && object.kind === 'aunty' ? 1 - dy / (FLOOR - object.edge) : 1;
+  pose.parts.length = object.parts.length;
+  for (let i = 0; i < object.parts.length; i++) {
+    const source = object.parts[i];
+    const part = pose.parts[i] = pose.storage[i];
+    part.x = source.x;
+    part.w = source.w;
+    part.y = dy && object.kind === 'aunty' ? FLOOR + (source.y - FLOOR) * verticalScale :
+      source.y + (i === 0 ? 0 : dy);
+    part.h = dy && object.kind === 'fan' && i === 0 ? source.h + dy : source.h * verticalScale;
+  }
+  return pose;
+}
+
+function sway(object) {
+  return object?.kind === 'lamp' || object?.kind === 'sign' ? object.amplitude : 0;
 }
 
 function makeGate(seed, index, previous) {
   const rng = mulberry32(mix(seed, index));
-  let x = previous ? previous.x + 270 : PIGEON_X + 320;
+  let x = previous ? previous.x + EASY_SPACING : PIGEON_X + 320;
   if (previous) {
     // Spacing depends on the crossing it determines. Three corrections converge below a tick.
     for (let pass = 0; pass < 3; pass++) x = previous.x + spacingAt(crossingTime(x));
   }
-  const time = crossingTime(x);
+  // Size the opening for the earliest possible contact, including sway.
+  const time = crossingTime(x - GATE_REACH);
+  const crossing = crossingTime(x);
   const direction = index < 3 ? 0 : rng() * 2 - 1;
-  const single = time >= 10 && rng() < .2;
+  const single = time >= EASY_TIME && rng() < .2;
   const change = single ? SINGLE_SHIFT_MAX :
     PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
   const shift = direction * change;
   const gapSize = gapAt(time) + (single ? 24 : 0);
   // The wider single openings can use the full vertical change.
   const gapY = index < 3 ? START_Y : clamp(previous.gapY + shift,
-    Math.max(140, CEILING + gapSize / 2 + 53), Math.min(500, FLOOR - gapSize / 2 - 22));
-  const stagger = Math.round(rng() * 70) * (rng() < .5 ? -1 : 1);
-  const topWidth = 60 + Math.floor(rng() * 31);
-  const bottomWidth = 60 + Math.floor(rng() * 31);
+    Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53), Math.min(MAX_GAP_Y, FLOOR - gapSize / 2 - 22));
+  const spread = difficulty(time);
+  const stagger = Math.round(109 * spread + rng() * (70 - 65 * spread)) * (rng() < .5 ? -1 : 1);
+  const topWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
+  const bottomWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
   const topKind = topKinds[Math.floor(rng() * topKinds.length)];
   const bottomKind = bottomKinds[Math.floor(rng() * bottomKinds.length)];
   // Leave the approach open on big changes in elevation.
   const topOnly = single && (Math.abs(shift) > 55 ? shift < 0 : rng() < .5);
+  const motionChance = crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
+  const topAmplitude = rng() < motionChance ? (topKind === 'fan' ? FAN_AMPLITUDE : SWAY_AMPLITUDE) * difficulty(crossing) : 0;
+  const bottomAmplitude = bottomKind === 'aunty' && rng() < motionChance ? AUNTY_AMPLITUDE * difficulty(crossing) : 0;
+  const phase = rng() * Math.PI * 2;
   const top = single && !topOnly ? null :
-    obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true);
+    obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true,
+      topKind === 'fan' ? Math.min(topAmplitude, (gapY - gapSize / 2 - CEILING - 49) / 2) : topAmplitude, phase);
   const bottom = topOnly ? null :
-    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, gapY + gapSize / 2, false);
+    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, gapY + gapSize / 2, false,
+      Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
   const actualShift = previous ? Math.abs(gapY - previous.gapY) : 0;
-  if (actualShift > LARGE_SHIFT) {
-    const right = Math.max(previous.top ? previous.top.x + previous.top.width : -Infinity,
+  if (previous) {
+    const right = Math.max(previous.top ? previous.top.x + previous.top.width + sway(previous.top) : -Infinity,
       previous.bottom ? previous.bottom.x + previous.bottom.width : -Infinity);
-    const left = Math.min(top?.x ?? Infinity, bottom?.x ?? Infinity);
+    const left = Math.min(top ? top.x - sway(top) : Infinity, bottom?.x ?? Infinity);
     // Give the biggest climbs and drops additional time at late-game speed.
-    const clearance = EDGE_CLEARANCE + actualShift * .6;
+    const clearance = (actualShift > LARGE_SHIFT ? EDGE_CLEARANCE + actualShift * 1.05 :
+      (65 + actualShift * .9) * spread) *
+      (isRush(crossing) || isRush(crossingTime(x - 120)) ? RUSH_SPEED : 1);
     x = Math.max(x, previous.x + right + clearance - left);
   }
   const items = index === 0 ? openingTrail() : [];
@@ -154,6 +260,9 @@ function makeGate(seed, index, previous) {
       { x: x + 6, y: gapY - 23, type: 'crumb' });
     const edge = top && (!bottom || rng() < .5) ? -1 : 1;
     items.push({ x: x + 38, y: gapY + edge * (gapSize / 2 - 23), type: 'fries' });
+  }
+  if (isRush(crossingTime(x))) {
+    items.push({ x: x - 12, y: gapY, type: 'fries' });
   }
   return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), top, bottom, items: Object.freeze(items.map(Object.freeze)) });
 }
@@ -174,7 +283,8 @@ export function createRun(seed = 1) {
   return {
     seed: seed >>> 0, phase: 'ready', y: START_Y, vy: 0, time: 0, readyFor: 0, deadFor: 0,
     distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
-    collected: new Set(), pickups: [],
+    collected: new Set(), pickups: [], rush: false, nearMisses: 0, longestStreak: 0,
+    closeSeen: 0, closeAwarded: 0, closePending: 0,
   };
 }
 
@@ -189,12 +299,32 @@ export function tap(run) {
   return true;
 }
 
-function hit(y, x, object) {
+const collisionPose = createPose();
+
+function clearanceSquared(y, x, object) {
+  let closest = Infinity;
+  const localX = x - object.x;
   for (const part of object.parts) {
-    const localX = x - object.x;
     const dx = localX - clamp(localX, part.x, part.x + part.w);
     const dy = y - clamp(y, part.y, part.y + part.h);
-    if (dx * dx + dy * dy <= RADIUS ** 2) return true;
+    closest = Math.min(closest, dx * dx + dy * dy);
+  }
+  return closest;
+}
+
+function checkObstacle(run, object, side, localX) {
+  if (!object) return false;
+  const pose = obstaclePose(object, run.time, collisionPose);
+  const clearance = clearanceSquared(run.y, localX, pose);
+  if (clearance <= RADIUS ** 2) {
+    die(run, object.kind === 'aunty' ? 'broom' : object.kind);
+    return true;
+  }
+  if (run.closeAwarded & side) return false;
+  if (clearance <= (RADIUS + CLOSE_RANGE) ** 2) run.closeSeen |= side;
+  // Wait until even full sway cannot bring the obstacle back into contact.
+  if ((run.closeSeen & side) && localX > object.x + object.width + sway(object) + RADIUS + CLOSE_RANGE) {
+    run.closePending |= side;
   }
   return false;
 }
@@ -215,8 +345,10 @@ export function step(run, gateAt = obstacleAt) {
     return;
   }
 
-  run.distance += speedAt(run.time + TICK / 2) * TICK;
-  run.time += TICK;
+  const oldTime = run.time;
+  run.time = Math.round(oldTime / TICK + 1) * TICK;
+  run.distance += distanceAt(run.time) - distanceAt(oldTime);
+  run.rush = isRush(run.time);
   run.flapAge += TICK;
   run.vy = Math.min(MAX_FALL, run.vy + GRAVITY * TICK);
   run.y += run.vy * TICK;
@@ -233,21 +365,38 @@ export function step(run, gateAt = obstacleAt) {
 
   const worldX = run.distance + PIGEON_X;
   let gate = gateAt(run.seed, run.gateIndex);
-  if (gate.x < worldX - 100) {
-    if (!gate.items.some(item => item.type === 'fries' && run.collected.has(item.x))) {
+  if (gate.x < worldX - GATE_REACH) {
+    let foundFries = false;
+    for (const item of gate.items) {
+      if (item.type === 'fries' && run.collected.has(item.x)) foundFries = true;
+      run.collected.delete(item.x);
+    }
+    if (!foundFries) {
       run.consecutiveFries = 0;
       run.streak = 1;
     }
-    for (const item of gate.items) run.collected.delete(item.x);
+    run.closeSeen >>= 2;
+    run.closeAwarded >>= 2;
     gate = gateAt(run.seed, ++run.gateIndex);
   }
   const localX = worldX - gate.x;
-  const near = Math.abs(localX) <= 100;
-  const struck = near && gate.top && hit(run.y, localX, gate.top) ? gate.top :
-    near && gate.bottom && hit(run.y, localX, gate.bottom) ? gate.bottom : null;
-  if (struck) {
-    die(run, struck.kind === 'aunty' ? 'broom' : struck.kind);
-    return;
+  if (Math.abs(localX) <= GATE_REACH &&
+      (checkObstacle(run, gate.top, 1, localX) || checkObstacle(run, gate.bottom, 2, localX))) return;
+  const next = gateAt(run.seed, run.gateIndex + 1);
+  const nextX = worldX - next.x;
+  if (Math.abs(nextX) <= GATE_REACH &&
+      (checkObstacle(run, next.top, 4, nextX) || checkObstacle(run, next.bottom, 8, nextX))) return;
+
+  if (run.closePending) {
+    for (let side = 1; side <= 8; side *= 2) {
+      if (!(run.closePending & side)) continue;
+      run.closeAwarded |= side;
+      run.nearMisses++;
+      run.itemPoints += CLOSE_POINTS;
+      run.score += CLOSE_POINTS;
+      run.pickups.push({ type: 'close', x: worldX, y: run.y, points: CLOSE_POINTS });
+    }
+    run.closePending = 0;
   }
 
   for (const item of gate.items) {
@@ -255,10 +404,11 @@ export function step(run, gateAt = obstacleAt) {
     if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (RADIUS + 7) ** 2) continue;
     run.collected.add(item.x);
     if (item.type === 'fries') {
-      run.consecutiveFries = Math.min(3, run.consecutiveFries + 1);
-      run.streak = run.consecutiveFries;
+      run.consecutiveFries++;
+      run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
+      run.streak = Math.min(3, run.consecutiveFries);
     }
-    const points = item.type === 'fries' ? 15 * run.streak : 5;
+    const points = item.type === 'fries' ? 15 * run.streak * (run.rush ? RUSH_FRIES : 1) : 5;
     run.pickups.push({ ...item, points, multiplier: item.type === 'fries' ? run.streak : 1 });
     run.itemPoints += points;
     run.score += points;
@@ -266,13 +416,16 @@ export function step(run, gateAt = obstacleAt) {
 }
 
 // The debug pilot plans over the visible corridor in 50 ms increments.
-const PILOT_HORIZON = 22;
-const PILOT_BEAM = 20;
-
 export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   if (run.phase !== 'playing') return run.phase === 'ready';
+  const horizon = leadTicks ? 21 : 24;
+  const beam = leadTicks ? 36 : 60;
+  const tolerance = leadTicks ? .047 : .053;
+  const timingWeight = leadTicks ? 9 : 13;
+  const reaction = (PILOT_TICKS + (leadTicks ? leadTicks * 2 + 1 : 0)) * TICK;
+  if (run.y + (run.vy + GRAVITY * reaction / 2) * reaction >= FLOOR - RADIUS) return true;
   const x = run.distance + PIGEON_X;
-  const speed = speedAt(run.time);
+  const base = distanceAt(run.time);
   const gates = [];
   for (let i = run.gateIndex; i < run.gateIndex + 3; i++) {
     const gate = gateAt(run.seed, i);
@@ -286,8 +439,9 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
     vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
     y = Math.max(CEILING + RADIUS, y + vy * TICK);
   }
-  for (let tick = 1; tick <= PILOT_HORIZON * PILOT_TICKS; tick++) {
-    const at = x + speed * (tick + leadTicks) * TICK;
+  for (let tick = 1; tick <= horizon * PILOT_TICKS + leadTicks; tick++) {
+    const time = run.time + tick * TICK;
+    const at = x + distanceAt(time) - base;
     let top = CEILING + RADIUS;
     let bottom = FLOOR - RADIUS;
     let target = START_Y;
@@ -299,43 +453,65 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
         const mix = clamp((at - previous.x - 35) / (gate.x - previous.x - 70), 0, 1);
         target += mix * (gate.gapY - previous.gapY);
       }
-      if (gate.top && at >= gate.x + gate.top.x - RADIUS &&
-          at <= gate.x + gate.top.x + gate.top.width + RADIUS) {
-        top = Math.max(top, gate.gapY - gate.gapSize / 2 + RADIUS);
-      }
-      if (gate.bottom && at >= gate.x + gate.bottom.x - RADIUS &&
-          at <= gate.x + gate.bottom.x + gate.bottom.width + RADIUS) {
-        bottom = Math.min(bottom, gate.gapY + gate.gapSize / 2 - RADIUS);
+      for (let side = 0; side < 2; side++) {
+        const object = side === 0 ? gate.top : gate.bottom;
+        if (!object || Math.abs(at - gate.x) > GATE_REACH) continue;
+        const pose = obstaclePose(object, time, collisionPose);
+        const localX = at - gate.x - pose.x;
+        for (const part of pose.parts) {
+          const dx = localX - clamp(localX, part.x, part.x + part.w);
+          if (Math.abs(dx) > RADIUS) continue;
+          const margin = Math.sqrt(RADIUS ** 2 - dx ** 2);
+          if (side === 0) top = Math.max(top, part.y + part.h + margin);
+          else bottom = Math.min(bottom, part.y - margin);
+        }
       }
     }
+    if (top > CEILING + RADIUS && bottom < FLOOR - RADIUS) target = (top + bottom) / 2;
     bounds.push({ top, bottom, target });
   }
 
-  let paths = [{ y, vy, cost: 0, flap: false }];
-  for (let decision = 0; decision < PILOT_HORIZON; decision++) {
+  // Penalize routes whose clearance depends on the exact flap tick. Moving a
+  // tap changes vertical position even after the following tap resets velocity.
+  let paths = [{ y, vy, cost: 0, flap: false, tapVy: 0, age: 0, carry: 0 }];
+  for (let decision = 0; decision < horizon; decision++) {
     const candidates = [];
     for (const path of paths) {
       for (let flap = 0; flap <= 1; flap++) {
         let y = path.y;
         let vy = flap ? FLAP_VY : path.vy;
         let cost = path.cost + flap * 90;
+        const firstFlap = decision === 0 ? !!flap : path.flap;
+        const tapVy = flap ? path.vy - FLAP_VY : path.tapVy;
+        let age = flap ? 0 : path.age;
+        const carry = flap ? Math.max(path.carry, path.tapVy ? Math.abs(path.tapVy - GRAVITY * path.age) * tolerance : 0) : path.carry;
         for (let tick = 0; tick < PILOT_TICKS; tick++) {
           vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
           y += vy * TICK;
-          const { top, bottom, target } = bounds[decision * PILOT_TICKS + tick];
+          if (y <= CEILING + RADIUS) {
+            y = CEILING + RADIUS;
+            vy = 0;
+          }
+          const { top, bottom, target } = bounds[leadTicks + decision * PILOT_TICKS + tick];
+          age += TICK;
           const near = Math.min(y - top, bottom - y);
-          const risk = Math.max(0, 40 - near);
-          cost += (y - target) ** 2 * .015 + risk ** 2 + (near <= 0 ? 100000 : 0);
+          const timing = Math.max(carry, tapVy ? Math.abs(tapVy - GRAVITY * age) * Math.min(age, tolerance) : 0);
+          const risk = Math.max(0, 47 - near);
+          const urgency = Math.max(0, timing + 8 - near);
+          const floorRisk = Math.max(0, y - (FLOOR - RADIUS - 68));
+          const hit = (y <= top && top > CEILING + RADIUS) || y >= bottom;
+          cost += ((y - target) ** 2 * .008 + risk ** 2 + timingWeight * urgency ** 2 + 5 * floorRisk ** 2 +
+            (hit ? 200000 : 0)) / (1 + decision * .12);
         }
-        candidates.push({ y, vy, cost, flap: decision === 0 ? !!flap : path.flap });
+        candidates.push({ y, vy, tapVy, age, carry, cost, flap: firstFlap });
       }
     }
     candidates.sort((a, b) => a.cost - b.cost);
     paths = [];
     for (const candidate of candidates) {
-      if (paths.some(path => Math.abs(path.y - candidate.y) < 8 && Math.abs(path.vy - candidate.vy) < 50)) continue;
+      if (paths.some(path => Math.abs(path.y - candidate.y) < 5 && Math.abs(path.vy - candidate.vy) < 30)) continue;
       paths.push(candidate);
-      if (paths.length === PILOT_BEAM) break;
+      if (paths.length === beam) break;
     }
   }
   return paths[0].flap;

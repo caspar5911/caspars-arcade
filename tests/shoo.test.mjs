@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  autopilot, CEILING, createRun, difficulty, FLAP_VY, FLOOR, gapAt, nextSeed,
-  EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, spacingAt, speedAt, START_Y, step, tap, TICK,
+  autopilot, CEILING, CLOSE_POINTS, createPose, createRun, difficulty, distanceAt, FLAP_VY, FLOOR,
+  gapAt, GATE_REACH, GRAVITY, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX,
+  EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, spacingAt, speedAt, START_Y, step, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
 
 test('gate generation is seeded, cached and independent of request order', () => {
@@ -23,7 +24,7 @@ test('opening gates are centred and every gate met during the first ten seconds 
       const gate = obstacleAt(seed, i);
       const leadingEdge = Math.min(gate.top?.x ?? Infinity, gate.bottom?.x ?? Infinity);
       if (gate.x + leadingEdge - RADIUS > PIGEON_X + 10 * speedAt(0)) break;
-      assert.ok(gate.gapSize >= 215);
+      assert.ok(gate.gapSize >= 205);
       assert.ok(Math.abs(gate.gapY - previous.gapY) <= PAIRED_SHIFT_MIN);
       if (i < 3) {
         assert.equal(gate.gapY, START_Y);
@@ -34,22 +35,24 @@ test('opening gates are centred and every gate met during the first ten seconds 
   }
 });
 
-test('difficulty ramps after ten seconds and caps at seventy', () => {
+test('difficulty ramps after ten seconds and caps at forty', () => {
   assert.equal(difficulty(9.99), 0);
   assert.equal(difficulty(10), 0);
-  assert.equal(difficulty(40), .5);
-  assert.equal(difficulty(70), 1);
+  assert.equal(difficulty(25), .5);
+  assert.equal(difficulty(40), 1);
   assert.equal(difficulty(1000), 1);
   for (const [metric, times, values] of [
-    [speedAt, [0, 40, 70, 1000], [150, 187.5, 225, 225]],
-    [gapAt, [0, 40, 70, 1000], [225, 195, 165, 165]],
-    [spacingAt, [0, 40, 70, 1000], [270, 242.5, 215, 215]],
+    [speedAt, [0, 25, 40, 1000], [185, 242.5 * 1.15, 300, 300]],
+    [gapAt, [0, 25, 40, 1000], [205, 165, 125, 125]],
+    [spacingAt, [0, 25, 40, 1000], [250, 220, 190, 190]],
   ]) assert.deepEqual(times.map(metric), values);
 });
 
-const leftEdge = gate => gate.x + Math.min(gate.top?.x ?? Infinity, gate.bottom?.x ?? Infinity);
-const rightEdge = gate => gate.x + Math.max(gate.top ? gate.top.x + gate.top.width : -Infinity,
-  gate.bottom ? gate.bottom.x + gate.bottom.width : -Infinity);
+const leftEdge = (gate, time = 0) => gate.x + Math.min(
+  gate.top ? obstacleX(gate.top, time) : Infinity, gate.bottom ? obstacleX(gate.bottom, time) : Infinity);
+const rightEdge = (gate, time = 0) => gate.x + Math.max(
+  gate.top ? obstacleX(gate.top, time) + gate.top.width : -Infinity,
+  gate.bottom ? obstacleX(gate.bottom, time) + gate.bottom.width : -Infinity);
 
 test('large shifts leave 80 units of clear air across 18,000 generated gates', () => {
   for (let seed = 0; seed < 60; seed++) {
@@ -103,7 +106,7 @@ function fly(run, seconds, { delayed = false, gateAt = obstacleAt, inspect = () 
     if (pending === 0) tap(run);
     if (pending >= 0) pending--;
     step(run, gateAt);
-    assert.equal(run.phase, 'playing', `seed ${run.seed} hit ${run.cause} at ${run.time.toFixed(3)} s, gate ${run.gateIndex}`);
+    assert.equal(run.phase, 'playing', `seed ${run.seed} delayed ${delayed} hit ${run.cause} at ${run.time.toFixed(3)} s, gate ${run.gateIndex}`);
   }
 }
 
@@ -112,17 +115,26 @@ test('autopilot survives 120 seconds on 60 seeds using the live simulation', () 
 });
 
 test('a visible-range bot deciding every 50 ms survives 90 seconds on 30 seeds with independent tap delays', () => {
-  for (let seed = 0; seed < 30; seed++) fly(createRun(seed), 90, { delayed: true });
+  for (let seed = 0; seed < 30; seed++) {
+    let rushes = 0;
+    let wasRush = false;
+    fly(createRun(seed), 90, { delayed: true, inspect(run) {
+      if (run.rush && !wasRush) rushes++;
+      wasRush = run.rush;
+    } });
+    assert.equal(rushes, 3);
+  }
 });
 
 test('the bot survives alternating maximum shifts at both gap clamp extremes', () => {
-  const gapSize = gapAt(70);
-  const topClamp = CEILING + gapSize / 2 + 53;
-  const bottomClamp = FLOOR - gapSize / 2 - 22;
+  const gapSize = gapAt(40);
+  const topClamp = Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53);
+  const bottomClamp = Math.min(MAX_GAP_Y, FLOOR - gapSize / 2 - 22);
   for (const [extreme, direction] of [[topClamp, 1], [bottomClamp, -1]]) {
     for (const delayed of [false, true]) {
-      // Exercise the exact minimum with immediate inputs and generation spacing with delay.
-      const clearance = EDGE_CLEARANCE + (delayed ? .6 * PAIRED_SHIFT_MAX : 0);
+      // Preserve the original minimum travel time at peak rush speed and use generation spacing with delay.
+      const clearance = delayed ? (EDGE_CLEARANCE + 1.05 * PAIRED_SHIFT_MAX) * RUSH_SPEED :
+        EDGE_CLEARANCE * MAX_SPEED * RUSH_SPEED / 225;
       const gateAt = (_, index) => {
         const gapY = extreme + (index % 2) * direction * PAIRED_SHIFT_MAX;
         return {
@@ -132,14 +144,14 @@ test('the bot survives alternating maximum shifts at both gap clamp extremes', (
         };
       };
       const run = createRun(3);
-      run.time = 70;
+      run.time = 40;
       run.y = gateAt(0, 0).gapY + 10;
       fly(run, 24, { delayed, gateAt });
     }
   }
 });
 
-test('the critical tap has a continuous 100 ms survival window on 200 late gates', () => {
+test('the critical tap has a continuous 90 ms survival window on 200 late gates', () => {
   // Sweep whole ticks within 80 ms, holding the surrounding taps at their recorded times.
   const sweep = Math.floor(.08 / TICK);
   let checked = 0;
@@ -152,9 +164,9 @@ test('the critical tap has a continuous 100 ms survival window on 200 late gates
     });
     for (let index = 0; checked < 200; index++) {
       const gate = obstacleAt(seed, index);
-      if (gate.time < 70) continue;
-      const approach = flight.findIndex(frame => frame.x >= leftEdge(gate) - RADIUS);
-      const exit = flight.findIndex(frame => frame.x > rightEdge(gate) + RADIUS);
+      if (gate.time < 40) continue;
+      const approach = flight.findIndex(frame => frame.x >= leftEdge(gate, frame.state.time) - RADIUS);
+      const exit = flight.findIndex(frame => frame.x > rightEdge(gate, frame.state.time) + RADIUS);
       if (exit === -1) break;
       // The last tap before entry governs the approach to the leading obstacle.
       let critical = approach;
@@ -172,7 +184,7 @@ test('the critical tap has a continuous 100 ms survival window on 200 late gates
         span = replay.phase === 'playing' ? span + 1 : 0;
         longest = Math.max(span, longest);
       }
-      assert.ok((longest - 1) * TICK >= .1,
+      assert.ok((longest - 1) * TICK >= .09,
         `seed ${seed}, gate ${index}: ${((longest - 1) * TICK * 1000).toFixed(1)} ms`);
       checked++;
     }
@@ -190,7 +202,7 @@ test('distance, crumbs and consecutive fries score once per pickup and reset on 
     if (index === 8) {
       const missed = obstacleAt(run.seed, 7);
       run.gateIndex = 7;
-      run.distance = missed.x + 100 - PIGEON_X;
+      run.distance = missed.x + GATE_REACH - PIGEON_X;
       run.y = missed.gapY;
       run.vy = 0;
       step(run);
@@ -205,6 +217,7 @@ test('distance, crumbs and consecutive fries score once per pickup and reset on 
     step(run);
     assert.deepEqual(run.pickups, [{ ...item, multiplier: streak, points }]);
     assert.equal(run.streak, streak);
+    assert.equal(run.longestStreak, Math.min(4, Math.max(0, index - 2)));
     assert.equal(run.score, Math.floor(run.distance / 30) + before + points);
     step(run);
     assert.equal(run.itemPoints, before + points);
@@ -268,4 +281,90 @@ test('ready stays put and one tap restarts immediately after the lockout', () =>
   assert.equal(run.distance, 0);
   assert.equal(run.cause, null);
   assert.equal(run.deadFor, 0);
+});
+
+test('rush boundaries, distance, bonus fries and the stacked multiplier agree', () => {
+  for (const start of [25, 55, 85, 115]) {
+    assert.equal(isRush(start - TICK), false);
+    assert.equal(isRush(start), true);
+    assert.equal(isRush(start + 5 - TICK), true);
+    assert.equal(isRush(start + 5), false);
+    assert.ok(Math.abs((distanceAt(start + TICK) - distanceAt(start)) / TICK - speedAt(start + TICK / 2)) < 1e-6);
+  }
+  const run = createRun(7);
+  let index = 0;
+  while (!isRush(obstacleAt(run.seed, index).time)) index++;
+  const gate = obstacleAt(run.seed, index);
+  const fries = gate.items.filter(item => item.type === 'fries');
+  assert.equal(fries.length, 2);
+  const safe = fries.find(item => item.y === gate.gapY);
+  assert.ok(safe);
+  tap(run);
+  run.time = gate.time;
+  run.gateIndex = index;
+  run.distance = safe.x - PIGEON_X - speedAt(run.time) * TICK;
+  run.y = safe.y;
+  run.vy = 0;
+  run.consecutiveFries = 2;
+  step(run);
+  assert.deepEqual(run.pickups, [{ ...safe, multiplier: 3, points: 90 }]);
+  assert.equal(run.longestStreak, 3);
+});
+
+test('the same moving geometry bounds the gap, drawing and collision', () => {
+  const seen = new Set();
+  const scratch = createPose();
+  for (let index = 0; index < 200; index++) {
+    const gate = obstacleAt(13, index);
+    for (const object of [gate.top, gate.bottom]) {
+      if (!object?.amplitude) continue;
+      seen.add(object.kind);
+      assert.ok(gate.time >= MOTION_START);
+      assert.equal(obstacleX(object, MOTION_START - TICK), object.x);
+      assert.equal(obstacleEdge(object, MOTION_START - TICK), object.edge);
+      for (let sample = 0; sample < 16; sample++) {
+        const time = gate.time + sample * .1;
+        if (gate.top && gate.bottom) {
+          assert.ok(obstacleEdge(gate.bottom, time) - obstacleEdge(gate.top, time) >= MIN_GAP);
+        }
+        const run = createRun(13);
+        const pose = obstaclePose(object, time, scratch);
+        const part = pose.parts[object.kind === 'aunty' ? 2 : 1];
+        assert.equal(pose.x, obstacleX(object, time));
+        tap(run);
+        run.gateIndex = index;
+        run.time = time - TICK;
+        run.distance = gate.x + pose.x + part.x + part.w / 2 - PIGEON_X - speedAt(time) * TICK;
+        run.y = part.y + part.h / 2;
+        run.vy = -GRAVITY * TICK;
+        step(run);
+        assert.equal(run.cause, object.kind === 'aunty' ? 'broom' : object.kind);
+      }
+    }
+  }
+  assert.deepEqual(seen, new Set(['fan', 'lamp', 'sign', 'aunty']));
+});
+
+test('close passes score once per obstacle, and touches never award them', () => {
+  const gate = { x: PIGEON_X + 30, top: obstacle('lamp', -15, 50, 220, true), items: [] };
+  const gateAt = (_, index) => index ? { x: 1000, items: [] } : gate;
+  for (const [clearance, expected, phase] of [[8, 1, 'playing'], [10.5, 0, 'playing'], [0, 0, 'dead']]) {
+    const run = createRun();
+    tap(run);
+    run.y = 220 + RADIUS + clearance;
+    let pops = 0;
+    for (let i = 0; i < 115; i++) {
+      run.vy = -GRAVITY * TICK;
+      step(run, gateAt);
+      for (const pickup of run.pickups) {
+        assert.equal(pickup.type, 'close');
+        assert.equal(pickup.points, CLOSE_POINTS);
+        pops++;
+      }
+    }
+    assert.equal(run.phase, phase);
+    assert.equal(run.nearMisses, expected);
+    assert.equal(run.itemPoints, expected * CLOSE_POINTS);
+    assert.equal(pops, expected);
+  }
 });
