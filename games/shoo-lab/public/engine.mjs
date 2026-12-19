@@ -451,7 +451,8 @@ function fatalHit(run, cause, tick) {
     run.shield = 0;
     run.shieldSaves++;
     run.shieldUntilTick = tick + SHIELD_TICKS;
-    run.vy = .8 * flapVelocity(run);
+    // Knock the pigeon away from what it hit: down from a hanging lamp, fan or sign, up from anything else.
+    run.vy = cause === 'lamp' || cause === 'fan' || cause === 'sign' ? -.4 * flapVelocity(run) : .8 * flapVelocity(run);
     run.pickups.push({ type: 'shieldSaved', x: run.distance + PIGEON_X, y: run.y });
     if (cause === 'floor') run.y -= hitRadius(run);
     return false;
