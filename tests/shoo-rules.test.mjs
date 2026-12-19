@@ -2,10 +2,63 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   autopilot, CEILING, createPose, createReplay, createRun, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
-  LOOKAHEAD, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
+  LOOKAHEAD, nextDishWithin, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
   replay, step, stepReplay, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
 import { slipperThreat, SLIPPER_WARNING_TIME } from '../games/shoo/public/render.mjs';
+
+test('all three opening crumbs and the full first gate are safe at 63–67 tick cadences on 2,000 seeds', t => {
+  for (let interval = 63; interval <= 67; interval++) {
+    let collected = 0;
+    let cleared = 0;
+    for (let seed = 0; seed < 2000; seed++) {
+      const run = createRun(seed);
+      const gate = obstacleAt(seed, 0);
+      const clearX = gate.x + Math.max(gate.top.x + gate.top.width, gate.bottom.x + gate.bottom.width) + RADIUS;
+      for (let tick = 0; run.phase !== 'dead' && PIGEON_X + run.distance <= clearX; tick++) {
+        if (tick % interval === 0) tap(run);
+        step(run);
+      }
+      if (gate.items.slice(0, 3).every(item => run.collected.has(item.x))) collected++;
+      if (run.phase === 'playing' && PIGEON_X + run.distance > clearX) cleared++;
+    }
+    t.diagnostic(`${interval} ticks: ${collected}/2000 collected all three, ${cleared}/2000 cleared gate one`);
+    assert.equal(collected, 2000, `opening crumbs at ${interval} ticks`);
+    assert.equal(cleared, 2000, `gate one at ${interval} ticks`);
+  }
+});
+
+test('the HUD checks upcoming uncollected dishes at their column crossing', () => {
+  const run = createRun(37);
+  run.time = 4;
+  run.gateIndex = 1;
+  const gate = (time, type, props = {}) => {
+    const x = PIGEON_X + distanceAt(time);
+    return { x, time, items: [{ x, type, ...props }] };
+  };
+  const gates = [gate(4, 'wing'), gate(3.5, 'satay'), gate(4.25, 'fries'), gate(4.5, 'noodles', { key: 'dish' })];
+  const gateAt = (seed, i) => {
+    assert.equal(seed, 37);
+    assert.ok(i >= 1 && i <= 3, `read outside the lookahead at gate ${i}`);
+    return gates[i];
+  };
+  const snapshot = structuredClone(run);
+  assert.equal(nextDishWithin(run, .49, gateAt), false);
+  assert.equal(nextDishWithin(run, .5, gateAt), true);
+  assert.deepEqual(run, snapshot);
+  run.collected.add('dish');
+  assert.equal(nextDishWithin(run, 100, gateAt), false);
+
+  const offsetX = PIGEON_X + distanceAt(4.25);
+  gates[3] = gate(4.5, 'wing', { x: offsetX });
+  assert.equal(nextDishWithin(run, .24, gateAt), false);
+  assert.equal(nextDishWithin(run, .26, gateAt), true);
+  run.collected.add(offsetX);
+  assert.equal(nextDishWithin(run, .5, gateAt), false);
+
+  assert.equal(nextDishWithin(createRun(37), 3, obstacleAt), false);
+  assert.equal(nextDishWithin(createRun(37), 5), true);
+});
 
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
   assert.equal(ENGINE_VERSION, 6);
