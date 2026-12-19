@@ -112,7 +112,19 @@ h1 {
   line-height: 1;
   text-shadow: 2px 2px #f8bc58;
 }
-#overlay[data-result] h1 { font-size: 2.15rem; }
+#streak {
+  color: #a82c24;
+  font-weight: 950;
+}
+#quip {
+  margin: 0;
+  color: var(--red);
+  font-size: clamp(1.55rem, 6vw, 2.1rem);
+  font-weight: 950;
+  letter-spacing: -.035em;
+  line-height: 1.05;
+}
+#overlay[data-result] #play { margin-top: 12px; }
 #status { margin: 8px 0 11px; font-size: .94rem; font-weight: 650; }
 #play {
   width: 100%;

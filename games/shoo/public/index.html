@@ -14,7 +14,7 @@
   <div class="hud">
     <a class="home" href="../../" aria-label="All games">‹</a>
     <div class="scores">
-      <span>Score <strong id="score">0</strong></span>
+      <span>Score <strong id="score">0</strong> <b id="streak" hidden></b></span>
       <span>Best <strong id="best">0</strong></span>
     </div>
     <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
@@ -27,15 +27,16 @@
   </div>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
-      <h1>Shoo!</h1>
+      <h1 id="title">Shoo!</h1>
       <div id="result" hidden>
+        <h2 id="quip" role="status"></h2>
         <p id="resultBadge" hidden>NEW BEST!</p>
         <div class="result-scores">
           <span>Score <strong id="resultScore">0</strong></span>
           <span>Best <strong id="resultBest">0</strong></span>
         </div>
       </div>
-      <p id="status" role="status">Tap to flap. Grab snacks and dodge the lunch crowd.</p>
+      <p id="status" role="status">Tap to flap. Grab fries in a row for up to x3 points.</p>
       <button id="play" type="button" aria-describedby="status">Play</button>
     </div>
   </section>

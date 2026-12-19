@@ -11,6 +11,13 @@ export const GRAVITY = 1500;
 export const FLAP_VY = -430;
 export const MAX_FALL = 620;
 export const RESTART_DELAY = .35;
+export const PAIRED_SHIFT_MIN = 45;
+export const PAIRED_SHIFT_MAX = 105;
+export const SINGLE_SHIFT_MAX = 120;
+export const LARGE_SHIFT = 60;
+export const EDGE_CLEARANCE = 80;
+export const LOOKAHEAD = 360;
+export const PILOT_TICKS = 6;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const difficulty = time => clamp((time - 10) / 60, 0, 1);
@@ -47,12 +54,28 @@ function crossingTime(x) {
   return 10 + 2 * remaining / (150 + Math.sqrt(150 ** 2 + 2.5 * remaining));
 }
 
+// The first three cues follow the fixed-tick arc of taps at 0, .5 and 1 s.
+function openingTrail() {
+  const items = [];
+  let y = START_Y;
+  let vy = 0;
+  for (let tick = 0; tick <= 156; tick++) {
+    if (tick === 60 || tick === 108 || tick === 156) {
+      items.push({ x: PIGEON_X + speedAt(0) * tick * TICK, y, type: 'crumb' });
+    }
+    if (tick % 60 === 0) vy = FLAP_VY;
+    vy += GRAVITY * TICK;
+    y += vy * TICK;
+  }
+  return items;
+}
+
 const topKinds = ['fan', 'lamp', 'sign'];
 const bottomKinds = ['table', 'tray', 'aunty'];
 const cache = new Map();
 const rect = (x, y, w, h) => Object.freeze({ x, y, w, h });
 
-function obstacle(kind, x, width, edge, top) {
+export function obstacle(kind, x, width, edge, top) {
   let parts;
   if (top) {
     const depth = kind === 'fan' ? 49 : kind === 'lamp' ? 29 : 41;
@@ -61,10 +84,23 @@ function obstacle(kind, x, width, edge, top) {
       rect(0, edge - depth, width, depth)];
     if (kind === 'sign') parts.push(rect(width - 14, CEILING, 6, edge - depth - CEILING));
   } else if (kind === 'aunty') {
-    parts = [rect(width * .43, edge + 8, width * .55, FLOOR - edge - 8),
-      rect(0, edge, width * .55, 13)];
+    const unit = Math.min(1, (FLOOR - edge) / 108);
+    const bodyX = Math.round(width * .38);
+    const bodyW = width - bodyX;
+    parts = [
+      rect(bodyX + 4, edge + 4 * unit, bodyW - 9, 30 * unit),
+      rect(bodyX, edge + 34 * unit, bodyW, 39 * unit),
+      rect(0, edge, bodyX * .6, 15 * unit),
+      rect(bodyX * .6, edge + 7 * unit, bodyX * .4 + 4, 7 * unit),
+      rect(bodyX + 4, edge + 73 * unit, bodyW - 8, 35 * unit),
+    ];
+    const stool = FLOOR - edge - 108 * unit;
+    if (stool > 0) parts.push(rect(bodyX, edge + 108 * unit, bodyW, stool));
   } else if (kind === 'table') {
-    parts = [rect(0, edge, width, 17), rect(9, edge + 17, width - 18, FLOOR - edge - 17)];
+    const base = Math.min(10, (FLOOR - edge - 17) / 2);
+    parts = [rect(0, edge, width, 17),
+      rect(width / 2 - 6, edge + 17, 12, FLOOR - edge - 17 - base),
+      rect(width * .22, FLOOR - base, width * .56, base)];
   } else {
     parts = [rect(0, edge, width, FLOOR - edge)];
   }
@@ -79,12 +115,14 @@ function makeGate(seed, index, previous) {
     for (let pass = 0; pass < 3; pass++) x = previous.x + spacingAt(crossingTime(x));
   }
   const time = crossingTime(x);
-  const change = 70 + 70 * difficulty(time);
-  const shift = index < 3 ? 0 : (rng() * 2 - 1) * change;
+  const direction = index < 3 ? 0 : rng() * 2 - 1;
   const single = time >= 10 && rng() < .2;
+  const change = single ? SINGLE_SHIFT_MAX :
+    PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
+  const shift = direction * change;
   const gapSize = gapAt(time) + (single ? 24 : 0);
   // The wider single openings can use the full vertical change.
-  const gapY = index < 3 ? START_Y : clamp(previous.gapY + shift * (single ? 1 : .4),
+  const gapY = index < 3 ? START_Y : clamp(previous.gapY + shift,
     Math.max(140, CEILING + gapSize / 2 + 53), Math.min(500, FLOOR - gapSize / 2 - 22));
   const stagger = Math.round(rng() * 70) * (rng() < .5 ? -1 : 1);
   const topWidth = 60 + Math.floor(rng() * 31);
@@ -97,7 +135,16 @@ function makeGate(seed, index, previous) {
     obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true);
   const bottom = topOnly ? null :
     obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, gapY + gapSize / 2, false);
-  const items = [];
+  const actualShift = previous ? Math.abs(gapY - previous.gapY) : 0;
+  if (actualShift > LARGE_SHIFT) {
+    const right = Math.max(previous.top ? previous.top.x + previous.top.width : -Infinity,
+      previous.bottom ? previous.bottom.x + previous.bottom.width : -Infinity);
+    const left = Math.min(top?.x ?? Infinity, bottom?.x ?? Infinity);
+    // Give the biggest climbs and drops additional time at late-game speed.
+    const clearance = EDGE_CLEARANCE + actualShift * .6;
+    x = Math.max(x, previous.x + right + clearance - left);
+  }
+  const items = index === 0 ? openingTrail() : [];
   if (index < 3) {
     for (let n = 0; n < 5; n++) {
       items.push({ x: x + (n - 2) * 30, y: gapY - 36 * Math.sin(n * Math.PI / 4), type: 'crumb' });
@@ -108,7 +155,7 @@ function makeGate(seed, index, previous) {
     const edge = top && (!bottom || rng() < .5) ? -1 : 1;
     items.push({ x: x + 38, y: gapY + edge * (gapSize / 2 - 23), type: 'fries' });
   }
-  return Object.freeze({ x, gapY, gapSize, time, top, bottom, items: Object.freeze(items.map(Object.freeze)) });
+  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), top, bottom, items: Object.freeze(items.map(Object.freeze)) });
 }
 
 export function obstacleAt(seed, index) {
@@ -126,7 +173,7 @@ export function obstacleAt(seed, index) {
 export function createRun(seed = 1) {
   return {
     seed: seed >>> 0, phase: 'ready', y: START_Y, vy: 0, time: 0, readyFor: 0, deadFor: 0,
-    distance: 0, gateIndex: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
+    distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
     collected: new Set(), pickups: [],
   };
 }
@@ -157,7 +204,7 @@ function die(run, cause) {
   run.cause = cause;
 }
 
-export function step(run) {
+export function step(run, gateAt = obstacleAt) {
   run.pickups.length = 0;
   if (run.phase === 'ready') {
     run.readyFor += TICK;
@@ -185,15 +232,19 @@ export function step(run) {
   }
 
   const worldX = run.distance + PIGEON_X;
-  let gate = obstacleAt(run.seed, run.gateIndex);
+  let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - 100) {
+    if (!gate.items.some(item => item.type === 'fries' && run.collected.has(item.x))) {
+      run.consecutiveFries = 0;
+      run.streak = 1;
+    }
     for (const item of gate.items) run.collected.delete(item.x);
-    gate = obstacleAt(run.seed, ++run.gateIndex);
+    gate = gateAt(run.seed, ++run.gateIndex);
   }
   const localX = worldX - gate.x;
-  if (Math.abs(localX) > 100) return;
-  const struck = gate.top && hit(run.y, localX, gate.top) ? gate.top :
-    gate.bottom && hit(run.y, localX, gate.bottom) ? gate.bottom : null;
+  const near = Math.abs(localX) <= 100;
+  const struck = near && gate.top && hit(run.y, localX, gate.top) ? gate.top :
+    near && gate.bottom && hit(run.y, localX, gate.bottom) ? gate.bottom : null;
   if (struck) {
     die(run, struck.kind === 'aunty' ? 'broom' : struck.kind);
     return;
@@ -203,42 +254,89 @@ export function step(run) {
     if (run.collected.has(item.x)) continue;
     if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (RADIUS + 7) ** 2) continue;
     run.collected.add(item.x);
-    run.pickups.push(item);
-    const points = item.type === 'fries' ? 15 : 5;
+    if (item.type === 'fries') {
+      run.consecutiveFries = Math.min(3, run.consecutiveFries + 1);
+      run.streak = run.consecutiveFries;
+    }
+    const points = item.type === 'fries' ? 15 * run.streak : 5;
+    run.pickups.push({ ...item, points, multiplier: item.type === 'fries' ? run.streak : 1 });
     run.itemPoints += points;
     run.score += points;
   }
 }
 
-// Compare the next flap arc with the upcoming openings. Early flaps can clip
-// the next hanging obstacle, while waiting too long can meet a rising counter.
-export function autopilot(run) {
+// The debug pilot plans over the visible corridor in 50 ms increments.
+const PILOT_HORIZON = 22;
+const PILOT_BEAM = 20;
+
+export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   if (run.phase !== 'playing') return run.phase === 'ready';
-  const speed = speedAt(run.time);
   const x = run.distance + PIGEON_X;
-  const gate = obstacleAt(run.seed, run.gateIndex);
-  const next = obstacleAt(run.seed, run.gateIndex + 1);
-  const blend = clamp((x + speed * .16 - gate.x - 25) / (next.x - gate.x - 50), 0, 1);
-  const target = gate.gapY + (next.gapY - gate.gapY) * blend;
-  let urgent = false;
-  let flapClear = true;
-  for (let ticks = 0; ticks <= 75; ticks += 3) {
-    const t = ticks * TICK;
-    const worldX = x + speed * t;
-    const nearby = worldX > gate.x + 100 ? next : gate;
+  const speed = speedAt(run.time);
+  const gates = [];
+  for (let i = run.gateIndex; i < run.gateIndex + 3; i++) {
+    const gate = gateAt(run.seed, i);
+    if (!gate || gate.x + Math.min(gate.top?.x ?? Infinity, gate.bottom?.x ?? Infinity) > x + LOOKAHEAD) break;
+    gates.push(gate);
+  }
+  const bounds = [];
+  let y = run.y;
+  let vy = run.vy;
+  for (let tick = 0; tick < leadTicks; tick++) {
+    vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
+    y = Math.max(CEILING + RADIUS, y + vy * TICK);
+  }
+  for (let tick = 1; tick <= PILOT_HORIZON * PILOT_TICKS; tick++) {
+    const at = x + speed * (tick + leadTicks) * TICK;
     let top = CEILING + RADIUS;
     let bottom = FLOOR - RADIUS;
-    if (nearby.top && worldX >= nearby.x + nearby.top.x - RADIUS &&
-        worldX <= nearby.x + nearby.top.x + nearby.top.width + RADIUS) {
-      top = nearby.gapY - nearby.gapSize / 2 + RADIUS;
+    let target = START_Y;
+    for (let i = 0; i < gates.length; i++) {
+      const gate = gates[i];
+      if (!i) target = gate.gapY;
+      else {
+        const previous = gates[i - 1];
+        const mix = clamp((at - previous.x - 35) / (gate.x - previous.x - 70), 0, 1);
+        target += mix * (gate.gapY - previous.gapY);
+      }
+      if (gate.top && at >= gate.x + gate.top.x - RADIUS &&
+          at <= gate.x + gate.top.x + gate.top.width + RADIUS) {
+        top = Math.max(top, gate.gapY - gate.gapSize / 2 + RADIUS);
+      }
+      if (gate.bottom && at >= gate.x + gate.bottom.x - RADIUS &&
+          at <= gate.x + gate.bottom.x + gate.bottom.width + RADIUS) {
+        bottom = Math.min(bottom, gate.gapY + gate.gapSize / 2 - RADIUS);
+      }
     }
-    if (nearby.bottom && worldX >= nearby.x + nearby.bottom.x - RADIUS &&
-        worldX <= nearby.x + nearby.bottom.x + nearby.bottom.width + RADIUS) {
-      bottom = nearby.gapY + nearby.gapSize / 2 - RADIUS;
-    }
-    const gravity = GRAVITY / 2 * t * (t + TICK);
-    if (ticks <= 23 && run.y + run.vy * t + gravity >= bottom - 13) urgent = true;
-    if (run.y + FLAP_VY * t + gravity <= top + 5) flapClear = false;
+    bounds.push({ top, bottom, target });
   }
-  return (urgent || (run.vy >= 0 && run.y >= target + 35)) && flapClear;
+
+  let paths = [{ y, vy, cost: 0, flap: false }];
+  for (let decision = 0; decision < PILOT_HORIZON; decision++) {
+    const candidates = [];
+    for (const path of paths) {
+      for (let flap = 0; flap <= 1; flap++) {
+        let y = path.y;
+        let vy = flap ? FLAP_VY : path.vy;
+        let cost = path.cost + flap * 90;
+        for (let tick = 0; tick < PILOT_TICKS; tick++) {
+          vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
+          y += vy * TICK;
+          const { top, bottom, target } = bounds[decision * PILOT_TICKS + tick];
+          const near = Math.min(y - top, bottom - y);
+          const risk = Math.max(0, 40 - near);
+          cost += (y - target) ** 2 * .015 + risk ** 2 + (near <= 0 ? 100000 : 0);
+        }
+        candidates.push({ y, vy, cost, flap: decision === 0 ? !!flap : path.flap });
+      }
+    }
+    candidates.sort((a, b) => a.cost - b.cost);
+    paths = [];
+    for (const candidate of candidates) {
+      if (paths.some(path => Math.abs(path.y - candidate.y) < 8 && Math.abs(path.vy - candidate.vy) < 50)) continue;
+      paths.push(candidate);
+      if (paths.length === PILOT_BEAM) break;
+    }
+  }
+  return paths[0].flap;
 }
