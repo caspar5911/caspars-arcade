@@ -1,5 +1,6 @@
 import { STEP_MS, DISH_COUNT, clipPolygon, dailySeed, makeRun, platePose, resultSquare,
-  step, summarize, swipe } from './engine.mjs';
+  portionValue, previewSwipe, step, summarize, swipe } from './engine.mjs';
+import { boardPoint, boardScale, keyboardLine } from './controls.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('plate');
@@ -8,19 +9,28 @@ const storageKey = 'half-half-lah.';
 const bounds = [[-400,-400],[400,-400],[400,400],[-400,400]];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const ease = t => 1 - (1 - Math.min(1, t)) ** 3;
-let motion = read('motion') ?? reducedMotion.matches;
-let sound = read('sound') ?? false;
+let motion = read('motion');
+let sound = read('sound') === true;
+if (typeof motion !== 'boolean') {
+  motion = reducedMotion.matches;
+  reducedMotion.addEventListener('change', event => {
+    if (typeof read('motion') !== 'boolean') setMotion(event.matches);
+  });
+}
 let audio;
 let run;
 let mode;
 let session;
 let dragging;
+let keyboard;
+let paused = false;
+let resumeFocus;
 let shareText;
 let previousFrame;
 let accumulator = 0;
 let trauma = 0;
 let feedbackTime = Infinity;
-let feedbackColor;
+let feedbackKind;
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(storageKey + key)); }
@@ -55,7 +65,7 @@ function soundCue(kind) {
 
 function feedback(kind) {
   trauma = Math.min(1, trauma + ({ serve: 0, seam: 0.16, miss: 0.32, cut: 0.45, perfect: 0.72 })[kind]);
-  feedbackColor = kind === 'miss' ? '#ac3025' : '#ffed9c';
+  feedbackKind = kind;
   feedbackTime = 0;
   soundCue(kind);
 }
@@ -78,11 +88,19 @@ function start(kind, restart = false) {
   save('seen', true);
   $('tutorial').hidden = true;
   run = makeRun(session.seed);
-  dragging = null;
+  clearInput();
+  setPaused(false);
   trauma = 0;
-  accumulator = 0;
   show('play');
   announceServe();
+}
+
+function updateModifier(dish) {
+  const changes = [];
+  if (dish.drift && !motion) changes.push('Drifting plate');
+  else if (dish.angle && !dish.bonus) changes.push('Tilted plate');
+  if (dish.topping) changes.push(`${dish.topping.name} ×${1 + dish.topping.shapes[0].extra} value`);
+  $('modifier').textContent = changes.join(' · ') || (dish.bonus ? 'Two swipes' : 'Even shares, please');
 }
 
 function announceServe() {
@@ -91,11 +109,7 @@ function announceServe() {
   $('progress').textContent = run.results.slice(0, DISH_COUNT).map(result => resultSquare(result.error)).join('');
   $('dish').textContent = dish.name;
   $('guest').hidden = !dish.bonus;
-  const changes = [];
-  if (dish.drift) changes.push('Drifting plate');
-  else if (dish.angle && !dish.bonus) changes.push('Tilted plate');
-  if (dish.topping) changes.push(`${dish.topping.name} counts extra`);
-  $('modifier').textContent = changes.join(' · ') || (dish.bonus ? 'Two swipes' : 'Even shares, please');
+  updateModifier(dish);
   $('timer').max = dish.limit;
   $('timer').value = dish.limit;
   $('timer').classList.remove('urgent');
@@ -117,6 +131,15 @@ function announceReveal(result) {
     : result.perfect ? 'Both: Steady lah! Next one also like this, okay?'
     : bonus ? 'Kor: Wah, now even the guest has opinions.'
     : meiWins ? 'Mei: Bigger piece? I help you finish lah.' : 'Kor: Aiyoh, this side got more shiok!';
+  const dish = run.menu[run.index];
+  if (dish.topping && !result.missed) {
+    const base = { ...dish, topping: null };
+    const plainShare = 100 * portionValue(base, run.portions[0]) / portionValue(base);
+    const change = result.shares[0] - plainShare;
+    const explanation = Math.abs(change) < 0.05 ? 'Topping value was shared evenly.'
+      : `${dish.topping.name} shifted ${Math.abs(change).toFixed(1)} pts to ${change > 0 ? 'Mei' : 'Kor'}.`;
+    $('hint').textContent += ` ${explanation}`;
+  }
   feedback(result.missed ? 'miss' : result.perfect ? 'perfect' : 'cut');
 }
 
@@ -155,12 +178,12 @@ function drawFood(dish) {
   foodPath(dish);
   ctx.fillStyle = dish.fill;
   ctx.fill('evenodd');
+  ctx.save();
+  ctx.clip('evenodd');
   ctx.strokeStyle = dish.rim;
   ctx.lineWidth = 6;
   ctx.lineJoin = 'round';
   ctx.stroke();
-  ctx.save();
-  ctx.clip('evenodd');
   ctx.fillStyle = dish.rim;
   ctx.globalAlpha = 0.34;
   for (let i = 0; i < 43; i++) {
@@ -194,7 +217,7 @@ function drawBoard(now) {
     canvas.width = width;
     canvas.height = height;
   }
-  const scale = viewScale();
+  const scale = boardScale(rect);
   ctx.setTransform(pixelRatio * scale, 0, 0, pixelRatio * scale,
     (width - 360 * pixelRatio * scale) / 2, (height - 286 * pixelRatio * scale) / 2);
   ctx.clearRect(-180, -140, 720, 566);
@@ -209,7 +232,7 @@ function drawBoard(now) {
     ctx.stroke();
   }
   const pose = platePose(run);
-  const shake = motion ? 0 : trauma ** 2 * 9;
+  const shake = motion || paused || run.stage === 'aim' ? 0 : trauma ** 2 * 8;
   ctx.save();
   ctx.translate(pose.x + shake * Math.sin(now * 0.056), pose.y + shake * Math.sin(now * 0.073));
   ctx.beginPath();
@@ -228,7 +251,8 @@ function drawBoard(now) {
   ctx.scale(0.82 + arrive * 0.18, 0.82 + arrive * 0.18);
   ctx.globalAlpha = (0.48 + arrive * 0.52);
   const result = run.stage === 'reveal' ? run.results.at(-1) : null;
-  const separation = result && !result.missed ? (motion ? 9 : 14 * ease(run.ticks / 23)) : 0;
+  const separation = result && !result.missed
+    ? (motion ? 11 : 14 * ease(Math.max(0, run.ticks - 3) / 23)) : 0;
   for (const [index, planes] of run.portions.entries()) {
     ctx.save();
     for (const { normal } of planes) ctx.translate(normal[0] * separation, normal[1] * separation);
@@ -252,55 +276,104 @@ function drawBoard(now) {
     }
     ctx.restore();
   }
-  if (!motion && feedbackTime < 0.18 && (result || run.misses)) {
+  if (!motion && !paused && feedbackTime < 0.36) {
+    const fade = 1 - feedbackTime / 0.36;
+    ctx.globalAlpha = fade * 0.65;
+    ctx.strokeStyle = feedbackKind === 'miss' ? '#ac3025' : '#ffed9c';
     ctx.beginPath();
-    ctx.arc(0, 0, 115, 0, Math.PI * 2);
-    ctx.strokeStyle = feedbackColor;
-    ctx.globalAlpha = (1 - feedbackTime / 0.18) * 0.65;
-    ctx.lineWidth = 5;
+    ctx.arc(0, 0, 111 + 8 * (1 - fade), 0, Math.PI * 2);
+    ctx.lineWidth = 3;
     ctx.stroke();
+    const count = feedbackKind === 'perfect' ? 16 : feedbackKind === 'cut' ? 8 : 0;
+    ctx.fillStyle = '#fff1b5';
+    for (let i = 0; i < count; i++) {
+      const angle = i * Math.PI * 2 / count;
+      const radius = 88 + (32 + i % 3 * 5) * ease(1 - fade);
+      ctx.fillRect(Math.cos(angle) * radius, Math.sin(angle) * radius, 3, 3);
+    }
   }
   ctx.restore();
-  if (dragging?.moved) {
+  const endpoints = dragging?.moved ? [dragging.from, dragging.to]
+    : keyboard ? keyboardLine(keyboard, pose) : null;
+  if (endpoints && !paused) {
+    const valid = previewSwipe(run, ...endpoints);
     ctx.beginPath();
-    ctx.moveTo(...dragging.from);
-    ctx.lineTo(...dragging.to);
+    ctx.moveTo(...endpoints[0]);
+    ctx.lineTo(...endpoints[1]);
     ctx.lineCap = 'round';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.strokeStyle = '#403024';
     ctx.stroke();
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 3;
     ctx.strokeStyle = '#fffaf0';
+    ctx.setLineDash(valid ? [] : [5, 6]);
     ctx.stroke();
+    ctx.setLineDash([]);
     ctx.lineCap = 'butt';
   }
 }
 
-function viewScale() {
-  return Math.min(canvas.clientWidth / 360, canvas.clientHeight / 286);
+function point(event) {
+  return boardPoint(canvas.getBoundingClientRect(), event.clientX, event.clientY);
 }
 
-function point(event) {
-  const rect = canvas.getBoundingClientRect();
-  const scale = viewScale();
-  return [(event.clientX - rect.left - rect.width / 2) / scale + 180,
-    (event.clientY - rect.top - rect.height / 2) / scale + 143];
+function clearInput() {
+  const id = dragging?.id;
+  dragging = null;
+  keyboard = null;
+  if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
+
+function setPaused(value) {
+  paused = value;
+  $('pause-panel').hidden = !paused;
+  previousFrame = undefined;
+  accumulator = 0;
+}
+
+function pause() {
+  clearInput();
+  if (!run || run.stage === 'done' || paused) return;
+  resumeFocus = document.activeElement;
+  setPaused(true);
+  audio?.suspend().catch(() => {});
+}
+
+function resume() {
+  if (document.hidden || !document.hasFocus()) return;
+  setPaused(false);
+  if (sound) audio?.resume().catch(() => {});
+  (resumeFocus?.closest('#play') && resumeFocus !== $('resume') ? resumeFocus : canvas)
+    .focus({ preventScroll: true });
+}
+
+window.addEventListener('blur', pause);
+window.addEventListener('focus', () => {
+  if (paused && !document.hidden) $('resume').focus({ preventScroll: true });
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+  else if (paused && document.hasFocus()) $('resume').focus({ preventScroll: true });
+});
+window.addEventListener('resize', () => {
+  if (dragging) clearInput();
+});
+$('resume').onclick = resume;
 
 function updateAim() {
   if (run.menu[run.index].bonus) {
     $('hint').textContent = run.portions.length === 2
       ? 'Finish at the seam, or start there. Split only the bigger piece.' : 'Swipe off about a third.';
   } else {
-    $('hint').textContent = 'Swipe across the whole snack.';
+    $('hint').textContent = 'Swipe across the whole snack. A solid line means the cut will count.';
   }
 }
 
 function tick() {
   const previous = run;
-  run = step(run);
+  run = step(run, Boolean(dragging || motion));
   if (run.stage === previous.stage) return;
-  dragging = null;
+  clearInput();
   if (run.stage === 'serve') announceServe();
   if (run.stage === 'aim') updateAim();
   if (run.stage === 'reveal') announceReveal(run.results.at(-1));
@@ -313,10 +386,12 @@ function frame(now) {
   feedbackTime += elapsed / 1000;
   trauma = Math.max(0, trauma - 1.8 * elapsed / 1000);
   if (run && run.stage !== 'done' && !document.hidden) {
-    accumulator += elapsed;
-    while (accumulator >= STEP_MS && run.stage !== 'done') {
-      accumulator -= STEP_MS;
-      tick();
+    if (!paused) {
+      accumulator += elapsed;
+      while (accumulator >= STEP_MS && run.stage !== 'done') {
+        accumulator -= STEP_MS;
+        tick();
+      }
     }
     if (run.stage !== 'done') {
       drawBoard(now);
@@ -342,8 +417,10 @@ function frame(now) {
 }
 
 canvas.addEventListener('pointerdown', event => {
-  if (run?.stage !== 'aim' || dragging || event.button !== 0) return;
-  canvas.setPointerCapture(event.pointerId);
+  if (paused || run?.stage !== 'aim' || dragging || event.button !== 0) return;
+  keyboard = null;
+  try { canvas.setPointerCapture(event.pointerId); }
+  catch { return; }
   const from = point(event);
   dragging = { id: event.pointerId, from, to: from, moved: false };
 });
@@ -357,24 +434,52 @@ canvas.addEventListener('pointermove', event => {
 canvas.addEventListener('pointerup', event => {
   if (dragging?.id !== event.pointerId) return;
   const { from } = dragging;
-  dragging = null;
+  clearInput();
   const to = point(event);
   if (Math.hypot(to[0] - from[0], to[1] - from[1]) < 8) return;
+  commitCut(from, to);
+});
+
+function commitCut(from, to) {
   const previous = run;
   run = swipe(run, from, to);
-  if (run.stage === 'reveal') announceReveal(run.results.at(-1));
-  else if (run.misses > previous.misses) {
+  if (run.stage === 'reveal') {
+    clearInput();
+    announceReveal(run.results.at(-1));
+  } else if (run.misses > previous.misses) {
     $('hint').textContent = 'Aiyoh, missed! Swipe all the way through. One retry.';
     feedback('miss');
   } else if (run.portions !== previous.portions) {
     updateAim();
     feedback('seam');
   }
+}
+
+canvas.addEventListener('keydown', event => {
+  if (paused || run?.stage !== 'aim' || dragging || event.altKey || event.ctrlKey || event.metaKey) return;
+  const actions = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Enter', ' ', 'Escape'];
+  if (!actions.includes(event.key)) return;
+  event.preventDefault();
+  if (event.key === 'Escape') {
+    keyboard = null;
+    return;
+  }
+  const alreadyAiming = Boolean(keyboard);
+  keyboard ??= { angle: 0, offset: run.menu[run.index].bonus ? -25 : 0 };
+  if (event.key === 'Enter' || event.key === ' ') {
+    if (alreadyAiming && !event.repeat) commitCut(...keyboardLine(keyboard, platePose(run)));
+    return;
+  }
+  if (event.key === 'ArrowUp') keyboard.angle -= Math.PI / 24;
+  if (event.key === 'ArrowDown') keyboard.angle += Math.PI / 24;
+  if (event.key === 'ArrowLeft') keyboard.offset = Math.max(-90, keyboard.offset - 2);
+  if (event.key === 'ArrowRight') keyboard.offset = Math.min(90, keyboard.offset + 2);
 });
+canvas.addEventListener('blur', () => { keyboard = null; });
 
 for (const eventName of ['pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(eventName, event => {
-    if (dragging?.id === event.pointerId) dragging = null;
+    if (dragging?.id === event.pointerId) clearInput();
   });
 }
 
@@ -388,10 +493,15 @@ $('daily').onclick = () => start('daily');
 $('practice').onclick = () => start('practice');
 $('restart').onclick = () => start(mode, true);
 $('back').onclick = menu;
-$('motion').setAttribute('aria-pressed', motion);
-$('motion').onclick = () => {
-  motion = !motion;
+function setMotion(value) {
+  motion = value;
   $('motion').setAttribute('aria-pressed', motion);
+  document.documentElement.classList.toggle('reduce-motion', motion);
+  if (run && run.stage !== 'done') updateModifier(run.menu[run.index]);
+}
+setMotion(motion);
+$('motion').onclick = () => {
+  setMotion(!motion);
   save('motion', motion);
 };
 $('sound').setAttribute('aria-pressed', sound);
@@ -399,7 +509,7 @@ $('sound').onclick = () => {
   sound = !sound;
   $('sound').setAttribute('aria-pressed', sound);
   save('sound', sound);
-  soundCue('seam');
+  if (!sound) audio?.suspend().catch(() => {});
 };
 $('share').onclick = async () => {
   if (navigator.share) {
