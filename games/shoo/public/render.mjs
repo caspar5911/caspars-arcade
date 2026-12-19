@@ -108,11 +108,14 @@ function paintBackdrop(ctx, width, height, bleed) {
   box(ctx, 0, FLOOR + 4, width, height - FLOOR - bleed - 4, '#e7a788');
 }
 
+const PIGEON_DRAW = .72;
+
 function pigeon(ctx, x, y, tilt, wing, squash) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
-  ctx.scale(1 + squash * .45, 1 - squash);
+  // (drawn about 46x34 units: the body matches the 26-unit hit circle, so a close shave looks close)
+  ctx.scale(PIGEON_DRAW * (1 + squash * .45), PIGEON_DRAW * (1 - squash));
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
