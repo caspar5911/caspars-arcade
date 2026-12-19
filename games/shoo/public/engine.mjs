@@ -1,4 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
+export const ENGINE_VERSION = 3;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -16,17 +17,17 @@ export const PAIRED_SHIFT_MAX = 115;
 export const SINGLE_SHIFT_MAX = 120;
 export const LARGE_SHIFT = 60;
 export const EDGE_CLEARANCE = 80;
-export const LOOKAHEAD = 360;
+export const LOOKAHEAD = WIDTH - PIGEON_X;
 export const PILOT_TICKS = 6;
 
 export const EASY_TIME = 10;
 export const FULL_DIFFICULTY_TIME = 40;
 export const MIN_SPEED = 185;
-export const MAX_SPEED = 300;
+export const MAX_SPEED = 275;
 export const MIN_GAP_Y = 180;
 export const MAX_GAP_Y = 450;
 export const EASY_GAP = 205;
-export const MIN_GAP = 125;
+export const MIN_GAP = 155;
 export const EASY_SPACING = 250;
 export const MIN_SPACING = 190;
 export const GATE_REACH = 140;
@@ -38,18 +39,48 @@ export const FAN_AMPLITUDE = 14;
 export const AUNTY_AMPLITUDE = 18;
 export const MOTION_PERIOD = 1.6;
 export const CLOSE_RANGE = 10;
-export const CLOSE_POINTS = 3;
+export const CLOSE_POINTS = 8;
 export const RUSH_START = 25;
 export const RUSH_INTERVAL = 30;
 export const RUSH_DURATION = 5;
 export const RUSH_SPEED = 1.15;
 export const RUSH_FRIES = 2;
 
+export const HEIST_GRAB_BONUS = 12;
+const PICKUP_GRAB_BONUS = 7;
+export const SLIPPER_RADIUS = 9;
+export const PRESENT_RADIUS = 5;
+export const FOOD_POINTS = Object.freeze({ wing: 20, satay: 30, noodles: 50 });
+const SLIPPER_FLIGHT = .7;
+const SLIPPER_GRAVITY = 1100;
+const WANTED_TIME = 4;
+
+export const hitRadius = run => RADIUS + .6 * run.weight;
+const FOOD_PICKUP_CLEARANCE = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + PICKUP_GRAB_BONUS;
+const gravity = run => GRAVITY * (1 + .05 * run.weight);
+const flapVelocity = run => FLAP_VY * (1 - .03 * run.weight);
+const foodMultiplier = run => 1 + .25 * run.weight;
+export function heistPoints(run, type) {
+  const multiplier = run.heat >= 2 ? 3 : run.heat === 1 ? 2 : 1;
+  return Math.round(FOOD_POINTS[type] * multiplier * foodMultiplier(run));
+}
+const throwInterval = heat => heat === 3 ? .8 : 1.1;
+
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const ramp = FULL_DIFFICULTY_TIME - EASY_TIME;
 const acceleration = (MAX_SPEED - MIN_SPEED) / ramp;
 export const difficulty = time => clamp((time - EASY_TIME) / ramp, 0, 1);
 export const isRush = time => time >= RUSH_START && (time - RUSH_START) % RUSH_INTERVAL < RUSH_DURATION;
+export const RUSH_WARNING = 3;
+export function rushCountdown(time) {
+  const until = time < RUSH_START ? RUSH_START - time :
+    RUSH_INTERVAL - (time - RUSH_START) % RUSH_INTERVAL;
+  return until <= RUSH_WARNING ? Math.ceil(until) : 0;
+}
+
+export const rushRemaining = time => isRush(time)
+  ? RUSH_DURATION - (time - RUSH_START) % RUSH_INTERVAL : 0;
+
 const baseSpeed = time => MIN_SPEED + (MAX_SPEED - MIN_SPEED) * difficulty(time);
 export const speedAt = time => baseSpeed(time) * (isRush(time) ? RUSH_SPEED : 1);
 export const gapAt = time => EASY_GAP - (EASY_GAP - MIN_GAP) * difficulty(time);
@@ -202,6 +233,34 @@ function sway(object) {
   return object?.kind === 'lamp' || object?.kind === 'sign' ? object.amplitude : 0;
 }
 
+const PATTERN_GAP = 198;
+const PATTERN_STEP = 34;
+const PATTERN_TOP = Math.max(MIN_GAP_Y, CEILING + PATTERN_GAP / 2 + 53);
+const PATTERN_BOTTOM = Math.min(MAX_GAP_Y, FLOOR - PATTERN_GAP / 2 - 22);
+const patterns = ['fan alley', 'broom brigade', 'lamp staircase'];
+
+function gatePattern(seed, index, time, previous) {
+  if (time < 15) return null;
+  if (previous?.pattern && previous.pattern !== 'breather') {
+    if (previous.patternStep + 1 < previous.patternLength) {
+      return { pattern: previous.pattern, patternStep: previous.patternStep + 1, patternLength: previous.patternLength };
+    }
+    return { pattern: 'breather', patternStep: 0, patternLength: 1 };
+  }
+  // Pick one entry slot per block, leaving ordinary gates between set pieces.
+  const rng = mulberry32(mix(seed, Math.floor(index / 11)));
+  if (index % 11 !== Math.floor(rng() * 5)) return null;
+  const pattern = patterns[Math.floor(rng() * patterns.length)];
+  const limit = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
+  const min = Math.max(PATTERN_TOP, previous.gapY - limit);
+  const max = Math.min(PATTERN_BOTTOM, previous.gapY + limit);
+  const start = clamp(previous.gapY, 245, 365) - (pattern === 'broom brigade' ? PATTERN_STEP : 0);
+  const descent = pattern === 'lamp staircase' ? 2 * PATTERN_STEP : pattern === 'broom brigade' ? PATTERN_STEP : 0;
+  const lowestStart = Math.min(max, PATTERN_BOTTOM - descent);
+  if (min > lowestStart) return null;
+  return { pattern, patternStep: 0, startY: clamp(start, min, lowestStart), patternLength: pattern === 'broom brigade' && rng() < .5 ? 2 : 3 };
+}
+
 function makeGate(seed, index, previous) {
   const rng = mulberry32(mix(seed, index));
   let x = previous ? previous.x + EASY_SPACING : PIGEON_X + 320;
@@ -212,24 +271,36 @@ function makeGate(seed, index, previous) {
   // Size the opening for the earliest possible contact, including sway.
   const time = crossingTime(x - GATE_REACH);
   const crossing = crossingTime(x);
+  const piece = gatePattern(seed, index, time, previous);
+  const pattern = piece?.pattern;
+  const patternStep = piece?.patternStep;
   const direction = index < 3 ? 0 : rng() * 2 - 1;
-  const single = time >= EASY_TIME && rng() < .2;
+  const single = time >= EASY_TIME && rng() < .2 && !piece;
   const change = single ? SINGLE_SHIFT_MAX :
     PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
-  const shift = direction * change;
-  const gapSize = gapAt(time) + (single ? 24 : 0);
+  const shift = !piece ? direction * change : pattern === 'broom brigade' ? (patternStep % 2 ? PATTERN_STEP : -PATTERN_STEP) :
+    pattern === 'lamp staircase' && patternStep > 0 ? PATTERN_STEP : 0;
+  const gapSize = piece ? (pattern === 'breather' ? 220 : PATTERN_GAP) : gapAt(time) + (single ? 24 : 0);
   // The wider single openings can use the full vertical change.
-  const gapY = index < 3 ? START_Y : clamp(previous.gapY + shift,
+  let gapY = index < 3 ? START_Y : piece?.startY ?? clamp(previous.gapY + shift,
     Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53), Math.min(MAX_GAP_Y, FLOOR - gapSize / 2 - 22));
+  if (pattern === 'breather') {
+    const limit = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
+    gapY = clamp(gapY, previous.gapY - limit, previous.gapY + limit);
+  }
   const spread = difficulty(time);
-  const stagger = Math.round(109 * spread + rng() * (70 - 65 * spread)) * (rng() < .5 ? -1 : 1);
+  const rolledStagger = Math.round(109 * spread + rng() * (70 - 65 * spread)) * (rng() < .5 ? -1 : 1);
+  const stagger = piece ? 0 : rolledStagger;
   const topWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
   const bottomWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
-  const topKind = topKinds[Math.floor(rng() * topKinds.length)];
-  const bottomKind = bottomKinds[Math.floor(rng() * bottomKinds.length)];
+  const rolledTop = topKinds[Math.floor(rng() * topKinds.length)];
+  const topKind = pattern === 'fan alley' ? 'fan' : pattern === 'lamp staircase' ? 'lamp' :
+    pattern === 'breather' ? 'sign' : rolledTop;
+  const rolledBottom = bottomKinds[Math.floor(rng() * bottomKinds.length)];
+  const bottomKind = index === 2 ? 'table' : pattern === 'broom brigade' ? 'aunty' : piece ? 'tray' : rolledBottom;
   // Leave the approach open on big changes in elevation.
   const topOnly = single && (Math.abs(shift) > 55 ? shift < 0 : rng() < .5);
-  const motionChance = crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
+  const motionChance = !piece && crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
   const topAmplitude = rng() < motionChance ? (topKind === 'fan' ? FAN_AMPLITUDE : SWAY_AMPLITUDE) * difficulty(crossing) : 0;
   const bottomAmplitude = bottomKind === 'aunty' && rng() < motionChance ? AUNTY_AMPLITUDE * difficulty(crossing) : 0;
   const phase = rng() * Math.PI * 2;
@@ -237,8 +308,9 @@ function makeGate(seed, index, previous) {
     obstacle(topKind, stagger / 2 - topWidth / 2, topWidth, gapY - gapSize / 2, true,
       topKind === 'fan' ? Math.min(topAmplitude, (gapY - gapSize / 2 - CEILING - 49) / 2) : topAmplitude, phase);
   const bottom = topOnly ? null :
-    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, gapY + gapSize / 2, false,
+    obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, index === 2 ? 480 : gapY + gapSize / 2, false,
       Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
+  if (pattern === 'breather') x += 45;
   const actualShift = previous ? Math.abs(gapY - previous.gapY) : 0;
   if (previous) {
     const right = Math.max(previous.top ? previous.top.x + previous.top.width + sway(previous.top) : -Infinity,
@@ -264,7 +336,26 @@ function makeGate(seed, index, previous) {
   if (isRush(crossingTime(x))) {
     items.push({ x: x - 12, y: gapY, type: 'fries' });
   }
-  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), top, bottom, items: Object.freeze(items.map(Object.freeze)) });
+  let uncle = null;
+  if (bottom && (bottom.kind === 'table' || bottom.kind === 'tray')) {
+    const firstGrab = crossingTime(x + bottom.x + bottom.width / 2 - RADIUS - 3 - HEIST_GRAB_BONUS);
+    if (index === 2 || (!piece && firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
+      const roll = index === 2 ? 0 : rng();
+      const type = firstGrab >= MOTION_START && roll > .88 ? 'noodles' : roll > .53 ? 'satay' : 'wing';
+      const food = { x: x + bottom.x + bottom.width / 2, y: bottom.edge, type, key: `heist-${index}` };
+      for (const item of items) {
+        if (item.type === 'fries' && Math.hypot(item.x - food.x, item.y - food.y) <= FOOD_PICKUP_CLEARANCE) {
+          item.y = gapY;
+        }
+      }
+      items.push(food);
+    }
+    if (bottom.kind === 'table' && (index === 2 || rng() < .55)) {
+      uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
+    }
+  }
+  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), pattern, patternStep,
+    patternLength: piece?.patternLength, top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
 }
 
 export function obstacleAt(seed, index) {
@@ -285,6 +376,8 @@ export function createRun(seed = 1) {
     distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
     collected: new Set(), pickups: [], rush: false, nearMisses: 0, longestStreak: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
+    weight: 0, heists: 0, presents: 0, wanted: 0, heat: 0, wantedUntil: 0, lastThrow: 0,
+    slippers: [], blobs: [], thrower: null, throws: 0,
   };
 }
 
@@ -294,7 +387,7 @@ export function tap(run) {
     Object.assign(run, createRun(nextSeed(run.seed)));
   }
   run.phase = 'playing';
-  run.vy = FLAP_VY;
+  run.vy = flapVelocity(run);
   run.flapAge = 0;
   return true;
 }
@@ -312,18 +405,18 @@ function clearanceSquared(y, x, object) {
   return closest;
 }
 
-function checkObstacle(run, object, side, localX) {
+function checkObstacle(run, object, side, localX, radius) {
   if (!object) return false;
   const pose = obstaclePose(object, run.time, collisionPose);
   const clearance = clearanceSquared(run.y, localX, pose);
-  if (clearance <= RADIUS ** 2) {
+  if (clearance <= radius ** 2) {
     die(run, object.kind === 'aunty' ? 'broom' : object.kind);
     return true;
   }
   if (run.closeAwarded & side) return false;
-  if (clearance <= (RADIUS + CLOSE_RANGE) ** 2) run.closeSeen |= side;
+  if (clearance <= (radius + CLOSE_RANGE) ** 2) run.closeSeen |= side;
   // Wait until even full sway cannot bring the obstacle back into contact.
-  if ((run.closeSeen & side) && localX > object.x + object.width + sway(object) + RADIUS + CLOSE_RANGE) {
+  if ((run.closeSeen & side) && localX > object.x + object.width + sway(object) + radius + CLOSE_RANGE) {
     run.closePending |= side;
   }
   return false;
@@ -332,6 +425,126 @@ function checkObstacle(run, object, side, localX) {
 function die(run, cause) {
   run.phase = 'dead';
   run.cause = cause;
+}
+
+export function drop(run) {
+  if (run.phase !== 'playing' || run.weight < 1) return false;
+  const points = Math.round(40 * foodMultiplier(run));
+  run.weight -= 1;
+  run.presents++;
+  run.blobs.push({ x: run.distance + PIGEON_X, y: run.y + hitRadius(run), vx: speedAt(run.time) * .35, vy: 0, points });
+  return true;
+}
+
+function removeAt(list, index) {
+  for (let i = index + 1; i < list.length; i++) list[i - 1] = list[i];
+  list.length--;
+}
+
+function updateSlippers(run, worldX, radius) {
+  run.wanted = Math.max(0, run.wantedUntil - run.time);
+  if (run.wanted === 0) run.heat = 0;
+  if (run.wanted > 0 && run.time + 1e-9 >= run.lastThrow + throwInterval(run.heat)) {
+    const x = worldX - 85;
+    const y = FLOOR - 14;
+    const futureX = worldX + distanceAt(run.time + SLIPPER_FLIGHT) - distanceAt(run.time);
+    // Lead the current motion, with room for the pigeon to change course.
+    const lead = clamp(run.vy * .14, -35, 35);
+    const futureY = clamp(run.y + lead, CEILING + 45, FLOOR - 40);
+    run.slippers.push({
+      x, y, born: run.time,
+      vx: (futureX - x) / SLIPPER_FLIGHT,
+      vy: (futureY - y) / SLIPPER_FLIGHT - SLIPPER_GRAVITY * (SLIPPER_FLIGHT + TICK) / 2,
+    });
+    run.thrower = { x, born: run.time };
+    run.lastThrow = run.time;
+    run.throws++;
+  }
+  for (let i = run.slippers.length - 1; i >= 0; i--) {
+    const shoe = run.slippers[i];
+    if (shoe.born < run.time) {
+      shoe.vy += SLIPPER_GRAVITY * TICK;
+      shoe.x += shoe.vx * TICK;
+      shoe.y += shoe.vy * TICK;
+    }
+    if (shoe.y >= FLOOR) removeAt(run.slippers, i);
+    else if ((shoe.x - worldX) ** 2 + (shoe.y - run.y) ** 2 <= (radius + SLIPPER_RADIUS) ** 2) {
+      die(run, 'slipper');
+      return;
+    }
+  }
+}
+
+function award(run, event) {
+  run.itemPoints += event.points;
+  run.score += event.points;
+  run.pickups.push(event);
+}
+
+function updatePresents(run, gateAt) {
+  for (let i = run.blobs.length - 1; i >= 0; i--) {
+    const blob = run.blobs[i];
+    blob.vy += GRAVITY * TICK;
+    blob.y += blob.vy * TICK;
+    blob.x += blob.vx * TICK;
+    let target;
+    for (let j = Math.max(0, run.gateIndex - 2); j <= run.gateIndex + 1; j++) {
+      const gate = gateAt(run.seed, j);
+      if (Math.abs(blob.x - gate.x) > GATE_REACH) continue;
+      const uncle = gate.uncle;
+      if (uncle && ((blob.x - uncle.x) / (13 + PRESENT_RADIUS)) ** 2 +
+          ((blob.y - uncle.y) / (15 + PRESENT_RADIUS)) ** 2 <= 1) {
+        target = 'uncle';
+        break;
+      }
+      if (gate.bottom?.kind === 'aunty') {
+        const pose = obstaclePose(gate.bottom, run.time, collisionPose);
+        const head = pose.parts[0];
+        const x = blob.x - gate.x - pose.x;
+        const dx = x - clamp(x, head.x, head.x + head.w);
+        const dy = blob.y - clamp(blob.y, head.y, head.y + head.h);
+        if (dx * dx + dy * dy <= PRESENT_RADIUS ** 2) {
+          target = 'aunty';
+          // Keep the reaction attached to her as she moves.
+          run.pickups.push({ type: 'broomShake', x: gate.x });
+          break;
+        }
+      }
+    }
+    if (target || blob.y >= FLOOR - PRESENT_RADIUS) {
+      award(run, { type: 'splat', x: blob.x, y: Math.min(blob.y, FLOOR), target, points: target ? blob.points : 0 });
+      removeAt(run.blobs, i);
+    }
+  }
+}
+
+function collect(run, items, worldX, radius, heistsOnly = false) {
+  for (const item of items) {
+    const base = FOOD_POINTS[item.type];
+    const key = item.key ?? item.x;
+    if ((heistsOnly && !base) || run.collected.has(key)) continue;
+    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + (base ? HEIST_GRAB_BONUS : PICKUP_GRAB_BONUS)) ** 2) continue;
+    run.collected.add(key);
+    if (base) {
+      const alreadyWanted = run.heat > 0;
+      if (!alreadyWanted) run.lastThrow = run.time;
+      award(run, { ...item, type: 'heist', points: heistPoints(run, item.type) });
+      run.heat = Math.min(3, run.heat + 1);
+      run.wanted = WANTED_TIME;
+      run.wantedUntil = run.time + WANTED_TIME;
+      run.heists++;
+      run.weight = Math.min(5, run.weight + 1);
+    } else if (item.type === 'fries') {
+      run.consecutiveFries++;
+      run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
+      run.streak = Math.min(3, run.consecutiveFries);
+      const points = Math.round(15 * run.streak * (run.rush ? RUSH_FRIES : 1) * foodMultiplier(run));
+      award(run, { ...item, points, multiplier: run.streak });
+      run.weight = Math.min(5, run.weight + .5);
+    } else {
+      award(run, { ...item, points: 5, multiplier: 1 });
+    }
+  }
 }
 
 export function step(run, gateAt = obstacleAt) {
@@ -350,28 +563,32 @@ export function step(run, gateAt = obstacleAt) {
   run.distance += distanceAt(run.time) - distanceAt(oldTime);
   run.rush = isRush(run.time);
   run.flapAge += TICK;
-  run.vy = Math.min(MAX_FALL, run.vy + GRAVITY * TICK);
+  const radius = hitRadius(run);
+  run.vy = Math.min(MAX_FALL, run.vy + gravity(run) * TICK);
   run.y += run.vy * TICK;
-  if (run.y <= CEILING + RADIUS) {
-    run.y = CEILING + RADIUS;
+  if (run.y <= CEILING + radius) {
+    run.y = CEILING + radius;
     run.vy = 0;
   }
   run.score = Math.floor(run.distance / 30) + run.itemPoints;
-  if (run.y >= FLOOR - RADIUS) {
-    run.y = FLOOR - RADIUS;
+  if (run.y >= FLOOR - radius) {
+    run.y = FLOOR - radius;
     die(run, 'floor');
     return;
   }
 
   const worldX = run.distance + PIGEON_X;
+  updateSlippers(run, worldX, radius);
+  if (run.phase === 'dead') return;
   let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - GATE_REACH) {
     let foundFries = false;
     for (const item of gate.items) {
       if (item.type === 'fries' && run.collected.has(item.x)) foundFries = true;
-      run.collected.delete(item.x);
+      run.collected.delete(item.key ?? item.x);
     }
     if (!foundFries) {
+      if (run.consecutiveFries > 1) run.pickups.push({ type: 'streakBroken', x: worldX, y: run.y });
       run.consecutiveFries = 0;
       run.streak = 1;
     }
@@ -381,11 +598,11 @@ export function step(run, gateAt = obstacleAt) {
   }
   const localX = worldX - gate.x;
   if (Math.abs(localX) <= GATE_REACH &&
-      (checkObstacle(run, gate.top, 1, localX) || checkObstacle(run, gate.bottom, 2, localX))) return;
+      (checkObstacle(run, gate.top, 1, localX, radius) || checkObstacle(run, gate.bottom, 2, localX, radius))) return;
   const next = gateAt(run.seed, run.gateIndex + 1);
   const nextX = worldX - next.x;
   if (Math.abs(nextX) <= GATE_REACH &&
-      (checkObstacle(run, next.top, 4, nextX) || checkObstacle(run, next.bottom, 8, nextX))) return;
+      (checkObstacle(run, next.top, 4, nextX, radius) || checkObstacle(run, next.bottom, 8, nextX, radius))) return;
 
   if (run.closePending) {
     for (let side = 1; side <= 8; side *= 2) {
@@ -399,58 +616,66 @@ export function step(run, gateAt = obstacleAt) {
     run.closePending = 0;
   }
 
-  for (const item of gate.items) {
-    if (run.collected.has(item.x)) continue;
-    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (RADIUS + 7) ** 2) continue;
-    run.collected.add(item.x);
-    if (item.type === 'fries') {
-      run.consecutiveFries++;
-      run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
-      run.streak = Math.min(3, run.consecutiveFries);
-    }
-    const points = item.type === 'fries' ? 15 * run.streak * (run.rush ? RUSH_FRIES : 1) : 5;
-    run.pickups.push({ ...item, points, multiplier: item.type === 'fries' ? run.streak : 1 });
-    run.itemPoints += points;
-    run.score += points;
-  }
+  collect(run, gate.items, worldX, radius);
+  if (Math.abs(nextX) <= GATE_REACH) collect(run, next.items, worldX, radius, true);
+  if (run.blobs.length) updatePresents(run, gateAt);
 }
 
 // The debug pilot plans over the visible corridor in 50 ms increments.
 export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   if (run.phase !== 'playing') return run.phase === 'ready';
+  const radius = hitRadius(run);
+  const g = gravity(run);
+  const flapVy = flapVelocity(run);
   const horizon = leadTicks ? 21 : 24;
   const beam = leadTicks ? 36 : 60;
   const tolerance = leadTicks ? .047 : .053;
   const timingWeight = leadTicks ? 9 : 13;
   const reaction = (PILOT_TICKS + (leadTicks ? leadTicks * 2 + 1 : 0)) * TICK;
-  if (run.y + (run.vy + GRAVITY * reaction / 2) * reaction >= FLOOR - RADIUS) return true;
+  if (run.y + (run.vy + g * reaction / 2) * reaction >= FLOOR - radius) return true;
   const x = run.distance + PIGEON_X;
   const base = distanceAt(run.time);
   const gates = [];
   for (let i = run.gateIndex; i < run.gateIndex + 3; i++) {
     const gate = gateAt(run.seed, i);
-    if (!gate || gate.x + Math.min(gate.top?.x ?? Infinity, gate.bottom?.x ?? Infinity) > x + LOOKAHEAD) break;
-    gates.push(gate);
+    if (!gate) break;
+    const visible = object => {
+      if (!object) return null;
+      const left = gate.x + obstacleX(object, run.time);
+      return left <= x + LOOKAHEAD && left + object.width >= x - PIGEON_X ? object : null;
+    };
+    const top = visible(gate.top);
+    const bottom = visible(gate.bottom);
+    if (!top && !bottom) continue;
+    const topEdge = top ? obstacleEdge(top, run.time) : obstacleEdge(bottom, run.time) - gapAt(run.time);
+    const bottomEdge = bottom ? obstacleEdge(bottom, run.time) : topEdge + gapAt(run.time);
+    const gapY = (topEdge + bottomEdge) / 2;
+    const left = gate.x + Math.min(top ? obstacleX(top, run.time) : Infinity,
+      bottom ? obstacleX(bottom, run.time) : Infinity);
+    const right = gate.x + Math.max(top ? obstacleX(top, run.time) + top.width : -Infinity,
+      bottom ? obstacleX(bottom, run.time) + bottom.width : -Infinity);
+    gates.push({ x: gate.x, top, bottom, gapY, left, right });
   }
   const bounds = [];
   let y = run.y;
   let vy = run.vy;
   for (let tick = 0; tick < leadTicks; tick++) {
-    vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
-    y = Math.max(CEILING + RADIUS, y + vy * TICK);
+    vy = Math.min(MAX_FALL, vy + g * TICK);
+    y = Math.max(CEILING + radius, y + vy * TICK);
   }
   for (let tick = 1; tick <= horizon * PILOT_TICKS + leadTicks; tick++) {
     const time = run.time + tick * TICK;
     const at = x + distanceAt(time) - base;
-    let top = CEILING + RADIUS;
-    let bottom = FLOOR - RADIUS;
+    let top = CEILING + radius;
+    let bottom = FLOOR - radius;
     let target = START_Y;
     for (let i = 0; i < gates.length; i++) {
       const gate = gates[i];
       if (!i) target = gate.gapY;
       else {
         const previous = gates[i - 1];
-        const mix = clamp((at - previous.x - 35) / (gate.x - previous.x - 70), 0, 1);
+        const transitionStart = Math.min(previous.right, gate.left - 90);
+        const mix = clamp((at - transitionStart) / (gate.left - transitionStart), 0, 1);
         target += mix * (gate.gapY - previous.gapY);
       }
       for (let side = 0; side < 2; side++) {
@@ -460,14 +685,14 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
         const localX = at - gate.x - pose.x;
         for (const part of pose.parts) {
           const dx = localX - clamp(localX, part.x, part.x + part.w);
-          if (Math.abs(dx) > RADIUS) continue;
-          const margin = Math.sqrt(RADIUS ** 2 - dx ** 2);
+          if (Math.abs(dx) > radius) continue;
+          const margin = Math.sqrt(radius ** 2 - dx ** 2);
           if (side === 0) top = Math.max(top, part.y + part.h + margin);
           else bottom = Math.min(bottom, part.y - margin);
         }
       }
     }
-    if (top > CEILING + RADIUS && bottom < FLOOR - RADIUS) target = (top + bottom) / 2;
+    if (top > CEILING + radius && bottom < FLOOR - radius) target = (top + bottom) / 2;
     bounds.push({ top, bottom, target });
   }
 
@@ -479,27 +704,27 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
     for (const path of paths) {
       for (let flap = 0; flap <= 1; flap++) {
         let y = path.y;
-        let vy = flap ? FLAP_VY : path.vy;
+        let vy = flap ? flapVy : path.vy;
         let cost = path.cost + flap * 90;
         const firstFlap = decision === 0 ? !!flap : path.flap;
-        const tapVy = flap ? path.vy - FLAP_VY : path.tapVy;
+        const tapVy = flap ? path.vy - flapVy : path.tapVy;
         let age = flap ? 0 : path.age;
-        const carry = flap ? Math.max(path.carry, path.tapVy ? Math.abs(path.tapVy - GRAVITY * path.age) * tolerance : 0) : path.carry;
+        const carry = flap ? Math.max(path.carry, path.tapVy ? Math.abs(path.tapVy - g * path.age) * tolerance : 0) : path.carry;
         for (let tick = 0; tick < PILOT_TICKS; tick++) {
-          vy = Math.min(MAX_FALL, vy + GRAVITY * TICK);
+          vy = Math.min(MAX_FALL, vy + g * TICK);
           y += vy * TICK;
-          if (y <= CEILING + RADIUS) {
-            y = CEILING + RADIUS;
+          if (y <= CEILING + radius) {
+            y = CEILING + radius;
             vy = 0;
           }
           const { top, bottom, target } = bounds[leadTicks + decision * PILOT_TICKS + tick];
           age += TICK;
           const near = Math.min(y - top, bottom - y);
-          const timing = Math.max(carry, tapVy ? Math.abs(tapVy - GRAVITY * age) * Math.min(age, tolerance) : 0);
+          const timing = Math.max(carry, tapVy ? Math.abs(tapVy - g * age) * Math.min(age, tolerance) : 0);
           const risk = Math.max(0, 47 - near);
           const urgency = Math.max(0, timing + 8 - near);
-          const floorRisk = Math.max(0, y - (FLOOR - RADIUS - 68));
-          const hit = (y <= top && top > CEILING + RADIUS) || y >= bottom;
+          const floorRisk = Math.max(0, y - (FLOOR - radius - 68));
+          const hit = (y <= top && top > CEILING + radius) || y >= bottom;
           cost += ((y - target) ** 2 * .008 + risk ** 2 + timingWeight * urgency ** 2 + 5 * floorRisk ** 2 +
             (hit ? 200000 : 0)) / (1 + decision * .12);
         }
@@ -515,4 +740,49 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
     }
   }
   return paths[0].flap;
+}
+
+// Leaderboard replay uses the seed and input ticks after the implicit starting tap.
+export const MAX_REPLAY_TICKS = 20 * 60 * 120; // 20 minutes of flight
+export const MAX_REPLAY_TAPS = 20000;
+
+function validTicks(actions) {
+  if (!Array.isArray(actions) || actions.length > MAX_REPLAY_TAPS) return false;
+  for (let i = 0; i < actions.length; i++) {
+    const tick = actions[i];
+    if (!Number.isInteger(tick) || tick < 0 || tick > MAX_REPLAY_TICKS || (i > 0 && tick < actions[i - 1])) return false;
+  }
+  return true;
+}
+
+// Both the leaderboard replay and the daily ghost use this input order.
+export function createReplay(seed, taps, drops = []) {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !validTicks(taps) || !validTicks(drops)) return null;
+  const run = createRun(seed);
+  tap(run);
+  return { run, taps, drops, tick: 0, nextTap: 0, nextDrop: 0 };
+}
+
+export function stepReplay(replay) {
+  const { run, tick, taps, drops } = replay;
+  if (run.phase !== 'playing' || tick >= MAX_REPLAY_TICKS) return false;
+  while (taps[replay.nextTap] === tick) {
+    tap(run);
+    replay.nextTap++;
+  }
+  while (drops[replay.nextDrop] === tick) {
+    drop(run);
+    replay.nextDrop++;
+  }
+  step(run);
+  replay.tick++;
+  return true;
+}
+
+/** The score a run reaches, or null if the input is invalid or the run never ends. */
+export function replay(seed, taps, drops = []) {
+  const flight = createReplay(seed, taps, drops);
+  if (!flight) return null;
+  while (stepReplay(flight)) { /* Run until death or the replay limit. */ }
+  return flight.run.phase === 'dead' ? flight.run.score : null;
 }
