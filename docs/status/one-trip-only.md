@@ -1,6 +1,6 @@
 # One Trip Only! Round 3
 
-The manifest remains `draft`. Standard Run and Daily Shopping List have three deliveries. Single-trip practice ends after the first doorstep or failure. Daily lists use the UTC date and a versioned link. Replaying a daily preserves its date and seed, including after midnight.
+The manifest remains `draft`. Standard Run and Daily Shopping List have three deliveries. Single-trip practice ends after the first doorstep or failure. Daily lists use the player's local calendar date and a versioned link. Replaying a daily preserves its date and seed, including after midnight.
 
 ## Complete release checklist
 
@@ -16,7 +16,8 @@ The manifest remains `draft`. Standard Run and Daily Shopping List have three de
 
 ## Playable release evidence
 
-- The mode menu has replayable three-step help. The first launch opens it and starting a run marks it seen. Results provide failure hints, score comparisons and an immediate restart. The header links back to the arcade.
+- The mode menu has replayable three-step help. It opens on the first visit and starting a run marks it seen; menu buttons precede it. Results provide failure hints, score comparisons and an immediate restart. The header links back to the arcade.
+- Phone polish hides keyboard hints unless a fine pointer and hover are available, prevents selection/callouts while playing and on results except the selectable share fallback, and tightens narrow layouts. Daily date labels omit timezone text.
 - Local storage uses version 1 under a game-specific key, validates individual fields and keeps daily records by date. Legacy score, sound, Reduce FX and tutorial keys migrate on save. Invalid or blocked storage leaves session play and records available.
 - Clear control labels, arrow-key steering and loading, S/G/D shortcuts, labelled warnings, 44 px minimum targets and a persistent Reduce FX option accompany persistent sound settings. Blur or backgrounding clears input and requires explicit resume. Touch steering can be released to tap DASH with the same thumb.
 - The Pages worker uses a versioned game-only cache, online-first page navigation and offline reopening for the dated entry point. Registration is guarded on numeric builds. The source preview uses local assets and the development build tag.
@@ -39,8 +40,8 @@ Corrective steering scored 416% more on identical full loads. The capped novice 
 
 ## Verification
 
-- `bash .team/check` passed all 31 test files with Node 24. `git diff --check` passed.
-- `node --test --test-isolation=none tests/one-trip-only*.test.mjs` with Node 24 passed 18 tests. The new suite checks 28 consecutive UTC lists across a year boundary, all six routes, valid dated links, receipt arithmetic and timeouts, scooter counterplay, practice, versioned records and failed storage, truthful sharing and a stamped worker's offline fetch path.
+- `bash .team/check` passed all 34 test files with Node 24. `git diff --check` passed.
+- `node --test --test-isolation=none tests/one-trip-only*.test.mjs` with Node 24 passed 19 tests. The suite checks 28 consecutive dated lists across a year boundary, local date behavior in Asia/Singapore, all six routes, valid dated links, receipt arithmetic and timeouts, scooter counterplay, practice, versioned records and failed storage, truthful sharing and a stamped worker's offline fetch path.
 - An inline Node DOM-stub smoke check passed guarded worker rejection, disabled storage, rapid alternating loads, explicit pause/resume, a practice delivery and receipt, selectable share fallback and restart. Browser coverage is pending.
 
 ## Pages handoff

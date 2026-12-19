@@ -6,7 +6,7 @@ import {
   HAZARDS, HZ, ITEMS, ROUTES, TRIPS, WARNING, createRun, currentOffer, handWeight, shareText, step, warningFor,
 } from '../games/one-trip-only/public/engine.mjs';
 import {
-  bestFor, dailyChallenge, dailyFromUrl, loadProgress, recordResult, resultUrl, saveProgress,
+  bestFor, dailyChallenge, dailyFromUrl, localDate, loadProgress, recordResult, resultUrl, saveProgress,
 } from '../games/one-trip-only/public/progress.mjs';
 
 const files = new URL('../games/one-trip-only/public/', import.meta.url);
@@ -61,6 +61,19 @@ test('28 UTC dates reproduce distinct playable lists across month and year bound
   for (const date of ['2026-02-29', '2026-13-01', '2026-2-01', '', null]) assert.equal(dailyChallenge(date), null);
   assert.equal(dailyChallenge('2028-02-29').date, '2028-02-29');
   assert.equal(dailyFromUrl(page + '?daily=2026-12-18&v=2'), null);
+});
+
+test('default daily challenge uses the player local calendar date', () => {
+  const originalTz = process.env.TZ;
+  process.env.TZ = 'Asia/Singapore';
+  try {
+    const now = new Date('2026-12-19T16:30:00.000Z');
+    assert.equal(localDate(now), '2026-12-20');
+    assert.equal(dailyChallenge().date, localDate());
+  } finally {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  }
 });
 
 test('receipts reconcile scores, grocery packages and individual casualties', () => {
