@@ -55,6 +55,7 @@ export const FOOD_POINTS = Object.freeze({ wing: 35, satay: 45, noodles: 70 });
 const SLIPPER_FLIGHT = .7;
 export const SLIPPER_GRAVITY = 1100;
 export const WANTED_TIME = 4;
+const WANTED_TICKS = Math.round(WANTED_TIME / TICK);
 
 export const hitRadius = run => RADIUS + .6 * run.weight;
 const FOOD_PICKUP_CLEARANCE = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + PICKUP_GRAB_BONUS;
@@ -376,9 +377,9 @@ export function createRun(seed = 1) {
   return {
     seed: seed >>> 0, phase: 'ready', y: START_Y, vy: 0, time: 0, readyFor: 0, deadFor: 0,
     distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
-    collected: new Set(), pickups: [], rush: false, nearMisses: 0, longestStreak: 0,
+    collected: new Set(), pickups: [], crumbChain: 0, nextCrumbOrder: 0, rush: false, nearMisses: 0, longestStreak: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
-    weight: 0, heists: 0, presents: 0, presentsLanded: 0, escapePending: false, wanted: 0, heat: 0, wantedUntil: 0, lastThrow: 0,
+    weight: 0, heists: 0, presents: 0, presentsLanded: 0, escapePending: false, wanted: 0, heat: 0, wantedUntilTick: 0, lastThrow: 0,
     slippers: [], blobs: [], thrower: null, throws: 0,
   };
 }
@@ -444,8 +445,6 @@ function removeAt(list, index) {
 }
 
 function advanceSlippers(run, worldX) {
-  run.wanted = Math.max(0, run.wantedUntil - run.time);
-  if (run.wanted === 0) run.heat = 0;
   if (run.wanted > 0 && run.time + 1e-9 >= run.lastThrow + throwInterval(run.heat)) {
     const x = worldX - 85;
     const y = FLOOR - 14;
@@ -565,8 +564,10 @@ function allCrumbsCollected(run, items) {
   return true;
 }
 
-function collect(run, items, worldX, radius, oldWorldX, heistsOnly = false) {
+function collect(run, items, worldX, radius, tick, heistsOnly = false) {
+  let crumbOrder = -1;
   for (const item of items) {
+    if (item.type === 'crumb') crumbOrder++;
     const base = FOOD_POINTS[item.type];
     const key = item.key ?? item.x;
     if ((heistsOnly && !base) || run.collected.has(key)) continue;
@@ -576,8 +577,6 @@ function collect(run, items, worldX, radius, oldWorldX, heistsOnly = false) {
       const above = item.y - run.y;
       if (Math.abs(worldX - item.x) > HEIST_GRAB_HALF_WIDTH || above < 0 || above > radius + HEIST_GRAB_BONUS) continue;
     } else if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + PICKUP_GRAB_BONUS) ** 2) {
-      const end = item.x + radius + PICKUP_GRAB_BONUS;
-      if (item.type === 'crumb' && oldWorldX <= end && worldX > end) run.pickups.push({ type: 'crumbMiss' });
       continue;
     }
     run.collected.add(key);
@@ -587,7 +586,7 @@ function collect(run, items, worldX, radius, oldWorldX, heistsOnly = false) {
       award(run, { ...item, type: 'heist', radius, points: heistPoints(run, item.type) });
       run.heat = nextHeistMultiplier(run);
       run.wanted = WANTED_TIME;
-      run.wantedUntil = run.time + WANTED_TIME;
+      run.wantedUntilTick = tick + WANTED_TICKS;
       run.heists++;
       run.weight = Math.min(5, run.weight + 1);
     } else if (item.type === 'fries') {
@@ -598,7 +597,9 @@ function collect(run, items, worldX, radius, oldWorldX, heistsOnly = false) {
       award(run, { ...item, points, multiplier: run.streak });
       run.weight = Math.min(5, run.weight + .5);
     } else {
-      award(run, { ...item, points: 5, multiplier: 1 });
+      run.crumbChain = (crumbOrder === run.nextCrumbOrder ? run.crumbChain : 0) + 1;
+      run.nextCrumbOrder = crumbOrder + 1;
+      award(run, { ...item, points: 5, multiplier: 1, crumbChain: run.crumbChain });
       if (allCrumbsCollected(run, items)) {
         run.pickups.push({ type: 'crumbJingle' });
       }
@@ -618,11 +619,13 @@ export function step(run, gateAt = obstacleAt) {
   }
 
   const oldTime = run.time;
-  run.time = Math.round(oldTime / TICK + 1) * TICK;
-  const oldWorldX = run.distance + PIGEON_X;
+  const tick = Math.round(oldTime / TICK + 1);
+  run.time = tick * TICK;
   run.distance += distanceAt(run.time) - distanceAt(oldTime);
   const wasRush = run.rush;
   const previousHeat = run.heat;
+  run.wanted = Math.max(0, run.wantedUntilTick - tick) * TICK;
+  if (run.wanted === 0) run.heat = 0;
   run.rush = isRush(run.time);
   run.flapAge += TICK;
   const radius = hitRadius(run);
@@ -647,10 +650,14 @@ export function step(run, gateAt = obstacleAt) {
   let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - GATE_REACH) {
     let foundFries = false;
+    let crumbCount = 0;
     for (const item of gate.items) {
       if (item.type === 'fries' && run.collected.has(item.x)) foundFries = true;
+      if (item.type === 'crumb') crumbCount++;
       run.collected.delete(item.key ?? item.x);
     }
+    if (run.nextCrumbOrder !== crumbCount) run.crumbChain = 0;
+    run.nextCrumbOrder = 0;
     if (!foundFries) {
       if (run.consecutiveFries > 1) run.pickups.push({ type: 'streakBroken', x: worldX, y: run.y });
       run.consecutiveFries = 0;
@@ -697,8 +704,8 @@ export function step(run, gateAt = obstacleAt) {
   if (wasRush && !run.rush) {
     award(run, { type: 'rushSurvived', x: worldX, y: run.y, points: 25 });
   }
-  collect(run, gate.items, worldX, radius, oldWorldX);
-  if (Math.abs(nextX) <= GATE_REACH) collect(run, next.items, worldX, radius, oldWorldX, true);
+  collect(run, gate.items, worldX, radius, tick);
+  if (Math.abs(nextX) <= GATE_REACH) collect(run, next.items, worldX, radius, tick, true);
   if (run.escapePending && !run.wanted && !run.slippers.length) {
     run.pickups.push({ type: 'escape', x: worldX, y: run.y });
     run.escapePending = false;

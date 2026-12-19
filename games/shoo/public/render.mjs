@@ -45,6 +45,7 @@ const EFFECT_LABELS = {
 };
 const ESCAPE_LABELS = { 15: '+15 ESCAPE', 30: '+30 ESCAPE', 45: '+45 ESCAPE' };
 const VICTIM_TIME = .95;
+const BEST_TIME = 1.1;
 const REACTIONS = {
   broom: 'SHOO!', fan: 'WHIRR!', lamp: 'BONK!', sign: 'BONK!',
   table: 'BLUR!', tray: 'BLUR!', floor: 'OOF!', slipper: 'KENA!',
@@ -635,6 +636,7 @@ export function createRenderer(board) {
     x: 0, y: 0, vx: 0, vy: 0, born: -10, life: 0, type: '',
   }));
   const pose = createPose();
+  const captions = [];
   let cursor = 0;
   let closeAt = -Infinity;
   let bestAt = -Infinity;
@@ -729,7 +731,32 @@ export function createRenderer(board) {
     bestAt = time;
   }
 
+  function hasActiveEffects(run) {
+    const time = run.time + run.deadFor;
+    return run.deadFor < REACTION_TIME || time - bestAt < BEST_TIME ||
+      time - uncleHitAt < VICTIM_TIME || time - auntyHitAt < VICTIM_TIME ||
+      particles.some(p => p.life > 0 && time - p.born < p.life);
+  }
+
+  function drawCaption(label, x, y, size, color, pop) {
+    ctx.font = fonts[size];
+    const halfWidth = (ctx.measureText(label).width / 2 + 4) * pop;
+    const ascent = (size + 4) * pop;
+    const descent = (size / 4 + 4) * pop;
+    const left = x - halfWidth;
+    const right = x + halfWidth;
+    const down = y < HEIGHT / 2;
+    let overlap;
+    while ((overlap = captions.find(caption => left < caption.right && right > caption.left &&
+      y - ascent < caption.bottom && y + descent > caption.top))) {
+      y = down ? overlap.bottom + ascent + 2 : overlap.top - descent - 2;
+    }
+    captions.push({ left, right, top: y - ascent, bottom: y + descent });
+    popLettering(ctx, label, x, y, size, color, pop);
+  }
+
   function draw(run, distance, y, time, cosmetic, ghost, ghostY, teachPrank) {
+    captions.length = 0;
     const deviceScale = scale * ratio;
     const viewLeft = -left / scale;
     const scroll = distance * .29 % TILE_WIDTH;
@@ -890,7 +917,7 @@ export function createRenderer(board) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         const large = p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
         const labelX = large ? WIDTH / 2 : p.type === 'splat' ? Math.max(106, Math.min(WIDTH - 106, x)) : x;
-        popLettering(ctx, p.label, labelX, Math.max(76, py - 13),
+        drawCaption(p.label, labelX, Math.max(76, py - 13),
           large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
@@ -975,7 +1002,7 @@ export function createRenderer(board) {
       if (age < REACTION_TIME) {
         const labelY = run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60));
         const pop = reduced ? 1 : 1 - .22 * Math.exp(-age * 18) * Math.cos(age * 32);
-        popLettering(ctx, REACTIONS[run.cause], 181, labelY, 44, '#ffdc65', pop);
+        drawCaption(REACTIONS[run.cause], 181, labelY, 44, '#ffdc65', pop);
       }
     } else {
       const look = nearestFood ? Math.max(-2, Math.min(2, (nearestFood.y - y) / 32)) : 0;
@@ -999,17 +1026,17 @@ export function createRenderer(board) {
     }
     if (run.phase === 'playing' || run.phase === 'dead') {
       const bestAge = time - bestAt;
-      const isBest = bestAge >= 0 && bestAge < 1.2;
+      const isBest = bestAge >= 0 && bestAge < BEST_TIME;
       const age = isBest ? bestAge : time - milestoneAt;
-      if (age >= 0 && age < 1.1 && (isBest || run.phase === 'playing')) {
+      if (age >= 0 && age < BEST_TIME && (isBest || run.phase === 'playing')) {
         const pop = reduced ? 1 : 1 + .35 * Math.exp(-age * 8) * Math.sin(age * 25);
-        ctx.globalAlpha = Math.min(1, (1.1 - age) * 5);
-        popLettering(ctx, isBest ? 'NEW BEST!' : milestone, WIDTH / 2, 145, isBest ? 34 : 23, '#fff1ad', pop);
+        ctx.globalAlpha = Math.min(1, (BEST_TIME - age) * 5);
+        drawCaption(isBest ? 'NEW BEST!' : milestone, WIDTH / 2, 145, isBest ? 34 : 23, '#fff1ad', pop);
         ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
   }
 
-  return { celebrate, clear, draw, emit, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
+  return { celebrate, clear, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
 }
