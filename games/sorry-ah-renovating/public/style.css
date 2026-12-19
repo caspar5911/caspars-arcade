@@ -185,6 +185,7 @@ canvas { display: block; width: 100%; height: 85px; }
   .flat small { font-size: .61rem; }
   .windows { gap: 5px; }
 }
+.keyboard-hint { display: none; }
 @media (hover: hover) and (pointer: fine) {
   .keyboard-hint { display: inline; }
 }
