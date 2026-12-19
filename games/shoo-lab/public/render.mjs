@@ -984,6 +984,8 @@ export function createRenderer(board) {
         slipper(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
         lettering(ctx, '!', x - 15, headY - 20, 16, '#ff5454');
         ctx.restore();
+        // Also beside the pigeon's tail, where the player is looking.
+        if (run.phase === 'playing') lettering(ctx, '!', PIGEON_X - 34, y - 14, 34, '#e03131');
       } else {
         const peek = Math.max(0, 1 - age / .65);
         if (peek && x > -30) {

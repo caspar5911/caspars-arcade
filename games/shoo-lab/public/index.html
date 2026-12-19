@@ -62,7 +62,7 @@
     </button>
   </div>
   <p id="flightNote" role="status" hidden></p>
-  <button id="dropButton" type="button" hidden aria-label="Drop a present"><span aria-hidden="true">⬇</span><b id="dropCount"></b></button>
+  <button id="dropButton" type="button" hidden aria-label="Drop a present"><span aria-hidden="true">⬇</span><small aria-hidden="true">DROP</small><b id="dropCount"></b></button>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
@@ -88,6 +88,19 @@
       <p id="dailyStatus" class="note" role="status">Daily loading…</p>
       <button id="share" class="link" type="button" hidden>Share daily result</button>
       <p id="shareNote" class="note" role="status"></p>
+      <details id="howto">
+        <summary>How to play</summary>
+        <ul>
+          <li><b>Tap</b> to flap. Follow the crumbs through the gaps.</li>
+          <li><b>Fries</b> give points. Grab them gap after gap for a ×2 and ×3 streak.</li>
+          <li><b>Swoop low over a table</b> to steal the food: big points, but you get heavier and you’re <b>WANTED</b>.</li>
+          <li>While wanted, Uncle throws <b>slippers</b>. Watch for the red <b>!</b> and the orange arrows, and change height to dodge. Outlast the chase for a bonus.</li>
+          <li><b>Drop a present</b> (the <b>DROP</b> button or swipe down; on a computer S, ↓ or right-click). It makes you lighter, <b>splats a slipper</b> out of the air, and scores when it lands on Aunty or Uncle.</li>
+          <li>A fuller belly makes food worth more (up to ×2.25) but makes you heavier to fly.</li>
+          <li>Grab a <b>kopi-cup helmet</b>: it saves you from one crash.</li>
+          <li><b>Lunch Rush</b>: everything speeds up and fries count double.</li>
+        </ul>
+      </details>
       <section id="missions" aria-label="Missions and cosmetics">
         <h2>Missions</h2>
         <ul id="missionList"></ul>
