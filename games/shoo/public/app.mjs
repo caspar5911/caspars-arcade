@@ -1,5 +1,5 @@
-import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, speedAt, step, stepReplay, tap, TICK, WANTED_TIME, WIDTH } from './engine.mjs';
-import { createRenderer, nextThrow, slipperThreat, SLIPPER_WINDUP } from './render.mjs';
+import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH } from './engine.mjs';
+import { createRenderer, slipperThreat } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -18,6 +18,7 @@ const dropLessonKey = 'shoo-drop-lesson';
 const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
 const slipperLessonKey = 'shoo-slipper-lesson';
+const shieldLessonKey = 'shoo-shield-lesson';
 const tipsKey = 'shoo-tips-seen';
 const flightsKey = 'shoo-flights';
 const belly = $('belly');
@@ -41,6 +42,7 @@ const flightNote = $('flightNote');
 const dropButton = $('dropButton');
 const dropCount = $('dropCount');
 const bellyMultiplier = $('bellyMultiplier');
+const shieldIcon = $('shieldIcon');
 const share = $('share');
 const chase = $('chase');
 const target = $('target');
@@ -151,12 +153,12 @@ let taughtDrop = read(dropLessonKey) === 'true';
 let taughtTable = read(tableLessonKey) === 'true';
 let taughtSteal = read(stealLessonKey) === 'true';
 let taughtSlipper = read(slipperLessonKey) === 'true';
+let taughtShield = read(shieldLessonKey) === 'true';
 let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey))) || 0));
 let dropTipUntil = 0;
 let fullBellyUntil = 0;
 let fullBellyShown = false;
 let warnedSlipper = 0;
-let windupFor = -1;
 let shownDropCharges = -1;
 let flights = Math.max(0, Math.trunc(Number(read(flightsKey))) || 0);
 let touchFlight = matchMedia('(pointer: coarse)').matches;
@@ -229,7 +231,7 @@ function updateHUD() {
   }
   if (run.wanted !== shownWanted) {
     shownWanted = run.wanted;
-    wantedBar.value = shownWanted / WANTED_TIME;
+    wantedBar.value = shownWanted ? shownWanted / run.wantedDuration : 0;
   }
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
@@ -245,6 +247,8 @@ function updateHUD() {
     score.textContent = shownScore;
   }
   const flying = run.phase === 'playing';
+  const hideShield = !flying || !run.shield;
+  if (shieldIcon.hidden !== hideShield) shieldIcon.hidden = hideShield;
   const dropCharges = flying && touchFlight ? Math.floor(run.weight) : 0; // (fries add half a present)
   if (dropCharges !== shownDropCharges) {
     shownDropCharges = dropCharges;
@@ -348,7 +352,7 @@ function showResults() {
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   $('missionProgress').textContent = missionProgress(progress, run, flightStats);
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed`;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
   title.hidden = true;
   status.hidden = true;
   const quips = QUIPS[run.cause];
@@ -390,7 +394,6 @@ function takeInput(requestedMode = mode) {
     fullBellyUntil = 0;
     fullBellyShown = false;
     warnedSlipper = 0;
-    windupFor = -1;
     if (!fastForward) save(flightsKey, ++flights);
     ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
     ghostY = ghost?.run.y;
@@ -453,6 +456,7 @@ function tick() {
   const wasPlaying = run.phase === 'playing';
   const wasRush = run.rush;
   const previousScore = run.score;
+  const previousThrower = run.thrower;
   const previousThrows = run.throws;
   // Flaps stay immediate. Defer presents to the tick so any flaps at that tick apply first.
   for (; queuedDrops > 0; queuedDrops--) {
@@ -490,6 +494,17 @@ function tick() {
         save(tableLessonKey, 'true');
       }
     }
+    if (!taughtShield) {
+      for (let i = run.gateIndex; ; i++) {
+        const visible = i === run.gateIndex ? gate : obstacleAt(run.seed, i);
+        if (visible.x - run.distance > WIDTH + 12) break;
+        if (!visible.items.some(item => item.type === 'shield' && !run.collected.has(item.key))) continue;
+        renderer.emit('lesson', WIDTH / 2, 270, run.time, 'Grab the helmet: it saves you once!');
+        taughtShield = true;
+        save(shieldLessonKey, 'true');
+        break;
+      }
+    }
     if (gate.pattern && before < gate.x && worldX >= gate.x) {
       if (gate.pattern === 'broom brigade') {
         renderer.emit('oi', gate.x, obstacleEdge(gate.bottom, run.time) - 3, run.time);
@@ -505,6 +520,9 @@ function tick() {
   const warning = run.phase === 'playing' ? rushCountdown(run.time) : 0;
   if (warning && warning !== countdown) sound.play('bell');
   countdown = warning;
+  if (run.phase === 'playing' && run.thrower !== previousThrower && run.thrower?.release > run.time) {
+    sound.play('slipperWindup');
+  }
   if (run.throws !== previousThrows) {
     sound.play('throw');
     if (!taughtSlipper && run.phase === 'playing') {
@@ -529,6 +547,7 @@ function tick() {
     if (item.points > 0) bumpScore = true;
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
+    if (item.type === 'shieldSaved' && settings.vibration) navigator.vibrate?.(25);
     if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
       taughtSteal = true;
@@ -548,18 +567,11 @@ function tick() {
       fullBellyShown = true;
       fullBellyUntil = Math.max(run.time, dropTipUntil) + 1.8;
     }
-    const throwAt = nextThrow(run);
-    if (throwAt !== null && throwAt - run.time <= SLIPPER_WINDUP && windupFor !== run.throws) {
-      windupFor = run.throws;
-      sound.play('windup');
-    }
-    const worldX = run.distance + PIGEON_X;
-    const speed = speedAt(run.time);
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (shoe.number <= warnedSlipper) continue;
-      const threat = slipperThreat(shoe, worldX, speed);
-      if (threat && threat.time <= .4 && Math.abs(threat.y - (run.y + run.vy * Math.min(.12, threat.time))) <= 40) {
+      const threat = slipperThreat(shoe, run.time);
+      if (threat && threat.time <= SLIPPER_CHIRP_TIME && Math.abs(threat.y - (run.y + run.vy * Math.min(.12, threat.time))) <= 40) {
         warnedSlipper = shoe.number;
         sound.play('slipperWarning');
       }

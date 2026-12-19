@@ -1,10 +1,11 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_GRAB_BONUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, canPrankUncle, speedAt, SLIPPER_GRAVITY, SLIPPER_RADIUS, TICK } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_GRAB_BONUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, canPrankUncle, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
 const CLOSE_POP = `+${CLOSE_POINTS} CLOSE!`;
 const SHAKE_TIME = .25;
 const CLOSE_FLASH_TIME = .16;
+const SHIELD_FLASH_TIME = .1;
 const SNATCH_FADE_TIME = .24;
 const TILE_BAY = 240;
 const STALLS = [
@@ -42,17 +43,10 @@ const VICTIM_LINES = {
 const EFFECT_LABELS = {
   emptyBelly: 'Belly empty!', escape: 'CANNOT CATCH ME!', rushSurvived: 'RUSH SURVIVED! +25',
   splatBlock: 'SPLAT BLOCK! +20', ghostBeaten: 'GHOST BEATEN!', oi: 'OI!',
+  shieldSaved: 'SAVED!', shieldBonus: '+25',
 };
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
-export const SLIPPER_WARNING_TIME = .7;
-export const SLIPPER_WINDUP = .4;
-// When the next slipper of a chase will be thrown (the engine's schedule), or null. A chase's first throw comes
-// one interval after the steal, so it is announced too.
-export function nextThrow(run) {
-  if (run.phase !== 'playing' || !run.wanted) return null;
-  const at = run.lastThrow + (run.heat === 3 ? .8 : 1.1);
-  return at < run.time + run.wanted ? at : null;
-}
+export const SLIPPER_WARNING_TIME = SLIPPER_FLIGHT;
 const VICTIM_TIME = .95;
 const BEST_TIME = 1.1;
 const REACTIONS = {
@@ -160,7 +154,7 @@ const plumage = {
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
-function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0) {
+function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0, shield = false) {
   const colours = plumage[cosmetic?.colour] ?? grey;
   const bodyColour = colours[0], headColour = colours[1], wingColour = colours[2];
   ctx.save();
@@ -225,7 +219,9 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
   oval(ctx, pupilX + .6, pupilY - 1, .8, .8, '#fff');
   line(ctx, 11, fear ? -24 : halfLid ? -17 : -19, 20, fear ? -23 : halfLid ? -17 : -21);
 
-  if (cosmetic?.hat === 'kopi') {
+  if (shield) {
+    shieldHelmet(ctx, 12, -29);
+  } else if (cosmetic?.hat === 'kopi') {
     round(ctx, 1, -39, 19, 15, 3, '#ffefc7', true);
     oval(ctx, 10, -39, 9, 3, '#744024', true);
     oval(ctx, 23, -34, 3, 4, '#ffefc7', true);
@@ -423,6 +419,12 @@ function drawItem(ctx, x, y, type, time, run) {
     }
     round(ctx, x - 10, y - 4, 20, 15, 3, '#dd2d35', true);
     oval(ctx, x, y + 3.5, 4, 3, '#ffe284');
+  } else if (type === 'shield') {
+    const glow = ctx.createRadialGradient(x, y, 5, x, y, 23);
+    glow.addColorStop(0, 'rgba(255, 213, 98, .86)');
+    glow.addColorStop(1, 'rgba(255, 213, 98, 0)');
+    oval(ctx, x, y, 23, 23, glow);
+    shieldHelmet(ctx, x, y);
   } else {
     ctx.save();
     ctx.translate(x, y);
@@ -556,6 +558,19 @@ function kopiCup(ctx, x, y) {
   oval(ctx, x, y + 1, 5, 2, '#79452c');
 }
 
+function shieldHelmet(ctx, x, y) {
+  ctx.save();
+  ctx.strokeStyle = PROP_INK;
+  ctx.lineWidth = 1.6;
+  oval(ctx, x + 11, y + 1, 4, 4, '#ffc45e', true);
+  oval(ctx, x + 11, y + 1, 1.6, 1.8, PROP_INK);
+  round(ctx, x - 11, y - 8, 22, 15, 5, '#ffe19a', true);
+  round(ctx, x - 12, y + 4, 24, 5, 2.5, '#efad4b', true);
+  oval(ctx, x, y - 7, 8.5, 2.5, '#79452c', true);
+  oval(ctx, x - 5, y - 1, 2.2, 1.3, '#fff6d8');
+  ctx.restore();
+}
+
 function trickProp(ctx, x, y, target, hit, reduced) {
   ctx.save();
   ctx.translate(x, y);
@@ -574,10 +589,9 @@ function trickProp(ctx, x, y, target, hit, reduced) {
 }
 
 // When and at what height a slipper will cross the pigeon's column, or null if it will not.
-export function slipperThreat(shoe, worldX, flightSpeed) {
-  const relativeVx = shoe.vx - flightSpeed;
-  const approach = relativeVx > 0 ? (worldX - shoe.x) / relativeVx : -1;
-  if (approach < 0) return null;
+export function slipperThreat(shoe, time) {
+  if (time > shoe.arrives + TICK / 2) return null;
+  const approach = Math.max(0, Math.min(SLIPPER_FLIGHT, shoe.arrives - time));
   const y = shoe.y + (shoe.vy + SLIPPER_GRAVITY * (approach + TICK) / 2) * approach;
   return y < FLOOR ? { time: approach, y } : null;
 }
@@ -684,6 +698,7 @@ export function createRenderer(board) {
   let captionCount = 0;
   let cursor = 0;
   let closeAt = -Infinity;
+  let shieldSavedAt = -Infinity;
   let bestAt = -Infinity;
   let milestoneAt = -Infinity;
   let milestone = '';
@@ -730,6 +745,7 @@ export function createRenderer(board) {
     if (event === 'crumb' || event === 'fries' || event === 'heist') chompAt = time;
     if (event === 'escape') grinAt = time;
     if (event === 'close') closeAt = time;
+    if (event === 'shieldSaved') shieldSavedAt = time;
     if (event === 'splat' && pickup.target === 'uncle') {
       uncleHitX = pickup.targetX;
       uncleHitAt = time;
@@ -742,7 +758,7 @@ export function createRenderer(board) {
       reactionLabel = `${lines[Math.floor(Math.random() * lines.length)]} +${pickup.points}`;
       reactionAt = time;
     }
-    const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
+    const count = event === 'shieldSaved' ? 9 : event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' || event === 'slipper' ? 8 :
       event === 'bonk' ? 6 : event === 'fanFeathers' ? 4 : 1;
     for (let i = 0; i < (reduced ? 1 : count); i++) {
@@ -765,12 +781,17 @@ export function createRenderer(board) {
       p.life = event === 'flap' ? .26 : event === 'lesson' ? 1.25 : EFFECT_LABELS[event] ? VICTIM_TIME : .55;
       p.vx = count === 1 ? 0 : event === 'flap' || event === 'fanFeathers' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' || event === 'fanFeathers' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
+      if (event === 'shieldSaved' && i > 0) {
+        p.label = '';
+        p.y -= 16;
+        p.life = .42;
+      }
     }
   }
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = reactionAt = chompAt = grinAt = -Infinity;
+    closeAt = shieldSavedAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = reactionAt = chompAt = grinAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -873,8 +894,8 @@ export function createRenderer(board) {
     const flightSpeed = speedAt(run.time);
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
-      const threat = slipperThreat(shoe, worldX, flightSpeed);
-      if (threat && threat.time <= .4) {
+      const threat = slipperThreat(shoe, run.time);
+      if (threat && threat.time <= SLIPPER_CHIRP_TIME) {
         const birdY = y + run.vy * Math.min(.12, threat.time);
         if (Math.abs(threat.y - birdY) <= 80) afraid = true;
       }
@@ -950,32 +971,35 @@ export function createRenderer(board) {
     }
     if (run.thrower) {
       const x = run.thrower.x - distance;
-      const age = propTime - run.thrower.born;
-      const peek = Math.max(0, 1 - age / .65);
-      if (peek && x > -30) {
-        uncleHead(ctx, x, FLOOR - (reduced ? 9 : 9 + 6 * peek));
-        const fistY = FLOOR - 19 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
-        oval(ctx, x + 23, fistY, 7, 7, '#edaa77', true);
+      const age = propTime - run.thrower.release;
+      if (age < 0) {
+        const rise = reduced ? 0 : 34 * Math.min(1, -age / SLIPPER_WINDUP);
+        const headY = FLOOR - 15 + rise;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, WIDTH, FLOOR);
+        ctx.clip();
+        uncleHead(ctx, x - 15, headY);
+        oval(ctx, x, SLIPPER_ORIGIN_Y + rise + 5, 7, 7, '#edaa77', true);
+        slipper(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
+        lettering(ctx, '!', x - 15, headY - 20, 16, '#ff5454');
+        ctx.restore();
+        // Also beside the pigeon's tail, where the player is looking.
+        if (run.phase === 'playing') lettering(ctx, '!', PIGEON_X - 34, y - 14, 34, '#e03131');
+      } else {
+        const peek = Math.max(0, 1 - age / .65);
+        if (peek && x > -30) {
+          uncleHead(ctx, x - 15, FLOOR - (reduced ? 15 : 9 + 6 * peek));
+          const fistY = SLIPPER_ORIGIN_Y + 5 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
+          oval(ctx, x, fistY, 7, 7, '#edaa77', true);
+        }
       }
-    }
-    const throwAt = nextThrow(run);
-    const windup = throwAt === null ? 0 : 1 - (throwAt - propTime) / SLIPPER_WINDUP;
-    if (windup > 0 && windup <= 1) {
-      const x = PIGEON_X - 85;
-      uncleHead(ctx, x, FLOOR - 9 - 6 * windup);
-      ctx.save();
-      ctx.globalAlpha = .5 + .5 * windup;
-      slipper(ctx, x + 18, FLOOR - 30 - 14 * windup, reduced ? -.4 : -1.2 * windup, false);
-      lettering(ctx, '!', x + 18, FLOOR - 58 - 8 * windup, 25, '#e03131');
-      // Also beside the pigeon's tail, where the player is looking.
-      lettering(ctx, '!', PIGEON_X - 34, y - 14, 34, '#e03131');
-      ctx.restore();
     }
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted);
-      const threat = run.phase === 'playing' && slipperThreat(shoe, worldX, flightSpeed);
+      const threat = run.phase === 'playing' && slipperThreat(shoe, run.time);
       if (threat && threat.time <= SLIPPER_WARNING_TIME) slipperMarker(ctx, threat.y, 1 - .6 * threat.time / SLIPPER_WARNING_TIME);
     }
     for (let i = 0; i < run.blobs.length; i++) {
@@ -1006,10 +1030,26 @@ export function createRenderer(board) {
       }
       if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
-        const large = p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
+        const saved = p.type === 'shieldSaved';
+        const large = saved || p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
         const labelX = large ? WIDTH / 2 : p.type === 'lesson' ? p.x : x;
-        drawCaption(p.label, labelX, Math.max(76, py - 13),
-          large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
+        drawCaption(p.label, labelX, saved ? 205 : Math.max(76, py - 13),
+          saved ? 44 : large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
+      } else if (p.type === 'shieldSaved') {
+        ctx.save();
+        ctx.translate(x, py + 135 * age ** 2);
+        ctx.rotate(p.vx * (.025 + age * .13));
+        ctx.beginPath();
+        ctx.moveTo(-5, -3);
+        ctx.lineTo(4, -1);
+        ctx.lineTo(0, 5);
+        ctx.closePath();
+        ctx.fillStyle = '#ffdf8b';
+        ctx.fill();
+        ctx.strokeStyle = '#a95d2c';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
@@ -1102,8 +1142,13 @@ export function createRenderer(board) {
       const puffAge = time - closeAt;
       const puff = puffAge >= 0 && puffAge < .3 ? reduced ? .45 : 1 - puffAge / .3 : 0;
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
+      const shieldTime = run.shieldUntilTick * TICK;
+      if (run.time < shieldTime) {
+        ctx.globalAlpha = reduced ? .82 : .72 + .28 * Math.cos((shieldTime - time) * 4 * Math.PI);
+      }
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
-        look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff);
+        look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
+      ctx.globalAlpha = 1;
     }
     if (shaking) ctx.restore();
 
@@ -1135,6 +1180,12 @@ export function createRenderer(board) {
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 9;
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+      ctx.globalAlpha = 1;
+    }
+    const shieldAge = time - shieldSavedAt;
+    if (!reduced && shieldAge >= 0 && shieldAge < SHIELD_FLASH_TIME) {
+      ctx.globalAlpha = .26 * (1 - shieldAge / SHIELD_FLASH_TIME) ** 2;
+      box(ctx, 0, 0, WIDTH, HEIGHT, '#fff');
       ctx.globalAlpha = 1;
     }
     if (run.phase === 'playing' || run.phase === 'dead') {

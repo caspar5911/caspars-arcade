@@ -4,8 +4,8 @@ import {
   autopilot, CEILING, createPose, createReplay, createRun, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
   LOOKAHEAD, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
   replay, step, stepReplay, tap, TICK,
-} from '../games/shoo-lab/public/engine.mjs';
-import { slipperThreat, SLIPPER_WARNING_TIME } from '../games/shoo-lab/public/render.mjs';
+} from '../games/shoo/public/engine.mjs';
+import { slipperThreat, SLIPPER_WARNING_TIME } from '../games/shoo/public/render.mjs';
 
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
   assert.equal(ENGINE_VERSION, 6);

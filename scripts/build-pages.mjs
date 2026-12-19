@@ -26,7 +26,6 @@ const versioned = new Map([
   ['kopi-sort', { modules: '', meta: 'kopi-sort-build' }],
   ['hawker-rush', { modules: '', meta: 'hawker-rush-build', worker: 'sw.js' }],
   ['shoo', { modules: '', meta: 'shoo-build', worker: 'sw.js' }],
-  ['shoo-lab', { modules: '', meta: 'shoo-build', worker: 'sw.js' }], // (unlisted test copy for new rules)
 ]);
 
 async function hasFile(path) {
