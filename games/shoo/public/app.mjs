@@ -1,6 +1,7 @@
 import { autopilot, createRun, FLOOR, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, step, tap, TICK } from './engine.mjs';
 import { createRenderer, REACTION_TIME } from './render.mjs';
 import * as sound from './sound.mjs';
+import * as lb from './leaderboard.mjs';
 
 const $ = id => document.getElementById(id);
 const board = $('board');
@@ -18,6 +19,15 @@ const resultStats = $('resultStats');
 const status = $('status');
 const play = $('play');
 const soundButton = $('sound');
+const saveForm = $('save');
+const nameInput = $('name');
+const saveButton = $('saveButton');
+const saveNote = $('saveNote');
+const boardPanel = $('leaderboard');
+const boardList = $('boardList');
+const boardNote = $('boardNote');
+const showBoardButton = $('showBoard');
+const refreshBoardButton = $('refreshBoard');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const renderer = createRenderer(board);
 
@@ -48,7 +58,8 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const run = createRun(seed !== null && /^-?\d+$/.test(seed) ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
+const debugSeed = seed !== null && /^-?\d+$/.test(seed);
+const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 let best = storedBest();
 let savedBest = best;
 let bestAtStart = best;
@@ -61,6 +72,19 @@ let previousDistance = run.distance;
 let previousFrame;
 let availableTime = 0;
 let raf = 0;
+let nextTicket = null;
+let fetchingTicket = false;
+let ticketRetry;
+let currentTicket = null;
+let ticks = 0;
+let taps = [];
+let finishedRun = null;
+let toSave = null;
+let retryTimer;
+const saving = new Set();
+let boardData = null;
+let boardTab = 'week';
+let boardRequest = 0;
 
 function storedBest() {
   const value = Number(read('shoo-best'));
@@ -108,6 +132,7 @@ function showResults() {
   play.setAttribute('aria-describedby', 'quip');
   play.textContent = 'Again';
   overlay.hidden = false;
+  offerSave();
 }
 
 function takeInput() {
@@ -116,6 +141,19 @@ function takeInput() {
   const starting = run.phase !== 'playing';
   if (!tap(run)) return;
   if (starting) {
+    currentTicket = nextTicket;
+    nextTicket = null;
+    if (currentTicket) run.seed = currentTicket.seed;
+    ticks = 0;
+    taps = [];
+    finishedRun = null;
+    toSave = null;
+    clearTimeout(retryTimer);
+    saveForm.hidden = true;
+    boardPanel.hidden = true;
+    resetBoardRequest();
+    showNote('');
+    refillTicket();
     bestAtStart = best;
     renderer.clear();
     score.classList.remove('bump-a', 'bump-b');
@@ -125,6 +163,8 @@ function takeInput() {
     availableTime = 0;
     overlay.hidden = true;
     updateHUD();
+  } else if (currentTicket) {
+    taps.push(ticks);
   }
   renderer.emit('flap', run.distance + PIGEON_X - 19, run.y + 5, run.time);
   sound.play('flap');
@@ -144,6 +184,7 @@ function tick() {
   const wasRush = run.rush;
   const previousScore = run.score;
   step(run);
+  if (wasPlaying && currentTicket) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
   const milestone = Math.floor(run.score / MILESTONE_STEP);
   if (milestone > Math.floor(previousScore / MILESTONE_STEP)) {
@@ -161,6 +202,11 @@ function tick() {
     sound.play(item.type);
   }
   if (wasPlaying && run.phase === 'dead') {
+    if (currentTicket && run.score > 0) {
+      finishedRun = { ticket: currentTicket.ticket, seed: run.seed, taps, score: run.score };
+      lb.keepPending(finishedRun);
+    }
+    currentTicket = null;
     rememberBest();
     impact();
     sound.play(run.cause === 'broom' ? 'broom' : 'crash');
@@ -200,8 +246,172 @@ function resize() {
   draw();
 }
 
+async function refillTicket() {
+  if (nextTicket || fetchingTicket || !lb.available()) return;
+  clearTimeout(ticketRetry);
+  fetchingTicket = true;
+  nextTicket = await lb.ticket();
+  fetchingTicket = false;
+  if (!nextTicket) {
+    ticketRetry = setTimeout(refillTicket, 8000);
+  } else if (showBoardButton.hidden) {
+    showBoardButton.hidden = false;
+    if (!overlay.hidden) offerSave();
+  }
+}
+
+function showNote(message, bad = false) {
+  saveNote.textContent = message;
+  saveNote.dataset.bad = String(bad);
+}
+
+function offerSave() {
+  if (showBoardButton.hidden) return;
+  const waiting = lb.pending();
+  toSave = waiting && (!finishedRun || waiting.score > finishedRun.score) ? waiting : finishedRun;
+  if (!toSave) {
+    if (run.phase === 'dead' && run.score > 0) showNote("This run started without a leaderboard ticket and can't be saved.");
+    return;
+  }
+  saveForm.hidden = false;
+  saveButton.disabled = saving.has(toSave.ticket);
+  saveButton.textContent = 'Save';
+  nameInput.value = lb.savedName();
+  if (saveButton.disabled) showNote('Saving…');
+  else if (toSave !== finishedRun) showNote(`You have an unsaved score of ${toSave.score} from earlier. Save it now?`);
+}
+
+async function saveNow(byItself = false) {
+  const entry = toSave;
+  if (!entry || saving.has(entry.ticket)) return;
+  const name = nameInput.value.trim();
+  if (name.length < 2 || name.length > 16) {
+    if (!byItself) {
+      showNote('Type a name (2 to 16 characters).', true);
+      nameInput.focus();
+    }
+    return;
+  }
+  clearTimeout(retryTimer);
+  lb.rememberName(name);
+  saving.add(entry.ticket);
+  saveButton.disabled = true;
+  showNote(byItself ? 'Trying again…' : 'Saving…');
+  const stillShowing = () => !overlay.hidden && toSave?.ticket === entry.ticket;
+  try {
+    let data;
+    try {
+      data = await lb.save({ ...entry, name });
+    } catch (error) {
+      // The server may have saved the score before the connection dropped.
+      if (!/already saved/i.test(error.message)) throw error;
+      data = { ...(await lb.top(name)), saved: true, name };
+    }
+    if (!data?.saved) {
+      const error = new Error("Couldn't confirm that the score was saved.");
+      error.offline = true;
+      throw error;
+    }
+    lb.clearPending(entry);
+    if (lb.savedName() === name) lb.rememberName(data.name ?? name);
+    if (!stillShowing()) return;
+    resetBoardRequest();
+    toSave = null;
+    saveForm.hidden = true;
+    const mine = (data.week ?? []).find(row => row.you);
+    showNote(mine ? `Saved! You're #${mine.place} this week.` : 'Saved!');
+    showBoard(data, 'week');
+  } catch (error) {
+    if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
+    if (!stillShowing()) return;
+    saveButton.disabled = false;
+    if (error.offline) {
+      saveButton.textContent = 'Try again';
+      showNote("Your score is waiting to be saved. Tap Try again or wait for an automatic retry.", true);
+      retryTimer = setTimeout(() => {
+        if (stillShowing()) saveNow(true);
+      }, 20000);
+    } else {
+      if (!/name/i.test(error.message)) {
+        toSave = null;
+        saveForm.hidden = true;
+      }
+      showNote(error.message, true);
+    }
+  } finally {
+    saving.delete(entry.ticket);
+  }
+}
+
+function showBoard(data, tab = boardTab) {
+  boardData = data;
+  boardTab = tab;
+  boardPanel.hidden = false;
+  boardNote.textContent = '';
+  for (const button of boardPanel.querySelectorAll('[data-tab]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
+  }
+  const rows = data[tab] ?? [];
+  boardList.replaceChildren();
+  if (!rows.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = tab === 'week' ? 'No one yet this week. Be the first!' : 'No scores yet. Be the first!';
+    boardList.append(li);
+  }
+  for (const row of rows) {
+    const li = document.createElement('li');
+    if (row.you) li.dataset.you = 'true';
+    for (const [className, value] of [['place', row.place + '.'], ['who', row.name], ['points', row.score]]) {
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = value;
+      li.append(span);
+    }
+    boardList.append(li);
+  }
+}
+
+function resetBoardRequest() {
+  boardRequest++;
+  showBoardButton.disabled = false;
+  refreshBoardButton.disabled = false;
+}
+
+async function loadBoard() {
+  const request = ++boardRequest;
+  showBoardButton.disabled = true;
+  refreshBoardButton.disabled = true;
+  boardNote.textContent = '';
+  try {
+    const data = await lb.top(lb.savedName());
+    if (request === boardRequest) showBoard(data);
+  } catch (error) {
+    if (request !== boardRequest) return;
+    boardNote.textContent = error.offline ? "Can't reach the leaderboard. Tap Refresh to try again." : error.message;
+    boardPanel.hidden = false;
+  } finally {
+    if (request === boardRequest) resetBoardRequest();
+  }
+}
+
+saveForm.addEventListener('submit', event => {
+  event.preventDefault();
+  saveNow();
+});
+for (const button of boardPanel.querySelectorAll('[data-tab]')) {
+  button.addEventListener('click', () => boardData && showBoard(boardData, button.dataset.tab));
+}
+showBoardButton.addEventListener('click', loadBoard);
+refreshBoardButton.addEventListener('click', loadBoard);
+
+async function connectLeaderboard() {
+  if (lb.available() || await lb.connect()) refillTicket();
+}
+
+const controls = 'a, button, #save, #leaderboard';
 document.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || event.target.closest('a, #sound, #play')) return;
+  if (!event.isPrimary || event.button !== 0 || event.target.closest(controls)) return;
   event.preventDefault();
   takeInput();
   scheduleFrame();
@@ -214,7 +424,7 @@ play.addEventListener('click', () => {
   scheduleFrame();
 });
 window.addEventListener('keydown', event => {
-  if ((event.code !== 'Space' && event.code !== 'ArrowUp') || event.target.closest('a, #sound, #play') ||
+  if ((event.code !== 'Space' && event.code !== 'ArrowUp') || event.target.closest(controls) ||
       event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat) return;
@@ -287,3 +497,8 @@ syncSound();
 updateHUD();
 resize();
 scheduleFrame();
+
+if (!frozen && !debugSeed) {
+  connectLeaderboard();
+  window.addEventListener('online', connectLeaderboard);
+}
