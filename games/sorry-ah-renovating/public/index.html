@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#182c36">
+  <meta name="sorry-ah-renovating-build" content="development">
   <title>Sorry Ah, Renovating! · Caspar’s Arcade</title>
   <link rel="stylesheet" href="./style.css">
 </head>
@@ -19,12 +20,19 @@
     <h1>Sorry Ah,<br><em>Renovating!</em></h1>
 
     <section id="intro" class="panel">
-      <p class="eyebrow">HDB AFTERNOON SHIFT</p>
-      <p>Get the flat done while the neighbourhood makes a racket.</p>
+      <label for="mode">Renovation mode</label>
+      <select id="mode">
+        <option value="practice">Practice · fresh schedule</option>
+        <option id="today" value="daily">Daily Flat</option>
+        <option id="linked-daily" hidden disabled></option>
+        <optgroup id="contracts" label="Renovation contracts"></optgroup>
+      </select>
+      <p id="mode-brief"></p>
+      <p id="menu-record"></p>
       <details id="instructions" open>
         <summary>How to play</summary>
         <ol>
-          <li>Watch the coloured sounds slide toward <b>NOW</b>.</li>
+          <li>Watch the labelled sounds slide toward <b>NOW</b>.</li>
           <li>Hold a job, or focus it and hold Space or Enter. Release when all hits line up with cover.</li>
           <li>Hide every hit to build a combo. Three complaints bring the town council.</li>
         </ol>
@@ -35,6 +43,7 @@
     <section id="play" hidden aria-label="Renovation in progress">
       <div class="stats panel">
         <span>Score <strong id="points">0</strong></span>
+        <span id="stage">Warm-up</span>
         <span>Time <strong id="time">90s</strong></span>
         <span>Complaints <strong id="complaints">0 / 3</strong></span>
       </div>
@@ -42,7 +51,10 @@
       <div id="block" class="block panel">
         <div class="windows">
           <div class="flat"><span class="face" aria-hidden="true">😴</span><b>Left</b><progress max="100" value="0" aria-label="Left neighbour suspicion"></progress><small>Sleeping</small></div>
-          <div id="worksite" class="worksite"><span id="tool" aria-hidden="true">🪣</span><b>Your flat</b><small id="percent">0% done</small></div>
+          <div id="worksite" class="worksite">
+            <div id="room" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><span id="dust"></span></div>
+            <b id="milestone">Bare flat</b><small><span id="percent">0% done</span> <span id="tool" aria-hidden="true">🪣</span></small>
+          </div>
           <div class="flat"><span class="face" aria-hidden="true">😴</span><b>Right</b><progress max="100" value="0" aria-label="Right neighbour suspicion"></progress><small>Sleeping</small></div>
           <div class="flat downstairs"><span class="face" aria-hidden="true">😴</span><b>Below</b><progress max="100" value="0" aria-label="Downstairs neighbour suspicion"></progress><small>Sleeping</small></div>
         </div>
@@ -50,6 +62,7 @@
         <span id="impact" hidden></span>
         <span id="pop" aria-hidden="true" hidden></span>
       </div>
+      <small id="tile-target" hidden></small>
 
       <div class="timeline panel">
         <div class="timeline-status"><b id="cover">Quiet now</b><span id="next"></span></div>
@@ -68,11 +81,16 @@
     <section id="results" class="panel" hidden>
       <p id="result-icon" aria-hidden="true"></p>
       <h2 id="result-title"></h2>
-      <p id="best"></p>
       <p id="summary"></p>
+      <p id="best"></p>
+      <p id="medals" hidden></p>
       <button id="restart" class="primary" type="button">Restart</button>
+      <button id="menu" type="button">Choose renovation</button>
       <button id="share" type="button">Share result</button>
       <span id="share-status" role="status"></span>
+      <label id="share-fallback" hidden>Result text and link
+        <textarea id="share-text" readonly rows="5"></textarea>
+      </label>
     </section>
   </main>
   <script type="module" src="./app.mjs"></script>

@@ -1,7 +1,8 @@
 import {
-  canStart, COMPLAINT_LIMIT, coverAt, createRun, hiddenAt, JOBS, NEIGHBOURS, renovationPercent,
-  RUN_TICKS, shareText, SOUNDS, STEP_MS, step,
+  canStart, COMPLAINT_LIMIT, CONTRACTS, coverAt, createRun, difficulty, hiddenAt, JOBS, NEIGHBOURS, renovationPercent,
+  RUN_TICKS, shareText, SOUNDS, STAGES, STEP_MS, step,
 } from './engine.mjs';
+import { dailySeed, gameLink, loadProgress, modeFromLink, recordRun, runResult, saveProgress } from './progress.mjs';
 import { drawTimeline } from './timeline.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -21,20 +22,52 @@ let popUntil;
 let impactUntil;
 let signal;
 let worksiteTint;
-let muted = read('sound') !== 'on';
-let savedEffects = read('effects');
-let effects = (savedEffects ?? (motionPreference.matches ? 'off' : 'on')) === 'on';
-let best = Number(read('best')) || 0;
+let rattle;
+let dust;
+let latestComplaint;
+let latestHit;
+let resultShare;
+let activeMode;
+let lastPracticeSeed = (Date.now() - 1) >>> 0;
+const page = location.href;
+const linkedMode = modeFromLink(page);
+const getStorage = () => {
+  try { return window.localStorage; } catch { return null; }
+};
+const progress = loadProgress(getStorage());
+let muted = !progress.sound;
+let effects = progress.effects ?? !motionPreference.matches;
 let audio;
 let master;
 const voices = new Set();
 
-function read(key) {
-  try { return localStorage.getItem(`sorry-ah-${key}`); } catch { return null; }
+const MILESTONES = ['Bare flat', 'Walls stripped', 'Wiring in', 'Walls sealed', 'Tiles laid', 'Fittings in', 'Move-in ready'];
+const MILESTONE_PERCENT = [0, 17, 34, 50, 67, 84, 100];
+const MEDAL_NAMES = ['No medal', 'Bronze', 'Silver', 'Gold'];
+const todayMode = () => 'daily:' + new Date().toISOString().slice(0, 10);
+const modeName = (mode) => mode.startsWith('daily:') ? `Daily Flat ${mode.slice(6)} UTC`
+  : CONTRACTS.find(({ id }) => id === mode)?.name ?? 'Practice';
+
+function menuMode() {
+  return $('mode').value === 'daily' ? todayMode() : $('mode').value || 'practice';
 }
 
-function save(key, value) {
-  try { localStorage.setItem(`sorry-ah-${key}`, value); } catch { /* Storage is optional. */ }
+function describeRecord(record) {
+  if (!record) return 'No runs saved yet.';
+  const clean = record.clean === null ? '' : ` · Cleanest 100%: ${record.clean} complaints`;
+  return `Best score ${record.score} · Best progress ${record.percent}% · Longest hidden streak ${record.streak}${clean}`;
+}
+
+function updateMenu() {
+  $('today').textContent = modeName(todayMode());
+  const mode = menuMode();
+  const contract = CONTRACTS.find(({ id }) => id === mode);
+  $('mode-brief').textContent = contract
+    ? `${contract.brief} Survive for bronze at 75%, silver for the full objective, or gold with zero complaints and a 10-job hidden streak.`
+    : mode === 'practice' ? 'Time your work to the neighbourhood sounds. Get the flat done before time or patience runs out.'
+      : 'Same cover schedule for everyone on this UTC date.';
+  const record = progress.records[mode];
+  $('menu-record').textContent = describeRecord(record) + (contract && record ? ` · ${MEDAL_NAMES[record.medals]}` : '');
 }
 
 function updatePreferences() {
@@ -116,6 +149,7 @@ function handle(event) {
       $('tool').textContent = JOBS[event.kind].icon;
       break;
     case 'impact':
+      latestHit = event.hidden ? null : { neighbour: event.neighbour, until: run.tick + 30 };
       $('impact').textContent = event.hidden ? '✓ Masked hit' : '− Heard hit';
       $('impact').dataset.alert = String(!event.hidden);
       $('impact').hidden = false;
@@ -127,15 +161,27 @@ function handle(event) {
           { transform: 'scale(1.025, .99)', offset: .35 },
           { transform: 'scale(1)', backgroundColor: '#4a3a34' },
         ], { duration: 180, easing: 'ease-out' });
+        dust?.cancel();
+        dust = $('dust').animate([
+          { opacity: .9, transform: 'scale(.6)' },
+          { opacity: 0, transform: 'translateY(-9px) scale(1.5)' },
+        ], { duration: 240, easing: 'ease-out' });
+        if (!event.hidden) {
+          rattle?.cancel();
+          rattle = flats[[0, 2, 1][event.neighbour]]?.animate([
+            { transform: 'translateX(-2px)' }, { transform: 'translateX(2px)' }, { transform: 'none' },
+          ], { duration: 160, easing: 'ease-out' });
+        }
       }
       tone(event.kind === 'drill' ? 'sawtooth' : 'triangle', 180, 50, .09, event.hidden ? .07 : .22);
       feedback(event.hidden ? .12 : .34);
-      if (!event.hidden) $('reaction').textContent = `“Eh, what was that?” · ${NEIGHBOURS[event.neighbour]}`;
+      if (!event.hidden) $('reaction').textContent = `${NEIGHBOURS[event.neighbour]} heard that. Wait until every mark is covered.`;
       break;
     case 'complaint':
+      latestComplaint = { neighbour: event.neighbour, until: run.tick + 200 };
       tone('square', 115, 63, .22, .13);
       feedback(.55, 'Complaint!', true);
-      $('reaction').textContent = '“Aiyo, I call town council already.”';
+      $('reaction').textContent = `Complaint from ${NEIGHBOURS[event.neighbour]}. Hold for full cover.`;
       break;
     case 'finish':
       if (event.hidden) {
@@ -159,19 +205,29 @@ function render() {
   $('points').textContent = run.points;
   $('time').textContent = `${Math.ceil((RUN_TICKS - run.tick) / 100)}s`;
   $('complaints').textContent = `${run.complaints} / ${COMPLAINT_LIMIT}`;
-  $('percent').textContent = `${renovationPercent(run)}% done`;
+  $('stage').textContent = STAGES[difficulty(run.tick).stage];
+  const percent = renovationPercent(run);
+  const milestone = MILESTONE_PERCENT.findLastIndex((threshold) => percent >= threshold);
+  $('room').dataset.milestone = milestone;
+  $('milestone').textContent = MILESTONES[milestone];
+  $('percent').textContent = `${percent}% done`;
+  if (run.contract?.tileJobs) $('tile-target').textContent = `Tile jobs ${run.tileJobs} / ${run.contract.tileJobs}`;
   const cover = coverAt(run, run.tick);
   const next = run.covers.find(({ start }) => start > run.tick);
   $('cover').textContent = cover ? `${SOUNDS[cover.kind].icon} ${SOUNDS[cover.kind].name} now` : 'Quiet now';
   $('next').textContent = next ? `Next ${SOUNDS[next.kind].name} · ${((next.start - run.tick) / 100).toFixed(1)}s` : 'No more cover';
 
   flats.forEach((flat, index) => {
-    const value = run.suspicion[[0, 2, 1][index]];
-    const mood = value >= 70 ? ['😡', 'Banging!'] : value >= 25 ? ['😒', 'Annoyed'] : ['😴', 'Sleeping'];
+    const neighbour = [0, 2, 1][index];
+    const value = run.suspicion[neighbour];
+    const complaining = latestComplaint?.neighbour === neighbour && run.tick < latestComplaint.until;
+    const rattling = latestHit?.neighbour === neighbour && run.tick < latestHit.until;
+    const mood = complaining ? ['📋', 'Complaint filed'] : rattling || value >= 70 ? ['😡', 'Window rattling']
+      : value >= 25 ? ['😒', 'Suspicious'] : ['😴', 'Sleeping'];
     flat.querySelector('.face').textContent = mood[0];
     flat.querySelector('small').textContent = mood[1];
     flat.querySelector('progress').value = value;
-    flat.dataset.hot = value >= 70;
+    flat.dataset.hot = value >= 70 || complaining || rattling;
   });
 
   const input = held ?? queued;
@@ -228,18 +284,25 @@ function frame(time) {
   frameId = requestAnimationFrame(frame);
 }
 
-function begin() {
+function begin(mode) {
   unlockAudio();
-  save('played', '1');
-  run = createRun(Date.now());
+  progress.played = true;
+  saveProgress(getStorage(), progress);
+  activeMode = mode;
+  const contract = CONTRACTS.find(({ id }) => id === mode);
+  const seed = mode.startsWith('daily:') ? dailySeed(mode.slice(6)) : contract?.seed;
+  if (mode === 'practice') lastPracticeSeed = (lastPracticeSeed + 1) >>> 0;
+  run = createRun(seed ?? lastPracticeSeed, contract);
   held = queued = null;
   paused = expiredPreview = false;
+  latestComplaint = latestHit = null;
   elapsed = trauma = popUntil = impactUntil = 0;
   lastTime = performance.now();
   $('reaction').textContent = 'Wah, so quiet.';
   $('tool').textContent = '🪣';
   $('pop').hidden = $('impact').hidden = $('resume').hidden = true;
   $('jobs').hidden = false;
+  $('tile-target').hidden = !contract?.tileJobs;
   $('block').style.transform = '';
   $('intro').hidden = $('results').hidden = true;
   $('play').hidden = false;
@@ -251,16 +314,23 @@ function begin() {
 function end() {
   stopVoices();
   cancelHeld();
-  if (run.points > best) {
-    best = run.points;
-    save('best', best);
-  }
+  const { percent, complete, medals } = runResult(run);
+  const { improved } = recordRun(progress, activeMode, run);
+  saveProgress(getStorage(), progress);
+  const record = progress.records[activeMode];
   $('play').hidden = true;
   $('results').hidden = false;
   $('result-icon').textContent = run.reason === 'complaints' ? '👮' : '🏠';
-  $('result-title').textContent = run.reason === 'complaints' ? 'Town council at the door!' : 'Tools down, can already!';
-  $('best').textContent = `Best score ${best}`;
-  $('summary').textContent = shareText(run);
+  $('result-title').textContent = run.reason === 'complaints' ? 'Officer at the door!'
+    : complete ? 'Renovation complete!' : 'Time’s up!';
+  const tiles = run.contract?.tileJobs ? ` · Tile jobs ${run.tileJobs} / ${run.contract.tileJobs}` : '';
+  const near = percent < 100 && percent >= 90 ? ` · Just ${100 - percent} percentage points to go` : '';
+  $('summary').textContent = `${modeName(activeMode)} · ${percent}% renovated · Score ${run.points} · ${run.complaints} complaints · Hidden streak ${run.longestStreak}${tiles}${near}`;
+  $('best').textContent = (improved && run.points === record.score ? 'New personal best! ' : '') + describeRecord(record);
+  $('medals').hidden = !run.contract;
+  $('medals').textContent = `${MEDAL_NAMES[medals]} this run · Best: ${MEDAL_NAMES[record.medals]}`;
+  resultShare = shareText(run, gameLink(page, activeMode), modeName(activeMode));
+  $('share-fallback').hidden = true;
   $('share-status').textContent = '';
   $('restart').focus();
 }
@@ -324,36 +394,47 @@ buttons.forEach((button, slot) => {
   });
 });
 
-$('start').addEventListener('click', begin);
-$('restart').addEventListener('click', begin);
+$('start').addEventListener('click', () => begin(menuMode()));
+$('restart').addEventListener('click', () => begin(activeMode));
+$('mode').addEventListener('change', updateMenu);
+$('mode').addEventListener('focus', updateMenu);
+$('menu').addEventListener('click', () => {
+  $('results').hidden = true;
+  $('intro').hidden = false;
+  updateMenu();
+  $('mode').focus();
+});
 $('sound').addEventListener('click', () => {
   muted = !muted;
-  save('sound', muted ? 'off' : 'on');
+  progress.sound = !muted;
+  saveProgress(getStorage(), progress);
   unlockAudio();
   updatePreferences();
 });
 $('motion').addEventListener('click', () => {
   effects = !effects;
-  savedEffects = effects ? 'on' : 'off';
-  save('effects', savedEffects);
+  progress.effects = effects;
+  saveProgress(getStorage(), progress);
   applyMotion();
 });
 function applyMotion() {
   if (!effects) {
     signal?.cancel();
     worksiteTint?.cancel();
+    rattle?.cancel();
+    dust?.cancel();
     trauma = 0;
     $('block').style.transform = '';
   }
   updatePreferences();
 }
 motionPreference.addEventListener('change', ({ matches }) => {
-  if (savedEffects !== null) return;
+  if (progress.effects !== null) return;
   effects = !matches;
   applyMotion();
 });
 $('share').addEventListener('click', async () => {
-  const text = shareText(run);
+  const text = resultShare;
   try {
     if (navigator.share) {
       await navigator.share({ text });
@@ -364,9 +445,14 @@ $('share').addEventListener('click', async () => {
   }
   try {
     await navigator.clipboard.writeText(text);
-    $('share-status').textContent = 'Copied!';
+    if (resultShare === text && !$('results').hidden) $('share-status').textContent = 'Copied!';
   } catch {
-    $('share-status').textContent = 'Select the result text to copy it.';
+    if (resultShare !== text || $('results').hidden) return;
+    $('share-fallback').hidden = false;
+    $('share-text').value = text;
+    $('share-text').focus();
+    $('share-text').select();
+    $('share-status').textContent = 'Copy the selected result text and link.';
   }
 });
 function pause() {
@@ -379,6 +465,8 @@ function pause() {
   queued = null;
   signal?.cancel();
   worksiteTint?.cancel();
+  rattle?.cancel();
+  dust?.cancel();
   trauma = 0;
   $('block').style.transform = '';
   $('impact').hidden = $('pop').hidden = $('jobs').hidden = true;
@@ -407,5 +495,26 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
   else focusResume();
 });
-$('instructions').open = read('played') !== '1';
+for (const contract of CONTRACTS) {
+  const option = document.createElement('option');
+  option.value = contract.id;
+  option.textContent = contract.name;
+  $('contracts').append(option);
+}
+if (linkedMode.startsWith('daily:')) {
+  const option = $('linked-daily');
+  option.value = linkedMode;
+  option.textContent = modeName(linkedMode) + ' · shared';
+  option.hidden = option.disabled = false;
+}
+$('mode').value = linkedMode;
+$('instructions').open = !progress.played;
+updateMenu();
 updatePreferences();
+
+try {
+  const build = document.querySelector('meta[name="sorry-ah-renovating-build"]')?.content ?? '';
+  if ('serviceWorker' in navigator && (/^\d+$/.test(build) || build === 'development')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+} catch { /* Offline installation is optional. */ }

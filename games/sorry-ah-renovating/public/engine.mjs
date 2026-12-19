@@ -5,6 +5,25 @@ export const RECOVERY_TICKS = 35;
 export const COMPLAINT_LIMIT = 3;
 export const RENOVATION_GOAL = 115;
 export const NEIGHBOURS = ['Left', 'Below', 'Right'];
+export const STAGE_TICKS = RUN_TICKS / 3;
+export const STAGES = ['Warm-up', 'Rush hour', 'Last chance'];
+
+export const CONTRACTS = [
+  { id: 'handover', name: 'Key Collection', brief: 'Finish a larger flat.', seed: 147, goal: 135 },
+  { id: 'scarce', name: 'Track Maintenance', brief: 'Fewer trains after the opener.', seed: 237, scarce: true, goal: 100 },
+  { id: 'short', name: 'Quick Bursts', brief: 'Cover sounds end sooner after the opener.', seed: 387, durationScale: 0.9, goal: 110 },
+  { id: 'tiles', name: 'Tile Overhaul', brief: 'Finish the flat and complete at least four tile jobs.', seed: 473, tileJobs: 4 },
+  { id: 'sensitive', name: 'Light Sleeper', brief: 'The downstairs neighbour reacts twice as strongly.', seed: 592, sensitive: true },
+  { id: 'gaps', name: 'Quiet Estate', brief: 'Longer silences separate the cover sounds.', seed: 638, extraGap: 35 },
+];
+
+const PATTERNS = [
+  ['train', 'bike'], ['train', 'thunder'], ['train', 'karaoke'],
+  ['bike', 'train'], ['bike', 'dog'], ['bike', 'thunder'],
+  ['thunder', 'train'], ['thunder', 'karaoke'], ['thunder', 'dog'],
+  ['dog', 'train'], ['dog', 'karaoke'], ['dog', 'bike'],
+  ['karaoke', 'dog'], ['karaoke', 'thunder'], ['karaoke', 'bike'],
+];
 
 export const JOBS = {
   hammer: { name: 'Hammer', icon: '🔨', points: 1, hits: [0], duration: 0, suspicion: 36 },
@@ -27,8 +46,12 @@ function random(source) {
 }
 
 export function difficulty(tick) {
-  const progress = Math.min(1, tick / RUN_TICKS);
+  const stage = Math.min(2, Math.floor(tick / STAGE_TICKS));
+  const fraction = Math.min(1, tick / STAGE_TICKS - stage);
+  const ramp = [0, 0.31, 0.65, 1];
+  const progress = ramp[stage] + fraction * (ramp[stage + 1] - ramp[stage]);
   return {
+    stage,
     durationScale: 1 - 0.37 * progress,
     minGap: 45 + 80 * progress,
     gapSpread: 85 + 85 * progress,
@@ -36,18 +59,29 @@ export function difficulty(tick) {
   };
 }
 
-function schedule(seed) {
+function schedule(seed, contract) {
   const source = { seed };
   const covers = [];
-  const kinds = Object.keys(SOUNDS);
+  let pending;
   let start = 220;
   while (start < RUN_TICKS) {
-    const kind = covers.length === 0 ? 'train' : kinds[Math.floor(random(source) * kinds.length)];
+    const opening = covers.length === 0;
+    let kind = 'train';
+    if (!opening) {
+      if (pending) {
+        kind = pending;
+        pending = null;
+      } else {
+        [kind, pending] = PATTERNS[Math.floor(random(source) * PATTERNS.length)];
+      }
+      if (kind === 'train' && contract?.scarce && random(source) < 0.55) kind = 'bike';
+    }
     const settings = difficulty(start);
-    const duration = covers.length === 0 ? 290 : Math.round(SOUNDS[kind].duration * settings.durationScale);
+    const duration = opening ? 290
+      : Math.round(SOUNDS[kind].duration * settings.durationScale * (contract?.durationScale ?? 1));
     const end = start + duration;
     covers.push({ kind, start, end });
-    start = end + Math.round(settings.minGap + random(source) * settings.gapSpread);
+    start = end + Math.round(settings.minGap + random(source) * settings.gapSpread) + (contract?.extraGap ?? 0);
   }
   return covers;
 }
@@ -57,9 +91,11 @@ function refreshOffers(run, offeredAt = run.tick) {
   const ready = Math.max(offeredAt, run.readyAt);
   const window = run.covers.find(({ start, end }) =>
     end - Math.max(start, ready) > JOBS.triple.duration);
+  const duration = window ? window.end - Math.max(window.start, ready) : 0;
   let second = 'triple';
-  if (offeredAt > 0 && random(run) < heavyChance) {
-    const duration = window ? window.end - Math.max(window.start, ready) : 0;
+  if (offeredAt > 0 && run.contract?.tileJobs && duration > JOBS.tiles.duration) {
+    second = 'tiles';
+  } else if (offeredAt > 0 && random(run) < heavyChance) {
     second = duration > JOBS.tiles.duration && random(run) < 0.65 ? 'tiles' : 'drill';
   }
   run.offers = ['hammer', second].map((kind) => ({
@@ -70,12 +106,12 @@ function refreshOffers(run, offeredAt = run.tick) {
   run.offerUntil = offeredAt + OFFER_TICKS;
 }
 
-export function createRun(seed) {
+export function createRun(seed, contract = null) {
   const run = {
-    seed: seed >>> 0, covers: schedule(seed ^ 0xa157ca),
+    seed: seed >>> 0, covers: schedule(seed ^ 0xa157ca, contract), contract,
     tick: 0, offerVersion: 0, readyAt: 0, active: null, reason: null,
     suspicion: [0, 0, 0], complaints: 0, points: 0, progress: 0, combo: 0,
-    usedCovers: new Set(),
+    usedCovers: new Set(), longestStreak: 0, tileJobs: 0,
   };
   refreshOffers(run);
   return run;
@@ -142,7 +178,7 @@ export function step(run, slot) {
       } else {
         run.active.hidden = false;
         run.combo = 0;
-        run.suspicion[neighbour] += job.suspicion;
+        run.suspicion[neighbour] += job.suspicion * (run.contract?.sensitive && neighbour === 1 ? 2 : 1);
         if (run.suspicion[neighbour] >= 100) {
           run.suspicion[neighbour] = 0;
           run.complaints++;
@@ -155,6 +191,8 @@ export function step(run, slot) {
     if (age === job.duration && !run.reason) {
       const { hidden } = run.active;
       run.combo = hidden ? run.combo + 1 : 0;
+      run.longestStreak = Math.max(run.longestStreak, run.combo);
+      if (kind === 'tiles') run.tileJobs++;
       const bonus = Math.floor(job.points * Math.min(4, Math.max(0, run.combo - 1)) / 5);
       run.progress += job.points;
       run.points += job.points + bonus;
@@ -176,14 +214,14 @@ export function step(run, slot) {
 }
 
 export function renovationPercent(run) {
-  return Math.min(100, Math.floor(100 * run.progress / RENOVATION_GOAL));
+  return Math.min(100, Math.floor(100 * run.progress / (run.contract?.goal ?? RENOVATION_GOAL)));
 }
 
-export function shareText(run) {
+export function shareText(run, link = '', challenge = '') {
   const sounds = Object.entries(SOUNDS).flatMap(([kind, sound]) => {
     const count = [...run.usedCovers].filter((cover) => cover.kind === kind).length;
     return count ? [`${count} ${sound.share[count === 1 ? 0 : 1]}`] : [];
   });
-  const cover = new Intl.ListFormat('en').format(sounds) || 'my own steam';
-  return `Renovated ${renovationPercent(run)}% of my flat under ${cover}. Score ${run.points}. Complaints: ${run.complaints}. Sorry ah, just one more hole!`;
+  const cover = sounds.length ? new Intl.ListFormat('en').format(sounds) : 'none';
+  return `Renovated ${renovationPercent(run)}% of my flat${challenge ? ` · ${challenge}` : ''}. Score ${run.points}. Complaints: ${run.complaints}. Covers used: ${cover}. Sorry ah, just one more hole!${link ? `\n${link}` : ''}`;
 }

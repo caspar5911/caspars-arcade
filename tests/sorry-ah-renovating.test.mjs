@@ -60,7 +60,7 @@ test('hammer and triple jobs award their base values, and hidden streaks add a b
   assert.equal(run.progress, 6);
   assert.equal(run.combo, 2);
   assert.equal(run.usedCovers.size, 1);
-  assert.match(shareText(run), /5% .*1 MRT train\./);
+  assert.match(shareText(run), /5% .*Covers used: 1 MRT train\./);
 
   advance(run, 200);
   offer(run, 'hammer', 2);
@@ -206,7 +206,9 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
     }
 
     setAttribute() {}
+    append() {}
     focus() {}
+    select() {}
     setPointerCapture(id) { this.captured.add(id); }
     hasPointerCapture(id) { return this.captured.has(id); }
     releasePointerCapture(id) { this.captured.delete(id); }
@@ -223,15 +225,20 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
   const ids = new Element();
   const jobs = [new Element(), new Element()];
   document.getElementById = (id) => ids.querySelector(id);
+  document.createElement = () => new Element();
   document.querySelectorAll = (selector) => selector === '.job' ? jobs : [];
   document.hidden = false;
   const frames = new Map();
   let nextFrame = 0;
   let clock = 0;
   const motion = new EventTarget();
+  window.localStorage = {
+    getItem: (key) => keys.get(key) ?? null,
+    setItem: (key, value) => keys.set(key, value),
+  };
   const browser = {
     window, document,
-    localStorage: { getItem: (key) => keys.get(key) ?? null, setItem: (key, value) => keys.set(key, value) },
+    location: new URL('https://example.test/games/sorry-ah-renovating/'),
     matchMedia: () => motion,
     requestAnimationFrame: (fn) => { frames.set(++nextFrame, fn); return nextFrame; },
     cancelAnimationFrame: (id) => frames.delete(id),
@@ -319,7 +326,22 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
   assert.equal($('impact').hidden, false);
   assert.match($('pop').textContent, /Hidden/);
   fire($('motion'), 'click');
-  assert.equal(keys.get('sorry-ah-effects'), 'on');
+  assert.equal(JSON.parse(keys.get('sorry-ah-renovating')).effects, true);
   fire($('sound'), 'click');
-  assert.equal(keys.get('sorry-ah-sound'), 'on');
+  assert.equal(JSON.parse(keys.get('sorry-ah-renovating')).sound, true);
+  while (frames.size) {
+    const [[id, fn]] = frames;
+    frames.delete(id);
+    clock += 100;
+    fn(clock);
+  }
+  assert.equal($('result-title').textContent, 'Time’s up!');
+  assert.match($('best').textContent, /New personal best/);
+  fire($('share'), 'click');
+  assert.equal($('share-fallback').hidden, false);
+  assert.match($('share-text').value, /Score 1.*Covers used: 1 /);
+  assert.ok($('share-text').value.endsWith('\n' + browser.location.href));
+  fire($('restart'), 'click');
+  assert.equal($('time').textContent, '90s');
+  assert.equal($('points').textContent, 0);
 });
