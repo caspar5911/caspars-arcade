@@ -14,11 +14,11 @@ function ellipse(x, y, rx, ry, count = 24) {
   ]);
 }
 
-const dishes = [
+export const dishes = [
   { name: 'Kaya toast', fill: '#ecad58', rim: '#8d422a',
-    outer: [[-84,-64],[-65,-76],[63,-76],[83,-60],[86,65],[70,74],[-74,73],[-86,58]] },
+    outer: [[-95,-68],[-72,-77],[72,-77],[95,-68],[95,68],[72,77],[-72,77],[-95,68]] },
   { name: 'Roti prata', fill: '#f3c779', rim: '#a76034',
-    outer: ellipse(0, 0, 87, 78).map(([x, y], i) => [x * (1 + 0.09 * Math.sin(i)), y * (1 + 0.13 * Math.cos(i))]) },
+    outer: ellipse(0, 0, 94, 81).map(([x, y], i) => [x * (1 + 0.04 * Math.sin(i * Math.PI / 6)), y * (1 + 0.08 * Math.cos(i * Math.PI / 4))]) },
   { name: 'Curry puff', fill: '#efad47', rim: '#9e4c25',
     outer: [[-94,21],[-86,-6],[-71,-34],[-40,-56],[0,-62],[39,-51],[70,-33],[87,-5],
       [94,23],[70,36],[35,48],[-12,50],[-54,44],[-80,35]] },
@@ -33,6 +33,24 @@ const dishes = [
   { name: 'Durian pancake', fill: '#d6bc56', rim: '#82622d',
     outer: [[-90,-26],[-69,-56],[-32,-66],[1,-51],[39,-67],[76,-52],[96,-25],[79,3],
       [88,41],[48,68],[19,60],[-12,73],[-34,49],[-81,57],[-96,31],[-73,9]] },
+  { name: 'Ondeh-ondeh', fill: '#94a952', rim: '#50672d',
+    outer: [[-91,8],[-87,-23],[-67,-48],[-39,-60],[-17,-52],[0,-40],[23,-61],
+      [51,-57],[76,-41],[89,-14],[91,17],[74,45],[48,59],[20,57],[0,46],
+      [-23,61],[-53,59],[-76,42]] },
+  { name: 'Pandan waffle', fill: '#abc36a', rim: '#687640',
+    outer: [[-68,-68],[31,-68],[75,-49],[87,-19],[76,57],[52,72],[-58,66],[-82,49],[-87,-43]] },
+  { name: 'Kuih lapis', fill: '#db8c84', rim: '#993f52',
+    outer: [[-86,53],[-34,-59],[-14,-72],[17,-70],[84,49],[68,64],[-70,64]] },
+  { name: 'Tau kwa', fill: '#d8a365', rim: '#85543b',
+    outer: [[-94,-15],[-66,-62],[34,-65],[84,-38],[94,24],[66,59],[-43,65],[-86,37]] },
+  { name: 'Nyonya dumpling', fill: '#838fb4', rim: '#4a537a',
+    outer: [[-88,23],[-67,-31],[-27,-59],[30,-63],[77,-37],[91,18],[61,47],[11,72],[-34,57]] },
+  { name: 'Butterfly bun', fill: '#ddaa60', rim: '#955630',
+    outer: [[-88,-48],[-53,-63],[-22,-52],[0,-33],[27,-56],[60,-63],[88,-39],[95,-9],
+      [85,35],[59,59],[29,57],[0,35],[-30,59],[-61,55],[-93,29],[-95,-9]] },
+  { name: 'Ang ku kueh', fill: '#d8816f', rim: '#934538',
+    outer: [[-93,5],[-82,-26],[-58,-49],[-34,-62],[5,-66],[48,-58],[79,-36],[93,-9],
+      [87,28],[62,52],[22,66],[-23,65],[-64,49],[-85,28]] },
 ];
 
 const toppings = [
@@ -50,6 +68,32 @@ const ringTopping = { name: 'Crispy edge', fill: '#a64e2b', shapes: [
   { outer: [[-71,-24],[-59,-27],[-61,-9],[-62,8],[-53,26],[-62,31],[-73,13],[-75,-4]], extra: 2 },
 ] };
 
+// Fit each topping pattern to the usable interior of its silhouette.
+const toppingFits = {
+  'Curry puff': [0.75, 0, 2],
+  'Chicken drumstick': [0.72, 33, -3],
+  'Kuih lapis': [0.7, 0, 17],
+  'Nyonya dumpling': [0.82, 0, 0],
+  'Butterfly bun': [0.83, 0, -3],
+};
+const ringArrangements = [
+  { ...toppings[0], shapes: [{ center: [-40, 0], radius: 13, extra: 2 }] },
+  { ...toppings[1], shapes: [{
+    outer: [[-38,-29],[-30,-42],[-16,-49],[-8,-43],[-20,-40],[-25,-30],[-32,-24]], extra: 3,
+  }] },
+  ringTopping,
+];
+
+export function toppingArrangement(dish, index) {
+  if (dish.hole) return ringArrangements[index];
+  const topping = toppings[index];
+  const [scale, x, y] = toppingFits[dish.name] ?? [1, 0, 0];
+  const place = ([u, v]) => [u * scale + x, v * scale + y];
+  return { ...topping, shapes: topping.shapes.map(shape => shape.radius
+    ? { ...shape, center: place(shape.center), radius: shape.radius * scale }
+    : { ...shape, outer: shape.outer.map(place) }) };
+}
+
 function rng(seed) {
   let state = seed >>> 0;
   return () => {
@@ -59,6 +103,9 @@ function rng(seed) {
 }
 
 export function dailySeed(year, month, day) {
+  if (![year, month, day].every(Number.isInteger) || year < 1000 || year > 9999) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
   return year * 10000 + month * 100 + day;
 }
 
@@ -191,21 +238,41 @@ export function resultSquare(error) {
   return '🟥';
 }
 
-export function makeRun(seed) {
+function newRun(menu) {
+  return { menu, index: 0, stage: 'serve', ticks: 0, aimTicks: 0, plateTicks: 0, misses: 0, portions: [[]], results: [] };
+}
+
+export function makeRun(seed, daily = false) {
   const roll = rng(seed);
   const pool = dishes.slice();
+  let order = 0;
+  if (daily) {
+    const date = String(seed);
+    const day = Date.UTC(+date.slice(0, 4), +date.slice(4, 6) - 1, +date.slice(6)) / 86400000;
+    // A coprime stride spreads consecutive dates across the mixed-radix menu indices.
+    const count = 2 * 13 * 12 * 11 * 10 * 9;
+    order = ((day * 7919 % count) + count) % count;
+  }
   const menu = Array.from({ length: DISH_COUNT + 1 }, (_, i) => {
-    const choice = i === 0 ? Math.floor(roll() * 2) : Math.floor(roll() * pool.length);
+    const choices = i === 0 ? 2 : pool.length;
+    const randomChoice = Math.floor(roll() * choices);
+    const choice = daily ? order % choices : randomChoice;
+    order = Math.floor(order / choices);
     const [dish] = pool.splice(choice, 1);
-    let topping = i >= 3 && i < DISH_COUNT ? toppings[(Math.floor(roll() * 3) + i) % 3] : null;
-    if (topping && dish.hole) topping = ringTopping;
-    if (topping && dish.name === 'Chicken drumstick') topping = toppings[0];
-    // Bonus has three equal portions and a fixed plate so the seam is easy to aim at.
+    const topping = i >= 3 && i < DISH_COUNT ? toppingArrangement(dish, (Math.floor(roll() * 3) + i) % 3) : null;
     return { ...dish, topping, bonus: i === DISH_COUNT,
       angle: i >= 1 ? (roll() - 0.5) * 1.7 : 0, drift: i >= 2 && i < DISH_COUNT ? 12 + 4 * i : 0,
       phase: roll() * TAU, limit: i === DISH_COUNT ? 12 : 11 };
   });
-  return { menu, index: 0, stage: 'serve', ticks: 0, aimTicks: 0, plateTicks: 0, misses: 0, portions: [[]], results: [] };
+  return newRun(menu);
+}
+
+export function makeTraining() {
+  return newRun([
+    { ...dishes[0], topping: null, angle: 0, drift: 0, phase: 0, limit: Infinity },
+    { ...dishes[1], topping: toppingArrangement(dishes[1], 0), angle: 0, drift: 0, phase: 0, limit: Infinity },
+    { ...dishes[7], topping: null, angle: 0, drift: 0, phase: 0, limit: Infinity, bonus: true },
+  ]);
 }
 
 export function platePose(run) {
@@ -258,7 +325,7 @@ export function step(run, holdPlate = false) {
     return settle(next, run.portions, true);
   }
   if (run.stage === 'reveal' && ticks >= 162) {
-    if (run.index === DISH_COUNT) return { ...next, stage: 'done' };
+    if (run.index === run.menu.length - 1) return { ...next, stage: 'done' };
     return { ...next, index: run.index + 1, stage: 'serve', ticks: 0, aimTicks: 0, plateTicks: 0, misses: 0, portions: [[]] };
   }
   return next;
@@ -269,6 +336,7 @@ export function summarize(run) {
   return {
     squares: regular.map(result => resultSquare(result.error)).join(''),
     average: regular.reduce((sum, result) => sum + result.error, 0) / DISH_COUNT,
+    perfect: regular.filter(result => result.perfect).length,
     total: run.results.reduce((sum, result) => sum + result.score, 0),
     bonus: run.results[DISH_COUNT].score,
   };

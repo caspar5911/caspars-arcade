@@ -1,22 +1,22 @@
-import { STEP_MS, DISH_COUNT, clipPolygon, dailySeed, makeRun, platePose, resultSquare,
+import { STEP_MS, DISH_COUNT, clipPolygon, makeRun, makeTraining, platePose, resultSquare,
   portionValue, previewSwipe, step, summarize, swipe } from './engine.mjs';
+import { currentStreak, dateLabel, dayKey, linkedDay, loadProgress, recordResult, saveProgress,
+  shareResult } from './progress.mjs';
 import { boardPoint, boardScale, keyboardLine } from './controls.mjs';
 
 const $ = id => document.getElementById(id);
 const canvas = $('plate');
 const ctx = canvas.getContext('2d');
-const storageKey = 'half-half-lah.';
 const bounds = [[-400,-400],[400,-400],[400,400],[-400,400]];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const ease = t => 1 - (1 - Math.min(1, t)) ** 3;
-let motion = read('motion');
-let sound = read('sound') === true;
-if (typeof motion !== 'boolean') {
-  motion = reducedMotion.matches;
-  reducedMotion.addEventListener('change', event => {
-    if (typeof read('motion') !== 'boolean') setMotion(event.matches);
-  });
-}
+const historyDay = linkedDay(location.href);
+const progress = loadProgress();
+let motion = progress.motion ?? reducedMotion.matches;
+let sound = progress.sound;
+reducedMotion.addEventListener('change', event => {
+  if (progress.motion === null) setMotion(event.matches);
+});
 let audio;
 let run;
 let mode;
@@ -31,16 +31,6 @@ let accumulator = 0;
 let trauma = 0;
 let feedbackTime = Infinity;
 let feedbackKind;
-
-function read(key) {
-  try { return JSON.parse(localStorage.getItem(storageKey + key)); }
-  catch { return null; }
-}
-
-function save(key, value) {
-  try { localStorage.setItem(storageKey + key, JSON.stringify(value)); }
-  catch { /* The game still works with storage disabled. */ }
-}
 
 function soundCue(kind) {
   if (!sound || !window.AudioContext) return;
@@ -77,41 +67,46 @@ function show(panel) {
   heading.focus({ preventScroll: true });
 }
 
-function start(kind, restart = false) {
+function start(kind, day = null) {
   mode = kind;
-  if (!restart || kind === 'practice') {
-    const now = new Date();
-    const seed = kind === 'daily' ? dailySeed(now.getFullYear(), now.getMonth() + 1, now.getDate())
-      : Math.floor(Math.random() * 4294967296);
-    session = { seed, date: now.toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) };
-  }
-  save('seen', true);
-  $('tutorial').hidden = true;
-  run = makeRun(session.seed);
+  session = { day };
+  progress.seen = true;
+  saveProgress(progress);
+  const seed = day ? Number(day) : Math.floor(Math.random() * 4294967296);
+  run = mode === 'training' ? makeTraining() : makeRun(seed, Boolean(day));
   clearInput();
   setPaused(false);
   trauma = 0;
   show('play');
   announceServe();
+  canvas.focus({ preventScroll: true });
 }
 
 function updateModifier(dish) {
   const changes = [];
   if (dish.drift && !motion) changes.push('Drifting plate');
   else if (dish.angle && !dish.bonus) changes.push('Tilted plate');
-  if (dish.topping) changes.push(`${dish.topping.name} ×${1 + dish.topping.shapes[0].extra} value`);
-  $('modifier').textContent = changes.join(' · ') || (dish.bonus ? 'Two swipes' : 'Even shares, please');
+  if (dish.limit === Infinity) changes.push('Untimed');
+  if (dish.topping) changes.push(`${dish.topping.name} counts ×${1 + dish.topping.shapes[0].extra}`);
+  if (dish.bonus) changes.push('Two swipes');
+  $('dish-rules').textContent = changes.join(' · ') || 'Even shares, please';
+  $('topping-swatch').hidden = !dish.topping;
+  $('topping-swatch').style.backgroundColor = dish.topping?.fill ?? '';
 }
 
 function announceServe() {
   const dish = run.menu[run.index];
-  $('round').textContent = dish.bonus ? 'Bonus · 3 portions' : `Dish ${run.index + 1} / ${DISH_COUNT}`;
+  $('round').textContent = mode === 'training' ? `Training ${run.index + 1} / ${run.menu.length}`
+    : dish.bonus ? 'Bonus · 3 portions' : `Dish ${run.index + 1} / ${DISH_COUNT}`;
   $('progress').textContent = run.results.slice(0, DISH_COUNT).map(result => resultSquare(result.error)).join('');
   $('dish').textContent = dish.name;
   $('guest').hidden = !dish.bonus;
   updateModifier(dish);
-  $('timer').max = dish.limit;
-  $('timer').value = dish.limit;
+  $('timer').hidden = dish.limit === Infinity;
+  if (dish.limit !== Infinity) {
+    $('timer').max = dish.limit;
+    $('timer').value = dish.limit;
+  }
   $('timer').classList.remove('urgent');
   $('face-mei').textContent = '😋';
   $('face-kor').textContent = '😏';
@@ -127,10 +122,11 @@ function announceReveal(result) {
   const meiWins = result.shares[0] > result.shares.at(-1);
   $('face-mei').textContent = result.perfect ? '🥳' : meiWins ? '😏' : '😤';
   $('face-kor').textContent = result.perfect ? '🥳' : meiWins ? '😤' : '😏';
-  $('hint').textContent = result.missed ? 'Mei: I take the whole thing, can?'
+  $('hint').textContent = result.missed ? (bonus ? 'No valid three-way split. The bonus earns 0.' : 'No valid split. This dish counts as 50 pp off.')
     : result.perfect ? 'Both: Steady lah! Next one also like this, okay?'
     : bonus ? 'Kor: Wah, now even the guest has opinions.'
     : meiWins ? 'Mei: Bigger piece? I help you finish lah.' : 'Kor: Aiyoh, this side got more shiok!';
+  if (!result.missed && !result.perfect && result.error < 1) $('hint').textContent += ' Less than 1 pp off!';
   const dish = run.menu[run.index];
   if (dish.topping && !result.missed) {
     const base = { ...dish, topping: null };
@@ -144,18 +140,36 @@ function announceReveal(result) {
 }
 
 function finish() {
-  const { squares, average, total, bonus } = summarize(run);
-  const best = Math.max(read('best') ?? 0, total);
-  save('best', best);
-  $('result-score').textContent = `${total} / 600`;
-  $('tiles').textContent = squares;
-  $('result-detail').textContent = `Avg off ${average.toFixed(1)}% · Bonus ${bonus}/100`;
-  $('result-best').textContent = `Personal best ${best}`;
-  const regular = run.results.slice(0, DISH_COUNT);
-  const lean = regular.reduce((sum, result) => sum + result.shares[1] - result.shares[0], 0);
-  const joke = average < 0.5 ? 'Today nobody can complain. They still did.'
-    : lean > 0 ? 'Apparently I favour my brother.' : 'Apparently I favour my sister.';
-  shareText = `Half Half Lah! ${mode === 'daily' ? session.date : 'Practice'} ${squares} ${total}/600 · avg off ${average.toFixed(1)}%. ${joke}`;
+  const training = mode === 'training';
+  $('dish-results').replaceChildren(...run.results.map((result, index) => {
+    const row = document.createElement('li');
+    const dish = run.menu[index];
+    const grade = result.missed ? 'missed' : result.perfect ? 'Perfect' : `${result.error.toFixed(1)} pp off`;
+    row.textContent = `${dish.name}${dish.bonus ? ' (three-way)' : ''} · ${grade}`;
+    return row;
+  }));
+  $('share').hidden = training;
+  $('tiles').hidden = training;
+  $('result-best').hidden = training;
+  $('restart').textContent = training ? 'Train again' : mode === 'daily' ? 'Retry Daily Plate' : 'New practice run';
+  if (training) {
+    $('result-score').textContent = 'Training complete';
+    $('result-detail').textContent = 'Try the Daily Plate or a timed practice run from the menu.';
+  } else {
+    const summary = summarize(run);
+    const { squares, average, perfect, total, bonus } = summary;
+    const previous = progress.bestAverage;
+    const difference = previous === null ? 0 : previous - average;
+    recordResult(progress, summary, session.day);
+    saveProgress(progress);
+    $('result-score').textContent = `${total - bonus} / 500`;
+    $('tiles').textContent = squares;
+    $('result-detail').textContent = `${average.toFixed(1)} pp off on average · ${perfect}/5 Perfect · Three-way bonus ${bonus}/100`;
+    $('result-best').textContent = previous === null ? 'First personal best!'
+      : difference > 0 ? `New personal best · ${difference.toFixed(2)} pp closer`
+      : `Personal best ${progress.bestAverage.toFixed(2)} pp off · ${(-difference).toFixed(2)} pp from your best`;
+    shareText = shareResult(summary, location.href, session.day);
+  }
   $('share-copy').hidden = true;
   $('share-status').textContent = '';
   show('results');
@@ -190,6 +204,20 @@ function drawFood(dish) {
     const x = (i * 73 % 179) - 89;
     const y = (i * 47 % 142) - 71;
     ctx.fillRect(x, y, 2 + i % 5, 2);
+  }
+  if (dish.name === 'Pandan waffle' || dish.name === 'Kuih lapis') {
+    ctx.strokeStyle = dish.rim;
+    ctx.lineWidth = 3;
+    for (let i = -100; i < 100; i += 17) {
+      ctx.beginPath();
+      ctx.moveTo(-100, i);
+      ctx.lineTo(100, i);
+      if (dish.name === 'Pandan waffle') {
+        ctx.moveTo(i, -100);
+        ctx.lineTo(i, 100);
+      }
+      ctx.stroke();
+    }
   }
   ctx.globalAlpha = 1;
   if (dish.topping) {
@@ -363,7 +391,9 @@ $('resume').onclick = resume;
 function updateAim() {
   if (run.menu[run.index].bonus) {
     $('hint').textContent = run.portions.length === 2
-      ? 'Finish at the seam, or start there. Split only the bigger piece.' : 'Swipe off about a third.';
+      ? 'Split the bigger piece. You can start or finish at the seam.' : 'Swipe off about a third.';
+  } else if (mode === 'training' && run.index === 1) {
+    $('hint').textContent = 'Aim closer to the egg so the larger plain piece balances the topping.';
   } else {
     $('hint').textContent = 'Swipe across the whole snack. A solid line means the cut will count.';
   }
@@ -395,7 +425,7 @@ function frame(now) {
     }
     if (run.stage !== 'done') {
       drawBoard(now);
-      if (run.stage === 'aim') {
+      if (run.stage === 'aim' && !$('timer').hidden) {
         const remaining = run.menu[run.index].limit - run.aimTicks / 60;
         $('timer').value = remaining;
         $('timer').classList.toggle('urgent', remaining <= 3);
@@ -404,9 +434,10 @@ function frame(now) {
         const result = run.results.at(-1);
         const t = motion ? 1 : ease(run.ticks / 52);
         const ids = result.shares.length === 2 ? ['share-mei', 'share-kor'] : ['share-mei', 'share-guest', 'share-kor'];
-        result.shares.forEach((share, i) => {
+        if (!result.missed) result.shares.forEach((share, i) => {
           const origin = 100 / ids.length;
-          $(ids[i]).textContent = `${(origin + (share - origin) * t).toFixed(1)}%`;
+          const label = `${(origin + (share - origin) * t).toFixed(1)}%`;
+          if ($(ids[i]).textContent !== label) $(ids[i]).textContent = label;
         });
         const pop = motion ? 1 : ease(run.ticks / 15) + 0.12 * Math.sin(Math.PI * Math.min(1, run.ticks / 24));
         $('pop').style.transform = `scale(${0.75 + 0.25 * pop})`;
@@ -483,16 +514,54 @@ for (const eventName of ['pointercancel', 'lostpointercapture']) {
   });
 }
 
+function refreshDaily() {
+  const today = dayKey();
+  $('daily').textContent = `Daily Plate · ${dateLabel(today)}`;
+  $('challenge').hidden = !historyDay || historyDay === today;
+  if (historyDay) $('challenge').textContent = `Play linked plate · ${dateLabel(historyDay)}`;
+  const best = progress.bestAverage === null ? '' :
+    `Best ${progress.bestAverage.toFixed(2)} pp off · ${progress.bestPerfect}/5 Perfect · `;
+  $('menu-best').textContent = `${best}Daily streak ${currentStreak(progress.daily, today)}`;
+}
+
+function showHelp(visible) {
+  $('tutorial').hidden = !visible;
+  $('help').setAttribute('aria-expanded', visible);
+}
+
 function menu() {
-  $('tutorial').hidden = Boolean(read('seen'));
-  $('menu-best').textContent = read('best') === null ? '' : `Personal best ${read('best')}`;
+  clearInput();
+  run = null;
+  setPaused(false);
+  showHelp(!progress.seen);
+  refreshDaily();
+  const history = Object.keys(progress.daily).sort().reverse();
+  $('history').hidden = !history.length;
+  $('history-list').replaceChildren(...history.map(day => {
+    const result = progress.daily[day];
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = `${dateLabel(day)} · ${result.average.toFixed(1)} pp off · ${result.perfect}/5 Perfect · Bonus ${result.bonus}/100`;
+    button.setAttribute('aria-label', `Replay daily. ${button.textContent}`);
+    button.onclick = () => start('daily', day);
+    item.append(button);
+    return item;
+  }));
   show('menu');
 }
 
-$('daily').onclick = () => start('daily');
+$('daily').onclick = () => start('daily', dayKey());
+$('challenge').onclick = () => start('daily', historyDay);
 $('practice').onclick = () => start('practice');
-$('restart').onclick = () => start(mode, true);
+$('training').onclick = () => start('training');
+$('restart').onclick = () => start(mode, session.day);
 $('back').onclick = menu;
+$('leave').onclick = menu;
+$('help').onclick = () => showHelp($('tutorial').hidden);
+window.addEventListener('focus', refreshDaily);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDaily(); });
+setInterval(() => { if (!run) refreshDaily(); }, 15000);
 function setMotion(value) {
   motion = value;
   $('motion').setAttribute('aria-pressed', motion);
@@ -502,13 +571,15 @@ function setMotion(value) {
 setMotion(motion);
 $('motion').onclick = () => {
   setMotion(!motion);
-  save('motion', motion);
+  progress.motion = motion;
+  saveProgress(progress);
 };
 $('sound').setAttribute('aria-pressed', sound);
 $('sound').onclick = () => {
   sound = !sound;
   $('sound').setAttribute('aria-pressed', sound);
-  save('sound', sound);
+  progress.sound = sound;
+  saveProgress(progress);
   if (!sound) audio?.suspend().catch(() => {});
 };
 $('share').onclick = async () => {
@@ -522,9 +593,16 @@ $('share').onclick = async () => {
   } catch {
     $('share-copy').value = shareText;
     $('share-copy').hidden = false;
+    $('share-copy').focus();
     $('share-copy').select();
     $('share-status').textContent = 'Copy the selected result.';
   }
 };
 menu();
 requestAnimationFrame(frame);
+
+const build = document.querySelector('meta[name="half-half-lah-build"]')?.content ?? '';
+if (/^(?:development|\d+)$/.test(build)) {
+  try { navigator.serviceWorker?.register('./sw.js').catch(() => {}); }
+  catch { /* Offline installation is optional. */ }
+}
