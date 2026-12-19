@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   autopilot, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR, FOOD_POINTS,
-  gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, hitRadius, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
-  EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK,
+  gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
+  EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, unlocked } from '../games/shoo/public/missions.mjs';
@@ -123,7 +123,11 @@ test('fries and heist pickup zones stay separate across 18,000 gates', () => {
   }
 });
 
-function fly(run, seconds, { delayed = false, gateAt = obstacleAt, inspect = () => {} } = {}) {
+const carefulFlight = (run, visible, leadTicks) => autopilot(run, visible, leadTicks, { avoidFood: true });
+
+function fly(run, seconds, {
+  delayed = false, gateAt = obstacleAt, inspect = () => {}, pilot = carefulFlight, allowCrash = false,
+} = {}) {
   let pending = -1;
   let rng = (run.seed ^ 0x85ebca6b) >>> 0;
   tap(run);
@@ -132,7 +136,7 @@ function fly(run, seconds, { delayed = false, gateAt = obstacleAt, inspect = () 
       const gate = gateAt(seed, index);
       return leftEdge(gate, run.time) <= run.distance + PIGEON_X + LOOKAHEAD ? gate : undefined;
     };
-    if (pending < 0 && i % 6 === 0 && autopilot(run, visible, delayed ? 3 : 0)) {
+    if (pending < 0 && i % PILOT_TICKS === 0 && pilot(run, visible, delayed ? 3 : 0)) {
       rng = nextSeed(rng);
       pending = delayed ? Math.floor(rng / 2 ** 32 * 8) : 0;
     }
@@ -140,12 +144,84 @@ function fly(run, seconds, { delayed = false, gateAt = obstacleAt, inspect = () 
     if (pending === 0) tap(run);
     if (pending >= 0) pending--;
     step(run, gateAt);
+    if (allowCrash && run.phase === 'dead') break;
     assert.equal(run.phase, 'playing', `seed ${run.seed} delayed ${delayed} hit ${run.cause} at ${run.time.toFixed(3)} s, gate ${run.gateIndex}`);
   }
 }
 
 test('autopilot survives 120 seconds on 60 seeds using the live simulation', () => {
   for (let seed = 0; seed < 60; seed++) fly(createRun(seed), 120);
+});
+
+function swoop(run, gate, wing) {
+  const radius = hitRadius(run);
+  const gravity = GRAVITY * (1 + .05 * run.weight);
+  const flapVy = FLAP_VY * (1 - .03 * run.weight);
+  const targetY = wing.y - radius - 2 * HEIST_GRAB_BONUS / 3;
+  const retreatY = wing.y - 2 * radius;
+  const ticks = [];
+  for (let tick = 1; ; tick++) {
+    const dx = run.distance + PIGEON_X + distanceAt(run.time + tick * TICK) - distanceAt(run.time) - wing.x;
+    if (dx > gate.bottom.width / 2 + radius) break;
+    ticks.push(Math.abs(dx) <= HEIST_GRAB_HALF_WIDTH);
+  }
+  let bestCost = Infinity;
+  let tapNow = false;
+  // Compare up to two taps, including waiting until the next decision. Replan from the
+  // actual position each time, testing immediate, typical and maximum tap delays.
+  for (let first = 0; first <= ticks.length; first += PILOT_TICKS) {
+    for (let second = first + PILOT_TICKS; second <= ticks.length + PILOT_TICKS; second += PILOT_TICKS) {
+      let cost = 0;
+      for (const delay of [0, 3, 7]) {
+        let y = run.y;
+        let vy = run.vy;
+        let aim = Infinity;
+        for (let tick = 0; tick < ticks.length; tick++) {
+          if (tick === first + delay || tick === second + delay) vy = flapVy;
+          vy = Math.min(MAX_FALL, vy + gravity * TICK);
+          y += vy * TICK;
+          if (ticks[tick]) aim = Math.min(aim, Math.abs(y - targetY));
+          cost += Math.max(0, y - retreatY) ** 2 * 10;
+          if (gate.top) cost += Math.max(0, gate.top.edge + radius + 10 - y) ** 2;
+        }
+        if (Number.isFinite(aim)) cost += aim ** 2 * 10;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        tapNow = first === 0;
+      }
+    }
+  }
+  return tapNow;
+}
+
+test('a delayed heist bot steals the opening wing and survives the first slipper on at least 70% of attempts', t => {
+  const attempts = 30;
+  let successes = 0;
+  for (let seed = 0; seed < attempts; seed++) {
+    const run = createRun(seed);
+    let firstSlipper;
+    fly(run, 7, {
+      delayed: true, allowCrash: true,
+      inspect(run) {
+        firstSlipper ??= run.slippers[0];
+      },
+      pilot(run, visible, leadTicks) {
+        const gate = visible(run.seed, 2);
+        const wing = gate?.items.find(item => item.type === 'wing');
+        const distance = wing ? wing.x - (run.distance + PIGEON_X) : Infinity;
+        if (run.heists || distance > 135 || distance < -HEIST_GRAB_HALF_WIDTH) {
+          return carefulFlight(run, visible, leadTicks);
+        }
+        return swoop(run, gate, wing);
+      },
+    });
+    const escaped = firstSlipper && (!run.slippers.includes(firstSlipper) ||
+      firstSlipper.x > run.distance + PIGEON_X + hitRadius(run) + SLIPPER_RADIUS);
+    if (run.phase === 'playing' && run.heists === 1 && escaped) successes++;
+  }
+  t.diagnostic(`${successes}/${attempts} successful heists (${(successes / attempts * 100).toFixed(1)}%)`);
+  assert.ok(successes / attempts >= .7);
 });
 
 test('a visible-range bot deciding every 50 ms survives 90 seconds on 30 seeds with independent tap delays', () => {
@@ -497,7 +573,7 @@ function recordedRun(seed) {
 }
 
 test('v3 replay applies same-tick taps before drops and validates both streams', () => {
-  assert.equal(ENGINE_VERSION, 3);
+  assert.equal(ENGINE_VERSION, 4);
   const { seed, taps, drops, score } = recordedRun(4242);
   assert.ok(taps.includes(drops[0]));
   assert.equal(replay(seed, taps, drops), score);
@@ -653,7 +729,7 @@ test('missions replace completed goals and only allow earned cosmetics from stor
 
 const emptyGate = (_, i) => ({ x: 5000 + 300 * i, items: [] });
 
-test('the opening wing sits on a low table and leaves at least ten units of grab slack', () => {
+test('the opening wing sits on a low table and leaves a fair swoop (36+ units of grab slack)', () => {
   for (let seed = 0; seed < 30; seed++) {
     const demo = obstacleAt(seed, 2);
     assert.equal(demo.bottom.kind, 'table');
@@ -667,7 +743,7 @@ test('the opening wing sits on a low table and leaves at least ten units of grab
   }
   const gate = obstacleAt(0, 2);
   const wing = gate.items.find(item => item.type === 'wing');
-  for (const [clearance, staysAlive, steals] of [[HEIST_GRAB_BONUS + 1, true, 0], [10, true, 1], [0, false, 0]]) {
+  for (const [clearance, staysAlive, steals] of [[HEIST_GRAB_BONUS + 1, true, 0], [36, true, 1], [10, true, 1], [0, false, 0]]) {
     const run = createRun(0);
     tap(run);
     run.gateIndex = 2;
@@ -678,8 +754,14 @@ test('the opening wing sits on a low table and leaves at least ten units of grab
     assert.equal(run.phase === 'playing', staysAlive);
     assert.equal(run.heists, steals);
     if (!staysAlive) continue;
-    for (let i = 0; i < 4; i++) step(run);
-    assert.equal(run.heists, steals, 'food can only be collected once');
+    // Put the pigeon in the column again while the wing is still in reach.
+    run.y = wing.y - hitRadius(run) - 20;
+    run.vy = 0;
+    step(run);
+    assert.equal(run.phase, 'playing');
+    assert.equal(run.heists, 1);
+    step(run);
+    assert.equal(run.heists, 1, 'food can only be collected once');
   }
 });
 
