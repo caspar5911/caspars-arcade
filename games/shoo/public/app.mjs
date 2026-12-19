@@ -1,4 +1,4 @@
-import { autopilot, createRun, FLOOR, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, step, tap, TICK } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, step, tap, TICK } from './engine.mjs';
 import { createRenderer, REACTION_TIME } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const board = $('board');
 const score = $('score');
 const streak = $('streak');
+const wanted = $('wanted');
+const belly = $('belly');
 const title = $('title');
 const quip = $('quip');
 const bestScore = $('best');
@@ -40,6 +42,7 @@ const QUIPS = {
   sign: 'Today’s special is pigeon.',
   table: 'Table for one?',
   tray: 'Please return your pigeon.',
+  slipper: 'KENA! Caught by a flying slipper.',
   floor: 'Found the crumbs the hard way.',
 };
 
@@ -67,6 +70,8 @@ let muted = read('shoo-muted') === 'true';
 let shownScore = -1;
 let shownBest = -1;
 let shownStreak = -1;
+let shownHeat = -1;
+let shownWeight = -1;
 let previousY = run.y;
 let previousDistance = run.distance;
 let previousFrame;
@@ -78,6 +83,9 @@ let ticketRetry;
 let currentTicket = null;
 let ticks = 0;
 let taps = [];
+let drops = [];
+let queuedDrops = 0;
+let swipe = null;
 let finishedRun = null;
 let toSave = null;
 let retryTimer;
@@ -104,6 +112,15 @@ function syncSound() {
 }
 
 function updateHUD() {
+  if (run.heat !== shownHeat) {
+    shownHeat = run.heat;
+    wanted.hidden = shownHeat === 0;
+    wanted.textContent = shownHeat === 3 ? 'WANTED ×3' : 'WANTED ×2';
+  }
+  if (run.weight !== shownWeight) {
+    shownWeight = run.weight;
+    belly.value = shownWeight;
+  }
   if (run.score !== shownScore) {
     shownScore = run.score;
     score.textContent = shownScore;
@@ -125,9 +142,10 @@ function showResults() {
   badge.hidden = run.score <= bestAtStart;
   resultScore.textContent = run.score;
   resultBest.textContent = best;
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak}`;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presents} presents`;
   title.hidden = true;
   status.hidden = true;
+  $('dropHint').hidden = true;
   quip.textContent = QUIPS[run.cause];
   play.setAttribute('aria-describedby', 'quip');
   play.textContent = 'Again';
@@ -146,6 +164,9 @@ function takeInput() {
     if (currentTicket) run.seed = currentTicket.seed;
     ticks = 0;
     taps = [];
+    drops = [];
+    queuedDrops = 0;
+    swipe = null;
     finishedRun = null;
     toSave = null;
     clearTimeout(retryTimer);
@@ -172,7 +193,7 @@ function takeInput() {
 
 function impact() {
   const effect = run.cause === 'lamp' || run.cause === 'sign' ? 'bonk' : run.cause;
-  if (effect === 'broom' || effect === 'fan' || effect === 'bonk' || effect === 'floor') {
+  if (effect === 'broom' || effect === 'fan' || effect === 'bonk' || effect === 'floor' || effect === 'slipper') {
     renderer.emit(effect, run.distance + PIGEON_X, run.y, run.time);
   }
 }
@@ -183,7 +204,16 @@ function tick() {
   const wasPlaying = run.phase === 'playing';
   const wasRush = run.rush;
   const previousScore = run.score;
+  const previousThrows = run.throws;
+  // Flaps stay immediate. Defer presents to the tick so any flaps at that tick apply first.
+  for (; queuedDrops > 0; queuedDrops--) {
+    if (!drop(run)) break;
+    if (currentTicket) drops.push(ticks);
+    sound.play('drop');
+  }
+  queuedDrops = 0;
   step(run);
+  if (run.throws !== previousThrows) sound.play('throw');
   if (wasPlaying && currentTicket) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
   const milestone = Math.floor(run.score / MILESTONE_STEP);
@@ -191,25 +221,25 @@ function tick() {
     renderer.celebrate(MILESTONES[(milestone - 1) % MILESTONES.length], run.time);
     sound.play('milestone');
   }
-  if (run.pickups.length) {
+  if (run.pickups.some(item => item.points > 0)) {
     const alternate = score.classList.contains('bump-a');
     score.classList.toggle('bump-a', !alternate);
     score.classList.toggle('bump-b', alternate);
   }
   if (run.score > best) best = run.score;
   for (const item of run.pickups) {
-    renderer.emit(item.type, item.x, item.y, run.time, item.multiplier, run.rush);
+    renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type);
   }
   if (wasPlaying && run.phase === 'dead') {
     if (currentTicket && run.score > 0) {
-      finishedRun = { ticket: currentTicket.ticket, seed: run.seed, taps, score: run.score };
+      finishedRun = { ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score };
       lb.keepPending(finishedRun);
     }
     currentTicket = null;
     rememberBest();
     impact();
-    sound.play(run.cause === 'broom' ? 'broom' : 'crash');
+    sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
     navigator.vibrate?.(35);
   }
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
@@ -410,12 +440,42 @@ async function connectLeaderboard() {
 }
 
 const controls = 'a, button, #save, #leaderboard';
+function queueDrop() {
+  if (frozen || document.hidden || run.phase !== 'playing' || run.weight < queuedDrops + 1) return;
+  sound.unlock();
+  queuedDrops++;
+  scheduleFrame();
+}
+
 document.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || event.target.closest(controls)) return;
+  if (!event.isPrimary || event.target.closest(controls)) return;
+  if (event.pointerType === 'mouse' && event.button === 2) {
+    event.preventDefault();
+    queueDrop();
+    return;
+  }
+  if (event.button !== 0) return;
   event.preventDefault();
   takeInput();
+  if (event.pointerType === 'touch' && run.phase === 'playing') {
+    swipe = { id: event.pointerId, y: event.clientY, time: event.timeStamp };
+  }
   scheduleFrame();
 });
+document.addEventListener('contextmenu', event => {
+  if (!event.target.closest(controls)) event.preventDefault();
+});
+document.addEventListener('pointermove', event => {
+  if (swipe?.id !== event.pointerId) return;
+  if (event.timeStamp - swipe.time > 250) swipe = null;
+  else if (event.clientY - swipe.y >= 30) {
+    swipe = null;
+    queueDrop();
+  }
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  document.addEventListener(type, event => { if (swipe?.id === event.pointerId) swipe = null; });
+}
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (!frozen) sound.unlock(); }, { capture: true, passive: true });
 }
@@ -424,11 +484,13 @@ play.addEventListener('click', () => {
   scheduleFrame();
 });
 window.addEventListener('keydown', event => {
-  if ((event.code !== 'Space' && event.code !== 'ArrowUp') || event.target.closest(controls) ||
+  const present = event.code === 'ArrowDown' || event.code === 'KeyS';
+  if ((!present && event.code !== 'Space' && event.code !== 'ArrowUp') || event.target.closest(controls) ||
       event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat) return;
-  takeInput();
+  if (present) queueDrop();
+  else takeInput();
   scheduleFrame();
 });
 soundButton.addEventListener('click', () => {
@@ -438,7 +500,10 @@ soundButton.addEventListener('click', () => {
   sound.unlock();
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) rememberBest();
+  if (document.hidden) {
+    swipe = null;
+    rememberBest();
+  }
   cancelAnimationFrame(raf);
   raf = 0;
   previousFrame = undefined;

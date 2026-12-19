@@ -247,3 +247,26 @@ h1 {
   text-decoration: underline;
   text-underline-offset: .2em;
 }
+
+.flight-status {
+  position: absolute;
+  top: 100%;
+  left: max(10px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .25rem .4rem;
+  border-radius: .5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .72rem;
+  font-weight: 800;
+}
+#wanted {
+  border-radius: .3rem;
+  padding: .18rem .3rem;
+  background: #a7192d;
+  color: #fff5e4;
+}
+#belly { width: clamp(2rem, 9vw, 3.5rem); }
+.drop-hint { font-size: .8rem; margin-top: -.35rem; }
