@@ -26,6 +26,10 @@ const versioned = new Map([
   ['kopi-sort', { modules: '', meta: 'kopi-sort-build' }],
   ['hawker-rush', { modules: '', meta: 'hawker-rush-build', worker: 'sw.js' }],
   ['shoo', { modules: '', meta: 'shoo-build', worker: 'sw.js' }],
+  ['sorry-ah-renovating', { modules: '', meta: 'sorry-ah-renovating-build', worker: 'sw.js' }],
+  ['half-half-lah', { modules: '', meta: 'half-half-lah-build', worker: 'sw.js' }],
+  ['one-trip-only', { modules: '', meta: 'one-trip-only-build', worker: 'sw.js' }],
+  ['wah-so-looooong', { modules: '', meta: 'wah-so-looooong-build', worker: 'sw.js' }],
 ]);
 
 async function hasFile(path) {

@@ -517,7 +517,7 @@ updatePreferences();
 
 try {
   const build = document.querySelector('meta[name="sorry-ah-renovating-build"]')?.content ?? '';
-  if ('serviceWorker' in navigator && (/^\d+$/.test(build) || build === 'development')) {
+  if ('serviceWorker' in navigator && /^\d+$/.test(build)) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 } catch { /* Offline installation is optional. */ }

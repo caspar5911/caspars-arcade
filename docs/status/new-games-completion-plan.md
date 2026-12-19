@@ -297,6 +297,12 @@ Verify the built artifact in Chromium at 360×640, 390×844 and desktop. Check k
 
 The existing workflow already runs tests, restricts Pages deployment to current main, waits for artifact availability and retries deployment (`.github/workflows/test.yml:9-24,38-82`). **I see no need to change the workflow.** Serialize any necessary workflow, hub, build-script, deployment-test and README edits.
 
+### Build 42 integration evidence
+
+All four manifests are playable and have hub cards and README entries. Half Half Lah! and One Trip Only! use original 960 × 540 illustrated covers. The Pages build verified that each game has a root cover, stamped worker and version manifest, with its runtime files under `assets/42/`. All 34 test files passed via `bash .team/check`, including deployment coverage of the exact worker file lists and scaffold coverage of draft exclusion.
+
+Chromium verification remains open. The sandbox denied the local HTTP listener, and the approval request for the browser check failed. The build check covers artifact layout. Offline reopening, upgrades and phone compatibility still need browser coverage.
+
 ## Recommended release order
 
 1. **Half Half Lah!** — strongest immediate daily-sharing proposition once geometry is trustworthy.
