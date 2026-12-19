@@ -20,7 +20,7 @@ function playClean(run) {
   return run;
 }
 
-test('28 consecutive UTC dates have distinct, valid and reproducible schedules through shared links', () => {
+test('28 consecutive date keys have distinct, valid and reproducible schedules through shared links', () => {
   const seeds = new Set();
   const schedules = new Set();
   for (let offset = 0; offset < 28; offset++) {
@@ -82,14 +82,22 @@ test('versioned saves retain settings, daily records, medals and higher records,
   recordRun(data, daily, createRun(2));
   const contract = CONTRACTS[0];
   recordRun(data, contract.id, playClean(createRun(contract.seed, contract)));
-  saveProgress(storage, data);
+  saveProgress(storage, data, { sound: true });
   assert.equal(JSON.parse(map.get(SAVE_KEY)).version, 1);
   assert.deepEqual(loadProgress(storage), data);
   assert.equal(data.records[daily].score, full.points);
   assert.equal(data.records[daily].clean, 0);
   assert.equal(data.records[contract.id].medals, 3);
-  saveProgress(storage, stale);
-  assert.deepEqual(loadProgress(storage).records, data.records);
+  const nextDaily = 'daily:2026-12-21';
+  recordRun(stale, nextDaily, full);
+  recordRun(stale, daily, createRun(2));
+  saveProgress(storage, stale, { effects: true });
+  assert.deepEqual(loadProgress(storage), {
+    ...data, effects: true, records: { ...data.records, [nextDaily]: stale.records[nextDaily] },
+  });
+  saveProgress(storage, data);
+  assert.equal(loadProgress(storage).effects, true);
+  assert.deepEqual(loadProgress(storage).records, stale.records);
 });
 
 test('missing, blocked, corrupt and unsupported saves can all play and record a run', () => {
@@ -121,8 +129,8 @@ test('share text counts actual distinct cover windows and reports incomplete and
   }
   const mode = 'daily:2026-12-20';
   const link = gameLink(PAGE, mode);
-  const text = shareText(run, link, 'Daily Flat 2026-12-20 UTC');
-  assert.match(text, /3%.*Daily Flat 2026-12-20 UTC.*Score 4\. Complaints: 0\. Covers used: 2 MRT trains and 1 dog bark\./);
+  const text = shareText(run, link, 'Daily Flat 2026-12-20 (local date)');
+  assert.match(text, /3%.*Daily Flat 2026-12-20 \(local date\).*Score 4\. Complaints: 0\. Covers used: 2 MRT trains and 1 dog bark\./);
   assert.doesNotMatch(text, /thunder/);
   assert.ok(text.endsWith('\n' + link));
   assert.equal(gameLink(PAGE + '?v=1&daily=2026-12-20', 'practice'), PAGE);
@@ -140,11 +148,13 @@ test('offline worker keeps its page and game files for draft and versioned build
     const cacheName = 'sorry-ah-renovating-offline-' + (build ?? 'development-v1');
     const requestUrl = (request) => request.url ?? String(request);
     const page = '<meta name="sorry-ah-renovating-build" content="' + (build ?? 'development') + '">';
+    let missingAsset = false;
     const cache = {
       addAll: async (requests) => {
+        if (missingAsset) throw new Error('missing asset');
         for (const request of requests) {
           const url = requestUrl(request);
-          kept.set(url, new Response(url === PAGE ? page : url));
+          kept.set(url, new Response(url));
         }
       },
       put: async (request, response) => kept.set(requestUrl(request), response),
@@ -162,16 +172,23 @@ test('offline worker keeps its page and game files for draft and versioned build
     };
     let online = true;
     const updated = page + '<title>Renovating</title>';
+    const stale = '<meta name="sorry-ah-renovating-build" content="122">';
+    let onlinePage = build ? stale : updated;
+    let waiting = 0;
     runInNewContext(script, {
       URL, Request, caches,
-      fetch: async () => {
-        if (online) return new Response(updated);
+      fetch: async (request) => {
+        if (request.mode !== 'navigate') {
+          assert.equal(request.url, PAGE + 'index.html');
+          assert.equal(request.cache, 'reload');
+        }
+        if (online) return new Response(onlinePage);
         throw new Error('offline');
       },
       self: {
         location: new URL('sw.js', PAGE),
         addEventListener: (type, listener) => listeners.set(type, listener),
-        skipWaiting() {},
+        skipWaiting() { waiting++; },
         clients: { claim() {} },
       },
     });
@@ -180,12 +197,26 @@ test('offline worker keeps its page and game files for draft and versioned build
       listeners.get(type)({ request, waitUntil: (p) => { response = p; }, respondWith: (p) => { response = p; } });
       return response;
     };
+    if (build) {
+      await assert.rejects(dispatch('install'), /does not match/);
+      onlinePage = updated;
+      missingAsset = true;
+      await assert.rejects(dispatch('install'), /missing asset/);
+      assert.equal(waiting, 0);
+      assert.equal(kept.size, 0);
+      assert.deepEqual(deleted, []);
+      missingAsset = false;
+    }
     await dispatch('install');
+    assert.equal(waiting, 1);
+    assert.deepEqual(deleted, []);
     await dispatch('activate');
     assert.deepEqual(deleted, [oldCache]);
     assert.deepEqual([...kept.keys()].sort(), [PAGE, ...files.map((file) => PAGE + assetPath + file)].sort());
     const navigate = { method: 'GET', mode: 'navigate', url: PAGE + '?v=1&daily=2026-12-20' };
     assert.equal(await (await dispatch('fetch', navigate)).text(), updated);
+    onlinePage = stale;
+    assert.equal(await (await dispatch('fetch', navigate)).text(), stale);
     online = false;
     assert.equal(await (await dispatch('fetch', navigate)).text(), updated);
     for (const file of files) {

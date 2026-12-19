@@ -229,8 +229,11 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
   document.querySelectorAll = (selector) => selector === '.job' ? jobs : [];
   document.hidden = false;
   const frames = new Map();
+  const timers = new Map();
   let nextFrame = 0;
+  let nextTimer = 0;
   let clock = 0;
+  let localTime = new Date(2026, 11, 31, 23, 59, 59, 900).getTime();
   const motion = new EventTarget();
   window.localStorage = {
     getItem: (key) => keys.get(key) ?? null,
@@ -238,10 +241,16 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
   };
   const browser = {
     window, document,
+    navigator: {},
     location: new URL('https://example.test/games/sorry-ah-renovating/'),
     matchMedia: () => motion,
     requestAnimationFrame: (fn) => { frames.set(++nextFrame, fn); return nextFrame; },
     cancelAnimationFrame: (id) => frames.delete(id),
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : [localTime])); }
+    },
+    setTimeout: (fn, delay) => { timers.set(++nextTimer, { fn, delay }); return nextTimer; },
+    clearTimeout: (id) => timers.delete(id),
   };
   for (const [key, value] of Object.entries(browser)) {
     const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -265,11 +274,40 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
       fn(clock);
     }
   }
+  function finishRun() {
+    while (frames.size) {
+      const [[id, fn]] = frames;
+      frames.delete(id);
+      clock += 100;
+      fn(clock);
+    }
+  }
   const $ = document.getElementById;
   const pointer = { button: 0, pointerId: 1 };
   const space = { code: 'Space' };
 
   await import('../games/sorry-ah-renovating/public/app.mjs');
+  await t.test('daily menu refreshes at local midnight and when the tab becomes visible', () => {
+    $('mode').value = 'daily';
+    fire($('mode'), 'change');
+    assert.equal($('today').textContent, 'Daily Flat 2026-12-31 (local date)');
+    assert.match($('mode-brief').textContent, /local date/);
+    const [[id, { fn, delay }]] = timers;
+    assert.equal(delay, 100);
+    timers.delete(id);
+    localTime += delay;
+    fn();
+    assert.equal($('today').textContent, 'Daily Flat 2027-01-01 (local date)');
+    assert.equal(timers.size, 1);
+    document.hidden = true;
+    fire(document, 'visibilitychange');
+    localTime = new Date(2027, 0, 2, 12).getTime();
+    document.hidden = false;
+    fire(document, 'visibilitychange');
+    assert.equal($('today').textContent, 'Daily Flat 2027-01-02 (local date)');
+    assert.equal(timers.size, 1);
+    $('mode').value = 'practice';
+  });
   fire($('start'), 'click');
   assert.equal($('sound').textContent, 'Sound off');
   assert.equal($('motion').textContent, 'Motion reduced');
@@ -329,12 +367,7 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
   assert.equal(JSON.parse(keys.get('sorry-ah-renovating')).effects, true);
   fire($('sound'), 'click');
   assert.equal(JSON.parse(keys.get('sorry-ah-renovating')).sound, true);
-  while (frames.size) {
-    const [[id, fn]] = frames;
-    frames.delete(id);
-    clock += 100;
-    fn(clock);
-  }
+  finishRun();
   assert.equal($('result-title').textContent, 'Time’s up!');
   assert.match($('best').textContent, /New personal best/);
   fire($('share'), 'click');
@@ -344,4 +377,43 @@ test('browser wiring drops canceled, expired and backgrounded releases and shows
   fire($('restart'), 'click');
   assert.equal($('time').textContent, '90s');
   assert.equal($('points').textContent, 0);
+
+  await t.test('a stale share cannot update a later result with identical text', async () => {
+    finishRun();
+    let resolveCopy;
+    let copied;
+    browser.navigator.clipboard = {
+      writeText(text) {
+        copied = text;
+        return new Promise((resolve) => { resolveCopy = resolve; });
+      },
+    };
+    fire($('share'), 'click');
+    assert.match(copied, /Score 0/);
+    fire($('restart'), 'click');
+    finishRun();
+    resolveCopy();
+    await Promise.resolve();
+    assert.equal($('share-status').textContent, '');
+    fire($('share'), 'click');
+    const sameResultText = copied;
+    resolveCopy();
+    await Promise.resolve();
+    assert.equal($('share-status').textContent, 'Copied!');
+
+    let rejectShare;
+    browser.navigator.share = ({ text }) => {
+      assert.equal(text, sameResultText);
+      return new Promise((resolve, reject) => { rejectShare = reject; });
+    };
+    let clipboardCalls = 0;
+    browser.navigator.clipboard.writeText = () => { clipboardCalls++; };
+    fire($('share'), 'click');
+    fire($('restart'), 'click');
+    finishRun();
+    rejectShare(new Error('native sharing failed'));
+    await Promise.resolve();
+    assert.equal(clipboardCalls, 0);
+    assert.equal($('share-status').textContent, '');
+  });
 });

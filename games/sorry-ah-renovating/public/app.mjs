@@ -48,11 +48,11 @@ const todayMode = () => {
   const now = new Date();
   return 'daily:' + [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 };
-const modeName = (mode) => mode.startsWith('daily:') ? `Daily Flat ${mode.slice(6)} UTC`
+const modeName = (mode) => mode.startsWith('daily:') ? `Daily Flat ${mode.slice(6)} (local date)`
   : CONTRACTS.find(({ id }) => id === mode)?.name ?? 'Practice';
 
-function menuMode() {
-  return $('mode').value === 'daily' ? todayMode() : $('mode').value || 'practice';
+function menuMode(today = todayMode()) {
+  return $('mode').value === 'daily' ? today : $('mode').value || 'practice';
 }
 
 function describeRecord(record) {
@@ -62,15 +62,25 @@ function describeRecord(record) {
 }
 
 function updateMenu() {
-  $('today').textContent = modeName(todayMode());
-  const mode = menuMode();
+  const today = todayMode();
+  $('today').textContent = modeName(today);
+  const mode = menuMode(today);
   const contract = CONTRACTS.find(({ id }) => id === mode);
   $('mode-brief').textContent = contract
     ? `${contract.brief} Survive for bronze at 75%, silver for the full objective, or gold with zero complaints and a 10-job hidden streak.`
     : mode === 'practice' ? 'Time your work to the neighbourhood sounds. Get the flat done before time or patience runs out.'
-      : 'Same cover schedule for everyone on this UTC date.';
+      : 'Everyone playing on the same local date gets the same cover schedule.';
   const record = progress.records[mode];
   $('menu-record').textContent = describeRecord(record) + (contract && record ? ` · ${MEDAL_NAMES[record.medals]}` : '');
+}
+
+let midnightTimer;
+function refreshDailyMenu() {
+  clearTimeout(midnightTimer);
+  const now = new Date();
+  updateMenu();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  midnightTimer = setTimeout(refreshDailyMenu, midnight - now);
 }
 
 function updatePreferences() {
@@ -409,15 +419,14 @@ $('menu').addEventListener('click', () => {
 });
 $('sound').addEventListener('click', () => {
   muted = !muted;
-  progress.sound = !muted;
-  saveProgress(getStorage(), progress);
+  saveProgress(getStorage(), progress, { sound: !muted });
   unlockAudio();
   updatePreferences();
 });
 $('motion').addEventListener('click', () => {
   effects = !effects;
   progress.effects = effects;
-  saveProgress(getStorage(), progress);
+  saveProgress(getStorage(), progress, { effects });
   applyMotion();
 });
 function applyMotion() {
@@ -438,6 +447,8 @@ motionPreference.addEventListener('change', ({ matches }) => {
 });
 $('share').addEventListener('click', async () => {
   const text = resultShare;
+  const sharedRun = run;
+  const isCurrent = () => run === sharedRun && !$('results').hidden;
   try {
     if (navigator.share) {
       await navigator.share({ text });
@@ -446,11 +457,12 @@ $('share').addEventListener('click', async () => {
   } catch (error) {
     if (error.name === 'AbortError') return;
   }
+  if (!isCurrent()) return;
   try {
     await navigator.clipboard.writeText(text);
-    if (resultShare === text && !$('results').hidden) $('share-status').textContent = 'Copied!';
+    if (isCurrent()) $('share-status').textContent = 'Copied!';
   } catch {
-    if (resultShare !== text || $('results').hidden) return;
+    if (!isCurrent()) return;
     $('share-fallback').hidden = false;
     $('share-text').value = text;
     $('share-text').focus();
@@ -496,7 +508,10 @@ window.addEventListener('blur', pause);
 window.addEventListener('focus', focusResume);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
-  else focusResume();
+  else {
+    refreshDailyMenu();
+    focusResume();
+  }
 });
 for (const contract of CONTRACTS) {
   const option = document.createElement('option');
@@ -512,7 +527,7 @@ if (linkedMode.startsWith('daily:')) {
 }
 $('mode').value = linkedMode;
 $('instructions').open = !progress.played;
-updateMenu();
+refreshDailyMenu();
 updatePreferences();
 
 try {

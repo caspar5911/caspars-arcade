@@ -9,10 +9,18 @@ const PAGE = new URL('./', self.location);
 const INDEX = new URL('index.html', PAGE);
 const ASSETS = new Set(FILES.map((file) => new URL(file, PAGE).href));
 
+async function matchesBuild(response) {
+  const marker = 'name="sorry-ah-renovating-build" content="' + (releases ? BUILD : 'development') + '"';
+  return response.ok && (await response.clone().text()).includes(marker);
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
+    const page = await fetch(new Request(INDEX, { cache: 'reload' }));
+    if (!await matchesBuild(page)) throw new Error('Offline page does not match the worker build.');
     const cache = await caches.open(CACHE);
-    await cache.addAll([...ASSETS, new Request(PAGE, { cache: 'reload' })]);
+    await cache.addAll([...ASSETS]);
+    await cache.put(PAGE, page);
     await self.skipWaiting();
   })());
 });
@@ -48,8 +56,7 @@ async function onlinePage(request) {
     throw error;
   }
   try {
-    const marker = 'name="sorry-ah-renovating-build" content="' + (releases ? BUILD : 'development') + '"';
-    if (response.ok && (await response.clone().text()).includes(marker)) {
+    if (await matchesBuild(response)) {
       const cache = await caches.open(CACHE);
       await cache.put(PAGE, response.clone());
     }
