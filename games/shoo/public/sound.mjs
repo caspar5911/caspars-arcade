@@ -305,7 +305,9 @@ function syncMusic() {
   if (!canPlayMusic()) {
     if (musicTimer !== undefined) clearInterval(musicTimer);
     musicTimer = undefined;
-    for (const source of musicSources) source.stop();
+    for (const source of musicSources) {
+      try { source.stop(); } catch { /* Older Safari refuses a second stop(); the source is already ending. */ }
+    }
     musicSources.clear();
     return;
   }
