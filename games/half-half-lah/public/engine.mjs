@@ -36,15 +36,19 @@ const dishes = [
 ];
 
 const toppings = [
-  { name: 'Egg yolk', fill: '#ff902e', shapes: [{ center: [39, -17], radius: 18, extra: 3 }] },
+  { name: 'Egg yolk', fill: '#ff902e', shapes: [{ center: [39, -17], radius: 18, extra: 2 }] },
   { name: 'Prawns', fill: '#da6049', shapes: [
-    { outer: [[-59,-14],[-47,-27],[-30,-26],[-19,-15],[-24,-4],[-35,-12],[-46,-10],[-49,2],[-59,4]], extra: 4 },
-    { outer: [[25,18],[38,7],[56,11],[62,24],[55,34],[47,23],[37,22],[33,34],[22,32]], extra: 4 },
+    { outer: [[-59,-14],[-47,-27],[-30,-26],[-19,-15],[-24,-4],[-35,-12],[-46,-10],[-49,2],[-59,4]], extra: 3 },
+    { outer: [[25,18],[38,7],[56,11],[62,24],[55,34],[47,23],[37,22],[33,34],[22,32]], extra: 3 },
   ] },
   { name: 'Crispy edge', fill: '#a64e2b', shapes: [
-    { outer: [[-59,26],[-32,33],[-6,37],[21,34],[53,24],[60,33],[24,45],[-6,47],[-35,44],[-64,36]], extra: 3 },
+    { outer: [[-51,18],[-29,23],[-6,28],[21,25],[48,18],[54,26],[24,36],[-6,39],[-31,34],[-55,26]], extra: 2 },
   ] },
 ];
+
+const ringTopping = { name: 'Crispy edge', fill: '#a64e2b', shapes: [
+  { outer: [[-71,-24],[-59,-27],[-61,-9],[-62,8],[-53,26],[-62,31],[-73,13],[-75,-4]], extra: 2 },
+] };
 
 function rng(seed) {
   let state = seed >>> 0;
@@ -152,8 +156,13 @@ export function splitDish(dish, portions, from, to) {
       const next = (i + 1) % boundary.length;
       const a = sides[i];
       const b = sides[next];
-      if (Math.abs(a) < EPS) hits.push(dot(subtract(boundary[i], from), direction));
-      if (a * b < 0) {
+      if (Math.abs(a) <= EPS) {
+        const before = sides[(i + boundary.length - 1) % boundary.length];
+        if (before * b <= 0 || Math.abs(before) <= EPS || Math.abs(b) <= EPS) {
+          hits.push(dot(subtract(boundary[i], from), direction));
+        }
+      }
+      if ((a < -EPS && b > EPS) || (a > EPS && b < -EPS)) {
         const intersection = mix(boundary[i], boundary[next], a / (a - b));
         hits.push(dot(subtract(intersection, from), direction));
       }
@@ -189,19 +198,19 @@ export function makeRun(seed) {
     const choice = i === 0 ? Math.floor(roll() * 2) : Math.floor(roll() * pool.length);
     const [dish] = pool.splice(choice, 1);
     let topping = i >= 3 && i < DISH_COUNT ? toppings[(Math.floor(roll() * 3) + i) % 3] : null;
-    if (topping && dish.hole) topping = toppings[2];
+    if (topping && dish.hole) topping = ringTopping;
     if (topping && dish.name === 'Chicken drumstick') topping = toppings[0];
     // Bonus has three equal portions and a fixed plate so the seam is easy to aim at.
     return { ...dish, topping, bonus: i === DISH_COUNT,
       angle: i >= 1 ? (roll() - 0.5) * 1.7 : 0, drift: i >= 2 && i < DISH_COUNT ? 12 + 4 * i : 0,
       phase: roll() * TAU, limit: i === DISH_COUNT ? 12 : 11 };
   });
-  return { menu, index: 0, stage: 'serve', ticks: 0, aimTicks: 0, misses: 0, portions: [[]], results: [] };
+  return { menu, index: 0, stage: 'serve', ticks: 0, aimTicks: 0, plateTicks: 0, misses: 0, portions: [[]], results: [] };
 }
 
 export function platePose(run) {
   const { angle, drift, phase } = run.menu[run.index];
-  const t = run.aimTicks / 60;
+  const t = run.plateTicks / 60;
   return { x: CENTER[0] + drift * Math.sin(t * 0.85 + phase),
     y: CENTER[1] + drift * 0.47 * Math.sin(t * 1.1 + phase), angle };
 }
@@ -223,28 +232,34 @@ function settle(run, portions, missed) {
     results: [...run.results, { ...grade(shares), missed }] };
 }
 
-export function swipe(run, from, to) {
-  if (run.stage !== 'aim') return run;
+export function previewSwipe(run, from, to) {
+  if (run.stage !== 'aim') return null;
   const dish = run.menu[run.index];
   const pose = platePose(run);
-  const portions = splitDish(dish, run.portions, toDish(from, pose), toDish(to, pose));
+  return splitDish(dish, run.portions, toDish(from, pose), toDish(to, pose));
+}
+
+export function swipe(run, from, to) {
+  if (run.stage !== 'aim') return run;
+  const portions = previewSwipe(run, from, to);
   if (!portions) return run.misses ? settle(run, run.portions, true) : { ...run, misses: 1 };
-  if (dish.bonus && portions.length === 2) return { ...run, portions };
+  if (run.menu[run.index].bonus && portions.length === 2) return { ...run, portions };
   return settle(run, portions, false);
 }
 
-export function step(run) {
+export function step(run, holdPlate = false) {
   if (run.stage === 'done') return run;
   const ticks = run.ticks + 1;
   const aimTicks = run.stage === 'aim' ? run.aimTicks + 1 : run.aimTicks;
-  const next = { ...run, ticks, aimTicks };
+  const plateTicks = run.stage === 'aim' && !holdPlate ? run.plateTicks + 1 : run.plateTicks;
+  const next = { ...run, ticks, aimTicks, plateTicks };
   if (run.stage === 'serve' && ticks >= 66) return { ...next, stage: 'aim', ticks: 0 };
   if (run.stage === 'aim' && ticks >= run.menu[run.index].limit * 60) {
     return settle(next, run.portions, true);
   }
   if (run.stage === 'reveal' && ticks >= 162) {
     if (run.index === DISH_COUNT) return { ...next, stage: 'done' };
-    return { ...next, index: run.index + 1, stage: 'serve', ticks: 0, aimTicks: 0, misses: 0, portions: [[]] };
+    return { ...next, index: run.index + 1, stage: 'serve', ticks: 0, aimTicks: 0, plateTicks: 0, misses: 0, portions: [[]] };
   }
   return next;
 }

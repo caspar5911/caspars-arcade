@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DISH_COUNT, dailySeed, grade, makeRun, platePose, polygonArea, portionValue, resultSquare,
+import { DISH_COUNT, dailySeed, grade, makeRun, platePose, polygonArea, portionValue, previewSwipe, resultSquare,
   splitDish, step, summarize, swipe } from '../games/half-half-lah/public/engine.mjs';
+import { boardPoint, boardScale, keyboardLine } from '../games/half-half-lah/public/controls.mjs';
 
 const square = { outer: [[-10,-10],[10,-10],[10,10],[-10,10]] };
 const cut = (dish, from, to, portions = [[]]) => splitDish(dish, portions, from, to);
@@ -30,6 +31,8 @@ test('concave cuts conserve area and a hole subtracts from the correct portion',
   assert.equal(cut(fork, [-12,0], [0,0]), null);
   const ring = { ...square, hole: [[2,-2],[6,-2],[6,2],[2,2]] };
   assert.deepEqual(values(ring, cut(ring, [0,-12], [0,12])), [200, 184]);
+  const tangentLobe = { outer: [[-10,-10],[10,-10],[10,10],[-10,10],[-10,8],[-18,4],[-24,0],[-18,2],[-10,4]] };
+  assert.ok(cut(tangentLobe, [-12,0], [12,0]));
 });
 
 test('polygon toppings add weighted area and circular toppings use analytic sectors', () => {
@@ -94,6 +97,34 @@ test('seeded five-dish menu adds tilt, drift, weighted toppings and a two-cut bo
   assert.ok(menu[4].drift > menu[2].drift && menu[4].topping);
   assert.equal(menu[3].topping.shapes[0].extra > 0, true);
   assert.equal(menu[DISH_COUNT].bonus, true);
+});
+
+test('pointer coordinates invert the drawing scale on phone, tablet and letterboxed canvases', () => {
+  for (const [width, height] of [[334,262.4],[500,335],[280,360]]) {
+    const rect = { left: 13, top: 97, width, height };
+    const scale = boardScale(rect);
+    const [x, y] = boardPoint(rect, 13 + width / 2 - 121 * scale, 97 + height / 2 + 32 * scale);
+    close(x, 59);
+    close(y, 175);
+  }
+});
+
+test('a held plate keeps the preview aligned with the release while the timer counts down', () => {
+  const serve = makeRun(11);
+  const aim = advance({ ...serve, index: 3 }, 166);
+  const pose = platePose(aim);
+  const endpoints = keyboardLine({ angle: 0, offset: 12 }, pose);
+  const preview = previewSwipe(aim, ...endpoints);
+  assert.ok(preview);
+  let held = aim;
+  for (let i = 0; i < 150; i++) held = step(held, true);
+  assert.deepEqual(platePose(held), pose);
+  assert.equal(held.aimTicks - aim.aimTicks, 150);
+  assert.deepEqual(previewSwipe(held, ...endpoints), preview);
+  assert.deepEqual(swipe(held, ...endpoints).portions, preview);
+  assert.notDeepEqual(platePose(step(held)), pose);
+  while (held.stage === 'aim') held = step(held, true);
+  assert.equal(held.results.at(-1).missed, true);
 });
 
 function play(seed) {

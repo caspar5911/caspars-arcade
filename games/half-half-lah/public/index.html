@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f8efd9">
   <title>Half Half Lah! · Caspar’s Arcade</title>
   <link rel="stylesheet" href="./style.css">
@@ -44,8 +44,12 @@
         <progress id="timer" aria-label="Time left to swipe"></progress>
       </div>
       <div id="board">
-        <canvas id="plate" width="360" height="286" aria-label="Swipe across the food from edge to edge"></canvas>
+        <canvas id="plate" width="360" height="286" tabindex="0" aria-label="Cutting board"
+          aria-describedby="hint keyboard-help"></canvas>
         <div id="pop" aria-hidden="true"></div>
+        <div id="pause-panel" hidden>
+          <button id="resume" class="primary" type="button">Resume game</button>
+        </div>
       </div>
       <div class="siblings">
         <div class="sibling mei"><span id="face-mei" aria-hidden="true">😋</span><div><b>Mei</b><output id="share-mei">—</output></div></div>
@@ -53,6 +57,7 @@
         <div class="sibling kor"><span id="face-kor" aria-hidden="true">😏</span><div><b>Kor</b><output id="share-kor">—</output></div></div>
       </div>
       <p id="hint" role="status"></p>
+      <p id="keyboard-help">Keyboard on board · ← → move · ↑ ↓ turn · Enter aim / cut</p>
     </section>
     <section id="results" hidden>
       <div class="receipt">
