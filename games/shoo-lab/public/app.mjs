@@ -18,6 +18,7 @@ const dropLessonKey = 'shoo-lab-drop-lesson';
 const tableLessonKey = 'shoo-lab-table-lesson';
 const stealLessonKey = 'shoo-lab-steal-lesson';
 const slipperLessonKey = 'shoo-lab-slipper-lesson';
+const shieldLessonKey = 'shoo-lab-shield-lesson';
 const tipsKey = 'shoo-lab-tips-seen';
 const flightsKey = 'shoo-lab-flights';
 const belly = $('belly');
@@ -41,6 +42,7 @@ const flightNote = $('flightNote');
 const dropButton = $('dropButton');
 const dropCount = $('dropCount');
 const bellyMultiplier = $('bellyMultiplier');
+const shieldIcon = $('shieldIcon');
 const share = $('share');
 const chase = $('chase');
 const target = $('target');
@@ -149,6 +151,7 @@ let taughtDrop = read(dropLessonKey) === 'true';
 let taughtTable = read(tableLessonKey) === 'true';
 let taughtSteal = read(stealLessonKey) === 'true';
 let taughtSlipper = read(slipperLessonKey) === 'true';
+let taughtShield = read(shieldLessonKey) === 'true';
 let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey))) || 0));
 let dropTipUntil = 0;
 let fullBellyUntil = 0;
@@ -242,6 +245,8 @@ function updateHUD() {
     score.textContent = shownScore;
   }
   const flying = run.phase === 'playing';
+  const hideShield = !flying || !run.shield;
+  if (shieldIcon.hidden !== hideShield) shieldIcon.hidden = hideShield;
   const dropCharges = flying && touchFlight ? run.weight : 0;
   if (dropCharges !== shownDropCharges) {
     shownDropCharges = dropCharges;
@@ -345,7 +350,7 @@ function showResults() {
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   $('missionProgress').textContent = missionProgress(progress, run, flightStats);
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed`;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
   title.hidden = true;
   status.hidden = true;
   const quips = QUIPS[run.cause];
@@ -486,6 +491,17 @@ function tick() {
         save(tableLessonKey, 'true');
       }
     }
+    if (!taughtShield) {
+      for (let i = run.gateIndex; ; i++) {
+        const visible = i === run.gateIndex ? gate : obstacleAt(run.seed, i);
+        if (visible.x - run.distance > WIDTH + 12) break;
+        if (!visible.items.some(item => item.type === 'shield' && !run.collected.has(item.key))) continue;
+        renderer.emit('lesson', WIDTH / 2, 270, run.time, 'Grab the helmet: it saves you once!');
+        taughtShield = true;
+        save(shieldLessonKey, 'true');
+        break;
+      }
+    }
     if (gate.pattern && before < gate.x && worldX >= gate.x) {
       if (gate.pattern === 'broom brigade') {
         renderer.emit('oi', gate.x, obstacleEdge(gate.bottom, run.time) - 3, run.time);
@@ -525,6 +541,7 @@ function tick() {
     if (item.points > 0) bumpScore = true;
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
+    if (item.type === 'shieldSaved' && settings.vibration) navigator.vibrate?.(25);
     if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
       taughtSteal = true;

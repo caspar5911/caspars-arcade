@@ -5,6 +5,7 @@ const PROP_INK = '#3a2430';
 const CLOSE_POP = `+${CLOSE_POINTS} CLOSE!`;
 const SHAKE_TIME = .25;
 const CLOSE_FLASH_TIME = .16;
+const SHIELD_FLASH_TIME = .1;
 const SNATCH_FADE_TIME = .24;
 const TILE_BAY = 240;
 const STALLS = [
@@ -42,6 +43,7 @@ const VICTIM_LINES = {
 const EFFECT_LABELS = {
   emptyBelly: 'Belly empty!', escape: 'CANNOT CATCH ME!', rushSurvived: 'RUSH SURVIVED! +25',
   splatBlock: 'SPLAT BLOCK! +20', ghostBeaten: 'GHOST BEATEN!', oi: 'OI!',
+  shieldSaved: 'SAVED!', shieldBonus: '+25',
 };
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
 export const SLIPPER_WARNING_TIME = .7;
@@ -152,7 +154,7 @@ const plumage = {
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
-function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0) {
+function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0, shield = false) {
   const colours = plumage[cosmetic?.colour] ?? grey;
   const bodyColour = colours[0], headColour = colours[1], wingColour = colours[2];
   ctx.save();
@@ -217,7 +219,9 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
   oval(ctx, pupilX + .6, pupilY - 1, .8, .8, '#fff');
   line(ctx, 11, fear ? -24 : halfLid ? -17 : -19, 20, fear ? -23 : halfLid ? -17 : -21);
 
-  if (cosmetic?.hat === 'kopi') {
+  if (shield) {
+    shieldHelmet(ctx, 12, -29);
+  } else if (cosmetic?.hat === 'kopi') {
     round(ctx, 1, -39, 19, 15, 3, '#ffefc7', true);
     oval(ctx, 10, -39, 9, 3, '#744024', true);
     oval(ctx, 23, -34, 3, 4, '#ffefc7', true);
@@ -415,6 +419,12 @@ function drawItem(ctx, x, y, type, time, run) {
     }
     round(ctx, x - 10, y - 4, 20, 15, 3, '#dd2d35', true);
     oval(ctx, x, y + 3.5, 4, 3, '#ffe284');
+  } else if (type === 'shield') {
+    const glow = ctx.createRadialGradient(x, y, 5, x, y, 23);
+    glow.addColorStop(0, 'rgba(255, 213, 98, .86)');
+    glow.addColorStop(1, 'rgba(255, 213, 98, 0)');
+    oval(ctx, x, y, 23, 23, glow);
+    shieldHelmet(ctx, x, y);
   } else {
     ctx.save();
     ctx.translate(x, y);
@@ -548,6 +558,19 @@ function kopiCup(ctx, x, y) {
   oval(ctx, x, y + 1, 5, 2, '#79452c');
 }
 
+function shieldHelmet(ctx, x, y) {
+  ctx.save();
+  ctx.strokeStyle = PROP_INK;
+  ctx.lineWidth = 1.6;
+  oval(ctx, x + 11, y + 1, 4, 4, '#ffc45e', true);
+  oval(ctx, x + 11, y + 1, 1.6, 1.8, PROP_INK);
+  round(ctx, x - 11, y - 8, 22, 15, 5, '#ffe19a', true);
+  round(ctx, x - 12, y + 4, 24, 5, 2.5, '#efad4b', true);
+  oval(ctx, x, y - 7, 8.5, 2.5, '#79452c', true);
+  oval(ctx, x - 5, y - 1, 2.2, 1.3, '#fff6d8');
+  ctx.restore();
+}
+
 function trickProp(ctx, x, y, target, hit, reduced) {
   ctx.save();
   ctx.translate(x, y);
@@ -676,6 +699,7 @@ export function createRenderer(board) {
   let captionCount = 0;
   let cursor = 0;
   let closeAt = -Infinity;
+  let shieldSavedAt = -Infinity;
   let bestAt = -Infinity;
   let milestoneAt = -Infinity;
   let milestone = '';
@@ -722,6 +746,7 @@ export function createRenderer(board) {
     if (event === 'crumb' || event === 'fries' || event === 'heist') chompAt = time;
     if (event === 'escape') grinAt = time;
     if (event === 'close') closeAt = time;
+    if (event === 'shieldSaved') shieldSavedAt = time;
     if (event === 'splat' && pickup.target === 'uncle') {
       uncleHitX = pickup.targetX;
       uncleHitAt = time;
@@ -734,7 +759,7 @@ export function createRenderer(board) {
       reactionLabel = `${lines[Math.floor(Math.random() * lines.length)]} +${pickup.points}`;
       reactionAt = time;
     }
-    const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
+    const count = event === 'shieldSaved' ? 9 : event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' || event === 'slipper' ? 8 :
       event === 'bonk' ? 6 : event === 'fanFeathers' ? 4 : 1;
     for (let i = 0; i < (reduced ? 1 : count); i++) {
@@ -757,12 +782,17 @@ export function createRenderer(board) {
       p.life = event === 'flap' ? .26 : event === 'lesson' ? 1.25 : EFFECT_LABELS[event] ? VICTIM_TIME : .55;
       p.vx = count === 1 ? 0 : event === 'flap' || event === 'fanFeathers' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' || event === 'fanFeathers' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
+      if (event === 'shieldSaved' && i > 0) {
+        p.label = '';
+        p.y -= 16;
+        p.life = .42;
+      }
     }
   }
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = reactionAt = chompAt = grinAt = -Infinity;
+    closeAt = shieldSavedAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = reactionAt = chompAt = grinAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -985,10 +1015,26 @@ export function createRenderer(board) {
       }
       if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
-        const large = p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
+        const saved = p.type === 'shieldSaved';
+        const large = saved || p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
         const labelX = large ? WIDTH / 2 : p.type === 'lesson' ? p.x : x;
-        drawCaption(p.label, labelX, Math.max(76, py - 13),
-          large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
+        drawCaption(p.label, labelX, saved ? 205 : Math.max(76, py - 13),
+          saved ? 44 : large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
+      } else if (p.type === 'shieldSaved') {
+        ctx.save();
+        ctx.translate(x, py + 135 * age ** 2);
+        ctx.rotate(p.vx * (.025 + age * .13));
+        ctx.beginPath();
+        ctx.moveTo(-5, -3);
+        ctx.lineTo(4, -1);
+        ctx.lineTo(0, 5);
+        ctx.closePath();
+        ctx.fillStyle = '#ffdf8b';
+        ctx.fill();
+        ctx.strokeStyle = '#a95d2c';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
@@ -1081,8 +1127,13 @@ export function createRenderer(board) {
       const puffAge = time - closeAt;
       const puff = puffAge >= 0 && puffAge < .3 ? reduced ? .45 : 1 - puffAge / .3 : 0;
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
+      const shieldTime = run.shieldUntilTick * TICK;
+      if (run.time < shieldTime) {
+        ctx.globalAlpha = reduced ? .82 : .72 + .28 * Math.cos((shieldTime - time) * 4 * Math.PI);
+      }
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
-        look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff);
+        look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
+      ctx.globalAlpha = 1;
     }
     if (shaking) ctx.restore();
 
@@ -1114,6 +1165,12 @@ export function createRenderer(board) {
       ctx.strokeStyle = '#fff';
       ctx.lineWidth = 9;
       ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+      ctx.globalAlpha = 1;
+    }
+    const shieldAge = time - shieldSavedAt;
+    if (!reduced && shieldAge >= 0 && shieldAge < SHIELD_FLASH_TIME) {
+      ctx.globalAlpha = .26 * (1 - shieldAge / SHIELD_FLASH_TIME) ** 2;
+      box(ctx, 0, 0, WIDTH, HEIGHT, '#fff');
       ctx.globalAlpha = 1;
     }
     if (run.phase === 'playing' || run.phase === 'dead') {
