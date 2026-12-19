@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# team-run check: the arcade test suite with Node 24 (must exit 0 when healthy)
+set -e
+export PATH="/home/casparlzk/.local/share/ai-brain-dev/node-v24.22.2-linux-x64/bin:$PATH"
+node --test

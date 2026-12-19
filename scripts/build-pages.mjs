@@ -25,6 +25,7 @@ const versioned = new Map([
   ['ceiling-punch', { modules: '', meta: 'ceiling-punch-build' }], // (each release gets new file addresses: phones never keep an old copy)
   ['kopi-sort', { modules: '', meta: 'kopi-sort-build' }],
   ['hawker-rush', { modules: '', meta: 'hawker-rush-build', worker: 'sw.js' }],
+  ['shoo', { modules: '', meta: 'shoo-build', worker: 'sw.js' }],
 ]);
 
 async function hasFile(path) {

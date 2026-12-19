@@ -58,6 +58,17 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   assert.match(worker, /const BUILD = "42";/);
   const kept = JSON.parse(worker.match(/const FILES = (\[.*\]);/)[1]);
   for (const file of ['./assets/42/app.mjs', './assets/42/engine.mjs', './assets/42/style.css', './icon-192.png', './manifest.webmanifest']) assert.ok(kept.includes(file), file);
+  // 📴 Shoo!'s offline worker, and its versioned page
+  const shoo = join(output, 'games', 'shoo');
+  const shooWorker = await readFile(join(shoo, 'sw.js'), 'utf8');
+  assert.match(shooWorker, /const BUILD = "42";/);
+  const shooKept = JSON.parse(shooWorker.match(/const FILES = (\[.*\]);/)[1]);
+  for (const file of ['./assets/42/app.mjs', './assets/42/engine.mjs', './assets/42/render.mjs', './assets/42/sound.mjs', './assets/42/style.css']) assert.ok(shooKept.includes(file), file);
+  for (const file of shooKept) assert.ok((await readFile(join(shoo, file))).length > 0, file);
+  const shooIndex = await readFile(join(shoo, 'index.html'), 'utf8');
+  assert.match(shooIndex, /name="shoo-build" content="42"/);
+  assert.match(shooIndex, /src="\.\/assets\/42\/app\.mjs"/);
+  assert.match(hub, /href="\.\/games\/shoo\/"/);
   for (const file of kept) assert.ok((await readFile(join(output, 'games', 'hawker-rush', file))).length > 0, file);
   const snap = join(output, 'games', 'snap-ruler');
   const snapIndex = await readFile(join(snap, 'index.html'), 'utf8');

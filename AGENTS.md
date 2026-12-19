@@ -6,3 +6,6 @@ Read README.md for the arcade layout and game setup. Read docs/MASTER_PLAN.md be
 - Run node --test before PR; report commands, results, failures, actual browser coverage and remaining risks. Never report unrun tests as passed.
 - No secrets, tokens, personal data, production deployment, analytics tracking, payments or paid resources without owner approval. Public repo. Do not change license without owner.
 - Make small reviewable commits; update docs/status with evidence. Keep prototype share format backward compatible or version it. If a prerequisite is missing, document blocker and proceed with independent tasks.
+
+## Lessons learned
+- 2026-12-19: Node is not on PATH in WSL here: use /home/casparlzk/.local/share/ai-brain-dev/node-v24.22.2-linux-x64/bin/node (or run .team/check, which sets PATH).
