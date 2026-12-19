@@ -27,7 +27,7 @@ function runBot(run, onTrip = () => {}) {
   return run;
 }
 
-test('28 UTC dates reproduce distinct playable lists across month and year boundaries', () => {
+test('28 calendar dates reproduce distinct playable lists across month and year boundaries', () => {
   const seeds = new Set();
   const lists = new Set();
   const routes = new Set();
@@ -74,6 +74,56 @@ test('default daily challenge uses the player local calendar date', () => {
     if (originalTz === undefined) delete process.env.TZ;
     else process.env.TZ = originalTz;
   }
+});
+
+test('the menu refreshes at local midnight and when a backgrounded tab becomes visible', async t => {
+  const originalTz = process.env.TZ;
+  process.env.TZ = 'Asia/Singapore';
+  t.after(() => {
+    if (originalTz === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTz;
+  });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 19, 23, 59, 59) });
+
+  const html = await readFile(new URL('index.html', files), 'utf8');
+  const nodes = Object.fromEntries([...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => [id, {
+    id, classList: { toggle() {} }, addEventListener() {}, focus() {}, replaceChildren() {}, setAttribute() {},
+  }]));
+  nodes.board.getContext = () => ({});
+  const document = Object.assign(new EventTarget(), {
+    hidden: false,
+    querySelector: () => null,
+    querySelectorAll: selector => selector === '[id]' ? Object.values(nodes) : [],
+  });
+  const window = Object.assign(new EventTarget(), { location: { href: page }, localStorage: memoryStorage()() });
+  for (const [name, value] of Object.entries({
+    document, window, matchMedia: () => ({ matches: false }), requestAnimationFrame() {},
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { configurable: true, value });
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original);
+      else delete globalThis[name];
+    });
+  }
+
+  await import(new URL('app.mjs?local-menu', files));
+  assert.equal(nodes['daily-detail'].textContent, 'Local date: 2026-12-19');
+  t.mock.timers.tick(1000);
+  assert.equal(nodes['daily-detail'].textContent, 'Local date: 2026-12-20');
+
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  t.mock.timers.setTime(new Date(2026, 11, 21, 4).getTime());
+  assert.equal(nodes['daily-detail'].textContent, 'Local date: 2026-12-20');
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(nodes['daily-detail'].textContent, 'Local date: 2026-12-21');
+
+  window.location.href = page + '?daily=2026-12-18&v=1';
+  await import(new URL('app.mjs?linked-menu', files));
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(nodes['daily-detail'].textContent, 'Challenge date: 2026-12-18');
 });
 
 test('receipts reconcile scores, grocery packages and individual casualties', () => {
@@ -132,9 +182,7 @@ test('versioned progress validates fields and retains records across restarts an
     assert.equal(bestFor(progress, run), run.score);
   }
   assert.equal(progress.bestTrip, Math.max(standard.bestTrip, practice.bestTrip, daily.bestTrip));
-  progress.sound = true;
-  progress.gentle = true;
-  saveProgress(storage, progress);
+  progress = saveProgress(storage, progress, { sound: true, gentle: true });
   assert.equal(JSON.parse(storage().getItem(key)).version, 1);
   assert.deepEqual(loadProgress(storage), progress);
   const tampered = { version: 1, bestScore: '800', bestTrip: 13, practiceBest: -1, sound: 'true', daily: {
@@ -143,6 +191,29 @@ test('versioned progress validates fields and retains records across restarts an
   assert.deepEqual(loadProgress(memoryStorage([[key, JSON.stringify(tampered)]])), {
     version: 1, bestScore: 0, bestTrip: 0, practiceBest: 0, sound: false, gentle: false, tutorialSeen: false, daily: { [date]: 30 },
   });
+});
+
+test('stale tabs keep newer bests, daily records and independently changed settings', () => {
+  const storage = memoryStorage();
+  const olderTab = loadProgress(storage);
+  const newerTab = loadProgress(storage);
+  Object.assign(newerTab, {
+    bestScore: 600, bestTrip: 10, practiceBest: 250, tutorialSeen: true,
+    daily: { '2026-12-18': 400, '2026-12-19': 300 },
+  });
+  saveProgress(storage, newerTab, { sound: true, gentle: true });
+  Object.assign(olderTab, {
+    bestScore: 350, bestTrip: 8, practiceBest: 260,
+    daily: { '2026-12-18': 200, '2026-12-20': 100 },
+  });
+  const merged = saveProgress(storage, olderTab, { gentle: false });
+  assert.deepEqual(merged, {
+    version: 1, bestScore: 600, bestTrip: 10, practiceBest: 260,
+    sound: true, gentle: false, tutorialSeen: true,
+    daily: { '2026-12-18': 400, '2026-12-19': 300, '2026-12-20': 100 },
+  });
+  assert.deepEqual(loadProgress(storage), merged);
+  assert.deepEqual(saveProgress(storage, newerTab), merged);
 });
 
 test('missing, corrupt and disabled storage still allow play and session records', () => {
@@ -177,24 +248,31 @@ test('sharing reports best single trip, run total, real casualties and the playa
   assert.match(shareText({ ...failed, losses: { eggs: 6, bread: 2 } }), /Casualties: 6 eggs, 2 loaves/);
 });
 
-test('stamped worker precaches its release and reopens the daily URL offline', async () => {
+async function loadWorker() {
   const source = await readFile(new URL('sw.js', files), 'utf8');
   const assets = ['app.mjs', 'engine.mjs', 'progress.mjs', 'render.mjs', 'style.css'].map(file => './assets/42/' + file);
   const stamped = source.replace("'__BUILD__'", '"42"').replace('__FILES__', JSON.stringify(assets));
   const handlers = {};
   const cached = new Map();
   const removed = [];
-  let wentOffline = false;
   const html = (await readFile(new URL('index.html', files), 'utf8'))
     .replace('name="one-trip-only-build" content="development"', 'name="one-trip-only-build" content="42"');
+  const network = { html, offline: false, missingAsset: false };
+  const lifecycle = [];
   const cache = {
-    addAll: async requests => requests.forEach(({ url }) => cached.set(url, url === page ? html : url)),
+    addAll: async requests => {
+      if (network.missingAsset) throw new Error('Asset missing');
+      for (const { url } of requests) cached.set(url, url);
+    },
+    put: async (url, response) => cached.set(url, await response.text()),
     match: async url => cached.has(url) ? new Response(cached.get(url)) : undefined,
   };
   runInNewContext(stamped, {
-    Request, URL, Set,
+    Request, Response, URL, Set,
     self: {
-      location: new URL('sw.js', page), skipWaiting: async () => {}, clients: { claim: async () => {} },
+      location: new URL('sw.js', page),
+      skipWaiting: async () => { lifecycle.push('skipWaiting'); },
+      clients: { claim: async () => { lifecycle.push('claim'); } },
       addEventListener: (type, listener) => { handlers[type] = listener; },
     },
     caches: {
@@ -203,27 +281,70 @@ test('stamped worker precaches its release and reopens the daily URL offline', a
       keys: async () => ['one-trip-only-offline-41', 'one-trip-only-offline-42', 'shoo-offline'],
       delete: async name => { removed.push(name); },
     },
-    fetch: async () => {
-      if (wentOffline) throw new TypeError('Offline');
-      return new Response('online page');
+    fetch: async (request, options) => {
+      if (typeof request === 'string') {
+        assert.equal(request, page + 'index.html');
+        assert.equal(options.cache, 'reload');
+      }
+      if (network.offline) throw new TypeError('Offline');
+      return new Response(network.html);
     },
   });
-  for (const type of ['install', 'activate']) {
+  function runLifecycle(type) {
     let work;
     handlers[type]({ waitUntil: promise => { work = promise; } });
-    await work;
+    return work;
   }
-  assert.deepEqual([...cached.keys()], [page, ...assets.map(file => new URL(file, page).href)]);
-  assert.deepEqual(removed, ['one-trip-only-offline-41']);
 
   function request(url, mode) {
     let response;
     handlers.fetch({ request: { url, mode, method: 'GET' }, respondWith: promise => { response = promise; } });
     return response;
   }
+  return { assets, cached, html, lifecycle, network, removed, request, runLifecycle };
+}
+
+test('stamped worker keeps the previous cache until a matching page and all its assets are ready', async () => {
+  const { cached, html, lifecycle, network, removed, runLifecycle } = await loadWorker();
+  for (const marker of ['41', 'development']) {
+    network.html = html.replace('content="42"', `content="${marker}"`);
+    await assert.rejects(runLifecycle('install'), /different build/);
+    assert.equal(cached.size, 0);
+    assert.deepEqual(lifecycle, []);
+    assert.deepEqual(removed, []);
+  }
+  network.html = html;
+  network.missingAsset = true;
+  await assert.rejects(runLifecycle('install'), /Asset missing/);
+  assert.equal(cached.has(page), false);
+  assert.deepEqual(lifecycle, []);
+  assert.deepEqual(removed, []);
+
+  network.missingAsset = false;
+  await runLifecycle('install');
+  assert.deepEqual(lifecycle, ['skipWaiting']);
+  const app = page + 'assets/42/app.mjs';
+  cached.delete(app);
+  await assert.rejects(runLifecycle('activate'), /cache is incomplete/);
+  assert.deepEqual(removed, []);
+  assert.deepEqual(lifecycle, ['skipWaiting']);
+  cached.set(app, app);
+  await runLifecycle('activate');
+  assert.deepEqual(removed, ['one-trip-only-offline-41']);
+  assert.deepEqual(lifecycle, ['skipWaiting', 'claim']);
+});
+
+test('stamped worker serves matching online HTML and reopens the daily URL with its release offline', async () => {
+  const { assets, cached, html, network, request, runLifecycle } = await loadWorker();
+  await runLifecycle('install');
+  await runLifecycle('activate');
+  assert.deepEqual([...cached.keys()], [...assets.map(file => new URL(file, page).href), page]);
   const daily = page + '?daily=2026-12-18&v=1';
-  assert.equal(await (await request(daily, 'navigate')).text(), 'online page');
-  wentOffline = true;
+  network.html = html + '<!-- online -->';
+  assert.equal(await (await request(daily, 'navigate')).text(), network.html);
+  network.html = html.replace('content="42"', 'content="41"');
+  assert.equal(await (await request(daily, 'navigate')).text(), html);
+  network.offline = true;
   assert.equal(await (await request(daily, 'navigate')).text(), html);
   assert.equal(await (await request(page + 'assets/42/app.mjs', 'cors')).text(), page + 'assets/42/app.mjs');
   assert.equal(request('https://arcade.example/another-game/', 'navigate'), undefined);

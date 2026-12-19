@@ -68,8 +68,28 @@ export function loadProgress(getStorage, reduceMotion = false) {
   return defaults;
 }
 
-export function saveProgress(getStorage, progress) {
-  try { getStorage().setItem(SAVE_KEY, JSON.stringify(progress)); } catch { /* keep session progress */ }
+export function saveProgress(getStorage, progress, { sound, gentle } = {}) {
+  let merged = { ...progress, sound: sound ?? progress.sound, gentle: gentle ?? progress.gentle };
+  try {
+    const storage = getStorage();
+    const current = loadProgress(() => storage, progress.gentle);
+    const daily = { ...current.daily };
+    for (const [date, score] of Object.entries(progress.daily)) {
+      daily[date] = Math.max(daily[date] ?? 0, score);
+    }
+    merged = {
+      ...merged,
+      bestScore: Math.max(current.bestScore, progress.bestScore),
+      bestTrip: Math.max(current.bestTrip, progress.bestTrip),
+      practiceBest: Math.max(current.practiceBest, progress.practiceBest),
+      sound: sound ?? current.sound,
+      gentle: gentle ?? current.gentle,
+      tutorialSeen: current.tutorialSeen || progress.tutorialSeen,
+      daily,
+    };
+    storage.setItem(SAVE_KEY, JSON.stringify(merged));
+  } catch { /* keep session progress */ }
+  return merged;
 }
 
 export function bestFor(progress, run) {
