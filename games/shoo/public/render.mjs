@@ -636,7 +636,9 @@ export function createRenderer(board) {
     x: 0, y: 0, vx: 0, vy: 0, born: -10, life: 0, type: '',
   }));
   const pose = createPose();
-  const captions = [];
+  const captions = Array.from({ length: particles.length + 2 }, () => ({ left: 0, right: 0, top: 0, bottom: 0 }));
+  const captionWidths = fonts.map(() => new Map());
+  let captionCount = 0;
   let cursor = 0;
   let closeAt = -Infinity;
   let bestAt = -Infinity;
@@ -646,6 +648,8 @@ export function createRenderer(board) {
   let uncleHitAt = -Infinity;
   let auntyHitX = 0;
   let auntyHitAt = -Infinity;
+  let reactionLabel = '';
+  let reactionAt = -Infinity;
   let chompAt = -Infinity;
   let grinAt = -Infinity;
   let reduced = false;
@@ -690,6 +694,11 @@ export function createRenderer(board) {
       auntyHitX = pickup.targetX;
       auntyHitAt = time;
     }
+    const lines = event === 'splat' && VICTIM_LINES[pickup.target];
+    if (lines) {
+      reactionLabel = `${lines[Math.floor(Math.random() * lines.length)]} +${pickup.points}`;
+      reactionAt = time;
+    }
     const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' || event === 'slipper' ? 8 :
       event === 'bonk' ? 6 : event === 'fanFeathers' ? 4 : 1;
@@ -701,8 +710,7 @@ export function createRenderer(board) {
       p.born = time;
       p.type = event;
       if (event === 'heist') p.radius = pickup.radius;
-      const lines = event === 'splat' && VICTIM_LINES[pickup.target];
-      p.label = lines ? `${lines[Math.floor(Math.random() * lines.length)]} +${pickup.points}` :
+      p.label = event === 'lesson' ? pickup :
         event === 'close' ? CLOSE_POP : event === 'streakBroken' ? 'STREAK BROKEN' :
         event === 'heist' ? heistPops[pickup.points] :
         event === 'fries' ? friesPops[pickup.multiplier][pickup.points] : event === 'crumb' ? '+5' :
@@ -711,7 +719,7 @@ export function createRenderer(board) {
       if (event === 'trickShot') p.target = pickup.target;
       if (event === 'escapeBonus') p.y += 38;
       if (event === 'escape' || event === 'rushSurvived' || event === 'ghostBeaten') p.y -= 28;
-      p.life = event === 'flap' ? .26 : lines || EFFECT_LABELS[event] ? VICTIM_TIME : .55;
+      p.life = event === 'flap' ? .26 : event === 'lesson' ? 1.25 : EFFECT_LABELS[event] ? VICTIM_TIME : .55;
       p.vx = count === 1 ? 0 : event === 'flap' || event === 'fanFeathers' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' || event === 'fanFeathers' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
     }
@@ -719,7 +727,7 @@ export function createRenderer(board) {
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = chompAt = grinAt = -Infinity;
+    closeAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = reactionAt = chompAt = grinAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -738,25 +746,46 @@ export function createRenderer(board) {
       particles.some(p => p.life > 0 && time - p.born < p.life);
   }
 
+  function captionWidth(label, size) {
+    const widths = captionWidths[size];
+    let width = widths.get(label);
+    if (width === undefined) {
+      ctx.font = fonts[size];
+      width = ctx.measureText(label).width;
+      widths.set(label, width);
+    }
+    return width;
+  }
+
   function drawCaption(label, x, y, size, color, pop) {
-    ctx.font = fonts[size];
-    const halfWidth = (ctx.measureText(label).width / 2 + 4) * pop;
+    const unscaled = captionWidth(label, size) / 2 + 4;
+    pop = Math.min(pop, (WIDTH / 2 - 8) / unscaled);
+    const halfWidth = unscaled * pop;
     const ascent = (size + 4) * pop;
     const descent = (size / 4 + 4) * pop;
+    x = Math.max(halfWidth + 8, Math.min(WIDTH - halfWidth - 8, x));
     const left = x - halfWidth;
     const right = x + halfWidth;
     const down = y < HEIGHT / 2;
-    let overlap;
-    while ((overlap = captions.find(caption => left < caption.right && right > caption.left &&
-      y - ascent < caption.bottom && y + descent > caption.top))) {
-      y = down ? overlap.bottom + ascent + 2 : overlap.top - descent - 2;
+    for (let i = 0; i < captionCount;) {
+      const other = captions[i];
+      if (left < other.right && right > other.left && y - ascent < other.bottom && y + descent > other.top) {
+        y = down ? other.bottom + ascent + 2 : other.top - descent - 2;
+        i = 0;
+      } else {
+        i++;
+      }
     }
-    captions.push({ left, right, top: y - ascent, bottom: y + descent });
+    const bounds = captions[captionCount++];
+    bounds.left = left;
+    bounds.right = right;
+    bounds.top = y - ascent;
+    bounds.bottom = y + descent;
     popLettering(ctx, label, x, y, size, color, pop);
   }
 
   function draw(run, distance, y, time, cosmetic, ghost, ghostY, teachPrank) {
-    captions.length = 0;
+    captionCount = 0;
     const deviceScale = scale * ratio;
     const viewLeft = -left / scale;
     const scroll = distance * .29 % TILE_WIDTH;
@@ -795,6 +824,7 @@ export function createRenderer(board) {
     let nearestFood;
     let foodDistance = Infinity;
     let tutorialUncle;
+    let prankReady = false;
     let afraid = false;
     const worldX = distance + PIGEON_X;
     const flightSpeed = speedAt(run.time);
@@ -839,8 +869,12 @@ export function createRenderer(board) {
         const age = time - uncleHitAt;
         const reaction = gate.uncle.x === uncleHitX && age >= 0 && age < VICTIM_TIME ? age : -1;
         drawUncle(ctx, gate.uncle.x - distance, gate.uncle.y, reaction, reduced);
-        if (!tutorialUncle && teachPrank && run.phase === 'playing' && run.heists && canPrankUncle(run, gate.uncle)) {
-          tutorialUncle = gate.uncle;
+        if (!prankReady && teachPrank && run.phase === 'playing' && run.weight >= 1) {
+          const approach = gate.uncle.x - worldX;
+          if (approach >= -18 && approach <= 125) {
+            prankReady = canPrankUncle(run, gate.uncle);
+            if (prankReady || (!tutorialUncle && approach >= 0)) tutorialUncle = gate.uncle;
+          }
         }
       }
       if (i < run.gateIndex) continue;
@@ -865,13 +899,14 @@ export function createRenderer(board) {
     if (tutorialUncle) {
       const x = tutorialUncle.x - distance;
       const tip = tutorialUncle.y - 20 + (reduced ? 0 : Math.sin(time * 12) * 5);
-      oval(ctx, x, tutorialUncle.y, 17, 19, 'rgba(255,219,90,.4)');
+      ctx.globalAlpha = prankReady ? 1 : .42;
+      oval(ctx, x, tutorialUncle.y, 17, 19, 'rgba(255,219,90,.5)');
       ctx.strokeStyle = '#fff19a';
       ctx.lineWidth = 3;
       line(ctx, x, tip - 16, x, tip);
       line(ctx, x - 5, tip - 6, x, tip);
       line(ctx, x + 5, tip - 6, x, tip);
-      lettering(ctx, 'Swipe down!', x, tip - 22, 16, '#fff1ad');
+      ctx.globalAlpha = 1;
     }
     if (run.thrower) {
       const x = run.thrower.x - distance;
@@ -898,7 +933,7 @@ export function createRenderer(board) {
       if (p.type === 'heist' && age < SNATCH_FADE_TIME) {
         snatchColumn(ctx, snatchGlow, p.x - distance, p.y, p.radius, reduced ? 0 : time, 1 - age / SNATCH_FADE_TIME);
       }
-      ctx.globalAlpha = 1 - age / p.life;
+      ctx.globalAlpha = p.type === 'lesson' ? Math.min(1, (p.life - age) * 5) : 1 - age / p.life;
       const x = p.x - distance + (reduced ? 0 : p.vx * age);
       const py = p.y + (reduced ? 0 : p.vy * age);
       if (p.type === 'trickShot') {
@@ -916,7 +951,7 @@ export function createRenderer(board) {
       if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         const large = p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
-        const labelX = large ? WIDTH / 2 : p.type === 'splat' ? Math.max(106, Math.min(WIDTH - 106, x)) : x;
+        const labelX = large ? WIDTH / 2 : p.type === 'lesson' ? p.x : x;
         drawCaption(p.label, labelX, Math.max(76, py - 13),
           large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
       } else if (p.type === 'bonk') {
@@ -1015,6 +1050,28 @@ export function createRenderer(board) {
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff);
     }
     if (shaking) ctx.restore();
+
+    const reactionAge = time - reactionAt;
+    if (reactionAge >= 0 && reactionAge < VICTIM_TIME) {
+      const width = Math.min(WIDTH - 24, captionWidth(reactionLabel, 16) + 24);
+      const x = WIDTH - width - 12;
+      const y = 183;
+      ctx.globalAlpha = Math.min(1, (VICTIM_TIME - reactionAge) * 7);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      round(ctx, x, y, width, 32, 10, '#fff6e1', true);
+      ctx.beginPath();
+      ctx.moveTo(x + 10, y + 31);
+      ctx.lineTo(x + 3, y + 40);
+      ctx.lineTo(x + 22, y + 31);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = fonts[16];
+      ctx.textAlign = 'center';
+      ctx.fillStyle = INK;
+      ctx.fillText(reactionLabel, x + width / 2, y + 21, width - 14);
+      ctx.globalAlpha = 1;
+    }
 
     const closeAge = time - closeAt;
     if (!reduced && closeAge >= 0 && closeAge < CLOSE_FLASH_TIME) {

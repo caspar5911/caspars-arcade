@@ -21,6 +21,7 @@ export function setMuted(value) {
       ends[i] = 0;
     }
   }
+  syncMusic();
 }
 
 export function unlock() {
@@ -42,15 +43,20 @@ export function unlock() {
       soften.type = 'lowpass';
       soften.frequency.value = 2600;
       musicBus = audio.createGain();
-      musicBus.gain.value = musicLevel();
-      musicBus.connect(soften).connect(output);
-      setInterval(scheduleMusic, 50);
-      setMuted(muted);
+      musicBus.gain.value = MUSIC_LEVEL[mood];
+      duckBus = audio.createGain();
+      soften.connect(musicBus).connect(duckBus).connect(output);
+      softenedMusic = soften;
       noise = audio.createBuffer(1, Math.round(audio.sampleRate * .2), audio.sampleRate);
       const samples = noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      audio.addEventListener('statechange', syncMusic);
+      document.addEventListener('visibilitychange', syncMusic);
+      window.addEventListener('pagehide', () => { pageAway = true; syncMusic(); });
+      window.addEventListener('pageshow', () => { pageAway = false; syncMusic(); });
     }
-    if (audio.state !== 'running') audio.resume().catch(() => {});
+    if (audio.state !== 'running') audio.resume().then(syncMusic, () => {});
+    else syncMusic();
   } catch {
     // Audio is optional on browsers without an available output device.
   }
@@ -131,13 +137,17 @@ export function play(event, streak = 1) {
       break;
     }
     case 'heist':
+      duckMusic();
       swish(.042, 1050, 410, .25);
       tone('triangle', 260, 170, .055, .22);
       tone('sine', 1320, 1320, .21, .29, .045);
       tone('sine', 2030, 2020, .13, .14, .049);
       break;
     case 'throw': swish(.145, 620, 5100, .38, 1.4); break;
-    case 'slipper': tone('square', 190, 65, .14, .3); break;
+    case 'slipper':
+      duckMusic();
+      tone('square', 190, 65, .14, .3);
+      break;
     case 'drop': tone('sine', 510, 180, .13, .17); break;
     case 'emptyBelly': tone('triangle', 148, 74, .085, .14); break;
     case 'escape':
@@ -176,6 +186,7 @@ export function play(event, streak = 1) {
       tone('sine', 2310, 2310, .085, .08);
       break;
     case 'best':
+      duckMusic();
       tone('triangle', 784, 784, .15, .24);
       tone('triangle', 988, 988, .16, .23, .09);
       tone('triangle', 1319, 1319, .26, .28, .18);
@@ -190,7 +201,10 @@ export function play(event, streak = 1) {
       tone('triangle', 1047, 1319, .15, .18, .08);
       break;
     case 'broom': swish(.19, 2200, 440, .32); // falls through to the impact
-    case 'crash': tone('triangle', 155, 45, .19, .45); break;
+    case 'crash':
+      duckMusic();
+      tone('triangle', 155, 45, .19, .45);
+      break;
   }
 }
 
@@ -205,15 +219,27 @@ const MELODY = [
 ];
 const ROOTS = [48, 45, 41, 43, 48, 45, 41, 48, 48, 45, 41, 43, 48, 45, 43, 48];
 const CHORDS = { 48: [60, 64, 67], 45: [57, 60, 64], 41: [57, 60, 65], 43: [55, 59, 62] };
-const MUSIC_LEVEL = { calm: .3, play: .45, rush: .45 };
+const MUSIC_LEVEL = { calm: .22, play: .30, rush: .32 };
+const BAR_STEPS = 8;
 let musicBus;
+let softenedMusic;
+let duckBus;
+const musicSources = new Set();
 let musicOn = true;
+let pageAway = false;
 let mood = 'calm';
-let nextNote = 0;
+let musicTimer;
+let barAnchor;
 let musicStep = 0;
 
 const hz = note => 440 * 2 ** ((note - 69) / 12);
-const musicLevel = () => musicOn ? MUSIC_LEVEL[mood] : 0;
+
+function startMusicSource(source, at, end) {
+  musicSources.add(source);
+  source.onended = () => musicSources.delete(source);
+  source.start(at);
+  source.stop(end);
+}
 
 function musicNote(frequency, at, length, volume, type = 'sine') {
   const voice = audio.createOscillator();
@@ -223,9 +249,8 @@ function musicNote(frequency, at, length, volume, type = 'sine') {
   envelope.gain.setValueAtTime(.0001, at);
   envelope.gain.linearRampToValueAtTime(volume, at + .012);
   envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
-  voice.connect(envelope).connect(musicBus);
-  voice.start(at);
-  voice.stop(at + length + .02);
+  voice.connect(envelope).connect(softenedMusic);
+  startMusicSource(voice, at, at + length + .02);
 }
 
 function shaker(at) {
@@ -236,17 +261,22 @@ function shaker(at) {
   filter.type = 'highpass';
   filter.frequency.value = 5000;
   envelope.gain.setValueAtTime(.0001, at);
-  envelope.gain.linearRampToValueAtTime(.05, at + .004);
+  envelope.gain.linearRampToValueAtTime(.024, at + .004);
   envelope.gain.exponentialRampToValueAtTime(.0001, at + .05);
   source.connect(filter).connect(envelope).connect(musicBus);
-  source.start(at);
-  source.stop(at + .06);
+  startMusicSource(source, at, at + .06);
 }
 
 function scheduleMusic() {
-  if (muted || !musicOn || audio.state !== 'running' || document.hidden) return;
+  if (!canPlayMusic()) {
+    syncMusic();
+    return;
+  }
   const now = audio.currentTime;
-  if (nextNote < now) nextNote = now + .05;
+  if (barAnchor + musicStep * EIGHTH < now) {
+    musicStep = Math.ceil((now - barAnchor) / EIGHTH);
+  }
+  let nextNote = barAnchor + musicStep * EIGHTH;
   while (nextNote < now + .2) {
     const bar = (musicStep >> 3) % ROOTS.length;
     const beat = musicStep & 7;
@@ -261,23 +291,50 @@ function scheduleMusic() {
       for (const note of CHORDS[root]) musicNote(hz(note), nextNote, .2, .04, 'triangle');
     }
     if (mood === 'rush' && beat & 1) shaker(nextNote);
-    nextNote += EIGHTH;
     musicStep++;
+    nextNote = barAnchor + musicStep * EIGHTH;
   }
 }
 
-function fadeMusic() {
-  if (musicBus) musicBus.gain.setTargetAtTime(musicLevel(), audio.currentTime, .35);
+function canPlayMusic() {
+  return musicOn && !muted && !document.hidden && !pageAway && audio.state === 'running';
+}
+
+function syncMusic() {
+  if (!musicBus) return;
+  if (!canPlayMusic()) {
+    if (musicTimer !== undefined) clearInterval(musicTimer);
+    musicTimer = undefined;
+    for (const source of musicSources) {
+      try { source.stop(); } catch { /* Older Safari refuses a second stop(); the source is already ending. */ }
+    }
+    musicSources.clear();
+    return;
+  }
+  if (musicTimer !== undefined) return;
+  const start = audio.currentTime + .05;
+  barAnchor ??= start;
+  musicStep = Math.max(0, Math.ceil((start - barAnchor) / (BAR_STEPS * EIGHTH))) * BAR_STEPS;
+  scheduleMusic();
+  musicTimer = setInterval(scheduleMusic, 50);
+}
+
+function duckMusic() {
+  if (musicTimer === undefined) return;
+  const now = audio.currentTime;
+  duckBus.gain.cancelScheduledValues(now);
+  duckBus.gain.setTargetAtTime(.37, now, .022);
+  duckBus.gain.setTargetAtTime(1, now + .52, .13);
 }
 
 export function setMusic(on) {
   musicOn = on;
-  fadeMusic();
+  syncMusic();
 }
 
 /** calm (title, results), play or rush; cheap to call every frame. */
 export function setMood(next) {
   if (next === mood) return;
   mood = next;
-  fadeMusic();
+  if (musicBus) musicBus.gain.setTargetAtTime(MUSIC_LEVEL[mood], audio.currentTime, .35);
 }

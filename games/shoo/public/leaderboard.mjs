@@ -3,11 +3,13 @@
 // Fair play: each run's course comes from the server (a one-use ticket), and saving sends the exact taps and drops, which the
 // server replays with the same rules to check the score.
 
-import { replay, ENGINE_VERSION } from './engine.mjs';
+import { ENGINE_VERSION } from './engine.mjs';
+import { validateReplay } from './ghost.mjs';
 const nameKey = 'shoo-name';
 const pendingKey = `shoo-pending-v${ENGINE_VERSION}`; // a finished run not saved yet (the server was unreachable)
 let server = null;
 const waiting = new Map();
+const checkedStorage = new Map();
 const deviceKey = 'shoo-device';
 let installation;
 
@@ -121,15 +123,19 @@ export function rememberName(name) {
 function validPending(entry, mode) {
   return entry?.mode === mode && entry.device === device() &&
     (mode !== 'daily' || entry.day === singaporeDay()) && typeof entry.ticket === 'string' && entry.ticket.length > 0 &&
-    Number.isSafeInteger(entry.score) && entry.score > 0 && replay(entry.seed, entry.taps, entry.drops) === entry.score;
+    Number.isSafeInteger(entry.score) && entry.score > 0;
 }
 
 export function keepPending(run) {
-  const entry = { ...run, device: device() };
+  const checked = validateReplay(run);
+  if (!checked || checked.score !== run.score) return;
+  const entry = Object.freeze({ ...checked, device: device() });
   if (!validPending(entry, run.mode) || (pending(run.mode)?.score ?? 0) >= run.score) return;
   waiting.set(run.mode, entry);
+  const raw = JSON.stringify(entry);
+  checkedStorage.set(run.mode, { raw, entry });
   try {
-    localStorage.setItem(pendingKey + '-' + run.mode, JSON.stringify(entry));
+    localStorage.setItem(pendingKey + '-' + run.mode, raw);
   } catch { /* Kept in memory for this visit. */ }
 }
 
@@ -139,7 +145,17 @@ export function pending(mode) {
   try {
     const raw = localStorage.getItem(key);
     if (raw !== null) {
-      try { stored = JSON.parse(raw); } catch { /* Drop malformed records below. */ }
+      const cached = checkedStorage.get(mode);
+      if (raw === cached?.raw) stored = cached.entry;
+      else {
+        let entry;
+        try { entry = JSON.parse(raw); } catch { /* Drop malformed records below. */ }
+        const checked = validPending(entry, mode) ? validateReplay(entry) : null;
+        if (checked && checked.score === entry.score) {
+          stored = checked;
+          checkedStorage.set(mode, { raw, entry: stored });
+        }
+      }
       if (!validPending(stored, mode)) {
         stored = null;
         localStorage.removeItem(key);

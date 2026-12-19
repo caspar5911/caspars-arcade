@@ -39,6 +39,7 @@
       </div>
       <div class="targets"><span id="chase"></span><span id="target"></span></div>
       <div id="rushBanner" hidden><b id="rushLabel"></b><progress id="rushBar" max="1" aria-label="Lunch Rush time remaining"></progress></div>
+      <p id="localOnly" hidden>Local only</p>
     </div>
     <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -48,12 +49,14 @@
       </svg>
     </button>
   </div>
+  <p id="flightNote" role="status" hidden></p>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
       <h1 id="title">Shoo!</h1>
       <div id="result" hidden>
         <h2 id="quip" role="status"></h2>
+        <p id="resultTip" class="note"></p>
         <p id="resultBadge" hidden>NEW BEST!</p>
         <div class="result-scores">
           <span>Score <strong id="resultScore">0</strong></span>
@@ -62,13 +65,14 @@
         <p id="resultStats"></p>
         <p id="shortNote" class="note"></p>
         <p id="unlocks" class="note"></p>
+        <p id="missionProgress" class="note"></p>
       </div>
-      <p id="status" role="status">Tap to flap. Swoop to steal food (they’ll throw slippers!). Swipe down to drop a present.</p>
-      <p id="dropHint" class="drop-hint">A swipe flaps first. On desktop, press ↓ or S, or right-click to drop.</p>
+      <p id="status" role="status">Tap to flap. Follow the crumbs!</p>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>
-        <button id="daily" type="button">Daily</button>
+        <button id="daily" type="button" aria-describedby="dailyStatus">Daily</button>
       </div>
+      <p id="dailyStatus" class="note" role="status">Daily loading…</p>
       <button id="share" class="link" type="button" hidden>Share daily result</button>
       <p id="shareNote" class="note" role="status"></p>
       <section id="missions" aria-label="Missions and cosmetics">

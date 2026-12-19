@@ -1,9 +1,9 @@
-import { autopilot, createRun, drop, FLOOR, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK, WANTED_TIME } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK, WANTED_TIME, WIDTH } from './engine.mjs';
 import { createRenderer } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
-import { dailyGhost, rememberGhost } from './ghost.mjs';
-import { activeMissions, completeMissions, cosmetics, loadProgress, saveProgress, unlocked } from './missions.mjs';
+import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
+import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
 const board = $('board');
@@ -14,6 +14,11 @@ const wantedLabel = $('wantedLabel');
 const wantedBar = $('wantedBar');
 const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
 const prankKey = 'shoo-landed-present';
+const dropLessonKey = 'shoo-drop-lesson';
+const tableLessonKey = 'shoo-table-lesson';
+const stealLessonKey = 'shoo-steal-lesson';
+const slipperLessonKey = 'shoo-slipper-lesson';
+const tipsKey = 'shoo-tips-seen';
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
 const flightStatus = belly.parentElement;
@@ -29,6 +34,9 @@ const resultStats = $('resultStats');
 const status = $('status');
 const play = $('play');
 const daily = $('daily');
+const dailyStatus = $('dailyStatus');
+const localOnly = $('localOnly');
+const flightNote = $('flightNote');
 const share = $('share');
 const chase = $('chase');
 const target = $('target');
@@ -67,6 +75,13 @@ const QUIPS = {
   slipper: ['KENA! Caught by a flying slipper.', 'Aunty never misses twice.', 'Special delivery from the footwear department.'],
   floor: ['Found the crumbs the hard way.', 'Five-second rule, can?', 'The floor ate first.'],
 };
+const TIPS = [
+  'Tap before the pigeon drops too low. Small, steady flaps follow the crumbs.',
+  'Swoop just above the first plate to steal the wing.',
+  'After a steal, watch for flying slippers. Flap over them!',
+];
+const DROP_TIP = 'Swipe ↓ to drop. A lighter bird flies better!';
+const DESKTOP_DROP_TIP = 'Press ArrowDown or S, or right-click to drop. A lighter bird flies better!';
 
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -115,6 +130,14 @@ let shownStreak = -1;
 let shownHeat = -1;
 let shownWanted = -1;
 let landedPresent = read(prankKey) === 'true';
+let taughtDrop = read(dropLessonKey) === 'true';
+let taughtTable = read(tableLessonKey) === 'true';
+let taughtSteal = read(stealLessonKey) === 'true';
+let taughtSlipper = read(slipperLessonKey) === 'true';
+let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey))) || 0));
+let dropTipUntil = 0;
+let touchFlight = matchMedia('(pointer: coarse)').matches;
+let paused = false;
 let shownWeight = -1;
 let previousY = run.y;
 let previousDistance = run.distance;
@@ -124,6 +147,7 @@ let raf = 0;
 const tickets = { endless: [], daily: [] };
 const fetchingTickets = new Set();
 const ticketRetries = {};
+let connecting = false;
 let dailyRollover;
 let mode = 'endless';
 let dailyDay;
@@ -253,6 +277,14 @@ function setHUDText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
+function updateFlightNote() {
+  const message = paused ? 'Tap to continue' :
+    run.phase === 'playing' && run.time < dropTipUntil ? (touchFlight ? DROP_TIP : DESKTOP_DROP_TIP) : '';
+  setHUDText(flightNote, message);
+  if (flightNote.hidden !== !message) flightNote.hidden = !message;
+  if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);
+}
+
 function showProgress() {
   const list = $('missionList');
   list.replaceChildren();
@@ -281,12 +313,14 @@ function showResults() {
   $('shareNote').textContent = '';
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
+  $('missionProgress').textContent = missionProgress(progress, run, flightStats);
   resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed`;
   title.hidden = true;
   status.hidden = true;
-  $('dropHint').hidden = true;
   const quips = QUIPS[run.cause];
   quip.textContent = quips[Math.floor(Math.random() * quips.length)];
+  $('resultTip').textContent = TIPS[tipsSeen] ?? '';
+  if (tipsSeen < TIPS.length) save(tipsKey, ++tipsSeen);
   play.setAttribute('aria-describedby', 'quip');
   play.textContent = mode === 'daily' ? 'Endless' : 'Again';
   overlay.hidden = false;
@@ -301,17 +335,20 @@ function takeInput(requestedMode = mode) {
   if (starting && requestedMode === 'daily') {
     discardOldDailyTickets();
     if (!tickets.daily.length) {
-      showNote(lb.available() ? 'Getting a Daily ticket. Try Daily again in a moment.' :
-        'Daily needs a connection to the leaderboard.', true);
-      connectLeaderboard();
+      if (lb.available()) refillTickets('daily');
+      else connectLeaderboard();
+      updateDailyStatus();
       return;
     }
   }
   if (!tap(run)) return;
+  paused = false;
   if (starting) {
     mode = requestedMode;
     currentTicket = tickets[mode].shift() ?? null;
     dailyDay = currentTicket?.day;
+    localOnly.hidden = Boolean(currentTicket);
+    dropTipUntil = 0;
     ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
@@ -344,6 +381,7 @@ function takeInput(requestedMode = mode) {
   } else if (currentTicket) {
     taps.push(ticks);
   }
+  updateFlightNote();
   renderer.emit('flap', run.distance + PIGEON_X - 19, run.y + 5, run.time);
   sound.play('flap');
 }
@@ -353,6 +391,17 @@ function impact() {
   if (effect === 'broom' || effect === 'fan' || effect === 'bonk' || effect === 'floor' || effect === 'slipper') {
     renderer.emit(effect, run.distance + PIGEON_X, run.y, run.time);
   }
+}
+
+function settleCrash(flight, stats) {
+  const checked = validateReplay(flight);
+  if (!checked) return;
+  if (flight.day) rememberGhost(flight.day, checked);
+  if (flight.score <= 0 || flight.score !== checked.score) return;
+  lb.keepPending(checked);
+  if (flightStats !== stats) return;
+  finishedRun = checked;
+  if (!overlay.hidden && !saving.has(toSave?.ticket)) offerSave();
 }
 
 function tick() {
@@ -389,6 +438,15 @@ function tick() {
     const worldX = run.distance + PIGEON_X;
     const before = previousDistance + PIGEON_X;
     const gate = obstacleAt(run.seed, run.gateIndex);
+    if (!taughtTable && run.gateIndex <= 2) {
+      const table = obstacleAt(run.seed, 2);
+      if (table.x - run.distance <= WIDTH - 26) {
+        const food = table.items.find(item => item.type === 'wing');
+        if (food) renderer.emit('lesson', WIDTH - 98, food.y, run.time, `Swoop for +${heistPoints(run, food.type)}!`);
+        taughtTable = true;
+        save(tableLessonKey, 'true');
+      }
+    }
     if (gate.pattern && before < gate.x && worldX >= gate.x) {
       if (gate.pattern === 'broom brigade') {
         renderer.emit('oi', gate.x, obstacleEdge(gate.bottom, run.time) - 3, run.time);
@@ -404,7 +462,14 @@ function tick() {
   const warning = run.phase === 'playing' ? rushCountdown(run.time) : 0;
   if (warning && warning !== countdown) sound.play('bell');
   countdown = warning;
-  if (run.throws !== previousThrows) sound.play('throw');
+  if (run.throws !== previousThrows) {
+    sound.play('throw');
+    if (!taughtSlipper && run.phase === 'playing') {
+      renderer.emit('lesson', WIDTH / 2, 265, run.time, 'Dodge the slippers!');
+      taughtSlipper = true;
+      save(slipperLessonKey, 'true');
+    }
+  }
   if (wasPlaying) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
   const milestone = Math.floor(run.score / MILESTONE_STEP);
@@ -421,6 +486,11 @@ function tick() {
     if (item.points > 0) bumpScore = true;
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
+    if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
+      renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
+      taughtSteal = true;
+      save(stealLessonKey, 'true');
+    }
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
     if (item.type === 'splat' && item.target) {
       if (item.target === 'aunty') flightStats.hitAunty = true;
@@ -430,23 +500,31 @@ function tick() {
       }
     }
   }
+  if (!taughtDrop && run.phase === 'playing' && run.weight >= 1) {
+    taughtDrop = true;
+    dropTipUntil = run.time + 2.5;
+    save(dropLessonKey, 'true');
+  }
   if (bumpScore && !reducedMotion) {
     const alternate = score.classList.contains('bump-a');
     score.classList.toggle('bump-a', !alternate);
     score.classList.toggle('bump-b', alternate);
   }
   if (wasPlaying && run.phase === 'dead') {
-    flightStats.rewards = completeMissions(progress, run, flightStats);
-    if (dailyDay) rememberGhost(dailyDay, { seed: run.seed, taps, drops, score: run.score });
-    if (currentTicket && run.score > 0 && ticks <= MAX_REPLAY_TICKS) {
-      finishedRun = { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score };
-      lb.keepPending(finishedRun);
-    }
-    currentTicket = null;
-    rememberBest();
-    impact();
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
     if (settings.vibration) navigator.vibrate?.(35);
+    impact();
+    localOnly.hidden = true;
+    flightStats.rewards = completeMissions(progress, run, flightStats);
+    const flight = currentTicket && (dailyDay || run.score > 0) && ticks <= MAX_REPLAY_TICKS
+      ? { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score }
+      : null;
+    const stats = flightStats;
+    currentTicket = null;
+    setTimeout(() => {
+      rememberBest();
+      if (flight) settleCrash(flight, stats);
+    }, 0);
   }
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
@@ -471,7 +549,7 @@ function draw() {
 
 function frame(now) {
   raf = 0;
-  if (document.hidden) return;
+  if (document.hidden || paused) return;
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
@@ -482,6 +560,7 @@ function frame(now) {
   }
   if (playBest) sound.play('best');
   updateHUD();
+  updateFlightNote();
   draw();
   scheduleFrame();
 }
@@ -499,7 +578,7 @@ function recordFrameTime(now, elapsed) {
 }
 
 function scheduleFrame() {
-  if (!raf && !frozen && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+  if (!raf && !frozen && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -521,6 +600,12 @@ function discardOldDailyTickets() {
   tickets.daily = tickets.daily.filter(ticket => ticket.day === day);
 }
 
+function updateDailyStatus() {
+  const loading = connecting || fetchingTickets.has('daily');
+  setHUDText(dailyStatus, tickets.daily.length ? '' : loading ? 'Daily loading…' : 'Daily unavailable');
+  dailyStatus.dataset.bad = String(!loading && !tickets.daily.length);
+}
+
 async function refillTickets(forMode) {
   if (forMode === 'daily') discardOldDailyTickets();
   if (!lb.available() || fetchingTickets.has(forMode)) return;
@@ -528,6 +613,7 @@ async function refillTickets(forMode) {
   if (tickets[forMode].length >= capacity) return;
   clearTimeout(ticketRetries[forMode]);
   fetchingTickets.add(forMode);
+  if (forMode === 'daily') updateDailyStatus();
   const ticket = await lb.ticket(forMode);
   fetchingTickets.delete(forMode);
   if (ticket) {
@@ -536,6 +622,7 @@ async function refillTickets(forMode) {
   } else {
     ticketRetries[forMode] = setTimeout(() => refillTickets(forMode), 8000);
   }
+  if (forMode === 'daily') updateDailyStatus();
 }
 
 function refreshDailyTickets() {
@@ -604,20 +691,21 @@ async function saveNow(retry) {
     }
     lb.clearPending(entry);
     if (lb.savedName() === name) lb.rememberName(data.name ?? name);
-    const mine = data.rank?.week;
+    const dailySave = entry.mode === 'daily';
+    const mine = data.rank?.[dailySave ? 'daily' : 'week'];
     const week = data.week_from ?? boardData?.week_from;
     const previous = weeklyRank?.week === week ? weeklyRank?.place : null;
-    const up = previous && mine && previous - mine;
+    const up = !dailySave && previous && mine && previous - mine;
     const updatedBoard = { week_from: week, day: saveDay, ...data };
     const cached = cacheBoard(updatedBoard, ++boardSequence);
-    if (cached && week && mine) weeklyRank = { week, place: mine };
+    if (cached && week && data.rank?.week) weeklyRank = { week, place: data.rank.week };
     if (!cached || updatedBoard.day !== lb.singaporeDay()) refreshCachedBoard();
     if (!stillShowing()) return;
     resetBoardRequest();
     toSave = null;
     saveForm.hidden = true;
-    showNote(mine ? `You're #${mine} this week${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
-    if (cached) showBoard(boardData, entry.mode === 'daily' ? 'daily' : 'week');
+    showNote(mine ? `You're #${mine} ${dailySave ? 'in the Daily' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
+    if (cached) showBoard(boardData, dailySave ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
     if (!stillShowing()) return;
@@ -738,10 +826,10 @@ async function refreshCachedBoard() {
   } catch { /* Keep the cached board when offline. */ }
 }
 
-let connecting = false;
 async function connectLeaderboard() {
   if (frozen || debugSeed || connecting) return;
   connecting = true;
+  updateDailyStatus();
   try {
     if (!lb.available() && !await lb.connect()) return;
     showBoardButton.hidden = false;
@@ -749,12 +837,15 @@ async function connectLeaderboard() {
     refillTickets('endless');
     refreshDailyTickets();
   } catch { /* The game and cached board can still be used. */ }
-  finally { connecting = false; }
+  finally {
+    connecting = false;
+    updateDailyStatus();
+  }
 }
 
 const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings';
 function queueDrop() {
-  if (frozen || document.hidden || run.phase !== 'playing') return;
+  if (frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
   queuedDrops++;
   scheduleFrame();
@@ -769,6 +860,7 @@ document.addEventListener('pointerdown', event => {
   }
   if (event.button !== 0) return;
   event.preventDefault();
+  touchFlight = event.pointerType === 'touch';
   takeInput();
   if (event.pointerType === 'touch' && run.phase === 'playing') {
     swipe = { id: event.pointerId, y: event.clientY, time: event.timeStamp };
@@ -808,12 +900,18 @@ daily.addEventListener('click', () => {
   takeInput('daily');
   scheduleFrame();
 });
+
+export function shareStats(run) {
+  const fries = run.longestStreak > 0 ? `🍟x${Math.min(3, run.longestStreak)} ` : '';
+  return `${fries}🥷${run.heists} heists 💩${run.presentsLanded} ✨${run.nearMisses} CLOSE`;
+}
+
 share.addEventListener('click', async () => {
   const url = new URL(location.href);
   url.search = '';
   url.hash = '';
   const text = `Shoo! Daily ${dailyDay} 🐦 ${formatScore.format(run.score)}
-🍟x${Math.max(1, Math.min(3, run.longestStreak))} 🥷${run.heists} heists 💩${run.presents} ✨${run.nearMisses} CLOSE
+${shareStats(run)}
 ${url.href}`;
   const status = $('shareNote');
   try {
@@ -850,6 +948,8 @@ soundButton.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     swipe = null;
+    queuedDrops = 0;
+    if (!frozen && run.phase === 'playing') paused = true;
     rememberBest();
   }
   if (!document.hidden && lb.available()) refreshDailyTickets();
@@ -859,6 +959,7 @@ document.addEventListener('visibilitychange', () => {
   availableTime = 0;
   previousY = run.y;
   previousDistance = run.distance;
+  updateFlightNote();
   scheduleFrame();
 });
 window.addEventListener('pagehide', rememberBest);
@@ -943,4 +1044,4 @@ scheduleFrame();
 if (!frozen && !debugSeed) {
   connectLeaderboard();
   window.addEventListener('online', connectLeaderboard);
-}
+} else updateDailyStatus();

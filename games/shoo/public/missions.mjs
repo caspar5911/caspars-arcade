@@ -6,15 +6,16 @@ export const cosmetics = {
 };
 
 const missions = [
-  ['Get 3 CLOSEs in one run', run => run.nearMisses >= 3, 'colour', 'white'],
-  ['Reach a ×3 fries streak', run => run.longestStreak >= 3, 'hat', 'kopi'],
-  ['Survive a Lunch Rush', (_, stats) => stats.survivedRush, 'trail', 'crumbs'],
-  ['Pull off 2 heists in one run', run => run.heists >= 2, 'colour', 'brown'],
-  ['Hit Aunty with a present', (_, stats) => stats.hitAunty, 'hat', 'flower'],
-  ['Score 500', run => run.score >= 500, 'trail', 'sparkles'],
-  ['Play the Daily', (_, stats) => stats.daily, 'hat', 'chef'],
-  ['Score 2,000', run => run.score >= 2000, 'colour', 'gold'],
+  ['Get 3 CLOSEs in one run', run => run.nearMisses, 'colour', 'white', 3, 'CLOSEs'],
+  ['Reach a ×3 fries streak', run => run.longestStreak, 'hat', 'kopi', 3, 'fries streak'],
+  ['Survive a Lunch Rush', (_, stats) => Number(stats.survivedRush), 'trail', 'crumbs', 1, 'Lunch Rushes survived'],
+  ['Pull off 2 heists in one run', run => run.heists, 'colour', 'brown', 2, 'heists'],
+  ['Hit Aunty with a present', (_, stats) => Number(stats.hitAunty), 'hat', 'flower', 1, 'presents landed on Aunty'],
+  ['Score 500', run => run.score, 'trail', 'sparkles', 500, 'points'],
+  ['Play the Daily', (_, stats) => Number(stats.daily), 'hat', 'chef', 1, 'Daily flights'],
+  ['Score 2,000', run => run.score, 'colour', 'gold', 2000, 'points'],
 ];
+const rewardType = { colour: 'pigeon', hat: '', trail: 'trail' };
 // Grey with no accessories is always available.
 export function loadProgress() {
   let data;
@@ -45,11 +46,26 @@ export function activeMissions(progress) {
 export function completeMissions(progress, run, stats) {
   const rewards = [];
   for (const { id } of activeMissions(progress)) {
-    const [, complete, category, value] = missions[id];
-    if (!complete(run, stats)) continue;
+    const [, count, category, value, goal] = missions[id];
+    if ((count(run, stats) || 0) < goal) continue;
     progress.completed.push(id);
     rewards.push(cosmetics[category][value]);
   }
   if (rewards.length) saveProgress(progress);
   return rewards;
+}
+
+export function missionProgress(progress, run, stats) {
+  let closest = '';
+  let best = -1;
+  for (const { id } of activeMissions(progress)) {
+    const [, count, category, value, goal, unit] = missions[id];
+    const current = count(run, stats) || 0;
+    const fraction = current / goal;
+    if (fraction >= 1 || fraction <= best) continue;
+    best = fraction;
+    const type = rewardType[category];
+    closest = `${current}/${goal} ${unit}: unlock ${cosmetics[category][value]}${type ? ' ' + type : ''}`;
+  }
+  return closest;
 }
