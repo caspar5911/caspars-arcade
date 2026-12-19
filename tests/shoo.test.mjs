@@ -7,7 +7,7 @@ import {
   EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
 } from '../games/shoo/public/engine.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
-import { activeMissions, completeMissions, loadProgress, unlocked } from '../games/shoo/public/missions.mjs';
+import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
 
@@ -740,6 +740,14 @@ test('missions replace completed goals and only allow earned cosmetics from stor
   localStorage.removeItem('shoo-progress');
 });
 
+test('results describe the closest unfinished active mission', () => {
+  const run = { nearMisses: 2, longestStreak: 1, heists: 1, score: 440 };
+  const stats = { survivedRush: false, hitAunty: false, daily: false };
+  assert.equal(missionProgress({ completed: [] }, run, stats), '2/3 CLOSEs: unlock White pigeon');
+  assert.equal(missionProgress({ completed: [0] }, run, stats), '1/2 heists: unlock Brown pigeon');
+  assert.equal(missionProgress({ completed: [0, 1, 2, 3, 4, 5, 6, 7] }, run, stats), '');
+});
+
 const emptyGate = (_, i) => ({ x: 5000 + 300 * i, items: [] });
 
 test('the opening wing sits on a low table and leaves a fair swoop (36+ units of grab slack)', () => {
@@ -1117,21 +1125,126 @@ test('simultaneous captions stack and dead runs draw until their effects expire'
   assert.equal(renderer.hasActiveEffects(run), false);
 });
 
-test('Daily only celebrates a higher score, coalesces the best cue, and idles after effects', async t => {
+test('music cancels queued sources and resumes on the original bar grid', async t => {
+  const scheduled = [];
+  const timers = new Map();
+  let timer = 0;
+  const param = () => ({ setValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {},
+    linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const node = () => ({ connect: other => other, gain: param(), frequency: param(), Q: param() });
+  const source = () => ({
+    ...node(),
+    start(at) { this.at = at; scheduled.push(this); },
+    stop(at) { if (at === undefined) this.cancelled = true; },
+  });
+  let clock;
+  class Audio extends EventTarget {
+    constructor() {
+      super();
+      clock = this;
+    }
+    state = 'running';
+    currentTime = 0;
+    sampleRate = 100;
+    createDynamicsCompressor() {
+      return { ...node(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {} };
+    }
+    createBiquadFilter = node;
+    createGain = node;
+    createBuffer = () => ({ getChannelData: () => new Float32Array(20) });
+    createOscillator = source;
+    createBufferSource = source;
+  }
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  const browser = Object.assign(new EventTarget(), { AudioContext: Audio });
+  mockGlobals(t, { document: page, window: browser,
+    setInterval: callback => { timers.set(++timer, callback); return timer; },
+    clearInterval: id => timers.delete(id),
+  });
+  const sound = await import('../games/shoo/public/sound.mjs?lifecycle');
+  function advance(time) {
+    clock.currentTime = time;
+    for (const callback of timers.values()) callback();
+  }
+  function allStopped() {
+    assert.equal(timers.size, 0);
+    assert.ok(scheduled.length > 0 && scheduled.every(source => source.cancelled));
+  }
+  function advanceSilently(time) {
+    const count = scheduled.length;
+    advance(time);
+    assert.equal(scheduled.length, count);
+  }
+  sound.unlock();
+  assert.equal(timers.size, 1);
+  assert.ok(scheduled.every(source => source.at === .05));
+  advance(.01);
+  sound.setMuted(true);
+  allStopped();
+  advanceSilently(.6);
+  sound.setMuted(false);
+  assert.equal(timers.size, 1);
+  advance(2.3);
+  assert.ok(Math.abs(scheduled.at(-1).at - 2.45) < 1e-10);
+  page.hidden = true;
+  page.dispatchEvent(new Event('visibilitychange'));
+  allStopped();
+  advanceSilently(2.6);
+  sound.unlock();
+  assert.equal(timers.size, 0);
+  page.hidden = false;
+  page.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(timers.size, 1);
+  advance(4.7);
+  assert.ok(Math.abs(scheduled.at(-1).at - 4.85) < 1e-10);
+  sound.setMusic(false);
+  allStopped();
+  advanceSilently(5);
+  browser.dispatchEvent(new Event('pageshow'));
+  assert.equal(timers.size, 0);
+  sound.setMusic(true);
+  assert.equal(timers.size, 1);
+  advance(7.1);
+  assert.ok(Math.abs(scheduled.at(-1).at - 7.25) < 1e-10);
+  browser.dispatchEvent(new Event('pagehide'));
+  allStopped();
+});
+
+test('Daily coalesces the best cue, validates once after impact, and reports its own rank', async t => {
   const soundURL = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
+  const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
+  const countedEngine = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${engineURL}';
+    import { replay as original } from '${engineURL}';
+    export const replays = [];
+    export function replay(...inputs) { replays.push(inputs); return original(...inputs); }
+  `);
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (context.parentURL?.includes('/app.mjs?daily-check=')) {
         if (specifier === './sound.mjs') return nextResolve(soundURL, context);
-        if (specifier === './ghost.mjs') return nextResolve(specifier + new URL(context.parentURL).search, context);
+        if (specifier === './ghost.mjs' || specifier === './leaderboard.mjs') {
+          return nextResolve(specifier + new URL(context.parentURL).search, context);
+        }
+      }
+      if (context.parentURL?.includes('/leaderboard.mjs?daily-check=') && specifier === './ghost.mjs') {
+        return nextResolve(specifier + new URL(context.parentURL).search, context);
+      }
+      if (context.parentURL?.includes('/ghost.mjs?daily-check=') && specifier === './engine.mjs') {
+        return nextResolve(countedEngine, context);
       }
       return nextResolve(specifier, context);
     },
   });
   t.after(() => hooks.deregister());
   const { cues } = await import(soundURL);
+  const { replays } = await import(countedEngine);
   const setTimer = globalThis.setTimeout;
-  t.mock.method(globalThis, 'setTimeout', (...args) => setTimer(...args).unref());
+  const deferred = [];
+  t.mock.method(globalThis, 'setTimeout', (callback, ms) => {
+    if (ms === 0) deferred.push(callback);
+    else return setTimer(callback, ms).unref();
+  });
   const day = leaderboard.singaporeDay();
   for (const [ghostTaps, finalScore, taps, expectedScore, expectedCues] of [
     [[60], 19, [110, 175], 16, 0],
@@ -1144,6 +1257,7 @@ test('Daily only celebrates a higher score, coalesces the best cue, and idles af
       localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: 5, day, seed: 37, taps: ghostTaps }));
       localStorage.setItem('shoo-best', String(finalScore));
       cues.length = 0;
+      replays.length = 0;
       const element = () => Object.assign(new EventTarget(), {
         dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false },
         setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
@@ -1154,26 +1268,44 @@ test('Daily only celebrates a higher score, coalesces the best cue, and idles af
         if (!nodes.has(name)) nodes.set(name, element());
         return nodes.get(name);
       };
-      Object.assign(document, { getElementById, addEventListener() {}, documentElement: element() });
+      const events = new EventTarget();
+      Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
       let frame;
       let dailyTickets = 0;
       mockGlobals(t, {
         location: { search: '' }, matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
         ResizeObserver: class { observe() {} },
         requestAnimationFrame: callback => { frame = callback; return 1; },
+        cancelAnimationFrame: () => { frame = undefined; },
         fetch: async url => {
           const mode = url.endsWith('/daily') ? 'daily' : 'endless';
           if (mode === 'daily') dailyTickets++;
-          const body = url.endsWith('arcade-config.json') ? { server: 'https://shoo.test' } :
-            { engine: 5, seed: 37, ticket: 'fixture', mode, day };
+          const emptyBoard = { week: [], all: [], daily: [], day, week_from: day };
+          let body = { engine: 5, seed: 37, ticket: 'fixture', mode, day };
+          if (url.endsWith('arcade-config.json')) body = { server: 'https://shoo.test' };
+          if (url.endsWith('/top')) body = emptyBoard;
+          if (url.endsWith('/score')) body = { ...emptyBoard, saved: true, name: 'Shoo', rank: { week: 15, daily: 4 } };
           return { ok: true, json: async () => body };
         },
       });
-      await import(`../games/shoo/public/app.mjs?daily-check=${finalScore}-${expectedScore}`);
+      const { shareStats } = await import(`../games/shoo/public/app.mjs?daily-check=${finalScore}-${expectedScore}`);
+      assert.equal(shareStats({ heists: 1, presents: 4, presentsLanded: 2, longestStreak: 0, nearMisses: 3 }),
+        '🥷1 heists 💩2 ✨3 CLOSE');
+      assert.match(shareStats({ heists: 1, presentsLanded: 2, longestStreak: 4, nearMisses: 3 }), /^🍟x3 /);
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(dailyTickets, 2);
       getElementById('daily').dispatchEvent(new Event('click'));
       assert.equal(getElementById('overlay').hidden, true);
+      assert.equal(getElementById('localOnly').hidden, true);
+      assert.equal(replays.length, 1, 'the stored ghost is checked once on start');
+      document.hidden = true;
+      events.dispatchEvent(new Event('visibilitychange'));
+      document.hidden = false;
+      events.dispatchEvent(new Event('visibilitychange'));
+      assert.equal(frame, undefined);
+      assert.equal(getElementById('flightNote').textContent, 'Tap to continue');
+      window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
+      assert.equal(getElementById('flightNote').hidden, true);
       let ghostShown = false;
       let bestShown = false;
       let now = 0;
@@ -1194,7 +1326,13 @@ test('Daily only celebrates a higher score, coalesces the best cue, and idles af
           window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
         }
         drawFrame();
-        if (deathTick === undefined && cues.includes('crash')) deathTick = i;
+        if (deathTick === undefined && cues.includes('crash')) {
+          deathTick = i;
+          assert.equal(replays.length, 1, 'impact and drawing precede validation');
+          assert.equal(deferred.length, 1);
+          deferred.shift()();
+          assert.equal(replays.length, 2, 'the new ghost and pending score share a replay');
+        }
         if (deathTick !== undefined && i - deathTick > 72 && labels.has('NEW BEST!')) bestAfterReaction = true;
         if (i === 177) {
           assert.equal(ghostShown, false);
@@ -1208,6 +1346,11 @@ test('Daily only celebrates a higher score, coalesces the best cue, and idles af
       assert.equal(cues.filter(cue => cue === 'best').length, expectedCues);
       assert.equal(labels.has('GHOST BEATEN!') || labels.has('NEW BEST!'), false);
       assert.equal(frame, undefined);
+      assert.equal(replays.length, 2, 'results reuse the validated pending score');
+      getElementById('name').value = 'Shoo';
+      getElementById('save').dispatchEvent(new Event('submit'));
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(getElementById('saveNote').textContent, "You're #4 in the Daily.");
     });
   }
 });
