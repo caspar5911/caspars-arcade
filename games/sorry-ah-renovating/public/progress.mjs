@@ -70,14 +70,16 @@ export function loadProgress(storage) {
   return data;
 }
 
-export function saveProgress(storage, data) {
+export function saveProgress(storage, data, settings = {}) {
   try {
     const latest = loadProgress(storage);
     for (const [mode, record] of Object.entries(latest.records)) {
       data.records[mode] = mergeRecords(record, data.records[mode]);
     }
     data.played ||= latest.played;
-    storage.setItem(SAVE_KEY, JSON.stringify(data));
+    storage.setItem(SAVE_KEY, JSON.stringify({
+      ...data, sound: latest.sound, effects: latest.effects, ...settings,
+    }));
   } catch { /* Keep in-memory progress. */ }
 }
 
