@@ -6,11 +6,13 @@ export const PREVIEW_TICKS = 4 * FPS;
 export const ROUND_TICKS = 22 * FPS;
 export const STRIP = 2;
 export const REEL_WIDTH = CAPTURE_TICKS * STRIP;
+export const SHUTTER_SPEED = 3; // pixels per tick at full sweep
 export const PHOTO_COUNT = 3;
 export const ROUNDS = ['The easy glide', 'Blink and it dives', 'Family outing'];
 
 const BACKGROUND = { part: 'background', otter: null };
 const ONE_OF_EACH = 1.25;
+const INCOMPLETE = 0.75;
 const TOURIST_PENALTY = 30; // in tenths of a metre
 
 function randomSource(seed) {
@@ -28,7 +30,7 @@ export function createPhoto(seed, round) {
   const dive = round === 1 ? { start: 5.1 + random() * 0.55, length: 0.8 } : null;
   const turn = round === 2 ? 6.1 + random() * 0.7 : null;
   const touristStart = round === 2 ? 5 + random() * 0.45 : null;
-  const otters = [{ id: 1, start: round === 0 ? 40 : 13, y: 103, speed, scale: 1 }];
+  const otters = [{ id: 1, start: round === 0 ? 64 : 13, y: 103, speed, scale: round === 0 ? 1.65 : 1 }];
   if (round === 2) {
     otters.unshift({ id: 2, start: -30, y: 78, speed: speed + 2, scale: 0.74 });
     if (random() < 0.65) {
@@ -99,7 +101,8 @@ export function sampleColumn(scene, x) {
 }
 
 export function captureTick(config, tick, previousX, targetX) {
-  const shutter = Math.round(Math.max(previousX, Math.min(WIDTH, Number.isFinite(targetX) ? targetX : previousX)));
+  const target = Number.isFinite(targetX) ? targetX : previousX;
+  const shutter = Math.round(Math.max(previousX, Math.min(WIDTH, previousX + SHUTTER_SPEED, target)));
   const scene = sceneAt(config, tick);
   const sourceX = Math.min(WIDTH - STRIP, shutter);
   // Both pixels belong to a single slit sample. Tagging neighbouring source
@@ -110,7 +113,7 @@ export function captureTick(config, tick, previousX, targetX) {
   return { shutter, sourceX, columns, scene, finished: shutter === WIDTH || timedOut, timedOut };
 }
 
-export function scorePhoto(columns) {
+export function scorePhoto(columns, { timedOut = false } = {}) {
   const stats = new Map();
   let longest = { otter: null, start: 0, length: 0 };
   let previous = BACKGROUND;
@@ -130,7 +133,8 @@ export function scorePhoto(columns) {
     }
   });
   const { heads, tails, bombs } = stats.get(longest.otter) ?? { heads: 0, tails: 0, bombs: 0 };
-  const bonus = heads === 1 && tails === 1;
-  const points = Math.max(0, Math.round(longest.length * (bonus ? ONE_OF_EACH : 1)) - bombs * TOURIST_PENALTY);
+  const bonus = !timedOut && heads === 1 && tails === 1;
+  const adjusted = longest.length * (bonus ? ONE_OF_EACH : 1) - bombs * TOURIST_PENALTY;
+  const points = Math.max(0, Math.round(adjusted * (timedOut ? INCOMPLETE : 1)));
   return { ...longest, heads, tails, bombs, bonus, points };
 }
