@@ -1,4 +1,4 @@
-import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
@@ -227,8 +227,9 @@ function updateHUD() {
   if (run.heat !== shownHeat) {
     shownHeat = run.heat;
     wanted.hidden = shownHeat === 0;
-    wantedLabel.textContent = WANTED_LABELS[nextHeistMultiplier(run)];
   }
+  // Only promise a bigger steal when another dish can still be reached before the chase ends.
+  if (shownHeat) setHUDText(wantedLabel, nextDishWithin(run, run.wanted) ? WANTED_LABELS[nextHeistMultiplier(run)] : 'WANTED');
   if (run.wanted !== shownWanted) {
     shownWanted = run.wanted;
     wantedBar.value = shownWanted ? shownWanted / run.wantedDuration : 0;
@@ -928,6 +929,10 @@ function queueDrop() {
   scheduleFrame();
 }
 
+// Keyboard and assistive activation arrive as a click with no pointer press.
+dropButton.addEventListener('click', event => {
+  if (event.detail === 0) queueDrop();
+});
 dropButton.addEventListener('pointerdown', event => {
   if (!event.isPrimary) return;
   event.preventDefault();
