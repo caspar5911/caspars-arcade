@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DISH_COUNT, makeRun, platePose, portionValue, splitDish, step, swipe } from '../games/half-half-lah/public/engine.mjs';
+import { DISH_COUNT, dishes, toppingArrangement, makeRun, platePose, portionValue, splitDish, step, swipe } from '../games/half-half-lah/public/engine.mjs';
 
 function random(seed) {
   return () => {
@@ -37,18 +37,13 @@ function distance([x, y], [[ax, ay], [bx, by]]) {
   return Math.hypot(x - ax - t * dx, y - ay - t * dy);
 }
 
-test('every topping footprint fits its dish across 1,000 seeds', () => {
-  const combinations = new Map();
-  for (let seed = 1; seed <= 1000; seed++) {
-    for (const dish of makeRun(seed * 104729).menu) {
-      if (dish.topping) combinations.set(dish.name + dish.topping.name, dish);
-    }
-  }
-  assert.equal(combinations.size, 17);
-  for (const dish of combinations.values()) {
-    const label = dish.name + ' / ' + dish.topping.name;
+test('all 14 silhouettes have three contained topping arrangements', () => {
+  assert.equal(dishes.length, 14);
+  for (const dish of dishes) for (let index = 0; index < 3; index++) {
+    const topping = toppingArrangement(dish, index);
+    const label = dish.name + ' / ' + topping.name;
     const boundaries = [...edges(dish.outer), ...edges(dish.hole ?? [])];
-    for (const shape of dish.topping.shapes) {
+    for (const shape of topping.shapes) {
       for (const point of shape.outer ?? [shape.center]) {
         assert.ok(inside(point, dish.outer) && !inside(point, dish.hole ?? []), label);
       }

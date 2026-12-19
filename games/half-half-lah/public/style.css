@@ -92,3 +92,15 @@ canvas:focus-visible { outline: 3px solid var(--green); outline-offset: -4px; }
 #share-copy { margin-top: 9px; width: 100%; font: inherit; }
 .siblings:has(.guest:not([hidden])) { grid-template-columns: 1fr auto 1fr; }
 .guest { background: #f5e7bf; text-align: center; }
+#modifier { display: flex; align-items: center; gap: 6px; }
+#topping-swatch { width: 14px; height: 14px; border: 1px solid var(--ink); border-radius: 50%; }
+.play-footer { display: flex; align-items: center; gap: 10px; justify-content: space-between; }
+#menu .actions button { flex: 1 0 43%; }
+#dish-results, #history-list { padding-left: 22px; margin: 10px 0 0; font-size: .88rem; }
+#dish-results li + li { margin-top: 4px; }
+#history summary { cursor: pointer; padding: 10px 0; min-height: 44px; }
+#history-list button { border: 0; padding: 8px; text-align: left; }
+#share-copy { resize: vertical; }
+@media (max-height: 680px) {
+  canvas { height: clamp(175px, 38svh, 250px); }
+}
