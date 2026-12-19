@@ -32,7 +32,10 @@
             <circle cx="40" cy="10" r="1.5" fill="#26313d"/>
           </svg>
         </div>
-        <b id="wanted" hidden>WANTED</b>
+        <div id="wanted" hidden>
+          <b id="wantedLabel">WANTED</b>
+          <progress id="wantedBar" aria-label="Wanted time remaining" max="1" value="0"></progress>
+        </div>
       </div>
       <div class="targets"><span id="chase"></span><span id="target"></span></div>
       <div id="rushBanner" hidden><b id="rushLabel"></b><progress id="rushBar" max="1" aria-label="Lunch Rush time remaining"></progress></div>

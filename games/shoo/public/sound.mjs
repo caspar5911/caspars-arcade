@@ -4,6 +4,7 @@ let output;
 // Bound polyphony and leave headroom even when all voices peak together.
 const voices = Array(12).fill(null);
 const ends = new Float64Array(voices.length);
+const CRUMB_NOTES = [523, 587, 659, 784, 880];
 const MASTER_GAIN = .16;
 let noise;
 let muted = false;
@@ -104,7 +105,16 @@ export function play(event, streak = 1) {
       swish(.09, 1550 * pitch, 530 * pitch, .22);
       break;
     }
-    case 'crumb': tone('triangle', 1820, 1120, .032, .16); break;
+    case 'crumb': {
+      const note = CRUMB_NOTES[(streak - 1) % CRUMB_NOTES.length] * 2 ** Math.min(2, Math.floor((streak - 1) / CRUMB_NOTES.length));
+      tone('triangle', note, note, .085, .19);
+      break;
+    }
+    case 'crumbJingle':
+      tone('sine', 784, 784, .085, .2, .07);
+      tone('sine', 880, 880, .09, .2, .145);
+      tone('triangle', 1047, 1047, .15, .19, .22);
+      break;
     case 'fries': {
       const pitch = 1 + (streak - 1) * .17;
       tone('sine', 660 * pitch, 660 * pitch, .085, .22);
@@ -121,6 +131,28 @@ export function play(event, streak = 1) {
     case 'throw': swish(.145, 620, 5100, .38, 1.4); break;
     case 'slipper': tone('square', 190, 65, .14, .3); break;
     case 'drop': tone('sine', 510, 180, .13, .17); break;
+    case 'emptyBelly': tone('triangle', 148, 74, .085, .14); break;
+    case 'escape':
+      tone('sine', 320, 425, .13, .27);
+      tone('sine', 390, 270, .22, .29, .11);
+      break;
+    case 'oi': tone('triangle', 390, 268, .11, .2); break;
+    case 'fanFeathers': swish(.12, 1300, 730, .16); break;
+    case 'lampStep': {
+      const note = CRUMB_NOTES[streak];
+      tone('sine', note, note, .18, .17);
+      break;
+    }
+    case 'trickShot':
+      swish(.075, 1700, 580, .18);
+      tone('triangle', 580, 330, .09, .16, .035);
+      break;
+    case 'rushSurvived':
+      tone('triangle', 659, 659, .12, .22);
+      tone('triangle', 880, 880, .14, .23, .1);
+      tone('sine', 1175, 1175, .23, .25, .2);
+      break;
+    case 'splatBlock':
     case 'splat':
       swish(.092, 540, 260, .32, 1.1);
       tone('sine', 165, 59, .11, .28);
