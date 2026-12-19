@@ -199,6 +199,29 @@ test('all three set pieces are traversable at 250-unit visibility and lead to a 
   assert.deepEqual(seen, new Set(['fan alley', 'broom brigade', 'lamp staircase']));
 });
 
+test('full set pieces fit within the gate bounds and first-step approach across 256 seeds', () => {
+  const seen = new Set();
+  for (let seed = 0; seed < 256; seed++) {
+    for (let i = 1; i < 150; i++) {
+      const start = obstacleAt(seed, i);
+      if (!start.pattern || start.pattern === 'breather' || start.patternStep !== 0) continue;
+      seen.add(start.pattern);
+      const previous = obstacleAt(seed, i - 1);
+      const approach = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(start.time);
+      assert.ok(Math.abs(start.gapY - previous.gapY) <= approach + 1e-9);
+      for (let step = 0; step < start.patternLength; step++) {
+        const gate = obstacleAt(seed, i + step);
+        const offset = start.pattern === 'lamp staircase' ? step * 34 : start.pattern === 'broom brigade' ? step % 2 * 34 : 0;
+        assert.equal(gate.pattern, start.pattern);
+        assert.ok(Math.abs(gate.gapY - start.gapY - offset) < 1e-9, `seed ${seed}, gate ${i}, step ${step}`);
+        assert.ok(gate.gapY >= Math.max(MIN_GAP_Y, CEILING + gate.gapSize / 2 + 53));
+        assert.ok(gate.gapY <= Math.min(MAX_GAP_Y, FLOOR - gate.gapSize / 2 - 22));
+      }
+    }
+  }
+  assert.equal(seen.size, 3);
+});
+
 test('the bot survives alternating maximum shifts at both gap clamp extremes', () => {
   const gapSize = gapAt(40);
   const topClamp = Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53);
@@ -561,6 +584,23 @@ test('v2 leaderboard sends a persistent device and keeps endless and Daily repla
   assert.equal(leaderboard.singaporeDay(Date.parse('2026-12-19T16:00:00Z')), '2026-12-20');
 });
 
+test('a forged pending score cannot block a valid run', t => {
+  mockStorage(t);
+  const seed = 37;
+  const run = { mode: 'endless', ticket: 'valid', seed, taps: [], drops: [], score: replay(seed, []) };
+  const key = `shoo-pending-v${ENGINE_VERSION}-endless`;
+  const forged = { ...run, ticket: 'forged', score: run.score + 1000, device: leaderboard.device() };
+  localStorage.setItem(key, JSON.stringify(forged));
+  assert.equal(leaderboard.pending('endless'), null);
+  assert.equal(localStorage.getItem(key), null);
+  leaderboard.keepPending(forged);
+  assert.equal(leaderboard.pending('endless'), null);
+  localStorage.setItem(key, JSON.stringify(forged));
+  leaderboard.keepPending(run);
+  assert.equal(leaderboard.pending('endless').ticket, run.ticket);
+  leaderboard.clearPending(run);
+});
+
 test('the daily ghost keeps the better flight and matches v3 replay with drops', t => {
   mockStorage(t);
   const day = '2026-12-20';
@@ -576,6 +616,25 @@ test('the daily ghost keeps the better flight and matches v3 replay with drops',
   assert.equal(ghost.run.score, flight.score);
   assert.equal(ghost.run.presents, flight.drops.length);
   assert.equal(ghost.run.phase, 'dead');
+});
+
+test('daily ghosts rank by replay score and discard corrupt input', t => {
+  mockStorage(t);
+  const key = 'shoo-daily-ghost';
+  const day = '2026-12-22';
+  const seed = 37;
+  const short = { engine: ENGINE_VERSION, day, seed, taps: [], drops: [] };
+  const long = { ...short, taps: [110, 175] };
+  assert.ok(replay(seed, long.taps) > replay(seed, short.taps));
+  rememberGhost(day, short);
+  localStorage.setItem(key, JSON.stringify({ ...long, score: 0 }));
+  assert.deepEqual(dailyGhost(day, seed).taps, long.taps);
+  rememberGhost(day, long);
+  localStorage.setItem(key, JSON.stringify({ ...short, score: 1000000 }));
+  assert.deepEqual(dailyGhost(day, seed).taps, long.taps);
+  localStorage.setItem(key, JSON.stringify({ ...long, drops: [9, 1], score: 1000000 }));
+  assert.deepEqual(dailyGhost(day, seed).taps, long.taps);
+  assert.equal(localStorage.getItem(key), null);
 });
 
 test('missions replace completed goals and only allow earned cosmetics from storage', t => {

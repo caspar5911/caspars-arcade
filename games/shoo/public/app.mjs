@@ -44,6 +44,11 @@ const boardNote = $('boardNote');
 const showBoardButton = $('showBoard');
 const refreshBoardButton = $('refreshBoard');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const settingsPanel = $('settings');
+const settingsKey = 'shoo-settings';
+const STREAK_LABELS = ['', '', 'x2', 'x3'];
+const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10}%`);
+const RUSH_LABELS = ['', 'LUNCH RUSH IN 1', 'LUNCH RUSH IN 2', 'LUNCH RUSH IN 3'];
 const renderer = createRenderer(board);
 
 const MILESTONE_STEP = 100;
@@ -68,6 +73,26 @@ function save(key, value) {
 }
 
 const query = new URLSearchParams(location.search);
+const fps = $('fps');
+const frameTimes = query.get('fps') === '1' ? new Float64Array(120) : null;
+let frameSample = 0;
+let sampleCount = 0;
+let sampleTotal = 0;
+let lastFpsUpdate = -Infinity;
+if (frameTimes) fps.hidden = false;
+
+const settings = { reduceMotion: null, vibration: true, largeText: false };
+try {
+  const stored = JSON.parse(read(settingsKey));
+  for (const name of Object.keys(settings)) {
+    if (typeof stored?.[name] === 'boolean') settings[name] = stored[name];
+  }
+} catch { /* Use defaults if the saved settings are invalid. */ }
+let reducedMotion;
+let statusTop = 0;
+let statusBottom = 0;
+let nearPigeon = false;
+
 const seed = query.get('seed');
 const seconds = query.get('t');
 const previewCause = query.get('dead');
@@ -114,11 +139,16 @@ const saving = new Set();
 let boardData = null;
 let boardTab = 'week';
 let boardRequest = 0;
+let boardSequence = 0;
+let cachedSequence = 0;
 let hudBoard;
 let hudTab;
 let hudFlight;
 let hudWarning = -1;
 let hudRemaining = -1;
+let hudShort = 0;
+let hudCutoff = 0;
+let hudNext;
 
 function storedBest() {
   const value = Number(read('shoo-best'));
@@ -145,7 +175,7 @@ function updateHUD() {
   }
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
-    for (const stop of bellyStops) stop.setAttribute('offset', `${100 - shownWeight * 20}%`);
+    for (let i = 0; i < bellyStops.length; i++) bellyStops[i].setAttribute('offset', BELLY_OFFSETS[shownWeight * 2]);
     belly.setAttribute('aria-valuenow', String(shownWeight));
   }
   const scoreChanged = run.score !== shownScore;
@@ -154,23 +184,39 @@ function updateHUD() {
     score.textContent = shownScore;
   }
   const flying = run.phase === 'playing';
-  const hideStreak = !flying && run.streak === 1;
+  const hideStreak = run.streak === 1;
   if (streak.hidden !== hideStreak) streak.hidden = hideStreak;
   if (run.streak !== shownStreak) {
     shownStreak = run.streak;
     streak.dataset.level = shownStreak;
-    streak.textContent = `x${shownStreak}`;
+    streak.textContent = STREAK_LABELS[shownStreak];
   }
   const tab = mode === 'daily' ? 'daily' : boardTab === 'all' ? 'all' : 'week';
   const board = tab === 'daily' && boardData?.day !== dailyDay ? null : boardData;
   if (scoreChanged || board !== hudBoard || tab !== hudTab || flying !== hudFlight) {
-    const short = bestAtStart + 1 - run.score;
-    setHUDText(chase, flying && bestAtStart > 0 && short > 0 && run.score >= bestAtStart * .75
-      ? `${formatScore.format(short)} to beat BEST` : '');
-    const cutoff = board?.cutoff?.[tab] ?? 0;
-    const next = flying && board?.[tab]?.findLast(row => row.score > run.score);
-    setHUDText(target, !flying ? '' : cutoff > run.score ? `Top 10: ${formatScore.format(cutoff)}` :
-      next ? `Next: ${next.name} ${formatScore.format(next.score)}` : '');
+    const remainingBest = bestAtStart + 1 - run.score;
+    const short = flying && bestAtStart > 0 && remainingBest > 0 && run.score >= bestAtStart * .75 ? remainingBest : 0;
+    if (short !== hudShort) {
+      setHUDText(chase, short ? `${formatScore.format(short)} to beat BEST` : '');
+      hudShort = short;
+    }
+    const threshold = board?.cutoff?.[tab] ?? 0;
+    const cutoff = flying && threshold > run.score ? threshold : 0;
+    const rows = board?.[tab];
+    let next;
+    if (flying && !cutoff && rows) {
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i].score <= run.score) continue;
+        next = rows[i];
+        break;
+      }
+    }
+    if (cutoff !== hudCutoff || next !== hudNext) {
+      setHUDText(target, cutoff ? `Top 10: ${formatScore.format(cutoff)}` :
+        next ? `Next: ${next.name} ${formatScore.format(next.score)}` : '');
+      hudCutoff = cutoff;
+      hudNext = next;
+    }
     hudBoard = board;
     hudTab = tab;
     hudFlight = flying;
@@ -179,7 +225,7 @@ function updateHUD() {
   const warning = flying ? rushCountdown(run.time) : 0;
   if (warning !== hudWarning || Boolean(remaining) !== Boolean(hudRemaining)) {
     rushBanner.hidden = !remaining && !warning;
-    rushLabel.textContent = remaining ? 'DOUBLE FRIES!' : warning ? `LUNCH RUSH IN ${warning}` : '';
+    rushLabel.textContent = remaining ? 'DOUBLE FRIES!' : RUSH_LABELS[warning];
     rushBar.hidden = !remaining;
     hudWarning = warning;
   }
@@ -326,20 +372,23 @@ function tick() {
     renderer.celebrate(MILESTONES[(milestone - 1) % MILESTONES.length], run.time);
     sound.play('milestone');
   }
-  if (run.pickups.some(item => item.points > 0)) {
-    const alternate = score.classList.contains('bump-a');
-    score.classList.toggle('bump-a', !alternate);
-    score.classList.toggle('bump-b', alternate);
-  }
   if (bestAtStart > 0 && previousScore <= bestAtStart && run.score > bestAtStart) {
     renderer.newBest(run.time);
     sound.play('best');
   }
   if (run.score > best) best = run.score;
-  for (const item of run.pickups) {
+  let bumpScore = false;
+  for (let i = 0; i < run.pickups.length; i++) {
+    const item = run.pickups[i];
+    if (item.points > 0) bumpScore = true;
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.multiplier);
     if (item.type === 'splat' && item.target === 'aunty') flightStats.hitAunty = true;
+  }
+  if (bumpScore && !reducedMotion) {
+    const alternate = score.classList.contains('bump-a');
+    score.classList.toggle('bump-a', !alternate);
+    score.classList.toggle('bump-b', alternate);
   }
   if (wasPlaying && run.phase === 'dead') {
     flightStats.rewards = completeMissions(progress, run, flightStats);
@@ -352,7 +401,7 @@ function tick() {
     rememberBest();
     impact();
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
-    navigator.vibrate?.(35);
+    if (settings.vibration) navigator.vibrate?.(35);
   }
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
 }
@@ -362,17 +411,21 @@ function draw() {
   const time = run.phase === 'ready' ? run.readyFor :
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   const y = previousY + (run.y - previousY) * alpha;
-  const { top, bottom } = flightStatus.getBoundingClientRect();
   const screenY = renderer.screenY(y);
-  flightStatus.classList.toggle('near-pigeon', screenY >= top - 60 && screenY <= bottom + 60);
+  const near = screenY >= statusTop - 60 && screenY <= statusBottom + 60;
+  if (near !== nearPigeon) {
+    nearPigeon = near;
+    flightStatus.classList.toggle('near-pigeon', near);
+  }
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
-    y, time, motion.matches, progress.selected,
+    y, time, progress.selected,
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0);
 }
 
 function frame(now) {
   raf = 0;
   if (document.hidden) return;
+  if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
   while (availableTime >= TICK) {
@@ -384,12 +437,31 @@ function frame(now) {
   if (run.phase !== 'dead' || run.deadFor < REACTION_TIME) scheduleFrame();
 }
 
+function recordFrameTime(now, elapsed) {
+  sampleTotal += elapsed - frameTimes[frameSample];
+  frameTimes[frameSample] = elapsed;
+  frameSample = (frameSample + 1) % frameTimes.length;
+  sampleCount = Math.min(sampleCount + 1, frameTimes.length);
+  if (now - lastFpsUpdate < 500) return;
+  let max = 0;
+  for (let i = 0; i < sampleCount; i++) max = Math.max(max, frameTimes[i]);
+  setHUDText(fps, `Frame ${(sampleTotal / sampleCount).toFixed(1)} avg / ${max.toFixed(1)} max ms`);
+  lastFpsUpdate = now;
+}
+
 function scheduleFrame() {
   if (!raf && !frozen && !document.hidden) raf = requestAnimationFrame(frame);
 }
 
+function measureFlightStatus() {
+  const rect = flightStatus.getBoundingClientRect();
+  statusTop = rect.top;
+  statusBottom = rect.bottom;
+}
+
 function resize() {
   renderer.resize();
+  measureFlightStatus();
   draw();
 }
 
@@ -418,7 +490,9 @@ async function refillTickets(forMode) {
 function refreshDailyTickets() {
   refillTickets('daily');
   clearTimeout(dailyRollover);
-  const tomorrow = Date.parse(lb.singaporeDay() + 'T16:00:00Z');
+  const day = lb.singaporeDay();
+  refreshCachedBoard();
+  const tomorrow = Date.parse(day + 'T16:00:00Z');
   dailyRollover = setTimeout(refreshDailyTickets, Math.max(0, tomorrow - Date.now()) + 100);
 }
 
@@ -459,6 +533,7 @@ async function saveNow(retry) {
   saving.add(entry.ticket);
   saveButton.disabled = true;
   showNote(retry ? 'Trying again…' : 'Saving…');
+  const saveDay = lb.singaporeDay();
   const stillShowing = () => !overlay.hidden && toSave?.ticket === entry.ticket;
   try {
     let data;
@@ -478,20 +553,20 @@ async function saveNow(retry) {
     }
     lb.clearPending(entry);
     if (lb.savedName() === name) lb.rememberName(data.name ?? name);
-    if (!stillShowing()) return;
-    resetBoardRequest();
-    toSave = null;
-    saveForm.hidden = true;
     const mine = data.rank?.week;
     const week = data.week_from ?? boardData?.week_from;
     const previous = weeklyRank?.week === week ? weeklyRank?.place : null;
     const up = previous && mine && previous - mine;
-    weeklyRank = week && mine ? { week, place: mine } : null;
+    const updatedBoard = { week_from: week, day: saveDay, ...data };
+    const cached = cacheBoard(updatedBoard, ++boardSequence);
+    if (cached && week && mine) weeklyRank = { week, place: mine };
+    if (!cached || updatedBoard.day !== lb.singaporeDay()) refreshCachedBoard();
+    if (!stillShowing()) return;
+    resetBoardRequest();
+    toSave = null;
+    saveForm.hidden = true;
     showNote(mine ? `You're #${mine} this week${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
-    const tabs = ['week', 'all', 'daily'];
-    showBoard({ week_from: week, day: lb.singaporeDay(), ...data,
-      cutoff: data.cutoff ?? Object.fromEntries(tabs.map(tab => [tab, data[tab]?.[9]?.score ?? 0])),
-    }, entry.mode === 'daily' ? 'daily' : 'week');
+    if (cached) showBoard(boardData, entry.mode === 'daily' ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
     if (!stillShowing()) return;
@@ -514,15 +589,30 @@ async function saveNow(retry) {
   }
 }
 
-function cacheBoard(data) {
-  boardData = data;
+const BOARD_TABS = ['week', 'all', 'daily'];
+
+function cacheBoard(data, sequence) {
+  if (sequence < cachedSequence || !BOARD_TABS.every(tab =>
+    Array.isArray(data?.[tab]) && data[tab].every(row =>
+      Number.isSafeInteger(row?.score) && row.score >= 0 && Number.isSafeInteger(row.place) && typeof row.name === 'string'))) return false;
+  const currentDay = lb.singaporeDay();
+  // Keep current Daily data if an older or undated save response arrives after rollover.
+  const currentDaily = data.day !== currentDay && boardData?.day === currentDay;
+  const cutoff = Object.fromEntries(BOARD_TABS.map(tab => {
+    const value = data.cutoff?.[tab];
+    return [tab, Number.isSafeInteger(value) && value >= 0 ? value : data[tab][9]?.score ?? 0];
+  }));
+  if (currentDaily) cutoff.daily = boardData.cutoff.daily;
+  boardData = { ...data, cutoff, day: currentDaily ? boardData.day : data.day,
+    daily: currentDaily ? boardData.daily : data.daily };
+  cachedSequence = sequence;
   const place = data.week?.find(row => row.you)?.place;
   if (place) weeklyRank = { week: data.week_from, place };
   else if (weeklyRank?.week !== data.week_from) weeklyRank = null;
+  return true;
 }
 
 function showBoard(data, tab = boardTab) {
-  cacheBoard(data);
   boardTab = tab;
   boardPanel.hidden = false;
   boardNote.textContent = '';
@@ -558,12 +648,17 @@ function resetBoardRequest() {
 
 async function loadBoard() {
   const request = ++boardRequest;
+  const sequence = ++boardSequence;
   showBoardButton.disabled = true;
   refreshBoardButton.disabled = true;
   boardNote.textContent = '';
   try {
     const data = await lb.top(lb.savedName());
-    if (request === boardRequest) showBoard(data);
+    const cached = cacheBoard(data, sequence);
+    if (request === boardRequest) {
+      if (cached || (sequence < cachedSequence && boardData)) showBoard(boardData);
+      else throw new Error('Could not read the leaderboard. Tap Refresh to try again.');
+    }
   } catch (error) {
     if (request !== boardRequest) return;
     boardNote.textContent = error.offline ? "Can't reach the leaderboard. Tap Refresh to try again." : error.message;
@@ -583,6 +678,15 @@ for (const button of boardPanel.querySelectorAll('[data-tab]')) {
 showBoardButton.addEventListener('click', loadBoard);
 refreshBoardButton.addEventListener('click', loadBoard);
 
+async function refreshCachedBoard() {
+  const sequence = ++boardSequence;
+  try {
+    if (cacheBoard(await lb.top(lb.savedName()), sequence) && !overlay.hidden && !boardPanel.hidden) {
+      showBoard(boardData);
+    }
+  } catch { /* Keep the cached board when offline. */ }
+}
+
 let connecting = false;
 async function connectLeaderboard() {
   if (frozen || debugSeed || connecting) return;
@@ -593,14 +697,11 @@ async function connectLeaderboard() {
     if (!overlay.hidden && !toSave) offerSave();
     refillTickets('endless');
     refreshDailyTickets();
-    const request = boardRequest;
-    const data = await lb.top();
-    if (boardRequest === request) cacheBoard(data);
   } catch { /* The game and cached board can still be used. */ }
   finally { connecting = false; }
 }
 
-const controls = 'a, button, select, #save, #leaderboard, #missions';
+const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings';
 function queueDrop() {
   if (frozen || document.hidden || run.phase !== 'playing' || run.weight < queuedDrops + 1) return;
   sound.unlock();
@@ -711,7 +812,32 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', rememberBest);
 window.addEventListener('resize', resize);
-motion.addEventListener('change', draw);
+function applySettings() {
+  reducedMotion = settings.reduceMotion ?? motion.matches;
+  settingsPanel.querySelector('[name="reduceMotion"]').checked = reducedMotion;
+  settingsPanel.querySelector('[name="vibration"]').checked = settings.vibration;
+  settingsPanel.querySelector('[name="largeText"]').checked = settings.largeText;
+  document.documentElement.classList.toggle('reduce-motion', reducedMotion);
+  document.documentElement.classList.toggle('large-text', settings.largeText);
+  renderer.setReducedMotion(reducedMotion);
+}
+
+settingsPanel.addEventListener('change', event => {
+  const { name, checked } = event.target;
+  if (!Object.hasOwn(settings, name)) return;
+  settings[name] = checked;
+  save(settingsKey, JSON.stringify(settings));
+  applySettings();
+  measureFlightStatus();
+  draw();
+});
+motion.addEventListener('change', () => {
+  if (settings.reduceMotion !== null) return;
+  applySettings();
+  draw();
+});
+new ResizeObserver(measureFlightStatus).observe(flightStatus);
+applySettings();
 
 function stageCrash(cause) {
   const kind = cause === 'broom' ? 'aunty' : cause;
