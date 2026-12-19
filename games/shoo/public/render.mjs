@@ -1,6 +1,8 @@
-import { FLOOR, HEIGHT, PIGEON_X, WIDTH, obstacleAt } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, obstacleAt } from './engine.mjs';
 
 const INK = '#2a3543';
+const PROP_INK = '#3a2430';
+const FRIES_POP = ['', '+15', '+30  x2', '+45  x3'];
 const TILE_BAY = 240;
 const STALLS = [
   ['Ah Seng', 'CHICKEN RICE', '#9d4441'],
@@ -52,16 +54,16 @@ function stall(ctx, x, name, menu, hue) {
   }
   box(ctx, x + 8, 406, 224, 10, '#fbe1b2');
   box(ctx, x + 13, 416, 213, 54, '#cf9d82');
-  for (let n = 0; n < 7; n++) box(ctx, x + 25 + n * 31, 421, 2, 49, '#e4b69b');
+  for (let n = 0; n < 7; n++) box(ctx, x + 25 + n * 31, 421, 1, 49, '#e4b69b');
   box(ctx, x, 470, TILE_BAY, 8, '#af806a');
-  round(ctx, x + 23, 164, 194, 65, 8, hue);
-  round(ctx, x + 28, 169, 184, 55, 5, '#f7e1b8');
+  round(ctx, x + 49, 148, 142, 51, 5, hue);
+  round(ctx, x + 51, 150, 138, 47, 4, '#f7e1b8');
   ctx.textAlign = 'center';
   ctx.fillStyle = hue;
-  ctx.font = '800 21px system-ui, sans-serif';
-  ctx.fillText(name, x + 120, 195);
+  ctx.font = '800 16px system-ui, sans-serif';
+  ctx.fillText(name, x + 120, 171);
   ctx.font = '800 11px system-ui, sans-serif';
-  ctx.fillText(menu, x + 120, 212);
+  ctx.fillText(menu, x + 120, 187);
   for (let n = 0; n < 10; n++) {
     round(ctx, x + 10 + 22 * n, 228, 22, 24, 3, n % 2 ? '#f8dba2' : '#df9d80');
   }
@@ -97,7 +99,8 @@ function paintBackdrop(ctx, width, height, bleed) {
     }
     y += depth;
   }
-  box(ctx, 0, FLOOR, width, 4, '#aa695c');
+  box(ctx, 0, -bleed, width, height, 'rgba(220,234,240,.58)');
+  box(ctx, 0, FLOOR, width, 2, '#aa695c');
   box(ctx, 0, FLOOR + 4, width, height - FLOOR - bleed - 4, '#e7a788');
 }
 
@@ -158,98 +161,164 @@ function pigeon(ctx, x, y, tilt, wing, squash) {
   ctx.restore();
 }
 
+function outlinedPart(ctx, part, color) {
+  const { x, y, w, h } = part;
+  box(ctx, x, y, w, h, PROP_INK);
+  if (h > 2 && w > 3) {
+    const rim = Math.min(3, h / 3);
+    box(ctx, x + rim, y + rim, w - 2 * rim, h - 2 * rim, color);
+  }
+}
+
+function contactShade(ctx, x, y, width) {
+  oval(ctx, x, y, width * .61, 6, 'rgba(58,36,48,.08)');
+  oval(ctx, x, y, width * .49, 3, 'rgba(58,36,48,.15)');
+}
+
 function hanging(ctx, object, time) {
   const [mount, head, extra] = object.parts;
-  box(ctx, mount.x, mount.y, mount.w, mount.h, '#665447');
-  if (extra) box(ctx, extra.x, extra.y, extra.w, extra.h, '#665447');
+  contactShade(ctx, mount.x + 3, CEILING, 23);
+  outlinedPart(ctx, mount, '#b27c60');
+  if (extra) {
+    contactShade(ctx, extra.x + 3, CEILING, 23);
+    outlinedPart(ctx, extra, '#b27c60');
+  }
   const { y, w, h } = head;
   if (object.kind === 'fan') {
-    round(ctx, 0, y, w, h, 16, '#345c62', true);
-    oval(ctx, w / 2, y + h / 2, w / 2 - 5, h / 2 - 4, '#d5e7d4');
+    round(ctx, 1.5, y + 1.5, w - 3, h - 3, 15, '#147a87', true);
+    oval(ctx, w / 2, y + h / 2, w / 2 - 5, h / 2 - 4, '#bff7e8');
     ctx.save();
     ctx.translate(w / 2, y + h / 2);
-    ctx.rotate(time * 17);
-    for (let blade = 0; blade < 3; blade++) {
-      oval(ctx, 10, 1, 10, 5, '#507b78');
-      ctx.rotate(Math.PI * 2 / 3);
+    ctx.scale(w / 53, 1);
+    ctx.rotate(time * 18);
+    for (let trail = 0; trail < 3; trail++) {
+      ctx.globalAlpha = trail === 2 ? 1 : .19;
+      for (let blade = 0; blade < 3; blade++) {
+        oval(ctx, 12, 0, 9, 4.5, '#145a70');
+        ctx.rotate(Math.PI * 2 / 3);
+      }
+      ctx.rotate(.34);
     }
-    oval(ctx, 0, 0, 4, 4, INK);
+    oval(ctx, 0, 0, 5, 5, '#ffc653', true);
     ctx.restore();
   } else if (object.kind === 'lamp') {
-    round(ctx, w * .36, y + 8, w * .28, h - 8, 9, '#fff2b4');
+    oval(ctx, w / 2, y + h - 8, w * .25, 8, '#ffb832');
+    oval(ctx, w / 2, y + h - 8, w * .14, 7, '#fff2ab', true);
     ctx.beginPath();
-    ctx.moveTo(w * .22, y);
-    ctx.lineTo(w * .78, y);
-    ctx.lineTo(w, y + h - 4);
-    ctx.lineTo(0, y + h - 4);
+    ctx.moveTo(w * .22, y + 1.5);
+    ctx.lineTo(w * .78, y + 1.5);
+    ctx.lineTo(w - 2, y + h - 8);
+    ctx.lineTo(2, y + h - 8);
     ctx.closePath();
-    ctx.fillStyle = '#bf433b';
+    ctx.fillStyle = '#df3c27';
     ctx.fill();
     ctx.stroke();
-    box(ctx, w * .13, y + h - 10, w * .74, 3, '#ef8e6c');
+    box(ctx, w * .22, y + 7, w * .55, 3, '#ffab66');
   } else {
-    round(ctx, 0, y, w, h, 5, '#943f37', true);
-    round(ctx, 4, y + 4, w - 8, h - 8, 3, '#fff0ce');
+    round(ctx, 1.5, y + 1.5, w - 3, h - 3, 4, '#bd302e', true);
+    round(ctx, 5, y + 5, w - 10, h - 10, 2, '#ffcc52');
     ctx.textAlign = 'center';
-    ctx.font = '900 12px system-ui, sans-serif';
-    ctx.fillStyle = '#943f37';
-    ctx.fillText('TODAY’S', w / 2, y + 18);
-    ctx.font = '800 10px system-ui, sans-serif';
-    ctx.fillText('SPECIAL', w / 2, y + 31);
+    ctx.fillStyle = PROP_INK;
+    ctx.font = '950 14px system-ui, sans-serif';
+    ctx.fillText('CHICKEN', w / 2, y + 19, w - 13);
+    ctx.fillText('RICE', w / 2, y + 33, w - 13);
   }
 }
 
-function standing(ctx, object, time, screenX) {
-  const [top, base] = object.parts;
+function aunty(ctx, parts, time) {
+  const [head, blouse, broom, handle, trousers, stool] = parts;
+  const unit = head.h / 30;
+  const cx = head.x + head.w / 2;
+  if (stool) {
+    outlinedPart(ctx, stool, '#634036');
+    box(ctx, stool.x + 6, stool.y + 5, stool.w - 12, Math.max(0, stool.h - 9), '#bc7148');
+  }
+
+  outlinedPart(ctx, trousers, '#36536c');
+  box(ctx, cx - 1, trousers.y + 3 * unit, 2, 28 * unit, PROP_INK);
+  for (let foot = 0; foot < 2; foot++) {
+    const x = trousers.x + foot * trousers.w / 2;
+    box(ctx, x + 2, trousers.y + 29 * unit, trousers.w / 2 - 3, 5 * unit, '#ff8b76');
+  }
+  outlinedPart(ctx, blouse, '#cf2c65');
+  for (let n = 0; n < 10; n++) {
+    const x = blouse.x + 5 + (n % 5) * (blouse.w - 10) / 4;
+    const y = blouse.y + (9 + Math.floor(n / 5) * 15) * unit;
+    oval(ctx, x, y, 2.1, 2.1 * unit, '#ffcf6a');
+  }
+  round(ctx, cx - blouse.w * .24, blouse.y + 13 * unit, blouse.w * .48, 23 * unit,
+    2, '#2cb09e');
+  box(ctx, cx - 5, blouse.y + 25 * unit, 10, 6 * unit, '#a0f1cf');
+
+  outlinedPart(ctx, head, '#382638');
+  for (let curl = 0; curl < 5; curl++) {
+    oval(ctx, head.x + 5 + curl * (head.w - 10) / 4, head.y + 6 * unit,
+      4, 4 * unit, curl % 2 ? '#734757' : '#553647');
+  }
+  const faceY = head.y + 18 * unit;
+  oval(ctx, cx, faceY, head.w * .38, 10 * unit, '#f9ad78');
+  oval(ctx, cx - 4, faceY - unit, 1.4, 1.7 * unit, PROP_INK);
+  oval(ctx, cx + 4, faceY - unit, 1.4, 1.7 * unit, PROP_INK);
+  ctx.lineWidth = 1.3;
+  line(ctx, cx - 3, faceY + 5 * unit, cx + 3, faceY + 4 * unit);
+
+  outlinedPart(ctx, handle, '#d58a41');
+  oval(ctx, head.x + 2, handle.y + handle.h / 2, 2, 2.6 * unit, '#f9ad78');
+  oval(ctx, blouse.x + 5, blouse.y + 9 * unit, 3, 6 * unit, '#f9ad78');
+  outlinedPart(ctx, broom, '#eeb644');
+  // Only the straw detailing moves. The stationary silhouette is the hitbox.
+  ctx.lineWidth = 1;
+  const wobble = Math.sin(time * 17) * unit;
+  for (let n = 5; n < broom.w - 3; n += 4) {
+    line(ctx, n, broom.y + 5 * unit, n - 1, broom.y + 10 * unit + wobble);
+  }
+}
+
+function standing(ctx, object, time) {
+  const [top, pole, base] = object.parts;
+  contactShade(ctx, object.kind === 'aunty' ? object.width * .69 : object.width / 2,
+    FLOOR, object.kind === 'tray' ? object.width : object.width * .63);
   if (object.kind === 'aunty') {
-    const { x, y, w, h } = top;
-    const headY = y + Math.min(16, h * .25);
-    round(ctx, x, headY + 5, w, Math.max(3, FLOOR - headY - 5), 8, '#8f385a', true);
-    oval(ctx, x + w * .53, headY, w * .48, Math.min(15, h * .23), '#403542', true);
-    oval(ctx, x + w * .43, headY + 3, w * .40, Math.min(10, h * .19), '#d69369');
-    oval(ctx, x + w * .3, headY + 3, 2, 1.6, INK);
-    if (FLOOR - headY > 35) {
-      round(ctx, x + 5, headY + 19, w - 10, Math.max(8, h * .48), 5, '#eea66d');
-      box(ctx, x + 8, headY + 25, w - 16, 3, '#f4c390');
-    }
-    const near = Math.max(0, 1 - Math.abs(screenX - PIGEON_X) / 110);
-    const sweep = Math.sin(time * 19) * 4 * near;
-    ctx.strokeStyle = '#6b442f';
-    ctx.lineWidth = 4;
-    line(ctx, base.x + 12, base.y + 6 + sweep, x + 10, base.y + 7 - sweep);
-    round(ctx, base.x, base.y + 2 + sweep * .4, 19, 10, 3, '#db9a49');
-    ctx.strokeStyle = '#996233';
-    ctx.lineWidth = 1;
-    for (let n = 3; n < 18; n += 4) line(ctx, n, base.y + 4 + sweep * .4, n - 2, base.y + 10 + sweep * .4);
+    aunty(ctx, object.parts, time);
   } else if (object.kind === 'table') {
-    const { x, y, w, h } = base;
-    box(ctx, x, y, w, h, '#ba7462');
-    box(ctx, x + 8, y, w - 16, h, '#dfaa8c');
-    box(ctx, x + w / 2 - 4, y, 8, h, '#a96154');
-    round(ctx, 0, top.y, top.w, top.h, 5, '#b54d3a', true);
-    round(ctx, 4, top.y + 3, top.w - 8, 4, 2, '#efa580');
+    outlinedPart(ctx, pole, '#398d93');
+    outlinedPart(ctx, base, '#398d93');
+    round(ctx, 1.5, top.y + 1.5, top.w - 3, top.h - 3, 7, '#e96232', true);
+    oval(ctx, top.w * .34, top.y + 7, 13, 4.5, '#fff2d4');
+    oval(ctx, top.w * .34, top.y + 6, 8, 3, '#ac5428');
+    oval(ctx, top.w * .32, top.y + 5, 3.5, 2, '#fff8db');
+    round(ctx, top.w * .63, top.y + 3, 13, 8, 2, '#ee95b1');
+    box(ctx, top.w * .63 + 4, top.y + 5, 6, 3, '#fff9ed');
   } else {
-    round(ctx, 0, top.y, top.w, top.h, 6, '#376a79', true);
-    box(ctx, 5, top.y + 4, top.w - 10, 6, '#a4cbd0');
-    const labelY = top.y + Math.min(44, top.h * .64);
-    ctx.fillStyle = '#fff2d4';
+    outlinedPart(ctx, top, '#36bca7');
+    const shelf = Math.min(34, top.h * .57);
+    box(ctx, 5, top.y + 5, top.w - 10, shelf - 5, '#233e52');
+    for (let n = 0; n < 3; n++) {
+      box(ctx, 11 + n * 2, top.y + shelf - 3 - n * (shelf - 5) / 3,
+        top.w - 22 - n * 4, 2, '#ffbd54');
+    }
+    ctx.fillStyle = PROP_INK;
     ctx.textAlign = 'center';
-    ctx.font = '800 10px system-ui, sans-serif';
-    ctx.fillText('TRAY RETURN', top.w / 2, labelY, top.w - 8);
+    ctx.font = '900 10px system-ui, sans-serif';
+    ctx.fillText('TRAY RETURN', top.w / 2, top.y + Math.min(top.h - 3, shelf + 12), top.w - 8);
   }
 }
 
-function drawItem(ctx, x, y, type) {
+function drawItem(ctx, x, y, type, time) {
   if (type === 'crumb') {
-    oval(ctx, x, y, 6.5, 5, '#a95526');
-    oval(ctx, x - 1, y - 1.3, 4.5, 3.5, '#ffc561');
-    oval(ctx, x - 2, y - 2.5, 1.5, 1, '#ffebb2');
+    oval(ctx, x, y, 4.7, 3.8, '#9d5029');
+    oval(ctx, x - .7, y - .9, 3.3, 2.6, '#ffbf44');
+    oval(ctx, x - 1.3, y - 1.7, 1.2, .8, '#fff0ad');
   } else {
-    box(ctx, x - 6, y - 9, 3, 11, '#d1842a');
-    box(ctx, x - 2, y - 11, 3, 13, '#efac3f');
-    box(ctx, x + 2, y - 8, 3, 10, '#f8bb42');
-    round(ctx, x - 7, y - 3, 14, 11, 2, '#bf4034');
-    box(ctx, x - 3, y, 6, 2, '#fce0a4');
+    y += 2 * Math.sin(time * 5);
+    ctx.strokeStyle = PROP_INK;
+    ctx.lineWidth = 2;
+    for (let n = 0; n < 4; n++) {
+      const offset = n === 1 ? 14 : n === 3 ? 9 : 11;
+      round(ctx, x - 9 + n * 5, y - offset, 4, 16, 1, '#ffd449', true);
+    }
+    round(ctx, x - 10, y - 4, 20, 15, 3, '#dd2d35', true);
+    oval(ctx, x, y + 3.5, 4, 3, '#ffe284');
   }
 }
 
@@ -308,7 +377,7 @@ export function createRenderer(board) {
     paintBackdrop(backdrop, tileWidth, tileHeight, bleed);
   }
 
-  function emit(event, x, y, time) {
+  function emit(event, x, y, time, multiplier = 1) {
     const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' ? 8 : event === 'bonk' ? 6 : 1;
     for (let i = 0; i < count; i++) {
@@ -318,6 +387,7 @@ export function createRenderer(board) {
       p.y = y;
       p.born = time;
       p.type = event;
+      p.multiplier = multiplier;
       p.life = event === 'flap' ? .26 : .55;
       p.vx = count === 1 ? 0 : event === 'flap' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
@@ -340,23 +410,24 @@ export function createRenderer(board) {
     ctx.rect(0, 0, WIDTH, HEIGHT);
     ctx.clip();
 
-    for (let i = run.gateIndex; ; i++) {
+    for (let i = Math.max(0, run.gateIndex - 1); ; i++) {
       const gate = obstacleAt(run.seed, i);
       const x = gate.x - distance;
       if (x - 90 > WIDTH) break;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = PROP_INK;
+      ctx.lineWidth = 3;
       for (let side = 0; side < 2; side++) {
         const object = side === 0 ? gate.top : gate.bottom;
         if (!object) continue;
         ctx.save();
         ctx.translate(x + object.x, 0);
         if (side === 0) hanging(ctx, object, reduced ? 0 : time);
-        else standing(ctx, object, reduced ? 0 : time, x + object.x);
+        else standing(ctx, object, reduced ? 0 : time);
         ctx.restore();
       }
+      if (i < run.gateIndex) continue;
       for (const item of gate.items) {
-        if (!run.collected.has(item.x)) drawItem(ctx, item.x - distance, item.y, item.type);
+        if (!run.collected.has(item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time);
       }
     }
 
@@ -367,7 +438,12 @@ export function createRenderer(board) {
       const x = p.x - distance + (reduced ? 0 : p.vx * age);
       const py = p.y + (reduced ? 0 : p.vy * age);
       if (p.type === 'crumb' || p.type === 'fries') {
-        lettering(ctx, p.type === 'crumb' ? '+5' : '+15', x, py - 13, 16, '#fff1ad');
+        const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
+        ctx.save();
+        ctx.translate(x, py - 13);
+        ctx.scale(pop, pop);
+        lettering(ctx, p.type === 'crumb' ? '+5' : FRIES_POP[p.multiplier], 0, 0, 16, '#fff1ad');
+        ctx.restore();
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
