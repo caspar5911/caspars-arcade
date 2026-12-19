@@ -9,3 +9,4 @@ Read README.md for the arcade layout and game setup. Read docs/MASTER_PLAN.md be
 
 ## Lessons learned
 - 2026-12-19: Node is not on PATH in WSL here: use /home/casparlzk/.local/share/ai-brain-dev/node-v24.22.2-linux-x64/bin/node (or run .team/check, which sets PATH).
+- 2026-12-20: 2026-12-20: Codex helpers cannot launch Chromium in their sandbox; the lead does browser QA with Playwright (NODE_PATH=/home/casparlzk/.local/share/ai-brain-dev/mcp/node_modules). New games: copy Shoo!'s build-meta + sw.js pattern and add the slug to the versioned map in scripts/build-pages.mjs.
