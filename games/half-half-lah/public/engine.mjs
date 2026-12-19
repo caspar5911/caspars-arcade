@@ -1,0 +1,260 @@
+export const STEP_MS = 1000 / 60;
+export const DISH_COUNT = 5;
+export const CENTER = [180, 143];
+const EPS = 1e-7;
+const TAU = Math.PI * 2;
+const dot = ([x, y], [u, v]) => x * u + y * v;
+const cross = ([x, y], [u, v]) => x * v - y * u;
+const mix = (a, b, t) => a.map((value, i) => value + (b[i] - value) * t);
+const subtract = (a, b) => a.map((value, i) => value - b[i]);
+
+function ellipse(x, y, rx, ry, count = 24) {
+  return Array.from({ length: count }, (_, i) => [
+    x + rx * Math.cos(TAU * i / count), y + ry * Math.sin(TAU * i / count),
+  ]);
+}
+
+const dishes = [
+  { name: 'Kaya toast', fill: '#ecad58', rim: '#8d422a',
+    outer: [[-84,-64],[-65,-76],[63,-76],[83,-60],[86,65],[70,74],[-74,73],[-86,58]] },
+  { name: 'Roti prata', fill: '#f3c779', rim: '#a76034',
+    outer: ellipse(0, 0, 87, 78).map(([x, y], i) => [x * (1 + 0.09 * Math.sin(i)), y * (1 + 0.13 * Math.cos(i))]) },
+  { name: 'Curry puff', fill: '#efad47', rim: '#9e4c25',
+    outer: [[-94,21],[-86,-6],[-71,-34],[-40,-56],[0,-62],[39,-51],[70,-33],[87,-5],
+      [94,23],[70,36],[35,48],[-12,50],[-54,44],[-80,35]] },
+  { name: 'Carrot cake', fill: '#e8ad77', rim: '#91543a',
+    outer: [[-87,-56],[-33,-70],[19,-54],[76,-67],[93,-16],[69,20],[78,59],[28,67],
+      [-24,54],[-70,69],[-83,23],[-69,-5]] },
+  { name: 'Chicken drumstick', fill: '#d6844b', rim: '#824327',
+    outer: [[-96,-15],[-73,-27],[-43,-18],[-27,-31],[-12,-58],[22,-69],[60,-60],[84,-37],
+      [93,-4],[84,31],[62,58],[30,68],[-3,58],[-24,38],[-48,24],[-73,36],[-91,26],[-84,8]] },
+  { name: 'Chwee kueh ring', fill: '#f1dfb0', rim: '#936d47',
+    outer: ellipse(0, 0, 87, 76), hole: ellipse(8, -5, 33, 28) },
+  { name: 'Durian pancake', fill: '#d6bc56', rim: '#82622d',
+    outer: [[-90,-26],[-69,-56],[-32,-66],[1,-51],[39,-67],[76,-52],[96,-25],[79,3],
+      [88,41],[48,68],[19,60],[-12,73],[-34,49],[-81,57],[-96,31],[-73,9]] },
+];
+
+const toppings = [
+  { name: 'Egg yolk', fill: '#ff902e', shapes: [{ center: [39, -17], radius: 18, extra: 3 }] },
+  { name: 'Prawns', fill: '#da6049', shapes: [
+    { outer: [[-59,-14],[-47,-27],[-30,-26],[-19,-15],[-24,-4],[-35,-12],[-46,-10],[-49,2],[-59,4]], extra: 4 },
+    { outer: [[25,18],[38,7],[56,11],[62,24],[55,34],[47,23],[37,22],[33,34],[22,32]], extra: 4 },
+  ] },
+  { name: 'Crispy edge', fill: '#a64e2b', shapes: [
+    { outer: [[-59,26],[-32,33],[-6,37],[21,34],[53,24],[60,33],[24,45],[-6,47],[-35,44],[-64,36]], extra: 3 },
+  ] },
+];
+
+function rng(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+}
+
+export function dailySeed(year, month, day) {
+  return year * 10000 + month * 100 + day;
+}
+
+export function polygonArea(points) {
+  return Math.abs(points.reduce((sum, point, i) => sum + cross(point, points[(i + 1) % points.length]), 0)) / 2;
+}
+
+// Consecutive bridge edges across a concavity cancel in the shoelace sum.
+export function clipPolygon(points, { normal, offset }) {
+  const clipped = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const da = dot(a, normal) - offset;
+    const db = dot(b, normal) - offset;
+    if (da >= 0) clipped.push(a);
+    if ((da < 0 && db > 0) || (da > 0 && db < 0)) clipped.push(mix(a, b, da / (da - db)));
+  }
+  return clipped;
+}
+
+function clip(points, planes) {
+  return planes.reduce(clipPolygon, points);
+}
+
+// Green's theorem: integrate straight segments inside the circle and circular arcs outside.
+function circleArea({ center, radius }, planes) {
+  const [x, y] = center;
+  const polygon = clip([[x-radius,y-radius],[x+radius,y-radius],[x+radius,y+radius],[x-radius,y+radius]], planes);
+  let area = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const a = subtract(polygon[i], center);
+    const b = subtract(polygon[(i + 1) % polygon.length], center);
+    const v = subtract(b, a);
+    const vv = dot(v, v);
+    if (vv < EPS) continue;
+    const projection = dot(a, v);
+    const discriminant = projection ** 2 - vv * (dot(a, a) - radius ** 2);
+    const stops = [0, 1];
+    if (discriminant > 0) {
+      const root = Math.sqrt(discriminant);
+      for (const t of [(-projection - root) / vv, (-projection + root) / vv]) {
+        if (t > 0 && t < 1) stops.splice(stops.length - 1, 0, t);
+      }
+    }
+    for (let j = 1; j < stops.length; j++) {
+      const p = mix(a, b, stops[j - 1]);
+      const q = mix(a, b, stops[j]);
+      const middle = mix(p, q, 0.5);
+      area += dot(middle, middle) < radius ** 2
+        ? cross(p, q) : radius ** 2 * Math.atan2(cross(p, q), dot(p, q));
+    }
+  }
+  return Math.abs(area) / 2;
+}
+
+export function portionValue(dish, planes = []) {
+  const base = polygonArea(clip(dish.outer, planes)) - polygonArea(clip(dish.hole ?? [], planes));
+  return base + (dish.topping?.shapes ?? []).reduce((sum, shape) => sum + shape.extra *
+    (shape.radius ? circleArea(shape, planes) : polygonArea(clip(shape.outer, planes))), 0);
+}
+
+const opposite = ({ normal, offset }) => ({ normal: normal.map(value => -value), offset: -offset });
+
+export function splitDish(dish, portions, from, to) {
+  const delta = subtract(to, from);
+  let length = Math.hypot(...delta);
+  if (!Number.isFinite(length) || length < EPS) return null;
+  const direction = delta.map(value => value / length);
+  if (portions.length === 2) {
+    const [{ normal, offset }] = portions[0];
+    const slope = dot(direction, normal);
+    if (Math.abs(slope) > EPS) {
+      // Give a thumb-sized landing zone at the first seam without bending the swipe.
+      const seam = (offset - dot(from, normal)) / slope;
+      if (Math.abs(seam) <= 11 && Math.abs(seam) < Math.abs(length - seam)) {
+        from = mix(from, to, seam / length);
+        length -= seam;
+      } else if (Math.abs(length - seam) <= 11 && seam > EPS) {
+        length = seam;
+      }
+    }
+  }
+  let normal = [-direction[1], direction[0]];
+  const axis = Math.abs(normal[0]) >= Math.abs(normal[1]) ? 0 : 1;
+  if (normal[axis] < 0) normal = normal.map(value => -value);
+  const plane = { normal, offset: dot(from, normal) };
+  const crossed = [];
+  for (const [index, planes] of portions.entries()) {
+    const boundary = clip(dish.outer, planes);
+    const sides = boundary.map(point => dot(point, normal) - plane.offset);
+    if (!sides.some(side => side > EPS) || !sides.some(side => side < -EPS)) continue;
+    const hits = [];
+    for (let i = 0; i < boundary.length; i++) {
+      const next = (i + 1) % boundary.length;
+      const a = sides[i];
+      const b = sides[next];
+      if (Math.abs(a) < EPS) hits.push(dot(subtract(boundary[i], from), direction));
+      if (a * b < 0) {
+        const intersection = mix(boundary[i], boundary[next], a / (a - b));
+        hits.push(dot(subtract(intersection, from), direction));
+      }
+    }
+    const first = Math.min(...hits);
+    const last = Math.max(...hits);
+    if (first >= length - EPS || last <= EPS) continue;
+    if (first < -EPS || last > length + EPS) return null;
+    crossed.push({ index, planes });
+  }
+  if (crossed.length !== 1) return null;
+  const [{ index, planes }] = crossed;
+  return portions.toSpliced(index, 1, [...planes, opposite(plane)], [...planes, plane]);
+}
+
+export function grade(shares) {
+  const target = 100 / shares.length;
+  const error = Math.max(...shares.map(share => Math.abs(share - target)));
+  return { shares, error, perfect: error < 0.5, score: Math.max(0, Math.round(100 - 10 * error)) };
+}
+
+export function resultSquare(error) {
+  if (error < 1) return '🟩';
+  if (error < 3) return '🟨';
+  if (error < 6) return '🟧';
+  return '🟥';
+}
+
+export function makeRun(seed) {
+  const roll = rng(seed);
+  const pool = dishes.slice();
+  const menu = Array.from({ length: DISH_COUNT + 1 }, (_, i) => {
+    const choice = i === 0 ? Math.floor(roll() * 2) : Math.floor(roll() * pool.length);
+    const [dish] = pool.splice(choice, 1);
+    let topping = i >= 3 && i < DISH_COUNT ? toppings[(Math.floor(roll() * 3) + i) % 3] : null;
+    if (topping && dish.hole) topping = toppings[2];
+    if (topping && dish.name === 'Chicken drumstick') topping = toppings[0];
+    // Bonus has three equal portions and a fixed plate so the seam is easy to aim at.
+    return { ...dish, topping, bonus: i === DISH_COUNT,
+      angle: i >= 1 ? (roll() - 0.5) * 1.7 : 0, drift: i >= 2 && i < DISH_COUNT ? 12 + 4 * i : 0,
+      phase: roll() * TAU, limit: i === DISH_COUNT ? 12 : 11 };
+  });
+  return { menu, index: 0, stage: 'serve', ticks: 0, aimTicks: 0, misses: 0, portions: [[]], results: [] };
+}
+
+export function platePose(run) {
+  const { angle, drift, phase } = run.menu[run.index];
+  const t = run.aimTicks / 60;
+  return { x: CENTER[0] + drift * Math.sin(t * 0.85 + phase),
+    y: CENTER[1] + drift * 0.47 * Math.sin(t * 1.1 + phase), angle };
+}
+
+function toDish(point, pose) {
+  const x = point[0] - pose.x;
+  const y = point[1] - pose.y;
+  const cos = Math.cos(pose.angle);
+  const sin = Math.sin(pose.angle);
+  return [x * cos + y * sin, y * cos - x * sin];
+}
+
+function settle(run, portions, missed) {
+  const dish = run.menu[run.index];
+  const total = portionValue(dish);
+  const shares = missed ? (dish.bonus ? [100, 0, 0] : [100, 0])
+    : portions.map(planes => 100 * portionValue(dish, planes) / total);
+  return { ...run, portions, ticks: 0, stage: 'reveal',
+    results: [...run.results, { ...grade(shares), missed }] };
+}
+
+export function swipe(run, from, to) {
+  if (run.stage !== 'aim') return run;
+  const dish = run.menu[run.index];
+  const pose = platePose(run);
+  const portions = splitDish(dish, run.portions, toDish(from, pose), toDish(to, pose));
+  if (!portions) return run.misses ? settle(run, run.portions, true) : { ...run, misses: 1 };
+  if (dish.bonus && portions.length === 2) return { ...run, portions };
+  return settle(run, portions, false);
+}
+
+export function step(run) {
+  if (run.stage === 'done') return run;
+  const ticks = run.ticks + 1;
+  const aimTicks = run.stage === 'aim' ? run.aimTicks + 1 : run.aimTicks;
+  const next = { ...run, ticks, aimTicks };
+  if (run.stage === 'serve' && ticks >= 66) return { ...next, stage: 'aim', ticks: 0 };
+  if (run.stage === 'aim' && ticks >= run.menu[run.index].limit * 60) {
+    return settle(next, run.portions, true);
+  }
+  if (run.stage === 'reveal' && ticks >= 162) {
+    if (run.index === DISH_COUNT) return { ...next, stage: 'done' };
+    return { ...next, index: run.index + 1, stage: 'serve', ticks: 0, aimTicks: 0, misses: 0, portions: [[]] };
+  }
+  return next;
+}
+
+export function summarize(run) {
+  const regular = run.results.slice(0, DISH_COUNT);
+  return {
+    squares: regular.map(result => resultSquare(result.error)).join(''),
+    average: regular.reduce((sum, result) => sum + result.error, 0) / DISH_COUNT,
+    total: run.results.reduce((sum, result) => sum + result.score, 0),
+    bonus: run.results[DISH_COUNT].score,
+  };
+}
