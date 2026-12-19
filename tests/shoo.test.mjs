@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   autopilot, CEILING, CLOSE_POINTS, createPose, createRun, difficulty, distanceAt, FLAP_VY, FLOOR,
-  gapAt, GATE_REACH, GRAVITY, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX,
+  gapAt, GATE_REACH, GRAVITY, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, spacingAt, speedAt, START_Y, step, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
+import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
 
 test('gate generation is seeded, cached and independent of request order', () => {
   const seed = 8675309;
@@ -369,24 +370,61 @@ test('close passes score once per obstacle, and touches never award them', () =>
   }
 });
 
-test('replay: the same taps give the same score, and nonsense taps are refused', async () => {
-  const { replay, createRun, step, tap, autopilot } = await import('../games/shoo/public/engine.mjs');
-  const run = createRun(4242);
-  tap(run);
+function recordedRun(seed) {
+  const run = createRun(seed);
+  tap(run); // The starting tap is implicit in replay.
   const taps = [];
-  let ticks = 0;
-  while (run.phase === 'playing' && ticks < 120 * 40) {
-    if (autopilot(run) && ticks % 7 === 0) { tap(run); taps.push(ticks); }
+  for (let ticks = 0; run.phase === 'playing'; ticks++) {
+    if (ticks < 120 * 40 && ticks % 7 === 0 && autopilot(run)) {
+      tap(run);
+      taps.push(ticks);
+    }
     step(run);
-    ticks++;
   }
-  // (fly into the floor after 40 s so the run ends)
-  while (run.phase === 'playing') { step(run); ticks++; }
   assert.equal(run.phase, 'dead');
-  assert.equal(replay(4242, taps), run.score);
-  assert.equal(replay(4242, taps), run.score, 'twice the same');
+  assert.ok(run.score > 0 && taps.length > 0);
+  return { seed, taps, score: run.score };
+}
+
+test('replay: the recorded step counts give the same score, and nonsense taps are refused', () => {
+  const { seed, taps, score } = recordedRun(4242);
+  assert.equal(replay(seed, taps), score);
+  assert.equal(replay(seed, taps), score, 'twice the same');
   assert.equal(replay(4242, [5, 3]), null, 'out of order');
   assert.equal(replay(4242, [1.5]), null, 'not whole ticks');
   assert.equal(replay(-1, []), null, 'bad seed');
   assert.equal(typeof replay(4242, []), 'number', 'no taps: falls and scores');
+});
+
+test('the Shoo leaderboard checks the ticket version and submits a replayable score', async t => {
+  const server = 'https://arcade.example';
+  const base = server + '/ai/arcade/shoo/';
+  const run = { ...recordedRun(4242), ticket: 'server-ticket' };
+  const saved = { saved: true, name: 'Shoo', score: run.score, week: [], all: [] };
+  let engine = 2;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === '../../arcade-config.json') return Response.json({ server });
+    assert.equal(options.method, 'POST');
+    const body = JSON.parse(options.body);
+    switch (url) {
+      case base + 'ticket':
+        assert.deepEqual(body, {});
+        return Response.json({ ticket: run.ticket, seed: run.seed, engine });
+      case base + 'score':
+        assert.deepEqual(body, { ...run, name: 'Shoo', engine: 1 });
+        assert.equal(replay(body.seed, body.taps), body.score);
+        return Response.json(saved);
+      case base + 'top':
+        assert.deepEqual(body, { name: 'Shoo' });
+        return Response.json({ week: [], all: [] });
+      default:
+        assert.fail(`Unexpected URL: ${url}`);
+    }
+  });
+  assert.equal(await leaderboard.connect(), true);
+  assert.equal(await leaderboard.ticket(), null);
+  engine = 1;
+  assert.deepEqual(await leaderboard.ticket(), { ticket: run.ticket, seed: run.seed, engine });
+  assert.deepEqual(await leaderboard.save({ ...run, name: 'Shoo' }), saved);
+  assert.deepEqual(await leaderboard.top('Shoo'), { week: [], all: [] });
 });
