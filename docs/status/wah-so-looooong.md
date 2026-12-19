@@ -1,7 +1,31 @@
-# Wah, So Looooong! round 2
+# Wah, So Looooong! round 3
 
-- The 60 Hz slit still records two columns per tick, including while held. It travels only right, at up to 3 px per tick (a two-second full sweep). Only an edge finish with one head and one tail earns +25%. A partial photo keeps its raw length and loses 25% of its adjusted score. Tourists still cost 3 m. The opening otter is 1.65× normal size. Personal bests use a fresh scoring record and preserve the previous record in storage.
-- The opening body ring, “Stretching!” indicator and two-second finish cue teach tracking and the final sweep. Drag, hold Right Arrow (26 px/s) or hold End (180 px/s). Backgrounding pauses until Resume. A canceled drag clears its pending position. The visual shutter cue, border pulse and skippable tape reveal accompany the audio. Reduced effects keeps the cues and skips decorative motion.
-- Across 320 seeds and all three photos per seed, tracking scored a median 84.8 m versus 1.2 m sweeping (70.7×, target ≥3×). An edge finish beat tracking until timeout in 320/320 opening photos. The imperfect-tracking bot produced 320/320 recognisable openers (target ≥80%) and 0/320 blank outings (target <10%). Recognition here means at least 2.4 m of continuous body with a head or tail from that otter.
-- Node tests compare complete records at 30/60/120 Hz and with dropped frames. A simulated DOM test exercises pointer interruption, pause/resume and ten restarts with fixed canvas dimensions and counts. Chromium at 360×640, actual browser memory and phone performance remain open. Human playtesting still needs to measure discovery by photo two (70%), photo keep/show intent (60%) and real-world recognisability.
-- Verification with Node 24 passed. `bash .team/check` passed all 27 files, `node --test tests/wah-so-looooong*.test.mjs` passed both focused files in under one second, and `git diff --check` passed.
+## Complete release checklist
+
+| Item | Status |
+| --- | --- |
+| Three photos with previews and skippable reveals | Done. Four-second previews, up to 12 seconds per capture and up to six seconds to review. The shutter still records two columns per 60 Hz tick, even while held. |
+| Bishan Park and Marina Bay | Done. The park has landscaped banks and trees. The bay has the three towers, rooftop deck and lotus museum. Outings alternate between locations. The original 780 × 438 arcade cover uses the in-game park art. |
+| Nine authored behaviour patterns | Done. The opener has three steady glides. The middle has three acceleration and dive profiles. The finale has three family, U-turn and tourist profiles. |
+| Daily River and Random Practice | Done. Dates turn over at midnight Singapore time. Versioned daily links recreate the date and schedule. The schedule cycles through 54 location/pattern lineups and choices within a pattern are seeded. The tests follow all three captures on each of 28 consecutive dates. |
+| Guidance and warnings | Done. The first photo tracks the belly with a ring, the film shows “Stretching!”, and the last two seconds cue a sweep. Bubbles and text warn of dives. Text warns of U-turns and approaching tourists. Reviews offer a recovery tip for blank or partial shots. |
+| Results and three-photo strip | Done. An animated tape and body outline mark the measured segment. Reviews show captions, counts and deductions. The strip opens on the highest-adjusted-score photo, with the earlier photo winning a tie. |
+| Records and gallery | Done. The game saves total best, longest measured body, the latest 28 played daily dates, settings and help completion. Round-two records migrate. The separate six-photo gallery supports deletion and reports a full gallery or failed save. Storage is optional. |
+| Best-photo PNG and text | Done. A 960 × 350 PNG includes the caption and adjusted score. Native file sharing falls back to PNG download, and text sharing falls back to clipboard or selectable text. The text reports the outing total plus the best photo’s own score and length, and links back to the game or the same daily challenge. |
+
+An edge finish with one head and one tail earns +25%. Finishing short reduces the adjusted score by 25%. Each tourist crossing the measured otter costs 3 m. The sharing and records distinguish adjusted score from raw length. On the round-two simulations with round-three content, the tracking median was 84.6 m versus 1.2 m sweeping (70.50×, target ≥3×), edge finishing beat following until timeout on 320/320 opening photos, and imperfect tracking produced 320/320 recognisable openers and 0/320 wholly blank outings. Recognition here means at least 2.4 m of continuous body with a head or tail from that otter.
+
+## Pages integration
+
+Keep the manifest `draft` for now. The versioned map uses `modules: ''`, `meta: 'wah-so-looooong-build'`, `worker: 'sw.js'` and an empty extra file list. Game output files are:
+
+- Game root: `index.html`, generated `version.json`, generated `sw.js` and `cover.png`.
+- `assets/<build>/`: `app.mjs`, `camera.mjs`, `engine.mjs`, `progress.mjs`, `scene.mjs` and `style.css`.
+
+The worker installs only for a numeric Pages build, precaches its six versioned runtime files and stores the game page for offline reopening. Navigation uses the network first and falls back to that page, including dated query links. The registration guard leaves normal play available if registration fails.
+
+## Verification
+
+- `bash .team/check` passed all 31 test files in 94.5 seconds. With Node 24, `node --test tests/wah-so-looooong*.test.mjs` passed all three focused files. `git diff --check` passed. Engine checks covered round-two balance, timestamped input, 28 consecutive dates, dive/turn classification, migration, corrupt saves, gallery capacity and share arithmetic.
+- Simulated DOM and worker tests covered play with corrupt and unavailable storage, pause and canceled drag, constant per-outing canvas allocation over ten restarts, gallery deletion, PNG export dimensions and MIME type, share cancellation/download/text fallback, and offline daily reopening in a versioned worker fixture.
+- Browser and phone coverage remain open. Verify labelled start and camera controls at 360 × 640, touch and keyboard, cover crop, strip readability, actual PNG output, browser memory and frame rate, native sharing, and Pages offline reopening and upgrades. Human playtesting still needs to establish speed matching by photo two (70%) and whether players keep or show a shot (60%). The manifest promotion, README and Pages integration stay with the lead.

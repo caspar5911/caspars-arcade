@@ -3,12 +3,22 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { HEIGHT, PHOTO_COUNT, REEL_WIDTH } from '../games/wah-so-looooong/public/engine.mjs';
 
-test('camera clears interrupted input and keeps its canvas budget across ten restarts', async t => {
+test('the camera plays with corrupt storage across ten restarts, and with unavailable storage', async t => {
+  for (const storageMode of ['corrupt', 'unavailable']) {
+    await t.test(storageMode, testCamera);
+  }
+});
+
+async function testCamera(t) {
+  const withStorage = t.name === 'corrupt';
   let now = 0;
   let frameId = 0;
   const frames = new Map();
   const allocations = [];
-  let stored = '{broken';
+  const saved = new Map([['wah-so-looooong', '{broken']]);
+  const links = [];
+  const exports = [];
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jNwAAAABJRU5ErkJggg==';
   const document = new EventTarget();
   const window = new EventTarget();
   const noop = () => {};
@@ -26,6 +36,8 @@ test('camera clears interrupted input and keeps its canvas budget across ten res
     classList = { add: noop, remove: noop, toggle: noop };
     textContent = '';
     setAttribute() {}
+    click() { links.push(this); }
+    select() { this.focus(); }
     append(...children) { this.children.push(...children); }
     replaceChildren() { this.children.length = 0; }
     getBoundingClientRect() { return { left: 12, width: 332 }; }
@@ -52,7 +64,15 @@ test('camera clears interrupted input and keeps its canvas budget across ten res
         createLinearGradient: () => ({ addColorStop: noop }),
       }, { get: (target, property) => target[property] ?? noop });
     }
-    toBlob(callback) { callback(new Blob()); }
+    toDataURL(type) {
+      assert.equal(type, 'image/png');
+      assert.deepEqual([this.width, this.height], [480, 100]);
+      return png;
+    }
+    toBlob(callback, type) {
+      exports.push([this.width, this.height, type]);
+      callback(new Blob(['PNG bytes'], { type }));
+    }
   }
 
   const html = readFileSync(new URL('../games/wah-so-looooong/public/index.html', import.meta.url), 'utf8');
@@ -67,20 +87,29 @@ test('camera clears interrupted input and keeps its canvas budget across ten res
     elements.set(id, element);
   }
   const get = id => elements.get(id);
+  document.baseURI = 'https://arcade.example/games/wah-so-looooong/?river=v1-2026-12-20';
   document.body = new Element();
+  document.querySelector = () => ({ content: '42' });
   document.documentElement = new Element();
   document.activeElement = document.body;
   document.getElementById = get;
   document.createElement = tag => tag === 'canvas' ? new Canvas() : new Element();
+  const storage = {
+    getItem: key => saved.get(key),
+    setItem: (key, value) => saved.set(key, value),
+  };
+  if (withStorage) window.localStorage = storage;
+  let registrations = 0;
+  let shared;
+  const navigator = {
+    serviceWorker: { register(path) {
+      assert.equal(path, './sw.js');
+      registrations++;
+      return Promise.reject(new Error('Worker registration failed'));
+    } },
+  };
   const globals = {
-    document, window,
-    localStorage: {
-      getItem: () => stored,
-      setItem: (key, value) => {
-        assert.equal(key, 'wah-so-looooong');
-        stored = value;
-      },
-    },
+    document, window, navigator,
     matchMedia: () => ({ matches: true }),
     performance: { now: () => now },
     requestAnimationFrame: callback => { frames.set(++frameId, callback); return frameId; },
@@ -94,12 +123,17 @@ test('camera clears interrupted input and keeps its canvas budget across ten res
       else delete globalThis[key];
     });
   }
-  await import('../games/wah-so-looooong/public/app.mjs');
+  await import('../games/wah-so-looooong/public/app.mjs?' + t.name);
+  assert.equal(registrations, 1);
   assert.equal(get('sound').textContent, 'Sound off');
   fire(get('sound'), 'click');
   fire(get('motion'), 'click');
-  assert.equal(JSON.parse(stored).sound, true);
-  assert.equal(JSON.parse(stored).reduced, false);
+  if (withStorage) {
+    const progress = JSON.parse(saved.get('wah-so-looooong'));
+    assert.equal(progress.version, 1);
+    assert.equal(progress.sound, true);
+    assert.equal(progress.reduced, false);
+  }
 
   function advance(ms) {
     now += ms;
@@ -108,9 +142,9 @@ test('camera clears interrupted input and keeps its canvas budget across ten res
     pending.forEach(callback => callback(now));
   }
 
-  for (let outing = 0; outing <= 10; outing++) {
+  for (let outing = 0; outing <= (withStorage ? 10 : 0); outing++) {
     const before = allocations.length;
-    fire(get(outing === 0 ? 'practice' : 'restart'), 'click');
+    fire(get(outing === 0 ? (withStorage ? 'practice' : 'shared-river') : 'restart'), 'click');
     for (let photo = 0; photo < PHOTO_COUNT; photo++) {
       const drag = get('drag');
       advance(4100);
@@ -160,5 +194,31 @@ test('camera clears interrupted input and keeps its canvas budget across ten res
     assert.ok(prints.every(({ width, height }) => width > 0 && width <= REEL_WIDTH && height === HEIGHT));
     assert.equal(allocations.length - before, PHOTO_COUNT * 2 + 1); // print, thumbnail, plus one export
     assert.deepEqual([get('reel').width, get('reel').height], [REEL_WIDTH, HEIGHT]);
+    assert.deepEqual(exports.at(-1), [960, 350, 'image/png']);
   }
-});
+
+  fire(get('favorite'), 'click');
+  if (withStorage) {
+    assert.equal(JSON.parse(saved.get('wah-so-looooong-gallery')).photos.length, 1);
+    assert.equal(get('gallery-photos').children.length, 1);
+    fire(get('gallery-photos').children[0].children[2], 'click');
+    assert.equal(JSON.parse(saved.get('wah-so-looooong-gallery')).photos.length, 0);
+  } else {
+    assert.match(get('result-mode').textContent, /Daily River · 2026-12-20/);
+    assert.match(get('share-status').textContent, /Could not save/);
+  }
+
+  navigator.canShare = () => true;
+  navigator.share = async data => { shared = data; throw new DOMException('Dismissed', 'AbortError'); };
+  fire(get('share-photo'), 'click');
+  await Promise.resolve();
+  assert.equal(shared.files[0].type, 'image/png');
+  assert.equal(links.length, 0);
+  navigator.share = undefined;
+  fire(get('share-photo'), 'click');
+  assert.equal(links[0].download, 'wah-so-looooong.png');
+  fire(get('share-text'), 'click');
+  await Promise.resolve();
+  assert.equal(get('share-copy').hidden, false);
+  assert.match(get('share-copy').value, /total score/);
+}

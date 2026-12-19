@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f6eed9">
-  <meta name="description" content="Stretch Bishan Park’s otters with a panorama shutter.">
+  <meta name="description" content="Stretch Singapore’s otters with a panorama shutter.">
+  <meta name="wah-so-looooong-build" content="development">
   <title>Wah, So Looooong! · Caspar’s Arcade</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
@@ -20,7 +21,7 @@
     </header>
 
     <section id="menu">
-      <p class="eyebrow">Bishan Park · Otter panorama</p>
+      <p class="eyebrow">Bishan Park &amp; Marina Bay</p>
       <h1>Wah, So <em>Looooong!</em></h1>
       <div class="postcard"><canvas id="cover" width="360" height="146" aria-label="An otter swimming in Bishan Park"></canvas></div>
       <aside id="instructions" hidden>
@@ -32,16 +33,22 @@
         </ol>
       </aside>
       <div class="actions">
-        <button id="daily" type="button" class="primary">Today’s river</button>
-        <button id="practice" type="button">Random practice</button>
+        <button id="daily" type="button" class="primary">Daily River</button>
+        <button id="practice" type="button">Random Practice</button>
       </div>
+      <button id="shared-river" type="button" hidden></button>
       <button id="help" type="button" aria-controls="instructions" aria-expanded="false">How to play</button>
       <p class="best" id="best"></p>
+      <details id="gallery">
+        <summary id="gallery-heading">Favourites</summary>
+        <p id="gallery-status" role="status"></p>
+        <ul id="gallery-photos"></ul>
+      </details>
     </section>
 
     <section id="play" aria-label="Panorama camera" hidden>
       <div class="round">
-        <div><p class="eyebrow" id="round-number"></p><h2 id="round-name"></h2></div>
+        <div><p class="eyebrow" id="round-number"></p><h2 id="round-name" tabindex="-1"></h2></div>
         <div class="round-controls">
           <div id="timer" aria-label="Seconds remaining"></div>
           <button id="pause" type="button">Pause</button>
@@ -66,24 +73,28 @@
         <div id="tape" hidden><span id="tape-length"></span></div>
       </div>
       <p id="caption" aria-live="polite"></p>
+      <p id="photo-hint"></p>
       <button id="skip" type="button" hidden>Next photo</button>
     </section>
 
     <section id="results" hidden>
       <p class="eyebrow" id="result-mode"></p>
-      <h2>Look at that otter!</h2>
+      <h2>Your photo outing</h2>
       <p id="total"></p>
+      <p class="best" id="comparison"></p>
       <div id="photo-strip" aria-label="Your three photos"></div>
       <canvas id="result-photo" width="720" height="146" aria-label="Selected panorama"></canvas>
       <p id="result-caption"></p>
       <div class="actions">
         <button id="restart" type="button" class="primary">Restart</button>
-        <button id="share-photo" type="button" disabled>Share photo</button>
-        <button id="share-text" type="button">Share text</button>
         <button id="to-menu" type="button">Choose mode</button>
+        <button id="favorite" type="button">Save selected photo</button>
+        <button id="share-text" type="button">Share text</button>
+        <button id="share-photo" type="button" disabled>Share best photo</button>
+        <button id="download" type="button" disabled>Download best PNG</button>
       </div>
       <p id="share-status" role="status"></p>
-      <input id="share-copy" type="text" aria-label="Share text to copy" readonly hidden>
+      <textarea id="share-copy" rows="4" aria-label="Share text to copy" readonly hidden></textarea>
     </section>
   </main>
   <script type="module" src="./app.mjs"></script>

@@ -8,7 +8,32 @@ export const STRIP = 2;
 export const REEL_WIDTH = CAPTURE_TICKS * STRIP;
 export const SHUTTER_SPEED = 3; // pixels per tick at full sweep
 export const PHOTO_COUNT = 3;
-export const ROUNDS = ['The easy glide', 'Blink and it dives', 'Family outing'];
+export const LOCATIONS = ['Bishan Park', 'Marina Bay'];
+
+const PATTERNS = [
+  [
+    { name: 'The easy glide' },
+    { name: 'Breakfast patrol', start: 60, speed: -1.2 },
+    { name: 'Lazy river lap', start: 68, speed: 0.7 },
+  ],
+  [
+    { name: 'Early splash', acceleration: 15, dive: 4.4, diveLength: 0.65 },
+    { name: 'Long snorkel', acceleration: 22, dive: 6.0, diveLength: 1.1 },
+    { name: 'Blink and it dives', acceleration: 19, dive: 5.1, diveLength: 0.8 },
+  ],
+  [
+    { name: 'Pups on parade', turn: 6.7, tourist: 4.6, pups: 2 },
+    { name: 'Family outing', turn: 6.1, tourist: 5 },
+    { name: 'Rush-hour U-turn', turn: 5.8, tourist: 5.6, pups: 1, returnSpeed: 39 },
+  ],
+];
+
+export function riverSchedule(sequence) {
+  return {
+    location: Math.floor(sequence / 27) % LOCATIONS.length,
+    variants: [sequence % 3, Math.floor(sequence / 3) % 3, Math.floor(sequence / 9) % 3],
+  };
+}
 
 const BACKGROUND = { part: 'background', otter: null };
 const ONE_OF_EACH = 1.25;
@@ -24,30 +49,34 @@ function randomSource(seed) {
   };
 }
 
-export function createPhoto(seed, round) {
+export function createPhoto(seed, round, schedule = riverSchedule(seed)) {
   const random = randomSource(seed ^ Math.imul(round + 1, 0x9e3779b9));
-  const speed = 25 + random() * 1.5;
-  const dive = round === 1 ? { start: 5.1 + random() * 0.55, length: 0.8 } : null;
-  const turn = round === 2 ? 6.1 + random() * 0.7 : null;
-  const touristStart = round === 2 ? 5 + random() * 0.45 : null;
-  const otters = [{ id: 1, start: round === 0 ? 64 : 13, y: 103, speed, scale: round === 0 ? 1.65 : 1 }];
+  const pattern = PATTERNS[round][schedule.variants[round]];
+  const speed = 25 + random() * 1.5 + (pattern.speed ?? 0);
+  const dive = pattern.dive ? { start: pattern.dive + random() * 0.55, length: pattern.diveLength } : null;
+  const turn = pattern.turn ? pattern.turn + random() * 0.7 : null;
+  const touristStart = pattern.tourist ? pattern.tourist + random() * 0.45 : null;
+  const otters = [{ id: 1, start: pattern.start ?? (round === 0 ? 64 : 13), y: 103, speed, scale: round === 0 ? 1.65 : 1 }];
   if (round === 2) {
     otters.unshift({ id: 2, start: -30, y: 78, speed: speed + 2, scale: 0.74 });
-    if (random() < 0.65) {
+    if (pattern.pups === 2 || (pattern.pups === undefined && random() < 0.65)) {
       otters.splice(1, 0, { id: 3, start: -66, y: 91, speed: speed + 4, scale: 0.59 });
     }
   }
-  return { otters, dive, turn, touristStart };
+  return {
+    name: pattern.name, location: LOCATIONS[(schedule.location + round) % LOCATIONS.length],
+    otters, dive, turn, touristStart, acceleration: pattern.acceleration, returnSpeed: pattern.returnSpeed ?? 34,
+  };
 }
 
 function mainOtter(config, otter, time) {
   if (config.turn !== null && time >= config.turn) {
     const elapsed = time - config.turn;
-    return { x: otter.start + (otter.speed + 6) * config.turn - 34 * elapsed, direction: -1 };
+    return { x: otter.start + (otter.speed + 6) * config.turn - config.returnSpeed * elapsed, direction: -1 };
   }
   if (config.dive) {
     const elapsed = Math.max(0, time - 2.8);
-    return { x: otter.start + otter.speed * time + 19 * Math.min(elapsed, 3.7), direction: 1 };
+    return { x: otter.start + otter.speed * time + config.acceleration * Math.min(elapsed, 3.7), direction: 1 };
   }
   const speed = otter.speed + (config.turn === null ? 0 : 6);
   return { x: otter.start + speed * time, direction: 1 };
@@ -70,10 +99,13 @@ export function sceneAt(config, tick) {
   const tourist = touristX > -15 && touristX < WIDTH + 15 ? { x: touristX, y: 126, halfWidth: 9 } : null;
   let warning = '';
   if (dive && time >= 2 && time < 2.8) warning = 'Eh, speeding up!';
-  if (dive && time >= dive.start - 0.85 && time < dive.start) warning = 'Bubbles! Going down…';
+  const bubbling = dive !== null && time >= dive.start - 0.85 && time < dive.start;
+  if (bubbling) warning = 'Bubbles! Going down…';
   if (turn !== null && time >= turn - 0.95 && time < turn) warning = 'U-turn incoming!';
-  if (touristStart !== null && time >= touristStart - 0.9 && time < touristStart + 0.15) warning = 'Someone’s coming from the left!';
-  return { time, otters, tourist, warning };
+  if (touristStart !== null && time >= touristStart - 0.9 && time < touristStart + 0.85) {
+    warning = warning ? warning + ' Tourist on the left!' : 'Tourist on the left!';
+  }
+  return { time, otters, tourist, warning, bubbling, location: config.location };
 }
 
 // Painter order also resolves column ownership. Keeping the silhouette geometry here
@@ -98,6 +130,23 @@ export function sampleColumn(scene, x) {
     return { otter: tag.otter, part: 'tourist' };
   }
   return tag;
+}
+
+// The highlight follows only the body ellipses in the columns credited by the scorer.
+export function bodySpan(scene, tag, x) {
+  if (tag.part !== 'body') return null;
+  const otter = scene.otters.find(({ id }) => id === tag.otter);
+  const localX = (x - otter.x) * otter.direction / otter.scale;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const shape of OTTER_SHAPES) {
+    const fraction = (localX - shape.x) / shape.rx;
+    if (shape.part !== 'body' || Math.abs(fraction) >= 1) continue;
+    const halfHeight = shape.ry * Math.sqrt(1 - fraction * fraction);
+    top = Math.min(top, otter.y + (shape.y - halfHeight) * otter.scale);
+    bottom = Math.max(bottom, otter.y + (shape.y + halfHeight) * otter.scale);
+  }
+  return { top, bottom };
 }
 
 export function captureTick(config, tick, previousX, targetX) {
