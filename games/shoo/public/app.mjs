@@ -1,4 +1,4 @@
-import { autopilot, createRun, drop, FLOOR, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, MAX_REPLAY_TICKS, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK } from './engine.mjs';
 import { createRenderer, REACTION_TIME } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
@@ -12,6 +12,7 @@ const streak = $('streak');
 const wanted = $('wanted');
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
+const flightStatus = belly.parentElement;
 const title = $('title');
 const quip = $('quip');
 const bestScore = $('best');
@@ -318,7 +319,7 @@ function tick() {
   if (warning && warning !== countdown) sound.play('bell');
   countdown = warning;
   if (run.throws !== previousThrows) sound.play('throw');
-  if (wasPlaying && currentTicket) ticks++;
+  if (wasPlaying) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
   const milestone = Math.floor(run.score / MILESTONE_STEP);
   if (milestone > Math.floor(previousScore / MILESTONE_STEP)) {
@@ -343,7 +344,7 @@ function tick() {
   if (wasPlaying && run.phase === 'dead') {
     flightStats.rewards = completeMissions(progress, run, flightStats);
     if (dailyDay) rememberGhost(dailyDay, { seed: run.seed, taps, drops, score: run.score });
-    if (currentTicket && run.score > 0) {
+    if (currentTicket && run.score > 0 && ticks <= MAX_REPLAY_TICKS) {
       finishedRun = { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score };
       lb.keepPending(finishedRun);
     }
@@ -360,8 +361,12 @@ function draw() {
   const alpha = frozen ? 1 : availableTime / TICK;
   const time = run.phase === 'ready' ? run.readyFor :
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
+  const y = previousY + (run.y - previousY) * alpha;
+  const { top, bottom } = flightStatus.getBoundingClientRect();
+  const screenY = renderer.screenY(y);
+  flightStatus.classList.toggle('near-pigeon', screenY >= top - 60 && screenY <= bottom + 60);
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
-    previousY + (run.y - previousY) * alpha, time, motion.matches, progress.selected,
+    y, time, motion.matches, progress.selected,
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0);
 }
 
@@ -423,11 +428,14 @@ function showNote(message, bad = false) {
 }
 
 function offerSave() {
+  const tooLong = run.phase === 'dead' && ticks > MAX_REPLAY_TICKS;
+  const lengthNote = tooLong ? 'Too long to check: amazing!' : '';
+  if (lengthNote) showNote(lengthNote);
   if (showBoardButton.hidden) return;
   const waiting = lb.pending(mode) ?? (run.phase === 'ready' ? lb.pending('daily') : null);
-  toSave = waiting && (!finishedRun || waiting.score > finishedRun.score) ? waiting : finishedRun;
+  toSave = waiting && (!finishedRun || waiting.score >= finishedRun.score) ? waiting : finishedRun;
   if (!toSave) {
-    if (run.phase === 'dead' && run.score > 0) showNote("This run started without a leaderboard ticket and can't be saved.");
+    if (!tooLong && run.phase === 'dead' && run.score > 0) showNote("This run started without a leaderboard ticket and can't be saved.");
     return;
   }
   saveForm.hidden = false;
@@ -435,25 +443,22 @@ function offerSave() {
   saveButton.textContent = 'Save';
   nameInput.value = lb.savedName();
   if (saveButton.disabled) showNote('Saving…');
-  else if (toSave.ticket !== finishedRun?.ticket) showNote(`You have an unsaved score of ${toSave.score} from earlier. Save it now?`);
+  else if (toSave.ticket !== finishedRun?.ticket) showNote(`${lengthNote ? lengthNote + ' ' : ''}You have an unsaved score of ${toSave.score} from earlier. Save it now?`);
 }
 
-async function saveNow(byItself = false) {
-  const entry = toSave;
+async function saveNow(retry) {
+  const { entry, name } = retry ?? { entry: toSave, name: nameInput.value.trim() };
   if (!entry || saving.has(entry.ticket)) return;
-  const name = nameInput.value.trim();
   if (name.length < 2 || name.length > 16) {
-    if (!byItself) {
-      showNote('Type a name (2 to 16 characters).', true);
-      nameInput.focus();
-    }
+    showNote('Type a name (2 to 16 characters).', true);
+    nameInput.focus();
     return;
   }
   clearTimeout(retryTimer);
   lb.rememberName(name);
   saving.add(entry.ticket);
   saveButton.disabled = true;
-  showNote(byItself ? 'Trying again…' : 'Saving…');
+  showNote(retry ? 'Trying again…' : 'Saving…');
   const stillShowing = () => !overlay.hidden && toSave?.ticket === entry.ticket;
   try {
     let data;
@@ -495,7 +500,7 @@ async function saveNow(byItself = false) {
       saveButton.textContent = 'Try again';
       showNote("Your score is waiting to be saved. Tap Try again or wait for an automatic retry.", true);
       retryTimer = setTimeout(() => {
-        if (stillShowing()) saveNow(true);
+        if (stillShowing()) saveNow({ entry, name });
       }, 20000);
     } else {
       if (!/name/i.test(error.message)) {
@@ -604,7 +609,7 @@ function queueDrop() {
 }
 
 document.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.target.closest(controls)) return;
+  if (!event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
   if (event.pointerType === 'mouse' && event.button === 2) {
     event.preventDefault();
     queueDrop();
@@ -621,17 +626,22 @@ document.addEventListener('pointerdown', event => {
 document.addEventListener('contextmenu', event => {
   if (!event.target.closest(controls)) event.preventDefault();
 });
-document.addEventListener('pointermove', event => {
+function checkSwipe(event) {
   if (swipe?.id !== event.pointerId) return;
   if (event.timeStamp - swipe.time > 250) swipe = null;
   else if (event.clientY - swipe.y >= 30) {
     swipe = null;
     queueDrop();
   }
-});
-for (const type of ['pointerup', 'pointercancel']) {
-  document.addEventListener(type, event => { if (swipe?.id === event.pointerId) swipe = null; });
 }
+document.addEventListener('pointermove', checkSwipe);
+document.addEventListener('pointerup', event => {
+  checkSwipe(event);
+  if (swipe?.id === event.pointerId) swipe = null;
+});
+document.addEventListener('pointercancel', event => {
+  if (swipe?.id === event.pointerId) swipe = null;
+});
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (!frozen) sound.unlock(); }, { capture: true, passive: true });
 }

@@ -276,6 +276,7 @@ h1 {
 }
 #belly { width: 46px; height: 27px; }
 #belly svg { width: 100%; height: 100%; }
+.flight-status.near-pigeon { opacity: .25; }
 .targets { flex-direction: column; gap: 2px; }
 .targets span, #rushBanner { padding: 2px 7px; border-radius: 9px; background: var(--paper); }
 .targets span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

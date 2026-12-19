@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  autopilot, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR,
+  autopilot, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR, FOOD_POINTS,
   gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, hitRadius, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
@@ -104,6 +104,23 @@ test('the first three crumbs lie on the half-second tapping arc', () => {
     step(run);
   }
   assert.ok(run.collected.has(crumbs[2].x));
+});
+
+test('fries and heist pickup zones stay separate across 18,000 gates', () => {
+  const clearance = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + 7;
+  for (let seed = 0; seed < 60; seed++) {
+    for (let index = 0; index < 300; index++) {
+      const gate = obstacleAt(seed, index);
+      const nearby = [gate, obstacleAt(seed, index + 1)];
+      if (index > 0) nearby.push(obstacleAt(seed, index - 1));
+      const food = nearby.flatMap(other => other.items).filter(item => Object.hasOwn(FOOD_POINTS, item.type));
+      for (const fries of gate.items.filter(item => item.type === 'fries')) {
+        for (const heist of food) {
+          assert.ok(Math.hypot(fries.x - heist.x, fries.y - heist.y) > clearance, `seed ${seed}, gate ${index}`);
+        }
+      }
+    }
+  }
 });
 
 function fly(run, seconds, { delayed = false, gateAt = obstacleAt, inspect = () => {} } = {}) {
@@ -530,6 +547,8 @@ test('v2 leaderboard sends a persistent device and keeps endless and Daily repla
   }
   leaderboard.clearPending({ mode: 'daily', ticket: daily.ticket });
   assert.equal(leaderboard.pending('daily'), null);
+  assert.equal(leaderboard.pending('endless').ticket, run.ticket);
+  leaderboard.keepPending({ ...run, mode: 'endless', ticket: 'equal-score' });
   assert.equal(leaderboard.pending('endless').ticket, run.ticket);
   leaderboard.clearPending({ mode: 'endless', ticket: run.ticket });
   assert.deepEqual(await leaderboard.top('Shoo'), top);
