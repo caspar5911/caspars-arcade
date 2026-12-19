@@ -350,7 +350,7 @@ function showResults() {
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   $('missionProgress').textContent = missionProgress(progress, run, flightStats);
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed · ${run.shieldSaves} shield saves`;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
   title.hidden = true;
   status.hidden = true;
   const quips = QUIPS[run.cause];
