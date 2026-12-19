@@ -1,0 +1,136 @@
+export const WIDTH = 360;
+export const HEIGHT = 146;
+export const FPS = 60;
+export const CAPTURE_TICKS = 12 * FPS;
+export const PREVIEW_TICKS = 4 * FPS;
+export const ROUND_TICKS = 22 * FPS;
+export const STRIP = 2;
+export const REEL_WIDTH = CAPTURE_TICKS * STRIP;
+export const PHOTO_COUNT = 3;
+export const ROUNDS = ['The easy glide', 'Blink and it dives', 'Family outing'];
+
+const BACKGROUND = { part: 'background', otter: null };
+const ONE_OF_EACH = 1.25;
+const TOURIST_PENALTY = 30; // in tenths of a metre
+
+function randomSource(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let value = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function createPhoto(seed, round) {
+  const random = randomSource(seed ^ Math.imul(round + 1, 0x9e3779b9));
+  const speed = 25 + random() * 1.5;
+  const dive = round === 1 ? { start: 5.1 + random() * 0.55, length: 0.8 } : null;
+  const turn = round === 2 ? 6.1 + random() * 0.7 : null;
+  const touristStart = round === 2 ? 5 + random() * 0.45 : null;
+  const otters = [{ id: 1, start: round === 0 ? 40 : 13, y: 103, speed, scale: 1 }];
+  if (round === 2) {
+    otters.unshift({ id: 2, start: -30, y: 78, speed: speed + 2, scale: 0.74 });
+    if (random() < 0.65) {
+      otters.splice(1, 0, { id: 3, start: -66, y: 91, speed: speed + 4, scale: 0.59 });
+    }
+  }
+  return { otters, dive, turn, touristStart };
+}
+
+function mainOtter(config, otter, time) {
+  if (config.turn !== null && time >= config.turn) {
+    const elapsed = time - config.turn;
+    return { x: otter.start + (otter.speed + 6) * config.turn - 34 * elapsed, direction: -1 };
+  }
+  if (config.dive) {
+    const elapsed = Math.max(0, time - 2.8);
+    return { x: otter.start + otter.speed * time + 19 * Math.min(elapsed, 3.7), direction: 1 };
+  }
+  const speed = otter.speed + (config.turn === null ? 0 : 6);
+  return { x: otter.start + speed * time, direction: 1 };
+}
+
+export function sceneAt(config, tick) {
+  const time = tick / FPS;
+  const { dive, turn, touristStart } = config;
+  const otters = config.otters.map(otter => {
+    const motion = otter.id === 1
+      ? mainOtter(config, otter, time)
+      : { x: otter.start + otter.speed * time, direction: 1 };
+    return {
+      ...otter, ...motion,
+      y: otter.y + Math.sin(time * 5 + otter.id) * 1.5,
+      submerged: otter.id === 1 && dive !== null && time >= dive.start && time < dive.start + dive.length,
+    };
+  });
+  const touristX = touristStart === null ? -30 : -22 + (time - touristStart) * 73;
+  const tourist = touristX > -15 && touristX < WIDTH + 15 ? { x: touristX, y: 126, halfWidth: 9 } : null;
+  let warning = '';
+  if (dive && time >= 2 && time < 2.8) warning = 'Eh, speeding up!';
+  if (dive && time >= dive.start - 0.85 && time < dive.start) warning = 'Bubbles! Going down…';
+  if (turn !== null && time >= turn - 0.95 && time < turn) warning = 'U-turn incoming!';
+  if (touristStart !== null && time >= touristStart - 0.9 && time < touristStart + 0.15) warning = 'Someone’s coming from the left!';
+  return { time, otters, tourist, warning };
+}
+
+// Painter order also resolves column ownership. Keeping the silhouette geometry here
+// lets the photo renderer and the scorer use the same positions without reading pixels.
+export const OTTER_SHAPES = [
+  { part: 'tail', x: -23, y: 3, rx: 15, ry: 4 },
+  { part: 'body', x: -10, y: 1, rx: 12, ry: 6 },
+  { part: 'body', x: 1, y: 0, rx: 11, ry: 7 },
+  { part: 'head', x: 12, y: -4, rx: 8, ry: 8 },
+];
+
+export function sampleColumn(scene, x) {
+  let tag = BACKGROUND;
+  for (const otter of scene.otters) {
+    if (otter.submerged) continue;
+    const localX = (x - otter.x) * otter.direction / otter.scale;
+    for (const shape of OTTER_SHAPES) {
+      if (Math.abs(localX - shape.x) < shape.rx) tag = { otter: otter.id, part: shape.part };
+    }
+  }
+  if (scene.tourist && Math.abs(scene.tourist.x - x) < scene.tourist.halfWidth) {
+    return { otter: tag.otter, part: 'tourist' };
+  }
+  return tag;
+}
+
+export function captureTick(config, tick, previousX, targetX) {
+  const shutter = Math.round(Math.max(previousX, Math.min(WIDTH, Number.isFinite(targetX) ? targetX : previousX)));
+  const scene = sceneAt(config, tick);
+  const sourceX = Math.min(WIDTH - STRIP, shutter);
+  // Both pixels belong to a single slit sample. Tagging neighbouring source
+  // pixels independently can count a slowly crossed boundary once per tick.
+  const tag = sampleColumn(scene, sourceX + STRIP / 2);
+  const columns = [tag, tag];
+  const timedOut = tick + 1 >= CAPTURE_TICKS && shutter < WIDTH;
+  return { shutter, sourceX, columns, scene, finished: shutter === WIDTH || timedOut, timedOut };
+}
+
+export function scorePhoto(columns) {
+  const stats = new Map();
+  let longest = { otter: null, start: 0, length: 0 };
+  let previous = BACKGROUND;
+  let runLength = 0;
+  columns.forEach((column, index) => {
+    const sameRun = column.otter === previous.otter && column.part === previous.part;
+    runLength = sameRun ? runLength + 1 : 1;
+    previous = column;
+    if (column.otter === null) return;
+    if (!stats.has(column.otter)) stats.set(column.otter, { heads: 0, tails: 0, bombs: 0 });
+    const count = stats.get(column.otter);
+    if (!sameRun && column.part === 'head') count.heads++;
+    if (!sameRun && column.part === 'tail') count.tails++;
+    if (!sameRun && column.part === 'tourist') count.bombs++;
+    if (column.part === 'body' && runLength > longest.length) {
+      longest = { otter: column.otter, start: index + 1 - runLength, length: runLength };
+    }
+  });
+  const { heads, tails, bombs } = stats.get(longest.otter) ?? { heads: 0, tails: 0, bombs: 0 };
+  const bonus = heads === 1 && tails === 1;
+  const points = Math.max(0, Math.round(longest.length * (bonus ? ONE_OF_EACH : 1)) - bombs * TOURIST_PENALTY);
+  return { ...longest, heads, tails, bombs, bonus, points };
+}

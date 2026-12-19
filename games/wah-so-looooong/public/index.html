@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en-SG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f6eed9">
+  <meta name="description" content="Stretch Bishan Park’s otters with a panorama shutter.">
+  <title>Wah, So Looooong! · Caspar’s Arcade</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <a href="../../" aria-label="All games">‹ Arcade</a>
+      <div class="settings">
+        <button id="motion" type="button" aria-pressed="false">Reduce effects</button>
+        <button id="sound" type="button" aria-pressed="false">Sound</button>
+      </div>
+    </header>
+
+    <section id="menu">
+      <p class="eyebrow">Bishan Park · Otter panorama</p>
+      <h1>Wah, So <em>Looooong!</em></h1>
+      <div class="postcard"><canvas id="cover" width="360" height="146" aria-label="An otter swimming in Bishan Park"></canvas></div>
+      <aside id="instructions" hidden>
+        <h2>How to play</h2>
+        <ol>
+          <li>Drag the shutter strip to the right.</li>
+          <li>Keep the line on an otter’s body to stretch it.</li>
+          <li>Reach the edge in 12 s. One head and one tail earn a bonus!</li>
+        </ol>
+      </aside>
+      <div class="actions">
+        <button id="daily" type="button" class="primary">Today’s river</button>
+        <button id="practice" type="button">Random practice</button>
+      </div>
+      <p class="best" id="best"></p>
+    </section>
+
+    <section id="play" aria-label="Panorama camera" hidden>
+      <div class="round">
+        <div><p class="eyebrow" id="round-number"></p><h2 id="round-name"></h2></div>
+        <div id="timer" aria-label="Seconds remaining"></div>
+      </div>
+      <div class="camera" id="camera">
+        <div class="viewfinder">
+          <canvas id="live" width="360" height="146" aria-label="Live river scene"></canvas>
+          <span class="view-label"><i></i> LIVE</span>
+          <div id="shutter" aria-hidden="true"></div>
+          <div id="cue" aria-live="polite"></div>
+        </div>
+        <input type="range" id="drag" min="0" max="360" value="0" step="1" aria-label="Shutter position">
+      </div>
+      <div class="film-heading">
+        <span>Panorama</span><span id="film-note"></span>
+      </div>
+      <div class="film" id="film">
+        <canvas id="reel" width="1440" height="146" aria-label="Panorama being developed"></canvas>
+        <div id="tape" hidden><span id="tape-length"></span></div>
+      </div>
+      <p id="caption" aria-live="polite"></p>
+    </section>
+
+    <section id="results" hidden>
+      <p class="eyebrow" id="result-mode"></p>
+      <h2>Look at that otter!</h2>
+      <p id="total"></p>
+      <div id="photo-strip" aria-label="Your three photos"></div>
+      <canvas id="result-photo" width="720" height="146" aria-label="Selected panorama"></canvas>
+      <p id="result-caption"></p>
+      <div class="actions">
+        <button id="restart" type="button" class="primary">Restart</button>
+        <button id="share-photo" type="button" disabled>Share photo</button>
+        <button id="share-text" type="button">Share text</button>
+        <button id="to-menu" type="button">Choose mode</button>
+      </div>
+      <p id="share-status" role="status"></p>
+      <input id="share-copy" type="text" aria-label="Share text to copy" readonly hidden>
+    </section>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
