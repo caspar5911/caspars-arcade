@@ -1,5 +1,14 @@
 # One Trip Only! Round 3
 
+## Review follow-up
+
+- Saves merge the latest browser records before writing, keeping the higher scores and single-trip count, combining dated records, and applying only the setting the player changed.
+- The mode menu refreshes the local date at midnight and when the tab becomes visible. Dated challenge links keep their original date. The existing share flow captures the result on click and guards late completions after restart.
+- The worker validates the numeric build marker from `index.html`, caches the assets before the page, and checks completeness before pruning the previous cache. If the network serves another build, navigation uses the matching cached page.
+- With Node 24, `bash .team/check` passed all 34 test files and `node --test --test-isolation=none tests/one-trip-only*.test.mjs` passed 22 tests. The menu and worker regressions use Node stubs. Live browser coverage of rollover and offline upgrades remains open.
+
+## Round 3 implementation
+
 The manifest remains `draft`. Standard Run and Daily Shopping List have three deliveries. Single-trip practice ends after the first doorstep or failure. Daily lists use the player's local calendar date and a versioned link. Replaying a daily preserves its date and seed, including after midnight.
 
 ## Complete release checklist

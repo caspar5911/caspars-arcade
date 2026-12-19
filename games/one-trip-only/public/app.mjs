@@ -2,7 +2,7 @@ import {
   HEAVY_LOAD, HZ, ITEMS, STUMBLE_TILT, TRIPS, WARNING, casualtyText, createRun, crushIndex,
   currentOffer, handWeight, loadOptions, multiplierFor, secondsLeft, shareText, step, warningFor, windFor,
 } from './engine.mjs';
-import { bestFor, dailyChallenge, dailyFromUrl, loadProgress, recordResult, resultUrl, saveProgress } from './progress.mjs';
+import { bestFor, dailyChallenge, dailyFromUrl, localDate, loadProgress, recordResult, resultUrl, saveProgress } from './progress.mjs';
 import { locationFor, makeRenderer } from './render.mjs';
 
 const nodes = Object.fromEntries([...document.querySelectorAll('[id]')].map(node => [node.id, node]));
@@ -27,6 +27,7 @@ let lag = 0;
 let tap = null;
 let shownOffer = -1;
 let shareAttempt = 0;
+let midnightTimer;
 const held = new Map();
 const captures = new Map();
 
@@ -65,6 +66,24 @@ function blip(kind) {
   tone.connect(volume).connect(audio.destination);
   tone.start(now);
   tone.stop(now + length);
+}
+
+function persistProgress(settings) {
+  progress = saveProgress(getStorage, progress, settings);
+  if (sound !== progress.sound) {
+    sound = progress.sound;
+    nodes.sound.setAttribute('aria-pressed', String(sound));
+    if (!sound && audio?.state === 'running') audio.suspend().catch(() => {});
+  }
+  if (gentle !== progress.gentle) {
+    gentle = progress.gentle;
+    nodes.motion.setAttribute('aria-pressed', String(gentle));
+    if (gentle) {
+      for (const node of [nodes.cue.firstChild, nodes['item-icon']]) {
+        for (const animation of node?.getAnimations() ?? []) animation.cancel();
+      }
+    }
+  }
 }
 
 function clearInput() {
@@ -119,9 +138,10 @@ function showCue(cues, now) {
 }
 
 function startRun(mode, challenge = null) {
-  wakeAudio();
+  clearTimeout(midnightTimer);
   progress.tutorialSeen = true;
-  saveProgress(getStorage, progress);
+  persistProgress();
+  wakeAudio();
   run = createRun(challenge?.seed ?? Math.floor(Math.random() * 2 ** 32), { mode, date: challenge?.date });
   playing = true;
   setPaused(false);
@@ -137,6 +157,21 @@ function startRun(mode, challenge = null) {
   update(performance.now());
 }
 
+function refreshDailyDetail() {
+  clearTimeout(midnightTimer);
+  if (playing) return;
+  const now = new Date();
+  const daily = linkedDaily ?? dailyChallenge(localDate(now));
+  const dailyBest = progress.daily[daily.date];
+  const label = linkedDaily ? 'Challenge date: ' : 'Local date: ';
+  setText(nodes['daily-detail'], label + daily.date + (dailyBest === undefined ? '' : ' · Best ' + dailyBest + ' pts'));
+  if (!linkedDaily) {
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    midnightTimer = setTimeout(refreshDailyDetail, midnight - now);
+  }
+}
+
 function showMenu() {
   playing = false;
   phase = '';
@@ -149,9 +184,7 @@ function showMenu() {
   nodes.results.hidden = true;
   nodes.welcome.hidden = false;
   nodes.tutorial.open = !progress.tutorialSeen;
-  const daily = linkedDaily ?? dailyChallenge();
-  const dailyBest = progress.daily[daily.date];
-  setText(nodes['daily-detail'], daily.date + (dailyBest === undefined ? '' : ' · Best ' + dailyBest + ' pts'));
+  refreshDailyDetail();
   nodes.start.classList.toggle('primary', !linkedDaily);
   nodes.daily.classList.toggle('primary', Boolean(linkedDaily));
   if (linkedDaily) nodes.daily.focus({ preventScroll: true });
@@ -173,10 +206,11 @@ function describeReceipt(receipt) {
 }
 
 function showResults() {
-  const oldBest = bestFor(progress, run);
-  const oldTrip = progress.bestTrip;
+  const stored = loadProgress(getStorage);
+  const oldBest = Math.max(bestFor(progress, run), bestFor(stored, run));
+  const oldTrip = Math.max(progress.bestTrip, stored.bestTrip);
   progress = recordResult(progress, run);
-  saveProgress(getStorage, progress);
+  persistProgress();
   const titles = {
     delivered: run.tripCount === 1 ? 'Practice delivery sorted!' : 'Three trips sorted!',
     dropped: 'Alamak, empty hands!',
@@ -402,6 +436,7 @@ window.addEventListener('pagehide', pauseRun);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseRun();
   else if (paused) nodes.resume.focus({ preventScroll: true });
+  else if (!playing) refreshDailyDetail();
 });
 
 async function shareResult() {
@@ -449,7 +484,7 @@ nodes.share.addEventListener('click', shareResult);
 nodes.tutorial.addEventListener('toggle', () => {
   if (nodes.tutorial.open && !progress.tutorialSeen) {
     progress.tutorialSeen = true;
-    saveProgress(getStorage, progress);
+    persistProgress();
   }
 });
 for (const [direction, button] of [[-1, controls.left], [1, controls.right]]) {
@@ -460,23 +495,11 @@ for (const [direction, button] of [[-1, controls.left], [1, controls.right]]) {
 nodes.sound.setAttribute('aria-pressed', String(sound));
 nodes.motion.setAttribute('aria-pressed', String(gentle));
 nodes.sound.addEventListener('click', () => {
-  sound = !sound;
-  progress.sound = sound;
-  nodes.sound.setAttribute('aria-pressed', String(sound));
-  saveProgress(getStorage, progress);
-  if (sound) wakeAudio();
-  else if (audio?.state === 'running') audio.suspend().catch(() => {});
+  persistProgress({ sound: !sound });
+  wakeAudio();
 });
 nodes.motion.addEventListener('click', () => {
-  gentle = !gentle;
-  progress.gentle = gentle;
-  nodes.motion.setAttribute('aria-pressed', String(gentle));
-  saveProgress(getStorage, progress);
-  if (gentle) {
-    for (const node of [nodes.cue.firstChild, nodes['item-icon']]) {
-      for (const animation of node?.getAnimations() ?? []) animation.cancel();
-    }
-  }
+  persistProgress({ gentle: !gentle });
 });
 if (/^\d+$/.test(document.querySelector('meta[name="one-trip-only-build"]')?.content ?? '')) {
   try { navigator.serviceWorker?.register('./sw.js').catch(() => {}); } catch { /* offline support is optional */ }
