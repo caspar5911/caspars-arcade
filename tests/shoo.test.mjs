@@ -368,3 +368,25 @@ test('close passes score once per obstacle, and touches never award them', () =>
     assert.equal(pops, expected);
   }
 });
+
+test('replay: the same taps give the same score, and nonsense taps are refused', async () => {
+  const { replay, createRun, step, tap, autopilot } = await import('../games/shoo/public/engine.mjs');
+  const run = createRun(4242);
+  tap(run);
+  const taps = [];
+  let ticks = 0;
+  while (run.phase === 'playing' && ticks < 120 * 40) {
+    if (autopilot(run) && ticks % 7 === 0) { tap(run); taps.push(ticks); }
+    step(run);
+    ticks++;
+  }
+  // (fly into the floor after 40 s so the run ends)
+  while (run.phase === 'playing') { step(run); ticks++; }
+  assert.equal(run.phase, 'dead');
+  assert.equal(replay(4242, taps), run.score);
+  assert.equal(replay(4242, taps), run.score, 'twice the same');
+  assert.equal(replay(4242, [5, 3]), null, 'out of order');
+  assert.equal(replay(4242, [1.5]), null, 'not whole ticks');
+  assert.equal(replay(-1, []), null, 'bad seed');
+  assert.equal(typeof replay(4242, []), 'number', 'no taps: falls and scores');
+});

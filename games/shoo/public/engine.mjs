@@ -516,3 +516,34 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0) {
   }
   return paths[0].flap;
 }
+
+// 🏆 Leaderboard check: the same run again from its seed and its taps (engine ticks after the starting tap, in order).
+// The browser and the arcade server both use this, so a saved score is the score the taps really reach.
+export const MAX_REPLAY_TICKS = 20 * 60 * 120; // 20 minutes of flight
+export const MAX_REPLAY_TAPS = 20000;
+
+/** The score a run reaches, or null if the taps don't make sense or the run never ends. */
+export function replay(seed, taps) {
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Array.isArray(taps) ||
+      taps.length > MAX_REPLAY_TAPS) return null;
+  for (let i = 0; i < taps.length; i++) {
+    const t = taps[i];
+    if (!Number.isInteger(t) || t < 0 || t > MAX_REPLAY_TICKS || (i > 0 && t < taps[i - 1])) return null;
+  }
+  const run = createRun(seed);
+  tap(run);
+  let ticks = 0;
+  for (const t of taps) {
+    while (ticks < t && run.phase === 'playing') {
+      step(run);
+      ticks++;
+    }
+    if (run.phase !== 'playing') break;
+    tap(run);
+  }
+  while (run.phase === 'playing' && ticks < MAX_REPLAY_TICKS) {
+    step(run);
+    ticks++;
+  }
+  return run.phase === 'dead' ? run.score : null;
+}
