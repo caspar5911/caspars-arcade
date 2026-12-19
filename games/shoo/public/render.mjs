@@ -455,7 +455,7 @@ export function createRenderer(board) {
     for (let i = Math.max(0, run.gateIndex - 1); ; i++) {
       const gate = obstacleAt(run.seed, i);
       const x = gate.x - distance;
-      if (x - 90 > WIDTH) break;
+      if (x - 110 > WIDTH + left / scale) break; // (past the right edge of the screen, sway included)
       ctx.strokeStyle = PROP_INK;
       ctx.lineWidth = 3;
       for (let side = 0; side < 2; side++) {
