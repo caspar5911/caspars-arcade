@@ -88,7 +88,7 @@ for (const cause of ['fan', 'slipper', 'floor']) {
     assert.equal(run.cause, null);
     assert.equal(run.shield, 0);
     assert.equal(run.shieldSaves, 1);
-    assert.equal(run.vy, .8 * FLAP_VY);
+    assert.equal(run.vy, cause === 'fan' ? -.4 * FLAP_VY : .8 * FLAP_VY); // (down, away from a hanging fan)
     assert.equal(run.shieldUntilTick, 121);
     assert.deepEqual(run.pickups.map(item => item.type), ['shieldSaved']);
     if (cause === 'floor') assert.ok(run.y < FLOOR - RADIUS);
