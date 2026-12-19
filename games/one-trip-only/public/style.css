@@ -43,7 +43,7 @@ button {
 }
 button:active, button.held { background: #acd1ab; }
 button:disabled, button[aria-disabled="true"] { opacity: .58; cursor: default; }
-button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #b63c16; outline-offset: 2px; }
+button:focus-visible, a:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 3px solid #b63c16; outline-offset: 2px; }
 .settings button { min-height: 44px; font-size: .72rem; padding: 3px 6px; background: transparent; }
 .settings button[aria-pressed="true"] { background: var(--mint); }
 
@@ -168,9 +168,21 @@ progress { height: 7px; min-width: 0; accent-color: #247950; }
 .card { margin-top: 10px; padding: 10px; background: #fff8e8; border: 1px solid var(--line); border-radius: 9px; }
 .card ol { margin: 5px 0 8px; padding-left: 21px; font-size: .84rem; }
 .card li + li { margin-top: 3px; }
-.card > button, #share-copy { width: 100%; }
 .card p { margin-top: 4px; font-size: .85rem; }
+.modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.modes .primary, #menu { grid-column: 1 / -1; }
+#daily.primary { grid-row: 1; }
+.modes button { font-size: .85rem; }
+#daily-detail { font-size: .76rem; }
+details { margin-top: 4px; }
+summary { display: list-item; padding: 11px 0; min-height: 44px; font-weight: 800; cursor: pointer; }
+.card details ol { margin-top: 0; }
 .result-buttons { grid-template-columns: 1fr 1fr; }
+#share-copy { width: 100%; margin-top: 5px; font: inherit; }
+.card h3 { margin: 10px 0 4px; font-size: 1rem; }
+.card .receipts { margin: 0; padding: 0; list-style: none; }
+.receipts li { padding: 6px 8px; border-top: 1px dashed var(--line); font-variant-numeric: tabular-nums; }
+.receipts strong { display: block; }
 @media (max-height: 660px) {
   canvas { max-height: 218px; }
 }

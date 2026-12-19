@@ -1,25 +1,48 @@
-# One Trip Only! Round 2
+# One Trip Only! Round 3
 
-Loading shows the result of placing the current item in either hand, including the weight difference and fragile stack risk. Offers advance on each accepted tap. SKIP leaves the item behind and GO lets players leave the boot early. During the walk, directional warnings and the balance meter signal how to brace. Arrow keys steer or load, S skips, G starts walking and D dashes. Backgrounding or losing focus clears input and requires a tap or keyboard activation on Resume.
+The manifest remains `draft`. Standard Run and Daily Shopping List have three deliveries. Single-trip practice ends after the first doorstep or failure. Daily lists use the UTC date and a versioned link. Replaying a daily preserves its date and seed, including after midnight.
 
-Above 15 kg, each additional kg adds 0.12 to the wobble amplitude on top of the 0.038 per kg baseline. The gust applies 1.2 lateral pressure for 45 progress ticks. At 50% tilt the player walks at half speed and can use up the 2.4 s clock allowance. Near-centre landings protect fragile stacks. After a loss, grip recovers for 36 ticks (0.6 s). The scoring multiplier adds 0.1 per weighted item, with intact deliveries counting for 75% of that weight and departures counting for 25%.
+## Complete release checklist
 
-## Bot results
+| Item | Round 3 status |
+| --- | --- |
+| Timing, grocery types and hazards | Done. Kept all eight groceries and five hazards. Loading clocks are 8/9/10 s and nominal walks are 11/12/13 s. Walking allows 117/144/144 extra ticks at 60 Hz. |
+| Three progressively harder trips | Done. Boots hold 8/10/12 offers. Heavier baskets and stronger wobble increase the stakes. Watermelon and chicken open every boot as usable counterweights. |
+| Six seeded routes | Done. Sheltered Walkway, Car Park Loop, Wind Tunnel, Back Lane, Drop-off Bay and Service Ramp rotate across trips. Each orders the three approach hazards differently, with authored timings and push directions. Brace for the kerb, lean against sustained wind, stabilise exposed oranges at the scooter, time DASH at the lift and stay centred past Auntie. |
+| Standard Run, Daily Shopping List and practice | Done. Both undated modes draw a fresh seed when restarted. The daily share link opens its dated list on the mode menu. |
+| Loading and recovery feedback | Done. Both illustrated stacks show their groceries. Weight previews, crush warnings, projected and live multipliers, lean directions and recovering-grip text explain decisions. |
+| Groceries and character reactions | Done. Arms stretch more under load. Expressions change with instability. Oranges roll separately, bread flattens, individual losses leave impact marks and a successful delivery ends in a raised-arm grin. Reduce FX keeps the text and stationary effects. |
+| Trip receipts, local bests and sharing | Done. Receipts show loaded, delivered, lost and points for every attempted trip. A timeout also lists groceries still in hand. Egg cartons count as one loaded or lost grocery, with six eggs listed among the casualties. Standard and practice scores have separate records, each daily has its own best score, and the one-trip delivery record spans all modes. Share text names the actual best trip count and total score separately, includes real casualties and links back to the game. Native share falls back to clipboard and selectable text. |
 
-Each profile ran seeds 1–256. Full loads use the same lighter-hand rule in both steering profiles. The novice proxy samples the tilt every nine ticks and varies lift timing by seed and trip. Its capped profile skips later offers after 8, 9 and 10 placements respectively. The bots use the full loading clock.
+## Playable release evidence
 
-| Profile | First door | Three doors | Median score | Median loss events on completion |
+- The mode menu has replayable three-step help. The first launch opens it and starting a run marks it seen. Results provide failure hints, score comparisons and an immediate restart. The header links back to the arcade.
+- Local storage uses version 1 under a game-specific key, validates individual fields and keeps daily records by date. Legacy score, sound, Reduce FX and tutorial keys migrate on save. Invalid or blocked storage leaves session play and records available.
+- Clear control labels, arrow-key steering and loading, S/G/D shortcuts, labelled warnings, 44 px minimum targets and a persistent Reduce FX option accompany persistent sound settings. Blur or backgrounding clears input and requires explicit resume. Touch steering can be released to tap DASH with the same thumb.
+- The Pages worker uses a versioned game-only cache, online-first page navigation and offline reopening for the dated entry point. Registration is guarded on numeric builds. The source preview uses local assets and the development build tag.
+- Independent browser QA and observed enjoyment remain open. Chromium launch is blocked for this helper. The lead still needs to verify 360×640, larger phones and desktop, including touch and keyboard play, pause, muted/reduced FX, clipboard and native share, offline reopening and worker upgrade. Test the cover crop after capturing gameplay. Test frame rate on a modest phone. Human playtests still need to show players understand losses, voluntarily retry and deliberately skip or leave early.
+- Cover capture, README listing, Pages integration and promotion are release follow-ups for the lead. Existing deployment tests run with the game excluded as a draft.
+
+## Round 3 balance
+
+Each profile ran 256 seeds. Loading and steering bots are the round-two tests. The capped novice takes at most 8/9/10 groceries, samples tilt every nine ticks and varies DASH timing. The first trip's clock allowance was tuned after the routes pushed the novice first-door rate above 90%. The lift window and later clock allowances were retained.
+
+| Profile | First door | All three | Median score | Median loss events on completion |
 | --- | ---: | ---: | ---: | ---: |
-| Full, DASH only | 202/256 | 1/256 (0.4%) | 135 | 12 |
-| Full, corrective | 256/256 | 256/256 | 691 | 3 |
-| Six items, corrective | 256/256 | 256/256 | 354 | 1 |
-| Capped novice | 225/256 (87.9%) | 116/256 (45.3%) | 360.5 | 3 |
-| Full novice | 225/256 | 80/256 (31.3%) | 384 | 4 |
+| Full, DASH only | 190/256 | 0/256 | 135 | — |
+| Full, corrective | 256/256 | 256/256 | 696 | 3 |
+| Six items, corrective | 256/256 | 256/256 | 350 | 1 |
+| Capped novice | 217/256 (84.8%) | 122/256 (47.7%) | 377 | 3 |
+| Full novice | 217/256 | 69/256 | 369.5 | 4 |
 
-The novice proxy meets the 80–90% first-door and 40–60% finish targets. Corrective steering raises the full-load median 412% against the 25% target. The unsteered full-load completion rate meets the below-40% target. Of 116 capped novice finishes, 106 had one to four loss events. Median duration was 69.2 s.
+Corrective steering scored 416% more on identical full loads. The capped novice took a median 69.4 s to finish, with one to four loss events on 106 of 122 completions.
 
-## Interaction choices and verification
+## Verification
 
-Loading choices show text for crush risk and use 44 px or larger targets. Every sound has a text cue. Pickups stretch the bag briefly. Losses use a short shake and item-specific particles, and delivery gets a relieved pose. Steering and timers stay live through feedback. The persistent Reduce FX setting defaults to the system preference and uses stationary impact marks and text.
+- `bash .team/check` passed all 31 test files with Node 24. `git diff --check` passed.
+- `node --test --test-isolation=none tests/one-trip-only*.test.mjs` with Node 24 passed 18 tests. The new suite checks 28 consecutive UTC lists across a year boundary, all six routes, valid dated links, receipt arithmetic and timeouts, scooter counterplay, practice, versioned records and failed storage, truthful sharing and a stamped worker's offline fetch path.
+- An inline Node DOM-stub smoke check passed guarded worker rejection, disabled storage, rapid alternating loads, explicit pause/resume, a practice delivery and receipt, selectable share fallback and restart. Browser coverage is pending.
 
-`bash .team/check` passed all 27 test files. `node --test --test-isolation=none tests/one-trip-only*.test.mjs` passed 11 tests in 0.76 s. A Node DOM-stub smoke check passed rapid alternating loads, cancellation and lost capture, blur and visibility pause, explicit resume and settings persistence. Chromium remains for lead QA at 360×640 and larger, including touch hit areas, text fit, audio and motion cues. Human testing should check whether half deliberately skip or leave early by attempt three, whether losses are memorable, and whether the bot completion rates reflect new players.
+## Pages handoff
+
+Use the build meta name `one-trip-only-build`, top-level modules and worker `sw.js`. The exact versioned asset list is `assets/<build>/app.mjs`, `assets/<build>/engine.mjs`, `assets/<build>/progress.mjs`, `assets/<build>/render.mjs` and `assets/<build>/style.css`. The game root needs rewritten `index.html`, stamped `sw.js` and generated `version.json`. Add the separate root `cover.png` for the hub after capturing gameplay. The worker precaches the asset list and the game page.
