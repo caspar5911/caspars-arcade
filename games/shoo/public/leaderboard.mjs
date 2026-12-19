@@ -3,7 +3,7 @@
 // Fair play: each run's course comes from the server (a one-use ticket), and saving sends the exact taps and drops, which the
 // server replays with the same rules to check the score.
 
-import { createReplay, ENGINE_VERSION } from './engine.mjs';
+import { replay, ENGINE_VERSION } from './engine.mjs';
 const nameKey = 'shoo-name';
 const pendingKey = `shoo-pending-v${ENGINE_VERSION}`; // a finished run not saved yet (the server was unreachable)
 let server = null;
@@ -118,9 +118,15 @@ export function rememberName(name) {
 }
 
 // One retry candidate per mode so a higher endless score cannot hide a daily run.
+function validPending(entry, mode) {
+  return entry?.mode === mode && entry.device === device() &&
+    (mode !== 'daily' || entry.day === singaporeDay()) && typeof entry.ticket === 'string' && entry.ticket.length > 0 &&
+    Number.isSafeInteger(entry.score) && entry.score > 0 && replay(entry.seed, entry.taps, entry.drops) === entry.score;
+}
+
 export function keepPending(run) {
-  if ((pending(run.mode)?.score ?? 0) >= run.score) return;
   const entry = { ...run, device: device() };
+  if (!validPending(entry, run.mode) || (pending(run.mode)?.score ?? 0) >= run.score) return;
   waiting.set(run.mode, entry);
   try {
     localStorage.setItem(pendingKey + '-' + run.mode, JSON.stringify(entry));
@@ -129,15 +135,23 @@ export function keepPending(run) {
 
 export function pending(mode) {
   let stored;
+  const key = pendingKey + '-' + mode;
   try {
-    stored = JSON.parse(localStorage.getItem(pendingKey + '-' + mode) ?? 'null');
+    const raw = localStorage.getItem(key);
+    if (raw !== null) {
+      try { stored = JSON.parse(raw); } catch { /* Drop malformed records below. */ }
+      if (!validPending(stored, mode)) {
+        stored = null;
+        localStorage.removeItem(key);
+      }
+    }
   } catch { /* Check memory too. */ }
-  const valid = entry => entry?.mode === mode && entry.device === device() &&
-    (mode !== 'daily' || entry.day === singaporeDay()) && typeof entry.ticket === 'string' &&
-    Number.isSafeInteger(entry.score) && entry.score > 0 && createReplay(entry.seed, entry.taps, entry.drops);
-  const memory = waiting.get(mode);
-  if (valid(stored) && (!valid(memory) || stored.score > memory.score)) return stored;
-  return valid(memory) ? memory : null;
+  let memory = waiting.get(mode);
+  if (memory && !validPending(memory, mode)) {
+    waiting.delete(mode);
+    memory = null;
+  }
+  return stored && (!memory || stored.score > memory.score) ? stored : memory ?? null;
 }
 
 export function clearPending(run) {

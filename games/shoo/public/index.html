@@ -45,6 +45,7 @@
       </svg>
     </button>
   </div>
+  <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
       <h1 id="title">Shoo!</h1>
@@ -77,6 +78,12 @@
           <label>Trail <select name="trail"></select></label>
         </details>
       </section>
+      <details id="settings">
+        <summary>Settings</summary>
+        <label><input name="reduceMotion" type="checkbox"> Reduce motion</label>
+        <label><input name="vibration" type="checkbox"> Vibration</label>
+        <label><input name="largeText" type="checkbox"> Large text</label>
+      </details>
       <button id="showBoard" class="link" type="button" hidden>🏆 Leaderboard</button>
       <form id="save" hidden>
         <label for="name">Your name for the leaderboard</label>

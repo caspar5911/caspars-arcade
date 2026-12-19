@@ -1,4 +1,4 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -12,6 +12,28 @@ const STALLS = [
   ['Mdm Lim’s', 'NOODLE HOUSE', '#6f5389'],
   ['Hup Hup', 'MEE GORENG', '#9a542f'],
 ];
+const TILE_WIDTH = TILE_BAY * STALLS.length;
+const fonts = [];
+for (const size of [14, 16, 23, 25, 34, 44]) {
+  fonts[size] = `${size >= 24 ? 'italic 950' : '900'} ${size}px system-ui, sans-serif`;
+}
+const heistLabels = {};
+const heistPops = [];
+for (const food of Object.keys(FOOD_POINTS)) {
+  heistLabels[food] = Array.from({ length: 4 }, (_, heat) =>
+    Array.from({ length: 11 }, (_, halfWeight) => {
+      const points = heistPoints({ heat, weight: halfWeight / 2 }, food);
+      heistPops[points] = `+${points} HEIST!`;
+      return `+${points}`;
+    }));
+}
+// Maximum: 15 base × 3 streak × 2 Rush × 2.25 belly, rounded up.
+const friesPops = Array.from({ length: 4 }, (_, multiplier) =>
+  Array.from({ length: 204 }, (_, points) => `+${points}${multiplier > 1 ? `  ×${multiplier}` : ''}`));
+const splatPops = {
+  uncle: Array.from({ length: 91 }, (_, points) => `EEYER! +${points}`),
+  aunty: Array.from({ length: 91 }, (_, points) => `WAH LAO! +${points}`),
+};
 const REACTIONS = {
   broom: 'SHOO!', fan: 'WHIRR!', lamp: 'BONK!', sign: 'BONK!',
   table: 'BLUR!', tray: 'BLUR!', floor: 'OOF!', slipper: 'KENA!',
@@ -71,14 +93,17 @@ function stall(ctx, x, name, menu, hue) {
   }
 
   // Pillars stay behind the flying lane. Lanterns hang across the open hall.
-  box(ctx, x - 8, 65, 16, 419, '#bd8c71');
-  box(ctx, x - 5, 65, 8, 408, '#ffe4b7');
-  box(ctx, x - 11, 459, 22, 25, '#9da99e');
   box(ctx, x + 117, 77, 2, 26, '#a77665');
   oval(ctx, x + 118, 111, 19, 12, '#d98370');
   oval(ctx, x + 118, 111, 10, 12, '#eea090');
   box(ctx, x + 111, 122, 14, 3, '#a96b55');
   box(ctx, x + 117, 125, 2, 9, '#bd8664');
+}
+
+function pillar(ctx, x) {
+  box(ctx, x - 8, 65, 16, 419, '#bd8c71');
+  box(ctx, x - 5, 65, 8, 408, '#ffe4b7');
+  box(ctx, x - 11, 459, 22, 25, '#9da99e');
 }
 
 function paintBackdrop(ctx, width, height, bleed) {
@@ -91,8 +116,7 @@ function paintBackdrop(ctx, width, height, bleed) {
     const [name, menu, hue] = STALLS[x / TILE_BAY % STALLS.length];
     stall(ctx, x, name, menu, hue);
   }
-  box(ctx, width - 8, 65, 8, 394, '#bd8c71');
-  box(ctx, width - 11, 459, 11, 25, '#9da99e');
+  for (let x = 0; x <= width; x += TILE_BAY) pillar(ctx, x);
   box(ctx, 0, 478, width, height - 478 - bleed, '#e9ab8b');
   for (let row = 0, y = 480; y < HEIGHT; row++) {
     const depth = 17 + row * 6;
@@ -116,7 +140,8 @@ const plumage = {
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
 function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic) {
-  const [bodyColour, headColour, wingColour] = plumage[cosmetic?.colour] ?? grey;
+  const colours = plumage[cosmetic?.colour] ?? grey;
+  const bodyColour = colours[0], headColour = colours[1], wingColour = colours[2];
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
@@ -363,7 +388,7 @@ function drawItem(ctx, x, y, type, time, run) {
       const angle = i * Math.PI / 2 + time * .9;
       star(ctx, Math.cos(angle) * (24 + 2 * pulse), -12 + Math.sin(angle) * 12, 3.5 + pulse);
     }
-    lettering(ctx, `+${heistPoints(run, type)}`, 0, -27, 14, '#fff1ad');
+    lettering(ctx, heistLabels[type][run.heat][run.weight * 2], 0, -27, 14, '#fff1ad');
     ctx.scale(1.35, 1.65);
     drawFood(ctx, type);
     ctx.restore();
@@ -433,12 +458,24 @@ function slipper(ctx, x, y, angle) {
 function lettering(ctx, value, x, y, size, color) {
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
-  ctx.font = `${size >= 24 ? 'italic 950' : '900'} ${size}px system-ui, sans-serif`;
+  ctx.font = fonts[size];
   ctx.strokeStyle = INK;
   ctx.lineWidth = size >= 32 ? 5 : 3;
   ctx.strokeText(value, x, y);
   ctx.fillStyle = color;
   ctx.fillText(value, x, y);
+}
+
+function popLettering(ctx, value, x, y, size, color, scale) {
+  if (scale === 1) {
+    lettering(ctx, value, x, y, size, color);
+    return;
+  }
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  lettering(ctx, value, 0, 0, size, color);
+  ctx.restore();
 }
 
 function star(ctx, x, y, radius) {
@@ -471,7 +508,16 @@ export function createRenderer(board) {
   let milestone = '';
   let broomHitX = 0;
   let broomHitAt = -Infinity;
-  let left, top, scale, ratio, tileWidth, tileHeight, bleed;
+  let reduced = false;
+  let backdropPattern;
+  let left, top, scale, ratio, bleed;
+
+  function setReducedMotion(value) {
+    if (value && !reduced) {
+      for (let i = 0; i < particles.length; i++) particles[i].life = 0;
+    }
+    reduced = value;
+  }
 
   function resize() {
     const { clientWidth: width, clientHeight: height } = board;
@@ -481,15 +527,15 @@ export function createRenderer(board) {
     top = (height - HEIGHT * scale) / 2;
     board.width = Math.round(width * ratio);
     board.height = Math.round(height * ratio);
-    const stripe = TILE_BAY * STALLS.length;
-    tileWidth = stripe * Math.max(1, Math.ceil(width / scale / stripe));
-    bleed = Math.ceil(top / scale);
-    tileHeight = HEIGHT + 2 * bleed;
+    bleed = Math.ceil(top / scale) + 1;
+    const tileHeight = HEIGHT + 2 * bleed;
     const density = Math.min(2, Math.max(1, scale * ratio));
-    tile.width = Math.round(tileWidth * density);
+    tile.width = Math.round(TILE_WIDTH * density);
     tile.height = Math.round(tileHeight * density);
-    backdrop.setTransform(tile.width / tileWidth, 0, 0, tile.height / tileHeight, 0, bleed * tile.height / tileHeight);
-    paintBackdrop(backdrop, tileWidth, tileHeight, bleed);
+    backdrop.setTransform(tile.width / TILE_WIDTH, 0, 0, tile.height / tileHeight, 0, bleed * tile.height / tileHeight);
+    paintBackdrop(backdrop, TILE_WIDTH, tileHeight, bleed);
+    backdropPattern = ctx.createPattern(tile, 'repeat-x');
+    backdropPattern.setTransform(new DOMMatrix([TILE_WIDTH / tile.width, 0, 0, tileHeight / tile.height, 0, -bleed]));
   }
 
   function emit(event, x, y, time, pickup) {
@@ -501,17 +547,16 @@ export function createRenderer(board) {
     if (event === 'close') closeAt = time;
     const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' || event === 'slipper' ? 8 : event === 'bonk' ? 6 : 1;
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < (reduced ? 1 : count); i++) {
       const p = particles[cursor];
       cursor = (cursor + 1) % particles.length;
       p.x = x;
       p.y = y;
       p.born = time;
       p.type = event;
-      p.label = event === 'close' ? CLOSE_POP : event === 'streakBroken' ? 'STREAK BROKEN' : event === 'heist' ? `+${pickup.points} HEIST!` :
-        event === 'splat' && pickup.target ? `${pickup.target === 'uncle' ? 'EEYER!' : 'WAH LAO!'} +${pickup.points}` :
-        event === 'fries' ? `+${pickup.points}${pickup.multiplier > 1 ? `  ×${pickup.multiplier}` : ''}` :
-        event === 'crumb' ? '+5' : '';
+      p.label = event === 'close' ? CLOSE_POP : event === 'streakBroken' ? 'STREAK BROKEN' :
+        event === 'heist' ? heistPops[pickup.points] : event === 'splat' ? splatPops[pickup.target]?.[pickup.points] :
+        event === 'fries' ? friesPops[pickup.multiplier][pickup.points] : event === 'crumb' ? '+5' : '';
       p.life = event === 'flap' ? .26 : .55;
       p.vx = count === 1 ? 0 : event === 'flap' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
@@ -532,13 +577,14 @@ export function createRenderer(board) {
     bestAt = time;
   }
 
-  function draw(run, distance, y, time, reduced, cosmetic, ghost, ghostY) {
-    ctx.setTransform(scale * ratio, 0, 0, scale * ratio, left * ratio, top * ratio);
+  function draw(run, distance, y, time, cosmetic, ghost, ghostY) {
+    const deviceScale = scale * ratio;
     const viewLeft = -left / scale;
-    const scroll = ((distance * .29 + viewLeft) % tileWidth + tileWidth) % tileWidth;
-    const tileX = viewLeft - scroll;
-    ctx.drawImage(tile, tileX, -bleed, tileWidth, tileHeight);
-    ctx.drawImage(tile, tileX + tileWidth, -bleed, tileWidth, tileHeight);
+    const scroll = distance * .29 % TILE_WIDTH;
+    ctx.setTransform(deviceScale, 0, 0, deviceScale, (left - scroll * scale) * ratio, top * ratio);
+    ctx.fillStyle = backdropPattern;
+    ctx.fillRect(viewLeft + scroll - 1, -bleed, board.width / deviceScale + 2, HEIGHT + 2 * bleed);
+    ctx.setTransform(deviceScale, 0, 0, deviceScale, left * ratio, top * ratio);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, WIDTH, HEIGHT);
@@ -548,15 +594,19 @@ export function createRenderer(board) {
       if (!reduced && run.phase === 'playing') {
         ctx.strokeStyle = 'rgba(255, 236, 175, .48)';
         ctx.lineWidth = 2;
+        ctx.beginPath();
         for (let i = 0; i < 12; i++) {
           const x = WIDTH - (time * (410 + i * 11) + i * 107) % WIDTH;
           const y = i < 6 ? 73 + i * 14 : 498 + (i - 6) * 16;
-          line(ctx, x, y, x + 19 + i * 2, y - 3);
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + 19 + i * 2, y - 3);
         }
+        ctx.stroke();
       }
     }
-    ctx.save();
-    if (!reduced && run.phase === 'dead') {
+    const shaking = !reduced && run.phase === 'dead' && run.deadFor < SHAKE_TIME;
+    if (shaking) {
+      ctx.save();
       const trauma = Math.max(0, 1 - run.deadFor / SHAKE_TIME);
       const t = run.deadFor * 80;
       const shake = trauma ** 2;
@@ -587,7 +637,8 @@ export function createRenderer(board) {
       }
       if (gate.uncle) drawUncle(ctx, gate.uncle.x - distance, gate.uncle.y);
       if (i < run.gateIndex) continue;
-      for (const item of gate.items) {
+      for (let j = 0; j < gate.items.length; j++) {
+        const item = gate.items[j];
         if (!run.collected.has(item.key ?? item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time, run);
       }
     }
@@ -602,11 +653,16 @@ export function createRenderer(board) {
         oval(ctx, x + 23, fistY, 7, 7, '#edaa77', true);
       }
     }
-    for (const shoe of run.slippers) {
+    for (let i = 0; i < run.slippers.length; i++) {
+      const shoe = run.slippers[i];
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19);
     }
-    for (const blob of run.blobs) oval(ctx, blob.x - distance, blob.y, PRESENT_RADIUS, 6, '#fff9eb');
-    for (const p of particles) {
+    for (let i = 0; i < run.blobs.length; i++) {
+      const blob = run.blobs[i];
+      oval(ctx, blob.x - distance, blob.y, PRESENT_RADIUS, 6, '#fff9eb');
+    }
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
       const age = time - p.born;
       if (age < 0 || age >= p.life) continue;
       ctx.globalAlpha = 1 - age / p.life;
@@ -619,11 +675,7 @@ export function createRenderer(board) {
       }
       if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
-        ctx.save();
-        ctx.translate(x, py - 13);
-        ctx.scale(pop, pop);
-        lettering(ctx, p.label, 0, 0, p.type === 'close' ? 25 : 16, '#fff1ad');
-        ctx.restore();
+        popLettering(ctx, p.label, x, py - 13, p.type === 'close' ? 25 : 16, '#fff1ad', pop);
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
@@ -644,8 +696,9 @@ export function createRenderer(board) {
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
     if (run.phase === 'playing' && (run.streak === 3 || cosmetic?.trail !== 'default' && cosmetic?.trail)) {
-      for (let i = 0; i < 5; i++) {
-        const age = (i + (reduced ? 0 : time * 13 % 1)) / 5;
+      const count = reduced ? 2 : 5;
+      for (let i = 0; i < count; i++) {
+        const age = (i + (reduced ? 0 : time * 13 % 1)) / count;
         const px = PIGEON_X - 20 - age * 52;
         const py = y + 5 + Math.sin(i * 2.4) * 9 * age;
         ctx.globalAlpha = .9 * (1 - age);
@@ -702,17 +755,14 @@ export function createRenderer(board) {
       y = Math.min(FLOOR - 7, y);
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic);
       if (age < REACTION_TIME) {
-        ctx.save();
-        ctx.translate(181, run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60)));
+        const labelY = run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60));
         const pop = reduced ? 1 : 1 - .22 * Math.exp(-age * 18) * Math.cos(age * 32);
-        ctx.scale(pop, pop);
-        lettering(ctx, REACTIONS[run.cause], 0, 0, 44, '#ffdc65');
-        ctx.restore();
+        popLettering(ctx, REACTIONS[run.cause], 181, labelY, 44, '#ffdc65', pop);
       }
     } else {
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic);
     }
-    ctx.restore();
+    if (shaking) ctx.restore();
 
     const closeAge = time - closeAt;
     if (!reduced && closeAge >= 0 && closeAge < CLOSE_FLASH_TIME) {
@@ -727,17 +777,14 @@ export function createRenderer(board) {
       const isBest = bestAge >= 0 && bestAge < 1.2;
       const age = isBest ? bestAge : time - milestoneAt;
       if (age >= 0 && age < 1.1 && (isBest || run.phase === 'playing')) {
-        ctx.save();
-        ctx.translate(WIDTH / 2, 145);
         const pop = reduced ? 1 : 1 + .35 * Math.exp(-age * 8) * Math.sin(age * 25);
-        ctx.scale(pop, pop);
         ctx.globalAlpha = Math.min(1, (1.1 - age) * 5);
-        lettering(ctx, isBest ? 'NEW BEST!' : milestone, 0, 0, isBest ? 34 : 23, '#fff1ad');
-        ctx.restore();
+        popLettering(ctx, isBest ? 'NEW BEST!' : milestone, WIDTH / 2, 145, isBest ? 34 : 23, '#fff1ad', pop);
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
   }
 
-  return { celebrate, clear, draw, emit, newBest, resize, screenY: y => top + y * scale };
+  return { celebrate, clear, draw, emit, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
 }
