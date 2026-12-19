@@ -7,14 +7,14 @@ export const TRIPS = Object.freeze([
 
 const item = (name, icon, kg, value, extra = {}) => Object.freeze({ name, icon, kg, value, ...extra });
 export const ITEMS = Object.freeze({
-  watermelon: item('Watermelon', '🍉', 5, 16, { loss: 'SPLAT! Free juice, anyone?' }),
-  eggs: item('Eggs', '🥚', 1, 12, { fragile: true, units: 6, loss: 'CRACK! Omelette already.' }),
+  watermelon: item('Watermelon', '🍉', 5, 16),
+  eggs: item('Eggs', '🥚', 1, 12, { fragile: true, units: 6 }),
   rolls: item('Toilet rolls', '🧻', 1, 6, { bulky: true }),
   chicken: item('Frozen chicken', '🍗', 4, 14),
   rice: item('Rice bag', '🍚', 7, 21),
-  bread: item('Bread', '🍞', 1, 9, { fragile: true, loss: 'Aiyo, bread become prata.' }),
+  bread: item('Bread', '🍞', 1, 9, { fragile: true }),
   durian: item('Durian', '🟢', 5, 17, { spiky: true }),
-  oranges: item('Oranges', '🍊', 2, 10, { rolls: true, loss: 'ROLL AWAY! Orange got head start.' }),
+  oranges: item('Oranges', '🍊', 2, 10, { rolls: true }),
 });
 
 const BASKETS = [
@@ -23,17 +23,19 @@ const BASKETS = [
   ['watermelon', 'chicken', 'eggs', 'rolls', 'bread', 'oranges', 'durian', 'rice', 'rice', 'durian', 'watermelon', 'eggs'],
 ];
 export const HAZARDS = Object.freeze([
-  Object.freeze({ id: 'kerb', name: 'Kerb ahead!', hint: 'Steady both bags for the bump', at: 0.19 }),
+  Object.freeze({ id: 'kerb', name: 'Kerb ahead!', hint: 'Counter the bump to protect fragile items', at: 0.19 }),
   Object.freeze({ id: 'gust', name: 'Gust incoming!', hint: 'Lean against the wind', at: 0.35 }),
-  Object.freeze({ id: 'scooter', name: 'Scooter coming!', hint: 'Brace as the kid zips past', at: 0.51 }),
+  Object.freeze({ id: 'scooter', name: 'Scooter coming!', hint: 'Lean against the push as the scooter passes', at: 0.51 }),
   Object.freeze({ id: 'lift', name: 'Lift doors closing!', hint: 'Tap DASH when it turns green', at: 0.73 }),
   Object.freeze({ id: 'auntie', name: 'Auntie wants to chat!', hint: 'Stay centred and wave on the way', at: 0.90 }),
 ]);
 export const WARNING = 66;
 const DASH_WINDOW = 29;
-const OFFER_DELAY = 13;
 const DROP_TILT = 1;
 const WALK_SLACK = 2.4 * HZ;
+const RECOVERY_TICKS = 36;
+export const STUMBLE_TILT = 0.5;
+export const HEAVY_LOAD = 15;
 const BETWEEN_TRIPS = 1.25 * HZ;
 const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
@@ -56,8 +58,8 @@ function prepareTrip(run, trip) {
   });
   return {
     ...run, rng, trip, phase: 'loading', elapsed: 0, distance: 0, stall: 0, queue, hazards,
-    cursor: 0, nextOffer: 0, hands: { left: [], right: [] }, tilt: 0, grip: 0, dash: '', multiplier: 1,
-    lastPoints: 0, reason: '', cues: [],
+    cursor: 0, hands: { left: [], right: [] }, tilt: 0, grip: 0, dash: '', multiplier: 1,
+    departureCount: 0, lastPoints: 0, reason: '', cues: [],
   };
 }
 
@@ -83,6 +85,19 @@ export function multiplierFor(count) {
   return (10 + count) / 10;
 }
 
+function intactMultiplier(departureCount, remaining) {
+  return multiplierFor(remaining * 0.75 + departureCount * 0.25);
+}
+
+export function loadOptions(state, offer) {
+  const { left, right } = state.hands;
+  const balance = handWeight(right) - handWeight(left);
+  return {
+    left: { balance: balance - ITEMS[offer].kg, crush: crushIndex([...left, offer]) >= 0 },
+    right: { balance: balance + ITEMS[offer].kg, crush: crushIndex([...right, offer]) >= 0 },
+  };
+}
+
 export function scoreDelivery(hands, multiplier) {
   const value = [...hands.left, ...hands.right].reduce((sum, id) => sum + ITEMS[id].value, 0);
   return Math.round(value * multiplier);
@@ -95,7 +110,7 @@ export function secondsLeft(state) {
 }
 
 export function currentOffer(state) {
-  return state.elapsed >= state.nextOffer ? state.queue[state.cursor] : undefined;
+  return state.queue[state.cursor];
 }
 
 export function warningFor(state) {
@@ -110,11 +125,16 @@ function lose(state, side, index, reason) {
   const grocery = ITEMS[id];
   state.hands = { ...state.hands, [side]: stack };
   state.losses = { ...state.losses, [id]: (state.losses[id] ?? 0) + (grocery.units ?? 1) };
-  state.cues.push({ kind: 'loss', id, side, text: grocery.loss ?? (reason === 'crush' ? 'Aiyo, squashed!' : 'Alamak, dropped one!') });
+  state.grip = RECOVERY_TICKS;
+  state.multiplier = intactMultiplier(state.departureCount, state.hands.left.length + state.hands.right.length);
+  const cause = reason === 'crush' ? 'Crushed in the stack!' : reason === 'roll' ? 'Rolled out!' : 'Lost your balance!';
+  const impact = { watermelon: 'Splat!', eggs: 'Crack!', oranges: 'There they go!', bread: 'Squish!' }[id];
+  state.cues.push({ kind: 'loss', id, side, text: `${impact ? impact + ' ' : ''}${grocery.name} · ${cause}` });
 }
 
 function beginWalk(state) {
   const count = state.hands.left.length + state.hands.right.length;
+  state.departureCount = count;
   state.multiplier = multiplierFor(count);
   state.elapsed = 0;
   state.phase = count ? 'walking' : 'results';
@@ -139,10 +159,11 @@ function applyHazard(state, hazard, heavier) {
   switch (hazard.id) {
     case 'kerb':
     case 'scooter': {
-      state.tilt += hazard.direction * (hazard.id === 'kerb' ? 0.29 : 0.40) * force;
+      state.tilt += hazard.direction * (hazard.id === 'kerb' ? 0.38 : 0.52) * force;
       const crushed = crushIndex(state.hands[heavier]);
       const other = heavier === 'left' ? 'right' : 'left';
       const otherCrushed = crushIndex(state.hands[other]);
+      if (state.grip || Math.abs(state.tilt) < 0.36) break;
       if (crushed >= 0) lose(state, heavier, crushed, 'crush');
       else if (otherCrushed >= 0) lose(state, other, otherCrushed, 'crush');
       else if (state.hands[heavier].at(-1) === 'oranges' && Math.abs(state.tilt) > 0.58) {
@@ -165,9 +186,12 @@ function applyHazard(state, hazard, heavier) {
       }
       return;
     default:
-      state.tilt += hazard.direction * 0.18 * force;
+      state.tilt += hazard.direction * 0.28 * force;
   }
-  state.cues.push({ kind: 'hazard', text: { kerb: 'BUMP!', gust: 'WHOOSH!', scooter: 'Eee, so fast!' }[hazard.id] });
+  state.cues.push({
+    kind: 'hazard', impact: hazard.id !== 'gust',
+    text: { kerb: 'BUMP!', gust: 'WHOOSH!', scooter: 'Eee, so fast!' }[hazard.id],
+  });
 }
 
 function walk(state, input, trip) {
@@ -180,17 +204,18 @@ function walk(state, input, trip) {
   const left = handWeight(state.hands.left);
   const right = handWeight(state.hands.right);
   const heavier = right > left || (right === left && state.tilt > 0 && right > 0) ? 'right' : 'left';
-  const bulk = [...state.hands.left, ...state.hands.right].filter(id => ITEMS[id].bulky).length;
   const gust = state.hazards[1];
-  const wind = state.distance >= gust.tick && state.distance < gust.tick + 45 ? gust.direction * 0.64 : 0;
+  const wind = state.distance >= gust.tick && state.distance < gust.tick + 45 ? gust.direction * 1.20 : 0;
   const steer = input.lean === -1 || input.lean === 1 ? input.lean : 0;
-  const wobble = Math.sin(state.elapsed * (0.071 + state.trip * 0.012)) * (0.18 + (left + right) * 0.052 + bulk * 0.11);
+  const load = left + right;
+  const wobble = Math.sin(state.elapsed * (0.039 + state.trip * 0.006))
+    * (0.17 + load * 0.038 + Math.max(0, load - HEAVY_LOAD) * 0.12);
   const pressure = (clamp((right - left) * 0.21, -2.75, 2.75) + wobble + wind) * trip.force;
-  state.tilt += (pressure + steer * 2.7 - state.tilt * 1.35) / HZ;
+  state.tilt += (pressure + steer * 5.8 - state.tilt * 1.35) / HZ;
   state.grip = Math.max(0, state.grip - 1);
 
   if (state.stall) state.stall--;
-  else {
+  else if (Math.abs(state.tilt) < STUMBLE_TILT || state.elapsed % 2 === 0) {
     state.distance++;
     const hazard = state.hazards.find(event => event.tick === state.distance);
     if (hazard) applyHazard(state, hazard, heavier);
@@ -199,7 +224,6 @@ function walk(state, input, trip) {
   if (Math.abs(state.tilt) >= DROP_TILT && !state.grip && state.hands[heavier].length) {
     lose(state, heavier, state.hands[heavier].length - 1, 'tilt');
     state.tilt = Math.sign(state.tilt) * 0.38;
-    state.grip = Math.round(HZ * 0.45);
   }
   state.tilt = clamp(state.tilt, -1.15, 1.15);
 
@@ -226,7 +250,6 @@ export function step(state, input = {}) {
       const id = currentOffer(state);
       if (id && next.elapsed < trip.loadSeconds * HZ && ['left', 'right', 'skip'].includes(action)) {
         next.cursor++;
-        next.nextOffer = next.elapsed + OFFER_DELAY;
         if (action === 'skip') next.cues.push({ kind: 'skip', text: 'Leave it for later!' });
         else {
           const stack = [...state.hands[action], id];

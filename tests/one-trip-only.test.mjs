@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HZ, ITEMS, TRIPS, createRun, crushIndex, currentOffer, handWeight, multiplierFor,
+  HZ, ITEMS, TRIPS, createRun, crushIndex, currentOffer, handWeight, loadOptions, multiplierFor,
   scoreDelivery, shareText, step, warningFor,
 } from '../games/one-trip-only/public/engine.mjs';
 
@@ -47,7 +47,7 @@ test('same seed and inputs replay deterministically without modifying prior snap
   assert.deepEqual(snapshot, initial);
 });
 
-test('skipping is worth zero, multiplier locks at GO, and the door scores intact groceries', () => {
+test('skipping is worth zero and the door scores intact groceries', () => {
   let state = createRun(65);
   state = step(state, { action: 'left' });
   state = advance(state, HZ / 2);
@@ -67,7 +67,7 @@ test('skipping is worth zero, multiplier locks at GO, and the door scores intact
   assert.match(shareText(state), /36 pts.*Carried 2 items in ONE trip.*Pride: intact/);
 });
 
-test('a warned kerb crushes eggs under a heavy item and preserves the departure multiplier', () => {
+test('a warned kerb crushes eggs under a heavy item and lowers the multiplier', () => {
   const run = createRun(1);
   const hands = { left: ['eggs', 'rice'], right: ['rice'] };
   assert.equal(crushIndex(hands.left), 0);
@@ -79,8 +79,45 @@ test('a warned kerb crushes eggs under a heavy item and preserves the departure 
   state = advance(state, 66);
   assert.deepEqual(state.hands.left, ['rice']);
   assert.deepEqual(state.losses, { eggs: 6 });
-  assert.equal(state.multiplier, 1.3);
-  assert.equal(scoreDelivery(state.hands, state.multiplier), 55);
+  assert.equal(state.multiplier, 1.225);
+  assert.equal(scoreDelivery(state.hands, state.multiplier), 51);
+});
+
+test('each load preview predicts imbalance and crush risk for the next tap', () => {
+  const initial = createRun(1);
+  let state = { ...initial, hands: { left: ['eggs'], right: ['rice'] } };
+  assert.deepEqual(loadOptions(state, currentOffer(state)), {
+    left: { balance: 1, crush: true },
+    right: { balance: 11, crush: false },
+  });
+  for (const action of ['left', 'right', 'left', 'right', 'skip']) {
+    const offer = currentOffer(state);
+    const preview = loadOptions(state, offer)[action];
+    const next = step(state, { action });
+    assert.equal(next.cursor, state.cursor + 1);
+    if (preview) {
+      assert.equal(next.hands[action].at(-1), offer);
+      assert.equal(preview.balance, handWeight(next.hands.right) - handWeight(next.hands.left));
+      assert.equal(preview.crush, crushIndex(next.hands[action]) >= 0);
+    } else assert.equal(next.hands, state.hands);
+    state = next;
+  }
+});
+
+test('tilt spills from the heavier hand and waits 36 ticks before another loss', () => {
+  const hands = { left: ['rolls'], right: ['rice', 'rice', 'watermelon'] };
+  let state = step({ ...createRun(1), hands }, { action: 'go' });
+  state = step({ ...state, tilt: 1.14 }, { lean: 1 });
+  assert.deepEqual(state.hands, { left: ['rolls'], right: ['rice', 'rice'] });
+  assert.ok(state.tilt < 0.5);
+  assert.equal(state.grip, 36);
+  assert.equal(state.multiplier, 1.325);
+  state = advance(state, 35, { lean: 1 });
+  assert.deepEqual(state.losses, { watermelon: 1 });
+  assert.equal(state.grip, 1);
+  state = step(state, { lean: 1 });
+  assert.deepEqual(state.losses, { watermelon: 1, rice: 1 });
+  assert.equal(state.grip, 36);
 });
 
 test('an unbalanced load drops the top item first and fails once its bags are empty', () => {
