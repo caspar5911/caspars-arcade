@@ -143,6 +143,16 @@ export function play(event, streak = 1) {
       tone('sine', 1320, 1320, .21, .29, .045);
       tone('sine', 2030, 2020, .13, .14, .049);
       break;
+    case 'shield':
+      tone('triangle', 1047, 1047, .16, .25);
+      tone('sine', 1568, 1568, .25, .24, .055);
+      break;
+    case 'shieldSaved':
+      duckMusic();
+      swish(.065, 4100, 780, .4, 1.6);
+      tone('triangle', 330, 155, .07, .24);
+      swish(.23, 620, 2800, .25, 1.1, .045);
+      break;
     case 'throw': swish(.145, 620, 5100, .38, 1.4); break;
     case 'slipper':
       duckMusic();
