@@ -1,5 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 3;
+export const ENGINE_VERSION = 4;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -46,7 +46,8 @@ export const RUSH_DURATION = 5;
 export const RUSH_SPEED = 1.15;
 export const RUSH_FRIES = 2;
 
-export const HEIST_GRAB_BONUS = 12;
+export const HEIST_GRAB_HALF_WIDTH = 18; // (half the width of the snatch column over the food)
+export const HEIST_GRAB_BONUS = 40; // (how far above the table top a swoop still snatches the food: about 1.5 pigeons)
 const PICKUP_GRAB_BONUS = 7;
 export const SLIPPER_RADIUS = 9;
 export const PRESENT_RADIUS = 5;
@@ -523,7 +524,12 @@ function collect(run, items, worldX, radius, heistsOnly = false) {
     const base = FOOD_POINTS[item.type];
     const key = item.key ?? item.x;
     if ((heistsOnly && !base) || run.collected.has(key)) continue;
-    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + (base ? HEIST_GRAB_BONUS : PICKUP_GRAB_BONUS)) ** 2) continue;
+    if (base) {
+      // Table food: a tall, narrow column above the plate. A swoop down onto it steals it with room to spare,
+      // flying past nearby (or low over the table's edge) does not.
+      const above = item.y - run.y;
+      if (Math.abs(worldX - item.x) > HEIST_GRAB_HALF_WIDTH || above < 0 || above > radius + HEIST_GRAB_BONUS) continue;
+    } else if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + PICKUP_GRAB_BONUS) ** 2) continue;
     run.collected.add(key);
     if (base) {
       const alreadyWanted = run.heat > 0;

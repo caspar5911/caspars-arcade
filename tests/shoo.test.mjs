@@ -497,7 +497,7 @@ function recordedRun(seed) {
 }
 
 test('v3 replay applies same-tick taps before drops and validates both streams', () => {
-  assert.equal(ENGINE_VERSION, 3);
+  assert.equal(ENGINE_VERSION, 4);
   const { seed, taps, drops, score } = recordedRun(4242);
   assert.ok(taps.includes(drops[0]));
   assert.equal(replay(seed, taps, drops), score);
@@ -653,7 +653,7 @@ test('missions replace completed goals and only allow earned cosmetics from stor
 
 const emptyGate = (_, i) => ({ x: 5000 + 300 * i, items: [] });
 
-test('the opening wing sits on a low table and leaves at least ten units of grab slack', () => {
+test('the opening wing sits on a low table and leaves a fair swoop (36+ units of grab slack)', () => {
   for (let seed = 0; seed < 30; seed++) {
     const demo = obstacleAt(seed, 2);
     assert.equal(demo.bottom.kind, 'table');
@@ -667,7 +667,7 @@ test('the opening wing sits on a low table and leaves at least ten units of grab
   }
   const gate = obstacleAt(0, 2);
   const wing = gate.items.find(item => item.type === 'wing');
-  for (const [clearance, staysAlive, steals] of [[HEIST_GRAB_BONUS + 1, true, 0], [10, true, 1], [0, false, 0]]) {
+  for (const [clearance, staysAlive, steals] of [[HEIST_GRAB_BONUS + 1, true, 0], [36, true, 1], [10, true, 1], [0, false, 0]]) {
     const run = createRun(0);
     tap(run);
     run.gateIndex = 2;
