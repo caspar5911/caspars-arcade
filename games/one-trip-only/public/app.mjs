@@ -1,6 +1,6 @@
 import {
-  HZ, ITEMS, TRIPS, WARNING, casualtyText, createRun, crushIndex, currentOffer, handWeight,
-  multiplierFor, secondsLeft, shareText, step, warningFor,
+  HEAVY_LOAD, HZ, ITEMS, STUMBLE_TILT, TRIPS, WARNING, casualtyText, createRun, crushIndex,
+  currentOffer, handWeight, loadOptions, multiplierFor, secondsLeft, shareText, step, warningFor,
 } from './engine.mjs';
 import { locationFor, makeRenderer } from './render.mjs';
 
@@ -24,19 +24,26 @@ let sound = read('sound') === 'true';
 let audio;
 let run = createRun();
 let playing = false;
+let paused = false;
 let action;
 let cueEnd = 0;
 let phase = '';
 let previous = 0;
 let lag = 0;
 let tap = null;
-let shownOffer = '';
+let shownOffer = -1;
 let shareAttempt = 0;
 const held = new Map();
+const captures = new Map();
 
 function setText(node, value) {
   const label = String(value);
   if (node.textContent !== label) node.textContent = label;
+}
+
+function animate(node, frames, options) {
+  for (const animation of node.getAnimations()) animation.cancel();
+  node.animate(frames, options);
 }
 
 function wakeAudio() {
@@ -70,6 +77,32 @@ function clearInput() {
   action = undefined;
   held.clear();
   tap = null;
+  for (const [id, target] of captures) {
+    if (target.hasPointerCapture(id)) target.releasePointerCapture(id);
+  }
+  captures.clear();
+}
+
+function setPaused(value) {
+  paused = value;
+  previous = 0;
+  lag = 0;
+  clearInput();
+  nodes.pause.hidden = !paused;
+  nodes.play.inert = paused;
+  if (paused && !document.hidden) nodes.resume.focus({ preventScroll: true });
+}
+
+function pauseRun() {
+  if (playing && run.phase !== 'results' && !paused) setPaused(true);
+}
+
+function resumeRun() {
+  if (!paused || document.hidden) return;
+  setPaused(false);
+  wakeAudio();
+  const target = run.phase === 'walking' ? controls.left : run.phase === 'loading' ? loadButtons[0] : nodes.sound;
+  target.focus({ preventScroll: true });
 }
 
 function showCue(cues, now) {
@@ -82,7 +115,7 @@ function showCue(cues, now) {
   nodes.cue.dataset.kind = cue.kind;
   cueEnd = now + (cue.kind === 'loss' ? 1650 : 1100);
   if (!gentle) {
-    label.animate([
+    animate(label, [
       { transform: 'translateY(7px) scale(.86)' },
       { transform: 'translateY(-2px) scale(1.07)', offset: 0.58 },
       { transform: 'translateY(0) scale(1)' },
@@ -96,25 +129,26 @@ function startRun() {
   save('tutorial', 'seen');
   run = createRun(Math.floor(Math.random() * 2 ** 32));
   playing = true;
-  lag = 0;
-  previous = 0;
+  setPaused(false);
   phase = '';
-  shownOffer = '';
+  shownOffer = -1;
   cueEnd = 0;
   shareAttempt++;
-  clearInput();
   nodes.cue.replaceChildren();
   renderer.reset();
   nodes.welcome.hidden = true;
   nodes['share-status'].hidden = true;
   nodes['share-copy'].hidden = true;
   update(performance.now());
-  loadButtons[0].focus({ preventScroll: true });
 }
 
 function queue(buttonAction) {
+  if (!playing || paused || document.hidden) return;
+  if (run.phase === 'loading') {
+    if (buttonAction !== 'go' && (!currentOffer(run) || !['left', 'skip', 'right'].includes(buttonAction))) return;
+  } else if (run.phase !== 'walking' || buttonAction !== 'dash' || warningFor(run)?.id !== 'lift' || run.dash) return;
   wakeAudio();
-  if (playing) action = buttonAction;
+  action ??= buttonAction;
 }
 
 function updatePhase() {
@@ -127,7 +161,12 @@ function updatePhase() {
   nodes.between.hidden = phase !== 'between';
   nodes.results.hidden = phase !== 'results';
   nodes.scene.dataset.walking = phase === 'walking';
-  if (phase === 'between') {
+  if (phase === 'loading') {
+    shownOffer = -1;
+    loadButtons[0].focus({ preventScroll: true });
+  } else if (phase === 'walking') {
+    controls.left.focus({ preventScroll: true });
+  } else if (phase === 'between') {
     const load = run.hands.left.length + run.hands.right.length;
     setText(nodes['trip-points'], `${load} delivered · +${run.lastPoints} pts · next boot coming up!`);
   } else if (phase === 'results') {
@@ -145,6 +184,10 @@ function updatePhase() {
     setText(nodes['result-detail'], `${run.score} pts · ${run.delivered} delivered · Casualties: ${casualtyText(run.losses)}.`);
     nodes.restart.focus({ preventScroll: true });
   }
+}
+
+function balanceLabel(difference) {
+  return difference ? Math.abs(difference) + ' kg ' + (difference > 0 ? 'right' : 'left') : 'Even load';
 }
 
 function update(now) {
@@ -169,40 +212,51 @@ function update(now) {
   setText(nodes['right-load'], right + ' kg');
   nodes['left-risk'].hidden = crushIndex(run.hands.left) < 0;
   nodes['right-risk'].hidden = crushIndex(run.hands.right) < 0;
-  setText(nodes['meter-label'], walking ? 'Balance' : 'Imbalance');
-  setText(nodes.difference, difference ? Math.abs(difference) + ' kg ' + (difference > 0 ? 'right' : 'left') : 'Even load');
+  const wobbling = Math.abs(run.tilt) >= STUMBLE_TILT;
+  setText(nodes['meter-label'], walking ? (wobbling ? 'Stumbling' : 'Balance') : left + right + ' kg total');
+  const walkHint = wobbling ? (run.tilt < 0 ? 'Lean right →' : '← Lean left') : run.grip ? 'Recovering grip' : balanceLabel(difference);
+  setText(nodes.difference, walking ? walkHint : left + right > HEAVY_LOAD ? 'Heavy load' : balanceLabel(difference));
+  if (walking) setText(nodes['walk-multiplier'], '×' + Number(run.multiplier.toFixed(3)));
   const needle = walking ? run.tilt : difference / 12;
   nodes.needle.style.left = 50 + Math.max(-1, Math.min(1, needle)) * 48 + '%';
 
   if (phase === 'loading') {
     const offer = currentOffer(run);
-    const id = offer ?? (run.cursor >= run.queue.length ? 'done' : 'next');
-    if (id !== shownOffer) {
-      shownOffer = id;
-      const grocery = ITEMS[id];
-      setText(nodes['item-icon'], grocery?.icon ?? (id === 'done' ? '✓' : '…'));
-      setText(nodes['item-name'], grocery?.name ?? (id === 'done' ? 'Boot cleared' : 'Next item rolling in'));
+    if (run.cursor !== shownOffer) {
+      shownOffer = run.cursor;
+      const grocery = ITEMS[offer];
+      setText(nodes['item-icon'], grocery?.icon ?? '✓');
+      setText(nodes['item-name'], grocery?.name ?? 'Boot checked');
       const note = grocery?.fragile ? ' · fragile' : grocery?.bulky ? ' · bulky' : grocery?.spiky ? ' · spiky' : grocery?.rolls ? ' · rolls out' : '';
-      setText(nodes['item-detail'], grocery ? grocery.kg + ' kg · ' + grocery.value + ' pts' + note : id === 'done' ? 'Tap GO to walk' : '');
+      setText(nodes['item-detail'], grocery
+        ? `${run.cursor + 1}/${run.queue.length} · ${grocery.kg} kg · ${grocery.value} pts${note}`
+        : 'Tap GO to walk');
       for (const button of loadButtons) button.setAttribute('aria-disabled', String(!grocery));
-      if (grocery && !gentle) nodes['item-icon'].animate([
+      const options = offer ? loadOptions(run, offer) : {};
+      for (const side of ['left', 'right']) {
+        const option = options[side];
+        setText(nodes[side + '-preview'], option ? balanceLabel(option.balance) + (option.crush ? ' · Crush risk' : '') : '');
+        loadButtons.find(button => button.dataset.load === side).dataset.risk = String(Boolean(option?.crush));
+      }
+      if (grocery && !gentle) animate(nodes['item-icon'], [
         { transform: 'translateX(-13px) scale(.8)' }, { transform: 'translateX(0) scale(1)' },
       ], { duration: 140, easing: 'ease-out' });
     }
-    setText(nodes.multiplier, '×' + multiplierFor(run.hands.left.length + run.hands.right.length).toFixed(1));
+    setText(nodes['load-multiplier'], '×' + multiplierFor(run.hands.left.length + run.hands.right.length).toFixed(1));
   }
 
   nodes.warning.hidden = !warning;
   const dashOpen = warning?.id === 'lift' && !run.dash;
   const dashReady = dashOpen && warning.ready;
   nodes.dash.disabled = !dashOpen;
+  setText(nodes.dash, dashReady ? 'Dash now!' : 'Dash');
   nodes.dash.classList.toggle('ready', Boolean(dashReady));
   nodes.warning.classList.toggle('ready', Boolean(dashReady));
   if (warning) {
     setText(nodes.hazard, warning.name);
-    const wind = warning.direction < 0 ? 'Wind pushes left → hold right' : 'Wind pushes right → hold left';
+    const push = warning.direction < 0 ? 'Push left · Hold right →' : 'Push right · ← Hold left';
     const liftHint = run.dash === 'hit' ? 'You’re through!' : run.dash === 'early' ? 'Missed it. Next lift coming.' : dashReady ? 'DASH NOW!' : warning.hint;
-    setText(nodes.hint, warning.id === 'gust' ? wind : warning.id === 'lift' ? liftHint : warning.hint);
+    setText(nodes.hint, warning.id === 'lift' ? liftHint : warning.id === 'auntie' ? warning.hint : push);
     nodes.countdown.max = WARNING;
     nodes.countdown.value = warning.remaining;
   }
@@ -217,34 +271,48 @@ function currentLean() {
 }
 
 function frame(now) {
-  if (previous && playing && !document.hidden) lag += Math.min(now - previous, 100);
-  previous = now;
-  while (lag >= frameMs && run.phase !== 'results') {
-    const oldPhase = run.phase;
-    run = step(run, { action, lean: currentLean() });
-    action = undefined;
-    if (tap && --tap.ticks <= 0) tap = null;
-    if (run.cues.length) showCue(run.cues, now);
-    if (oldPhase !== run.phase) updatePhase();
-    lag -= frameMs;
+  if (!paused && !document.hidden) {
+    if (previous && playing && run.phase !== 'results') lag += Math.min(now - previous, 100);
+    previous = now;
+    while (lag >= frameMs && run.phase !== 'results') {
+      const oldPhase = run.phase;
+      run = step(run, { action, lean: currentLean() });
+      action = undefined;
+      if (tap && --tap.ticks <= 0) tap = null;
+      if (run.cues.length) showCue(run.cues, now);
+      if (oldPhase !== run.phase) updatePhase();
+      lag -= frameMs;
+    }
+    update(now);
   }
-  update(now);
   requestAnimationFrame(frame);
 }
 
-function bindSteering(node, getDirection) {
+function bindSteering(node, getDirection, slide = false) {
   node.addEventListener('pointerdown', event => {
-    if (run.phase !== 'walking' || !playing || event.button !== 0) return;
+    if (run.phase !== 'walking' || !playing || paused || document.hidden || event.button !== 0) return;
+    try {
+      node.setPointerCapture(event.pointerId);
+    } catch {
+      return;
+    }
     wakeAudio();
     const direction = getDirection(event);
+    captures.set(event.pointerId, node);
     held.set(event.pointerId, direction);
-    tap = { direction, ticks: 7 };
-    node.setPointerCapture(event.pointerId);
+    tap = { id: event.pointerId, direction, ticks: 7 };
+  });
+  if (slide) node.addEventListener('pointermove', event => {
+    if (!held.has(event.pointerId)) return;
+    const direction = getDirection(event);
+    held.set(event.pointerId, direction);
+    if (tap?.id === event.pointerId) tap.direction = direction;
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     node.addEventListener(type, event => {
-      held.delete(event.pointerId);
-      if (type === 'pointercancel') tap = null;
+      const wasHeld = held.delete(event.pointerId);
+      captures.delete(event.pointerId);
+      if (type !== 'pointerup' && wasHeld && tap?.id === event.pointerId) tap = null;
     });
   }
 }
@@ -254,26 +322,37 @@ bindSteering(controls.right, () => 1);
 bindSteering(nodes.scene, event => {
   const bounds = nodes.scene.getBoundingClientRect();
   return event.clientX < bounds.left + bounds.width / 2 ? -1 : 1;
-});
+}, true);
 
 window.addEventListener('keydown', event => {
-  if (!playing || (run.phase !== 'loading' && run.phase !== 'walking')) return;
+  if (!playing || paused || document.hidden || (run.phase !== 'loading' && run.phase !== 'walking')) return;
+  if (event.altKey || event.metaKey || event.ctrlKey) return;
   const side = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (side) {
     event.preventDefault();
-    if (run.phase === 'walking') held.set(event.key, side);
-    else if (!event.repeat) queue(side < 0 ? 'left' : 'right');
-  } else if (!event.repeat && event.key.toLowerCase() === 's' && run.phase === 'loading') queue('skip');
-  else if (!event.repeat && event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
+    if (event.repeat) return;
+    if (run.phase === 'walking') {
+      held.set(event.key, side);
+      tap = { id: event.key, direction: side, ticks: 7 };
+    } else queue(side < 0 ? 'left' : 'right');
+    return;
+  }
+  const shortcuts = run.phase === 'loading' ? { s: 'skip', g: 'go' } : { d: 'dash' };
+  const shortcut = shortcuts[event.key.toLowerCase()] ?? (
+    event.code === 'Space' && !(event.target instanceof HTMLElement && event.target.closest('button, a, input'))
+      ? (run.phase === 'loading' ? 'go' : 'dash') : undefined
+  );
+  if (shortcut) {
     event.preventDefault();
-    queue(run.phase === 'loading' ? 'go' : 'dash');
+    if (!event.repeat) queue(shortcut);
   }
 });
 window.addEventListener('keyup', event => held.delete(event.key));
-window.addEventListener('blur', clearInput);
+window.addEventListener('blur', pauseRun);
+window.addEventListener('pagehide', pauseRun);
 document.addEventListener('visibilitychange', () => {
-  previous = 0;
-  clearInput();
+  if (document.hidden) pauseRun();
+  else if (paused) nodes.resume.focus({ preventScroll: true });
 });
 
 async function shareResult() {
@@ -305,6 +384,7 @@ async function shareResult() {
 for (const button of loadButtons) button.addEventListener('click', () => queue(button.dataset.load));
 nodes.go.addEventListener('click', () => queue('go'));
 nodes.dash.addEventListener('click', () => queue('dash'));
+nodes.resume.addEventListener('click', resumeRun);
 nodes.start.addEventListener('click', startRun);
 nodes.restart.addEventListener('click', startRun);
 nodes.share.addEventListener('click', shareResult);
@@ -314,12 +394,18 @@ nodes.sound.addEventListener('click', () => {
   sound = !sound;
   nodes.sound.setAttribute('aria-pressed', String(sound));
   save('sound', sound);
-  wakeAudio();
+  if (sound) wakeAudio();
+  else if (audio?.state === 'running') audio.suspend().catch(() => {});
 });
 nodes.motion.addEventListener('click', () => {
   gentle = !gentle;
   nodes.motion.setAttribute('aria-pressed', String(gentle));
   save('gentle', gentle);
+  if (gentle) {
+    for (const node of [nodes.cue.firstChild, nodes['item-icon']]) {
+      for (const animation of node?.getAnimations() ?? []) animation.cancel();
+    }
+  }
 });
 if (read('tutorial')) {
   nodes.tutorial.hidden = true;

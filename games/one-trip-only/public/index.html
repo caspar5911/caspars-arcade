@@ -14,7 +14,7 @@
       <div><a href="../../">‹ Arcade</a><h1>One Trip Only!</h1></div>
       <div class="settings">
         <button id="sound" type="button" aria-pressed="false">Sound</button>
-        <button id="motion" type="button" aria-pressed="false">Gentle FX</button>
+        <button id="motion" type="button" aria-pressed="false">Reduce FX</button>
       </div>
     </header>
 
@@ -33,6 +33,10 @@
         <strong id="hazard"></strong><span id="hint"></span>
         <progress id="countdown" aria-label="Hazard countdown" max="66" value="66"></progress>
       </div>
+      <div id="pause" class="pause" hidden>
+        <p>Game paused</p>
+        <button id="resume" class="primary" type="button">Resume</button>
+      </div>
     </section>
 
     <section id="play" aria-label="Play controls" hidden>
@@ -45,14 +49,15 @@
         <div class="offer">
           <span id="item-icon" aria-hidden="true"></span>
           <div><strong id="item-name"></strong><small id="item-detail"></small></div>
-          <b id="multiplier"></b>
+          <b id="load-multiplier" aria-label="Departure multiplier"></b>
         </div>
         <div class="choices">
-          <button type="button" data-load="left">← Left</button>
+          <button type="button" data-load="left">← Left <small id="left-preview"></small></button>
           <button type="button" data-load="skip">Skip</button>
-          <button type="button" data-load="right">Right →</button>
+          <button type="button" data-load="right">Right → <small id="right-preview"></small></button>
           <button id="go" class="primary" type="button">GO · Walk home</button>
         </div>
+        <p class="controls-tip">← / → to load · S to skip · G to go</p>
       </div>
       <div id="walking" hidden>
         <div class="steer">
@@ -60,16 +65,16 @@
           <button id="dash" type="button">Dash</button>
           <button id="lean-right" type="button" aria-label="Hold to lean right">Hold →</button>
         </div>
-        <p id="walking-tip">Hold a side to keep the needle centred.</p>
+        <p class="controls-tip"><strong id="walk-multiplier"></strong> · ← / → to lean · D to dash</p>
       </div>
     </section>
 
     <section id="welcome" class="card">
       <h2 id="welcome-title">How to play</h2>
       <ol id="tutorial">
-        <li>Tap <b>Left</b> or <b>Right</b> to load a hand. Keep heavy items off fragile ones.</li>
-        <li>Tap <b>GO</b> to walk. More groceries mean a bigger multiplier.</li>
-        <li><b>Hold</b> a side to balance. At the lift, tap <b>Dash</b> when it turns green.</li>
+        <li>Load <b>Left</b> or <b>Right</b>. Check each hand’s balance and crush risk.</li>
+        <li><b>Skip</b> risky items or tap <b>GO</b> early. Heavy bags wobble. Intact groceries boost your score.</li>
+        <li><b>Hold</b> a side to steady yourself. At the lift, wait for <b>DASH NOW</b>.</li>
       </ol>
       <button id="start" class="primary" type="button">Start loading</button>
     </section>
