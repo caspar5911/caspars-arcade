@@ -237,7 +237,7 @@ function updateHUD() {
     for (let i = 0; i < bellyStops.length; i++) bellyStops[i].setAttribute('offset', BELLY_OFFSETS[shownWeight * 2]);
     belly.setAttribute('aria-valuenow', String(shownWeight));
     bellyMultiplier.hidden = shownWeight === 0;
-    bellyMultiplier.textContent = `×${1 + .25 * shownWeight}`;
+    bellyMultiplier.textContent = `×${+(1 + .25 * shownWeight).toFixed(2)}`;
   }
   const scoreChanged = run.score !== shownScore;
   if (scoreChanged) {
@@ -245,7 +245,7 @@ function updateHUD() {
     score.textContent = shownScore;
   }
   const flying = run.phase === 'playing';
-  const dropCharges = flying && touchFlight ? run.weight : 0;
+  const dropCharges = flying && touchFlight ? Math.floor(run.weight) : 0; // (fries add half a present)
   if (dropCharges !== shownDropCharges) {
     shownDropCharges = dropCharges;
     dropButton.hidden = dropCharges === 0;

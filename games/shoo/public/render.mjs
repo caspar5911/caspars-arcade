@@ -46,10 +46,10 @@ const EFFECT_LABELS = {
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
 export const SLIPPER_WARNING_TIME = .7;
 export const SLIPPER_WINDUP = .4;
-// When the next slipper of a chase will be thrown (the engine's schedule), or null. The first throw of a chase
-// comes at the moment of the steal, so only the following throws can be announced.
+// When the next slipper of a chase will be thrown (the engine's schedule), or null. A chase's first throw comes
+// one interval after the steal, so it is announced too.
 export function nextThrow(run) {
-  if (run.phase !== 'playing' || !run.wanted || !run.throws) return null;
+  if (run.phase !== 'playing' || !run.wanted) return null;
   const at = run.lastThrow + (run.heat === 3 ? .8 : 1.1);
   return at < run.time + run.wanted ? at : null;
 }
