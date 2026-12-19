@@ -1,4 +1,4 @@
-import { HEIGHT, LOCATIONS, OTTER_SHAPES, WIDTH } from './engine.mjs';
+import { HEIGHT, LOCATIONS, OTTER_SHAPES, TOURIST_BRIM, TOURIST_OVALS, WIDTH } from './engine.mjs';
 
 function oval(ctx, x, y, rx, ry, color) {
   ctx.fillStyle = color;
@@ -119,18 +119,15 @@ function drawOtter(ctx, otter, time, bubbling) {
   ctx.restore();
 }
 
-function drawTourist(ctx, { x, y, halfWidth }, time) {
+function drawTourist(ctx, { x, y }, time) {
   const stride = Math.sin(time * 12) * 5;
   oval(ctx, x, y + 15, 10, 1.5, '#aa965f');
   ctx.lineWidth = 3;
   stroke(ctx, '#37424b', [x - 2, y + 3], [x - 3 + stride, y + 9], [x - 4 + stride, y + 15]);
   stroke(ctx, '#37424b', [x + 2, y + 3], [x + 3 - stride, y + 9], [x + 4 - stride, y + 15]);
-  oval(ctx, x, y - 4, halfWidth, 9, '#ec795a');
-  oval(ctx, x - 5, y - 4, 3, 6, '#934e55');
-  oval(ctx, x + 1, y - 16, 6, 6, '#d69865');
-  oval(ctx, x + 1, y - 20, 7, 3, '#fbd383');
+  for (const shape of TOURIST_OVALS) oval(ctx, x + shape.x, y + shape.y, shape.rx, shape.ry, shape.color);
   ctx.fillStyle = '#fbd383';
-  ctx.fillRect(x - 6, y - 19, 15, 2);
+  ctx.fillRect(x + TOURIST_BRIM.x, y + TOURIST_BRIM.y, TOURIST_BRIM.width, TOURIST_BRIM.height);
 }
 
 export function drawScene(ctx, scene, reduced = false) {

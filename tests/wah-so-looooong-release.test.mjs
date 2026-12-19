@@ -115,6 +115,31 @@ test('progress migrates round-two bests, validates versioned saves, and keeps hi
   assert.equal(saveProgress(undefined, progress), false);
 });
 
+test('stale tabs merge bests and daily records while saving only the setting they changed', () => {
+  const storage = memoryStorage({ [SAVE_KEY]: '{"best":900}' });
+  const first = loadProgress(storage);
+  const second = loadProgress(storage);
+  const run = (date, total, length) => ({ mode: 'daily', date, total, photos: [{ score: { length } }] });
+  recordRun(first, run(date, 800, 580));
+  recordRun(first, run('2026-12-21', 300, 190));
+  first.seen = true;
+  assert.equal(saveProgress(storage, first, { sound: true }), true);
+
+  recordRun(second, run(date, 400, 310));
+  recordRun(second, run('2026-12-22', 620, 450));
+  assert.equal(saveProgress(storage, second, { reduced: true }), true);
+  const merged = {
+    version: SAVE_VERSION, best: 800, legacyBest: 900, longest: 580,
+    daily: { [date]: 800, '2026-12-21': 300, '2026-12-22': 620 },
+    seen: true, sound: true, reduced: true,
+  };
+  assert.deepEqual(second, merged);
+  assert.deepEqual(loadProgress(storage), merged);
+
+  assert.equal(saveProgress(storage, first), true);
+  assert.deepEqual(loadProgress(storage), merged);
+});
+
 test('gallery validates its version and is capped at six without clobbering saves when full or out of space', () => {
   const storage = memoryStorage();
   const prior = { image: 'data:image/png;base64,iVBORw0KGgoAAA=', label: 'Otter at Marina Bay.' };
@@ -160,23 +185,30 @@ test('the versioned worker caches only this game and reopens daily links offline
   const kept = new Map();
   const deleted = [];
   let online = true;
+  let assetsAvailable = true;
   let html = '<meta name="wah-so-looooong-build" content="42">';
+  let installs = 0;
+  let claims = 0;
   const cache = {
-    async addAll(files) { for (const file of files) kept.set(file, new Response(file)); },
+    async addAll(files) {
+      if (!assetsAvailable) throw new Error('missing versioned asset');
+      for (const file of files) kept.set(file, new Response(file));
+    },
     async match(request) { return kept.get(request.url ?? request)?.clone(); },
     async put(url, response) { kept.set(url, response); },
   };
   runInNewContext(source, {
     URL, self: {
       location: new URL('sw.js', page), addEventListener: (name, fn) => listeners.set(name, fn),
-      skipWaiting() {}, clients: { claim() {} },
+      skipWaiting() { installs++; }, clients: { claim() { claims++; } },
     },
     caches: {
       open: async name => { assert.equal(name, 'wah-so-looooong-offline-42'); return cache; },
       keys: async () => ['wah-so-looooong-offline-41', 'shoo-offline'],
       delete: async name => deleted.push(name),
     },
-    fetch: async () => {
+    fetch: async (request, options) => {
+      if (options?.cache === 'reload') assert.equal(request, page + 'index.html');
       if (!online) throw new Error('offline');
       return new Response(html);
     },
@@ -187,12 +219,36 @@ test('the versioned worker caches only this game and reopens daily links offline
     listeners.get('fetch')({ request: { url, mode, method }, respondWith: response => { reply = response; } });
     return reply;
   }
+  for (const invalid of ['41', 'development', '42x']) {
+    html = '<meta name="wah-so-looooong-build" content="' + invalid + '">';
+    await assert.rejects(life('install'), /builds differ/);
+    assert.equal(kept.size, 0);
+  }
+  html = '<!-- <meta name="wah-so-looooong-build" content="42"> -->';
+  await assert.rejects(life('install'), /builds differ/);
+  html = '<meta name="wah-so-looooong-build" content="42">';
+  assetsAvailable = false;
+  await assert.rejects(life('install'), /missing versioned asset/);
+  assert.equal(installs, 0);
+  assert.deepEqual(deleted, []);
+  assetsAvailable = true;
   await life('install');
+  assert.equal(installs, 1);
+  const missing = new URL(urls[0], page).href;
+  const assetResponse = kept.get(missing);
+  kept.delete(missing);
+  await assert.rejects(life('activate'), /offline build is incomplete/);
+  assert.equal(claims, 0);
+  assert.deepEqual(deleted, []);
+  kept.set(missing, assetResponse);
   await life('activate');
+  assert.equal(claims, 1);
   assert.deepEqual(deleted, ['wah-so-looooong-offline-41']);
   assert.equal(kept.size, urls.length + 1);
   html = '<meta name="wah-so-looooong-build" content="43">';
   assert.match(await (await request(page, 'navigate')).text(), /43/);
+  html = '<meta name="wah-so-looooong-build" content="41">';
+  assert.match(await (await request(page, 'navigate')).text(), /42/);
   online = false;
   assert.match(await (await request(riverLink(page, date), 'navigate')).text(), /42/);
   assert.match(await (await request(page + 'index.html', 'navigate')).text(), /42/);

@@ -28,6 +28,7 @@ let audio;
 let run;
 let pointer = null;
 let frameId = null;
+let midnightTimer;
 
 function newCanvas(width, height) {
   const result = document.createElement('canvas');
@@ -69,13 +70,24 @@ function show(section) {
   for (const name of ['menu', 'play', 'results']) $(name).hidden = name !== section;
 }
 
-function updateBest() {
+function updateBest(date = todayLocal()) {
   const records = [];
   if (progress.best) records.push('Best outing ' + metres(progress.best));
   if (progress.longest) records.push('Longest otter ' + metres(progress.longest));
-  const today = progress.daily[todayLocal()];
+  const today = progress.daily[date];
   if (today !== undefined) records.push('Today’s best ' + metres(today));
   $('best').textContent = records.join(' · ');
+}
+
+function refreshDaily() {
+  clearTimeout(midnightTimer);
+  const now = new Date();
+  const date = todayLocal(now);
+  $('daily').textContent = 'Daily River · ' + date + ' (local date)';
+  updateBest(date);
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  midnightTimer = setTimeout(refreshDaily, midnight - now);
 }
 
 function start(mode, river = dailyRiver(todayLocal())) {
@@ -83,8 +95,9 @@ function start(mode, river = dailyRiver(todayLocal())) {
   run = { seed, mode, date: river.date, schedule: mode === 'daily' ? river.schedule : undefined,
     photos: [], round: 0, paused: false };
   progress.seen = true;
-  wakeAudio();
   saveProgress(storage, progress);
+  updateSettings();
+  wakeAudio();
   showHelp(false);
   show('play');
   beginRound();
@@ -338,6 +351,7 @@ drag.addEventListener('blur', event => {
 window.addEventListener('blur', () => setPaused(true));
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPaused(true);
+  refreshDaily();
 });
 
 function paintPrint(destination, picture) {
@@ -373,15 +387,19 @@ function showResults() {
   frameId = null;
   run.phase = 'results';
   run.total = run.photos.reduce((total, photo) => total + photo.score.points, 0);
-  const previous = run.mode === 'daily' ? progress.daily[run.date] : progress.best || undefined;
+  const stored = loadProgress(storage);
+  const previous = run.mode === 'daily'
+    ? Math.max(progress.daily[run.date] ?? -1, stored.daily[run.date] ?? -1)
+    : Math.max(progress.best, stored.best) || -1;
   recordRun(progress, run);
   saveProgress(storage, progress);
+  updateSettings();
   updateBest();
   show('results');
   $('restart').focus({ preventScroll: true });
   $('result-mode').textContent = run.mode === 'daily' ? 'Daily River · ' + run.date : 'Random Practice';
   $('total').textContent = metres(run.total) + ' total';
-  $('comparison').textContent = previous === undefined ? '' : run.total > previous
+  $('comparison').textContent = previous < 0 ? '' : run.total > previous
     ? 'New best · +' + metres(run.total - previous)
     : run.total === previous ? 'Matched your best' : metres(previous - run.total) + ' short of your best';
   $('share-status').textContent = '';
@@ -561,6 +579,7 @@ $('daily').addEventListener('click', () => start('daily'));
 $('practice').addEventListener('click', () => start('practice'));
 $('restart').addEventListener('click', () => start(run.mode, dailyRiver(run.date)));
 $('to-menu').addEventListener('click', () => {
+  refreshDaily();
   show('menu');
   $('daily').focus({ preventScroll: true });
 });
@@ -576,15 +595,13 @@ $('favorite').addEventListener('click', keepFavorite);
 $('download').addEventListener('click', downloadPhoto);
 $('share-text').addEventListener('click', shareText);
 $('sound').addEventListener('click', () => {
-  progress.sound = !progress.sound;
+  saveProgress(storage, progress, { sound: !progress.sound });
   wakeAudio();
   updateSettings();
-  saveProgress(storage, progress);
 });
 $('motion').addEventListener('click', () => {
-  progress.reduced = !progress.reduced;
+  saveProgress(storage, progress, { reduced: !progress.reduced });
   updateSettings();
-  saveProgress(storage, progress);
 });
 
 if (sharedRiver) {
@@ -595,7 +612,7 @@ if (sharedRiver) {
 
 showHelp(!progress.seen);
 updateSettings();
-updateBest();
+refreshDaily();
 renderGallery();
 drawScene($('cover').getContext('2d'), sceneAt(createPhoto(4, 0), 270));
 

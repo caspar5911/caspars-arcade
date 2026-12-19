@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   CAPTURE_TICKS, FPS, PHOTO_COUNT, REEL_WIDTH, ROUND_TICKS, SHUTTER_SPEED, STRIP, WIDTH,
-  captureTick, createPhoto, sceneAt, scorePhoto,
+  captureTick, createPhoto, sampleColumn, sceneAt, scorePhoto,
 } from '../games/wah-so-looooong/public/engine.mjs';
 import {
   createCameraClock, createShutterInput, pointerPosition, THUMB_WIDTH,
@@ -50,6 +50,25 @@ test('a tourist crossing the otter in the slit costs 3 m', () => {
   const bystander = shoot(2, tick => tick >= 640 ? WIDTH : 240);
   assert.ok(bystander.columns.some(column => column.part === 'tourist' && column.otter === null));
   assert.equal(bystander.score.bombs, 0);
+});
+
+test('tourist scoring follows silhouette overlap at the sampled column', () => {
+  const otter = { id: 2, x: 100, y: 91, scale: 0.59, direction: 1 };
+  const scene = { otters: [otter], tourist: { x: 100, y: 126 } };
+  const body = { otter: 2, part: 'body' };
+  const above = sampleColumn(scene, 100);
+  assert.deepEqual(above, body);
+  const run = scorePhoto([...Array(20).fill(body), above, ...Array(20).fill(body)]);
+  assert.equal(run.length, 41);
+  assert.equal(run.bombs, 0);
+  assert.equal(run.points, 41);
+  otter.y = 103;
+  otter.scale = 1;
+  assert.deepEqual(sampleColumn(scene, 100), { otter: 2, part: 'tourist' });
+  // At the far edge of the tourist's hat brim the body misses the silhouette.
+  otter.y = 100;
+  scene.tourist.x = 86;
+  assert.deepEqual(sampleColumn(scene, 94), body);
 });
 
 test('scoring uses the longest single body run and rewards one head and tail', () => {
@@ -210,6 +229,17 @@ function replayCamera(config, actions, intervals) {
   }
   return { positions, columns, score: scorePhoto(columns, last), timedOut: last.timedOut };
 }
+
+test('pulling back shortens a pending sweep and stops at the current shutter', () => {
+  const record = replayCamera(createPhoto(seed, 0), [
+    [0, { type: 'position', x: 250 }],
+    [20, { type: 'position', x: 5 }],
+    [40, { type: 'position', x: 0 }],
+    [90, { type: 'position', x: 14 }],
+  ], [1000 / 60]);
+  assert.deepEqual(record.positions.slice(0, 5), [3, 5, 5, 5, 5]);
+  assert.equal(record.positions.at(-1), 14);
+});
 
 test('timestamped dragging and keys produce identical photos at 30/60/120 Hz and with dropped frames', () => {
   const actions = [
