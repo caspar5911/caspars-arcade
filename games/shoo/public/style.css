@@ -337,7 +337,7 @@ h1 {
 #dropButton {
   position: fixed;
   z-index: 2;
-  left: max(12px, env(safe-area-inset-left), calc((100vw - min(100vw, 56.25dvh)) / 2 + 10px));
+  right: max(12px, env(safe-area-inset-right), calc((100vw - min(100vw, 56.25dvh)) / 2 + 10px));
   bottom: calc(max(18px, env(safe-area-inset-bottom), calc((100dvh - min(100dvh, 177.78vw)) / 2 + 14px)) + 84px);
   display: grid;
   place-items: center;

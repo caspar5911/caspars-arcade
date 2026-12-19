@@ -1,5 +1,5 @@
 import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, speedAt, step, stepReplay, tap, TICK, WANTED_TIME, WIDTH } from './engine.mjs';
-import { createRenderer, slipperThreat } from './render.mjs';
+import { createRenderer, nextThrow, slipperThreat, SLIPPER_WINDUP } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -154,6 +154,7 @@ let dropTipUntil = 0;
 let fullBellyUntil = 0;
 let fullBellyShown = false;
 let warnedSlipper = 0;
+let windupFor = -1;
 let shownDropCharges = -1;
 let flights = Math.max(0, Math.trunc(Number(read(flightsKey))) || 0);
 let touchFlight = matchMedia('(pointer: coarse)').matches;
@@ -387,6 +388,7 @@ function takeInput(requestedMode = mode) {
     fullBellyUntil = 0;
     fullBellyShown = false;
     warnedSlipper = 0;
+    windupFor = -1;
     if (!fastForward) save(flightsKey, ++flights);
     ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
     ghostY = ghost?.run.y;
@@ -543,6 +545,11 @@ function tick() {
     if (run.weight >= 5 && !fullBellyShown) {
       fullBellyShown = true;
       fullBellyUntil = Math.max(run.time, dropTipUntil) + 1.8;
+    }
+    const throwAt = nextThrow(run);
+    if (throwAt !== null && throwAt - run.time <= SLIPPER_WINDUP && windupFor !== run.throws) {
+      windupFor = run.throws;
+      sound.play('windup');
     }
     const worldX = run.distance + PIGEON_X;
     const speed = speedAt(run.time);

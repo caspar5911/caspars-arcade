@@ -148,6 +148,7 @@ export function play(event, streak = 1) {
       duckMusic();
       tone('square', 190, 65, .14, .3);
       break;
+    case 'windup': swish(.3, 300, 1400, .16); break;
     case 'slipperWarning':
       tone('square', 880, 1480, .07, .09);
       tone('square', 880, 1480, .07, .09, .1);

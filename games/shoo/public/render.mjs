@@ -45,6 +45,14 @@ const EFFECT_LABELS = {
 };
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
 export const SLIPPER_WARNING_TIME = .7;
+export const SLIPPER_WINDUP = .4;
+// When the next slipper of a chase will be thrown (the engine's schedule), or null. The first throw of a chase
+// comes at the moment of the steal, so only the following throws can be announced.
+export function nextThrow(run) {
+  if (run.phase !== 'playing' || !run.wanted || !run.throws) return null;
+  const at = run.lastThrow + (run.heat === 3 ? .8 : 1.1);
+  return at < run.time + run.wanted ? at : null;
+}
 const VICTIM_TIME = .95;
 const BEST_TIME = 1.1;
 const REACTIONS = {
@@ -949,6 +957,19 @@ export function createRenderer(board) {
         const fistY = FLOOR - 19 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
         oval(ctx, x + 23, fistY, 7, 7, '#edaa77', true);
       }
+    }
+    const throwAt = nextThrow(run);
+    const windup = throwAt === null ? 0 : 1 - (throwAt - propTime) / SLIPPER_WINDUP;
+    if (windup > 0 && windup <= 1) {
+      const x = PIGEON_X - 85;
+      uncleHead(ctx, x, FLOOR - 9 - 6 * windup);
+      ctx.save();
+      ctx.globalAlpha = .5 + .5 * windup;
+      slipper(ctx, x + 18, FLOOR - 30 - 14 * windup, reduced ? -.4 : -1.2 * windup, false);
+      lettering(ctx, '!', x + 18, FLOOR - 58 - 8 * windup, 25, '#e03131');
+      // Also beside the pigeon's tail, where the player is looking.
+      lettering(ctx, '!', PIGEON_X - 34, y - 14, 34, '#e03131');
+      ctx.restore();
     }
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
