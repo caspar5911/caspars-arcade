@@ -1,8 +1,12 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, obstacleAt } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, CLOSE_POINTS, createPose, obstacleAt, obstaclePose } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
 const FRIES_POP = ['', '+15', '+30  x2', '+45  x3'];
+const RUSH_POP = ['', '+30  RUSH', '+60  x2 RUSH', '+90  x3 RUSH'];
+const CLOSE_POP = `+${CLOSE_POINTS} CLOSE!`;
+const SHAKE_TIME = .25;
+const CLOSE_FLASH_TIME = .16;
 const TILE_BAY = 240;
 const STALLS = [
   ['Ah Seng', 'CHICKEN RICE', '#9d4441'],
@@ -176,7 +180,7 @@ function contactShade(ctx, x, y, width) {
 }
 
 function hanging(ctx, object, time) {
-  const [mount, head, extra] = object.parts;
+  const mount = object.parts[0], head = object.parts[1], extra = object.parts[2];
   contactShade(ctx, mount.x + 3, CEILING, 23);
   outlinedPart(ctx, mount, '#b27c60');
   if (extra) {
@@ -184,6 +188,7 @@ function hanging(ctx, object, time) {
     outlinedPart(ctx, extra, '#b27c60');
   }
   const { y, w, h } = head;
+  outlinedPart(ctx, head, object.kind === 'fan' ? '#147a87' : '#bd302e');
   if (object.kind === 'fan') {
     round(ctx, 1.5, y + 1.5, w - 3, h - 3, 15, '#147a87', true);
     oval(ctx, w / 2, y + h / 2, w / 2 - 5, h / 2 - 4, '#bff7e8');
@@ -226,7 +231,8 @@ function hanging(ctx, object, time) {
 }
 
 function aunty(ctx, parts, time) {
-  const [head, blouse, broom, handle, trousers, stool] = parts;
+  const head = parts[0], blouse = parts[1], broom = parts[2];
+  const handle = parts[3], trousers = parts[4], stool = parts[5];
   const unit = head.h / 30;
   const cx = head.x + head.w / 2;
   if (stool) {
@@ -266,7 +272,7 @@ function aunty(ctx, parts, time) {
   oval(ctx, head.x + 2, handle.y + handle.h / 2, 2, 2.6 * unit, '#f9ad78');
   oval(ctx, blouse.x + 5, blouse.y + 9 * unit, 3, 6 * unit, '#f9ad78');
   outlinedPart(ctx, broom, '#eeb644');
-  // Only the straw detailing moves. The stationary silhouette is the hitbox.
+  // Only the straw detailing moves. The animated silhouette is the hitbox.
   ctx.lineWidth = 1;
   const wobble = Math.sin(time * 17) * unit;
   for (let n = 5; n < broom.w - 3; n += 4) {
@@ -275,7 +281,7 @@ function aunty(ctx, parts, time) {
 }
 
 function standing(ctx, object, time) {
-  const [top, pole, base] = object.parts;
+  const top = object.parts[0], pole = object.parts[1], base = object.parts[2];
   contactShade(ctx, object.kind === 'aunty' ? object.width * .69 : object.width / 2,
     FLOOR, object.kind === 'tray' ? object.width : object.width * .63);
   if (object.kind === 'aunty') {
@@ -283,6 +289,7 @@ function standing(ctx, object, time) {
   } else if (object.kind === 'table') {
     outlinedPart(ctx, pole, '#398d93');
     outlinedPart(ctx, base, '#398d93');
+    outlinedPart(ctx, top, '#e96232');
     round(ctx, 1.5, top.y + 1.5, top.w - 3, top.h - 3, 7, '#e96232', true);
     oval(ctx, top.w * .34, top.y + 7, 13, 4.5, '#fff2d4');
     oval(ctx, top.w * .34, top.y + 6, 8, 3, '#ac5428');
@@ -355,7 +362,11 @@ export function createRenderer(board) {
   const particles = Array.from({ length: 48 }, () => ({
     x: 0, y: 0, vx: 0, vy: 0, born: -10, life: 0, type: '',
   }));
+  const pose = createPose();
   let cursor = 0;
+  let closeAt = -Infinity;
+  let milestoneAt = -Infinity;
+  let milestone = '';
   let left, top, scale, ratio, tileWidth, tileHeight, bleed;
 
   function resize() {
@@ -377,7 +388,8 @@ export function createRenderer(board) {
     paintBackdrop(backdrop, tileWidth, tileHeight, bleed);
   }
 
-  function emit(event, x, y, time, multiplier = 1) {
+  function emit(event, x, y, time, multiplier = 1, rush = false) {
+    if (event === 'close') closeAt = time;
     const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' ? 8 : event === 'bonk' ? 6 : 1;
     for (let i = 0; i < count; i++) {
@@ -388,6 +400,7 @@ export function createRenderer(board) {
       p.born = time;
       p.type = event;
       p.multiplier = multiplier;
+      p.rush = rush;
       p.life = event === 'flap' ? .26 : .55;
       p.vx = count === 1 ? 0 : event === 'flap' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
@@ -396,6 +409,12 @@ export function createRenderer(board) {
 
   function clear() {
     for (const p of particles) p.life = 0;
+    closeAt = milestoneAt = -Infinity;
+  }
+
+  function celebrate(message, time) {
+    milestone = message;
+    milestoneAt = time;
   }
 
   function draw(run, distance, y, time, reduced) {
@@ -409,6 +428,26 @@ export function createRenderer(board) {
     ctx.beginPath();
     ctx.rect(0, 0, WIDTH, HEIGHT);
     ctx.clip();
+    if (run.rush) {
+      box(ctx, 0, 0, WIDTH, HEIGHT, 'rgba(238, 106, 33, .16)');
+      if (!reduced && run.phase === 'playing') {
+        ctx.strokeStyle = 'rgba(255, 236, 175, .48)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 12; i++) {
+          const x = WIDTH - (time * (410 + i * 11) + i * 107) % WIDTH;
+          const y = i < 6 ? 73 + i * 14 : 498 + (i - 6) * 16;
+          line(ctx, x, y, x + 19 + i * 2, y - 3);
+        }
+      }
+    }
+    ctx.save();
+    if (!reduced && run.phase === 'dead') {
+      const trauma = Math.max(0, 1 - run.deadFor / SHAKE_TIME);
+      const t = run.deadFor * 80;
+      const shake = trauma ** 2;
+      ctx.translate(9 * shake * Math.sin(t * 1.7), 6 * shake * Math.sin(t * 2.3));
+    }
+    const propTime = run.phase === 'dead' ? run.time : time;
 
     for (let i = Math.max(0, run.gateIndex - 1); ; i++) {
       const gate = obstacleAt(run.seed, i);
@@ -417,8 +456,9 @@ export function createRenderer(board) {
       ctx.strokeStyle = PROP_INK;
       ctx.lineWidth = 3;
       for (let side = 0; side < 2; side++) {
-        const object = side === 0 ? gate.top : gate.bottom;
-        if (!object) continue;
+        const prop = side === 0 ? gate.top : gate.bottom;
+        if (!prop) continue;
+        const object = obstaclePose(prop, propTime, pose);
         ctx.save();
         ctx.translate(x + object.x, 0);
         if (side === 0) hanging(ctx, object, reduced ? 0 : time);
@@ -437,12 +477,14 @@ export function createRenderer(board) {
       ctx.globalAlpha = 1 - age / p.life;
       const x = p.x - distance + (reduced ? 0 : p.vx * age);
       const py = p.y + (reduced ? 0 : p.vy * age);
-      if (p.type === 'crumb' || p.type === 'fries') {
+      if (p.type === 'crumb' || p.type === 'fries' || p.type === 'close') {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         ctx.save();
         ctx.translate(x, py - 13);
         ctx.scale(pop, pop);
-        lettering(ctx, p.type === 'crumb' ? '+5' : FRIES_POP[p.multiplier], 0, 0, 16, '#fff1ad');
+        const label = p.type === 'close' ? CLOSE_POP :
+          p.type === 'crumb' ? '+5' : (p.rush ? RUSH_POP : FRIES_POP)[p.multiplier];
+        lettering(ctx, label, 0, 0, p.type === 'close' ? 21 : 16, '#fff1ad');
         ctx.restore();
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
@@ -455,9 +497,9 @@ export function createRenderer(board) {
     ctx.globalAlpha = 1;
 
     let x = PIGEON_X;
-    let tilt = run.phase === 'playing' ? Math.max(-.34, Math.min(.58, run.vy / 850)) : 0;
+    let tilt = run.phase === 'playing' ? Math.max(-.48, Math.min(.78, run.vy / 940)) : 0;
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
-    let squash = 0;
+    let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
     if (run.phase === 'dead') {
       const age = Math.min(REACTION_TIME, run.deadFor);
@@ -502,7 +544,26 @@ export function createRenderer(board) {
       pigeon(ctx, x, y, tilt, wing, squash);
     }
     ctx.restore();
+
+    const closeAge = time - closeAt;
+    if (!reduced && closeAge >= 0 && closeAge < CLOSE_FLASH_TIME) {
+      ctx.globalAlpha = .72 * (1 - closeAge / CLOSE_FLASH_TIME) ** 2;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 9;
+      ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+      ctx.globalAlpha = 1;
+    }
+    if (run.phase === 'playing') {
+      if (run.rush) lettering(ctx, 'LUNCH RUSH!', WIDTH / 2, 58, 27, '#ffcf62');
+      const age = time - milestoneAt;
+      if (age >= 0 && age < 1.1) {
+        ctx.globalAlpha = Math.min(1, (1.1 - age) * 5);
+        lettering(ctx, milestone, WIDTH / 2, run.rush ? 89 : 63, 23, '#fff1ad');
+        ctx.globalAlpha = 1;
+      }
+    }
+    ctx.restore();
   }
 
-  return { clear, draw, emit, resize };
+  return { celebrate, clear, draw, emit, resize };
 }
