@@ -1,9 +1,7 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, CLOSE_POINTS, createPose, obstacleAt, obstaclePose } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
-const FRIES_POP = ['', '+15', '+30  x2', '+45  x3'];
-const RUSH_POP = ['', '+30  RUSH', '+60  x2 RUSH', '+90  x3 RUSH'];
 const CLOSE_POP = `+${CLOSE_POINTS} CLOSE!`;
 const SHAKE_TIME = .25;
 const CLOSE_FLASH_TIME = .16;
@@ -16,7 +14,7 @@ const STALLS = [
 ];
 const REACTIONS = {
   broom: 'SHOO!', fan: 'WHIRR!', lamp: 'BONK!', sign: 'BONK!',
-  table: 'BLUR!', tray: 'BLUR!', floor: 'OOF!',
+  table: 'BLUR!', tray: 'BLUR!', floor: 'OOF!', slipper: 'KENA!',
 };
 
 function box(ctx, x, y, w, h, color) {
@@ -110,12 +108,13 @@ function paintBackdrop(ctx, width, height, bleed) {
 
 const PIGEON_DRAW = .72;
 
-function pigeon(ctx, x, y, tilt, wing, squash) {
+function pigeon(ctx, x, y, tilt, wing, squash, radius) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
   // (drawn about 46x34 units: the body matches the 26-unit hit circle, so a close shave looks close)
-  ctx.scale(PIGEON_DRAW * (1 + squash * .45), PIGEON_DRAW * (1 - squash));
+  const body = PIGEON_DRAW * radius / RADIUS;
+  ctx.scale(body * (1 + squash * .45), body * (1 - squash));
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
@@ -233,7 +232,7 @@ function hanging(ctx, object, time) {
   }
 }
 
-function aunty(ctx, parts, time) {
+function aunty(ctx, parts, time, shake) {
   const head = parts[0], blouse = parts[1], broom = parts[2];
   const handle = parts[3], trousers = parts[4], stool = parts[5];
   const unit = head.h / 30;
@@ -271,6 +270,8 @@ function aunty(ctx, parts, time) {
   ctx.lineWidth = 1.3;
   line(ctx, cx - 3, faceY + 5 * unit, cx + 3, faceY + 4 * unit);
 
+  ctx.save();
+  ctx.translate(shake, 0);
   outlinedPart(ctx, handle, '#d58a41');
   oval(ctx, head.x + 2, handle.y + handle.h / 2, 2, 2.6 * unit, '#f9ad78');
   oval(ctx, blouse.x + 5, blouse.y + 9 * unit, 3, 6 * unit, '#f9ad78');
@@ -281,14 +282,15 @@ function aunty(ctx, parts, time) {
   for (let n = 5; n < broom.w - 3; n += 4) {
     line(ctx, n, broom.y + 5 * unit, n - 1, broom.y + 10 * unit + wobble);
   }
+  ctx.restore();
 }
 
-function standing(ctx, object, time) {
+function standing(ctx, object, time, shake) {
   const top = object.parts[0], pole = object.parts[1], base = object.parts[2];
   contactShade(ctx, object.kind === 'aunty' ? object.width * .69 : object.width / 2,
     FLOOR, object.kind === 'tray' ? object.width : object.width * .63);
   if (object.kind === 'aunty') {
-    aunty(ctx, object.parts, time);
+    aunty(ctx, object.parts, time, shake);
   } else if (object.kind === 'table') {
     outlinedPart(ctx, pole, '#398d93');
     outlinedPart(ctx, base, '#398d93');
@@ -319,7 +321,7 @@ function drawItem(ctx, x, y, type, time) {
     oval(ctx, x, y, 4.7, 3.8, '#9d5029');
     oval(ctx, x - .7, y - .9, 3.3, 2.6, '#ffbf44');
     oval(ctx, x - 1.3, y - 1.7, 1.2, .8, '#fff0ad');
-  } else {
+  } else if (type === 'fries') {
     y += 2 * Math.sin(time * 5);
     ctx.strokeStyle = PROP_INK;
     ctx.lineWidth = 2;
@@ -329,7 +331,62 @@ function drawItem(ctx, x, y, type, time) {
     }
     round(ctx, x - 10, y - 4, 20, 15, 3, '#dd2d35', true);
     oval(ctx, x, y + 3.5, 4, 3, '#ffe284');
+  } else if (type === 'wing') {
+    oval(ctx, x, y - 3, 12, 3.5, '#fff3dc');
+    oval(ctx, x - 3, y - 8, 6, 5, '#bb572a');
+    oval(ctx, x - 3, y - 9, 4, 2.5, '#ed9644');
+    oval(ctx, x + 4, y - 7, 6, 2.5, '#d47333');
+    oval(ctx, x + 9, y - 7, 2, 2, '#ffe6ae');
+  } else if (type === 'satay') {
+    oval(ctx, x, y - 3, 14, 3.5, '#f5eccc');
+    ctx.strokeStyle = '#e7b46d';
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 3; i++) {
+      line(ctx, x - 11, y - 10 + i * 3, x + 12, y - 7 + i * 3);
+      round(ctx, x - 8, y - 12 + i * 3, 13, 3.6, 1, i % 2 ? '#ac4b23' : '#d37a32');
+    }
+  } else {
+    oval(ctx, x, y - 4, 16, 5, '#ffefcc');
+    oval(ctx, x, y - 8, 12, 5, '#78432d');
+    ctx.strokeStyle = '#e4a65a';
+    ctx.lineWidth = 1.6;
+    for (let i = -2; i <= 2; i++) line(ctx, x - 8, y - 8 + i, x + 7, y - 10 + i);
+    oval(ctx, x + 5, y - 11, 3, 1.6, '#87aa49');
+    oval(ctx, x - 4, y - 7, 2, 1.6, '#e96842');
   }
+}
+
+function uncleHead(ctx, x, y) {
+  ctx.strokeStyle = PROP_INK;
+  ctx.lineWidth = 2;
+  oval(ctx, x, y, 13, 15, '#edaa77', true);
+  box(ctx, x - 11, y - 4, 22, 2, PROP_INK);
+  round(ctx, x - 10, y - 7, 8, 6, 2, '#fff4da', true);
+  round(ctx, x + 2, y - 7, 8, 6, 2, '#fff4da', true);
+  oval(ctx, x, y + 6, 4, 2, PROP_INK);
+}
+
+function drawUncle(ctx, x, y) {
+  box(ctx, x - 12, FLOOR - 19, 4, 19, PROP_INK);
+  box(ctx, x + 8, FLOOR - 19, 4, 19, PROP_INK);
+  round(ctx, x - 16, FLOOR - 23, 32, 6, 2, '#9d5c3a');
+  round(ctx, x - 13, y + 9, 26, 30, 8, '#408784');
+  round(ctx, x - 10, y + 35, 8, 20, 3, '#324558');
+  round(ctx, x + 3, y + 35, 8, 20, 3, '#324558');
+  uncleHead(ctx, x, y);
+}
+
+function slipper(ctx, x, y, angle) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.strokeStyle = PROP_INK;
+  ctx.lineWidth = 2;
+  oval(ctx, 0, 0, 10, 5, '#da5450', true);
+  line(ctx, -5, -4, 3, 0);
+  line(ctx, 3, 0, -3, 4);
+  ctx.restore();
+
 }
 
 function lettering(ctx, value, x, y, size, color) {
@@ -370,6 +427,8 @@ export function createRenderer(board) {
   let closeAt = -Infinity;
   let milestoneAt = -Infinity;
   let milestone = '';
+  let broomHitX = 0;
+  let broomHitAt = -Infinity;
   let left, top, scale, ratio, tileWidth, tileHeight, bleed;
 
   function resize() {
@@ -391,10 +450,15 @@ export function createRenderer(board) {
     paintBackdrop(backdrop, tileWidth, tileHeight, bleed);
   }
 
-  function emit(event, x, y, time, multiplier = 1, rush = false) {
+  function emit(event, x, y, time, pickup) {
+    if (event === 'broomShake') {
+      broomHitX = x;
+      broomHitAt = time;
+      return;
+    }
     if (event === 'close') closeAt = time;
     const count = event === 'flap' ? 3 : event === 'fan' ? 12 :
-      event === 'broom' || event === 'floor' ? 8 : event === 'bonk' ? 6 : 1;
+      event === 'broom' || event === 'floor' || event === 'slipper' ? 8 : event === 'bonk' ? 6 : 1;
     for (let i = 0; i < count; i++) {
       const p = particles[cursor];
       cursor = (cursor + 1) % particles.length;
@@ -402,8 +466,10 @@ export function createRenderer(board) {
       p.y = y;
       p.born = time;
       p.type = event;
-      p.multiplier = multiplier;
-      p.rush = rush;
+      p.label = event === 'close' ? CLOSE_POP : event === 'heist' ? `+${pickup.points} HEIST!` :
+        event === 'splat' && pickup.target ? `${pickup.target === 'uncle' ? 'EEYER!' : 'WAH LAO!'} +${pickup.points}` :
+        event === 'fries' ? `+${pickup.points}${pickup.multiplier > 1 ? `  ×${pickup.multiplier}` : ''}` :
+        event === 'crumb' ? '+5' : '';
       p.life = event === 'flap' ? .26 : .55;
       p.vx = count === 1 ? 0 : event === 'flap' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
@@ -412,7 +478,7 @@ export function createRenderer(board) {
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = milestoneAt = -Infinity;
+    closeAt = milestoneAt = broomHitAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -465,35 +531,58 @@ export function createRenderer(board) {
         ctx.save();
         ctx.translate(x + object.x, 0);
         if (side === 0) hanging(ctx, object, reduced ? 0 : time);
-        else standing(ctx, object, reduced ? 0 : time);
+        else {
+          const age = time - broomHitAt;
+          const shake = !reduced && gate.x === broomHitX && age >= 0 && age < .5
+            ? Math.sin(age * 65) * 5 * (1 - age / .5) : 0;
+          standing(ctx, object, reduced ? 0 : time, shake);
+        }
         ctx.restore();
       }
+      if (gate.uncle) drawUncle(ctx, gate.uncle.x - distance, gate.uncle.y);
       if (i < run.gateIndex) continue;
       for (const item of gate.items) {
-        if (!run.collected.has(item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time);
+        if (!run.collected.has(item.key ?? item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time);
       }
     }
 
+    if (run.thrower) {
+      const x = run.thrower.x - distance;
+      const age = propTime - run.thrower.born;
+      const peek = Math.max(0, 1 - age / .65);
+      if (peek && x > -30) {
+        uncleHead(ctx, x, FLOOR - (reduced ? 9 : 9 + 6 * peek));
+        const fistY = FLOOR - 19 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
+        oval(ctx, x + 23, fistY, 7, 7, '#edaa77', true);
+      }
+    }
+    for (const shoe of run.slippers) {
+      slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19);
+    }
+    for (const blob of run.blobs) oval(ctx, blob.x - distance, blob.y, PRESENT_RADIUS, 6, '#fff9eb');
     for (const p of particles) {
       const age = time - p.born;
       if (age < 0 || age >= p.life) continue;
       ctx.globalAlpha = 1 - age / p.life;
       const x = p.x - distance + (reduced ? 0 : p.vx * age);
       const py = p.y + (reduced ? 0 : p.vy * age);
-      if (p.type === 'crumb' || p.type === 'fries' || p.type === 'close') {
+      if (p.type === 'splat') {
+        const spread = reduced ? 1 : 1 + .4 * (1 - Math.exp(-age * 24));
+        oval(ctx, p.x - distance, p.y, 11 * spread, 4, '#fff9eb');
+        oval(ctx, p.x - distance - 7 * spread, p.y - 4, 3, 2, '#fff9eb');
+      }
+      if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         ctx.save();
         ctx.translate(x, py - 13);
         ctx.scale(pop, pop);
-        const label = p.type === 'close' ? CLOSE_POP :
-          p.type === 'crumb' ? '+5' : (p.rush ? RUSH_POP : FRIES_POP)[p.multiplier];
-        lettering(ctx, label, 0, 0, p.type === 'close' ? 21 : 16, '#fff1ad');
+        lettering(ctx, p.label, 0, 0, p.type === 'close' ? 21 : 16, '#fff1ad');
         ctx.restore();
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
         star(ctx, x, py, 7);
-      } else {
+      } else if (p.type !== 'splat') {
         oval(ctx, x, py, p.type === 'flap' ? 3.8 : 6, 2, '#fff3da');
       }
     }
@@ -527,6 +616,11 @@ export function createRenderer(board) {
           x -= motion * 185;
           y -= 150 * motion - 260 * motion * motion;
           break;
+        case 'slipper':
+          squash = .63;
+          wing = 0;
+          y += motion * motion * 420;
+          break;
         case 'floor':
           squash = .55 * Math.max(.62, 1 - age);
           y = FLOOR - 7;
@@ -534,7 +628,7 @@ export function createRenderer(board) {
           break;
       }
       y = Math.min(FLOOR - 7, y);
-      pigeon(ctx, x, y, tilt, wing, squash);
+      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run));
       if (age < REACTION_TIME) {
         ctx.save();
         ctx.translate(181, run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60)));
@@ -544,7 +638,7 @@ export function createRenderer(board) {
         ctx.restore();
       }
     } else {
-      pigeon(ctx, x, y, tilt, wing, squash);
+      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run));
     }
     ctx.restore();
 

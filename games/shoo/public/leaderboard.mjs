@@ -1,11 +1,11 @@
 // 🏆 The shared leaderboard. The server's address comes from the site build (arcade-config.json); without it, or if
 // the server can't be reached, the game simply plays without a leaderboard.
-// Fair play: each run's course comes from the server (a one-use ticket), and saving sends the exact taps, which the
+// Fair play: each run's course comes from the server (a one-use ticket), and saving sends the exact taps and drops, which the
 // server replays with the same rules to check the score.
 
-export const ENGINE = 1; // the rules version the server replays (server/hh/arcade.py ENGINE_VERSION)
+import { ENGINE_VERSION } from './engine.mjs';
 const nameKey = 'shoo-name';
-const pendingKey = 'shoo-pending'; // a finished run not saved yet (the server was unreachable)
+const pendingKey = `shoo-pending-v${ENGINE_VERSION}`; // a finished run not saved yet (the server was unreachable)
 let server = null;
 let waiting = null;
 
@@ -66,15 +66,15 @@ export async function ticket() {
   try {
     const t = await call('ticket', {}, 5000);
     return t && Number.isInteger(t.seed) && t.seed >= 0 && t.seed <= 0xffffffff &&
-      typeof t.ticket === 'string' && t.ticket.length > 0 && t.engine === ENGINE ? t : null;
+      typeof t.ticket === 'string' && t.ticket.length > 0 && t.engine === ENGINE_VERSION ? t : null;
   } catch {
     return null;
   }
 }
 
 /** Save a run; returns the board ({week, all, name}), or throws with a friendly reason. */
-export function save({ ticket: t, seed, taps, score, name }) {
-  return call('score', { ticket: t, seed, taps, score, name, engine: ENGINE }, 15000);
+export function save({ ticket: t, seed, taps, drops, score, name }) {
+  return call('score', { ticket: t, seed, taps, drops, score, name, engine: ENGINE_VERSION }, 15000);
 }
 
 /** The board: this week's and all-time top 10. */
@@ -117,7 +117,7 @@ export function pending() {
     return waiting;
   }
   if (typeof stored?.ticket === 'string' && Number.isInteger(stored.seed) &&
-      Number.isInteger(stored.score) && stored.score > (waiting?.score ?? 0) && Array.isArray(stored.taps)) {
+      Number.isInteger(stored.score) && stored.score > (waiting?.score ?? 0) && Array.isArray(stored.taps) && Array.isArray(stored.drops)) {
     return stored;
   }
   return waiting;

@@ -17,6 +17,11 @@
       <span>Score <strong id="score">0</strong> <b id="streak" hidden></b></span>
       <span>Best <strong id="best">0</strong></span>
     </div>
+    <div class="flight-status">
+      <b id="wanted" hidden>WANTED</b>
+      <label for="belly">Belly</label>
+      <meter id="belly" min="0" max="5" value="0"></meter>
+    </div>
     <button id="sound" type="button" aria-label="Sound" aria-pressed="true">
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
         <path fill="currentColor" d="M3 9h4l6-5v16l-6-5H3z"/>
@@ -37,7 +42,8 @@
         </div>
         <p id="resultStats"></p>
       </div>
-      <p id="status" role="status">Tap to flap. Scrape past things for CLOSE bonuses, chain fries for x3.</p>
+      <p id="status" role="status">Tap to flap. Swoop to steal food (they’ll throw slippers!). Swipe down to drop a present.</p>
+      <p id="dropHint" class="drop-hint">A swipe flaps first. On desktop, press ↓ or S, or right-click to drop.</p>
       <button id="play" type="button" aria-describedby="status">Play</button>
       <button id="showBoard" class="link" type="button" hidden>🏆 Leaderboard</button>
       <form id="save" hidden>

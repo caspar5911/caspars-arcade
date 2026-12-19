@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  autopilot, CEILING, CLOSE_POINTS, createPose, createRun, difficulty, distanceAt, FLAP_VY, FLOOR,
-  gapAt, GATE_REACH, GRAVITY, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
+  autopilot, CEILING, CLOSE_POINTS, createPose, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR,
+  gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, hitRadius, isRush, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, spacingAt, speedAt, START_Y, step, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
@@ -29,7 +29,7 @@ test('opening gates are centred and every gate met during the first ten seconds 
       assert.ok(Math.abs(gate.gapY - previous.gapY) <= PAIRED_SHIFT_MIN);
       if (i < 3) {
         assert.equal(gate.gapY, START_Y);
-        assert.ok(gate.items.length >= 3 && gate.items.every(item => item.type === 'crumb'));
+        assert.ok(gate.items.filter(item => item.type === 'crumb').length >= 3);
       }
       previous = gate;
     }
@@ -43,8 +43,8 @@ test('difficulty ramps after ten seconds and caps at forty', () => {
   assert.equal(difficulty(40), 1);
   assert.equal(difficulty(1000), 1);
   for (const [metric, times, values] of [
-    [speedAt, [0, 25, 40, 1000], [185, 242.5 * 1.15, 300, 300]],
-    [gapAt, [0, 25, 40, 1000], [205, 165, 125, 125]],
+    [speedAt, [0, 25, 40, 1000], [185, 230 * 1.15, 275, 275]],
+    [gapAt, [0, 25, 40, 1000], [205, 180, 155, 155]],
     [spacingAt, [0, 25, 40, 1000], [250, 220, 190, 190]],
   ]) assert.deepEqual(times.map(metric), values);
 });
@@ -97,7 +97,7 @@ function fly(run, seconds, { delayed = false, gateAt = obstacleAt, inspect = () 
   for (let i = 0; i < seconds / TICK; i++) {
     const visible = (seed, index) => {
       const gate = gateAt(seed, index);
-      return leftEdge(gate) <= run.distance + PIGEON_X + LOOKAHEAD ? gate : undefined;
+      return leftEdge(gate, run.time) <= run.distance + PIGEON_X + LOOKAHEAD ? gate : undefined;
     };
     if (pending < 0 && i % 6 === 0 && autopilot(run, visible, delayed ? 3 : 0)) {
       rng = nextSeed(rng);
@@ -119,11 +119,13 @@ test('a visible-range bot deciding every 50 ms survives 90 seconds on 30 seeds w
   for (let seed = 0; seed < 30; seed++) {
     let rushes = 0;
     let wasRush = false;
-    fly(createRun(seed), 90, { delayed: true, inspect(run) {
+    const run = createRun(seed);
+    fly(run, 90, { delayed: true, inspect(run) {
       if (run.rush && !wasRush) rushes++;
       wasRush = run.rush;
     } });
     assert.equal(rushes, 3);
+    assert.equal(run.heists, 0, `baseline bot stole food on seed ${seed}`);
   }
 });
 
@@ -176,7 +178,7 @@ test('the critical tap has a continuous 90 ms survival window on 200 late gates'
       let span = 0;
       let longest = 0;
       for (let offset = -sweep; offset <= sweep; offset++) {
-        const replay = { ...flight[start].state, collected: new Set(), pickups: [] };
+        const replay = { ...flight[start].state, collected: new Set(), pickups: [], slippers: [], blobs: [] };
         for (let tick = start; tick < Math.max(exit + 1, critical + sweep + 1); tick++) {
           if ((flight[tick].flap && tick !== critical) || tick === critical + offset) tap(replay);
           step(replay);
@@ -197,8 +199,8 @@ test('distance, crumbs and consecutive fries score once per pickup and reset on 
   const run = createRun(4);
   tap(run);
   for (const [index, type, points, streak] of [
-    [0, 'crumb', 5, 1], [3, 'fries', 15, 1], [4, 'fries', 30, 2], [5, 'fries', 45, 3],
-    [6, 'fries', 45, 3], [8, 'fries', 15, 1],
+    [0, 'crumb', 5, 1], [3, 'fries', 15, 1], [4, 'fries', 34, 2], [5, 'fries', 56, 3],
+    [6, 'fries', 62, 3], [8, 'fries', 23, 1],
   ]) {
     if (index === 8) {
       const missed = obstacleAt(run.seed, 7);
@@ -374,22 +376,31 @@ function recordedRun(seed) {
   const run = createRun(seed);
   tap(run); // The starting tap is implicit in replay.
   const taps = [];
+  const drops = [];
   for (let ticks = 0; run.phase === 'playing'; ticks++) {
-    if (ticks < 120 * 40 && ticks % 7 === 0 && autopilot(run)) {
+    const present = drops.length === 0 && run.weight >= 1;
+    if (present || (ticks < 120 * 40 && ticks % 7 === 0 && autopilot(run))) {
       tap(run);
       taps.push(ticks);
     }
+    if (present && drop(run)) drops.push(ticks);
     step(run);
   }
   assert.equal(run.phase, 'dead');
   assert.ok(run.score > 0 && taps.length > 0);
-  return { seed, taps, score: run.score };
+  assert.equal(drops.length, 1);
+  return { seed, taps, drops, score: run.score };
 }
 
-test('replay: the recorded step counts give the same score, and nonsense taps are refused', () => {
-  const { seed, taps, score } = recordedRun(4242);
-  assert.equal(replay(seed, taps), score);
-  assert.equal(replay(seed, taps), score, 'twice the same');
+test('replay applies same-tick taps before drops and validates both streams', () => {
+  const { seed, taps, drops, score } = recordedRun(4242);
+  assert.ok(taps.includes(drops[0]));
+  assert.equal(replay(seed, taps, drops), score);
+  assert.equal(replay(seed, taps, drops), score, 'twice the same');
+  assert.notEqual(replay(seed, taps), score, 'omitting the present changes the run');
+  for (const invalid of [[5, 3], [1.5], [-1], [Infinity], null]) {
+    assert.equal(replay(seed, taps, invalid), null, 'invalid drops');
+  }
   assert.equal(replay(4242, [5, 3]), null, 'out of order');
   assert.equal(replay(4242, [1.5]), null, 'not whole ticks');
   assert.equal(replay(-1, []), null, 'bad seed');
@@ -401,7 +412,7 @@ test('the Shoo leaderboard checks the ticket version and submits a replayable sc
   const base = server + '/ai/arcade/shoo/';
   const run = { ...recordedRun(4242), ticket: 'server-ticket' };
   const saved = { saved: true, name: 'Shoo', score: run.score, week: [], all: [] };
-  let engine = 2;
+  let engine = 1;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url === '../../arcade-config.json') return Response.json({ server });
     assert.equal(options.method, 'POST');
@@ -411,8 +422,8 @@ test('the Shoo leaderboard checks the ticket version and submits a replayable sc
         assert.deepEqual(body, {});
         return Response.json({ ticket: run.ticket, seed: run.seed, engine });
       case base + 'score':
-        assert.deepEqual(body, { ...run, name: 'Shoo', engine: 1 });
-        assert.equal(replay(body.seed, body.taps), body.score);
+        assert.deepEqual(body, { ...run, name: 'Shoo', engine: ENGINE_VERSION });
+        assert.equal(replay(body.seed, body.taps, body.drops), body.score);
         return Response.json(saved);
       case base + 'top':
         assert.deepEqual(body, { name: 'Shoo' });
@@ -423,8 +434,157 @@ test('the Shoo leaderboard checks the ticket version and submits a replayable sc
   });
   assert.equal(await leaderboard.connect(), true);
   assert.equal(await leaderboard.ticket(), null);
-  engine = 1;
+  engine = ENGINE_VERSION;
   assert.deepEqual(await leaderboard.ticket(), { ticket: run.ticket, seed: run.seed, engine });
   assert.deepEqual(await leaderboard.save({ ...run, name: 'Shoo' }), saved);
   assert.deepEqual(await leaderboard.top('Shoo'), { week: [], all: [] });
+});
+
+const emptyGate = (_, i) => ({ x: 5000 + 300 * i, items: [] });
+
+test('the opening wing sits on a low table and leaves at least ten units of grab slack', () => {
+  for (let seed = 0; seed < 30; seed++) {
+    const demo = obstacleAt(seed, 2);
+    assert.equal(demo.bottom.kind, 'table');
+    assert.ok(demo.bottom.edge >= 460);
+    for (let i = 0; i < 9; i++) {
+      const gate = obstacleAt(seed, i);
+      const food = gate.items.filter(item => ['wing', 'satay', 'noodles'].includes(item.type));
+      if (gate.time < 10) assert.deepEqual(food.map(item => item.type), i === 2 ? ['wing'] : []);
+      for (const item of food) assert.equal(item.y, gate.bottom.edge);
+    }
+  }
+  const gate = obstacleAt(0, 2);
+  const wing = gate.items.find(item => item.type === 'wing');
+  for (const [clearance, staysAlive, steals] of [[HEIST_GRAB_BONUS + 1, true, 0], [10, true, 1], [0, false, 0]]) {
+    const run = createRun(0);
+    tap(run);
+    run.gateIndex = 2;
+    run.distance = wing.x - PIGEON_X - distanceAt(TICK);
+    run.y = wing.y - RADIUS - clearance;
+    run.vy = -GRAVITY * TICK;
+    step(run);
+    assert.equal(run.phase === 'playing', staysAlive);
+    assert.equal(run.heists, steals);
+    if (!staysAlive) continue;
+    for (let i = 0; i < 4; i++) step(run);
+    assert.equal(run.heists, steals, 'food can only be collected once');
+  }
+});
+
+test('heists refresh wanted, raise heat, multiply points and schedule deterministic slipper arcs', () => {
+  function steal(count) {
+    const run = createRun();
+    tap(run);
+    const y = 500;
+    const kinds = ['wing', 'satay', 'noodles', 'wing'].slice(0, count);
+    const items = kinds.map((type, i) => ({
+      x: PIGEON_X + distanceAt((1 + i * 28) * TICK), y, type,
+    }));
+    const gateAt = (_, i) => i === 0 ? { x: 270, items } : emptyGate(0, i);
+    const throws = [];
+    const points = [];
+    const heats = [];
+    for (let i = 0; i < 630; i++) {
+      // Hold the flight path at a fixed height to isolate collection and throw timing.
+      const throwTick = run.lastThrow + (run.heat === 3 ? .8 : 1.1);
+      const launching = run.heat > 0 && run.time + TICK + 1e-9 >= throwTick;
+      run.y = i < 90 ? y - hitRadius(run) - 10 : launching ? (run.throws % 2 ? 475 : 350) : CEILING + hitRadius(run);
+      run.vy = -GRAVITY * (1 + .05 * run.weight) * TICK;
+      const before = run.throws;
+      step(run, gateAt);
+      if (run.throws > before) throws.push({ ...run.slippers.at(-1) });
+      for (const pickup of run.pickups) {
+        if (pickup.type !== 'heist') continue;
+        points.push(pickup.points);
+        heats.push(run.heat);
+        assert.equal(run.wanted, 4);
+      }
+    }
+    assert.equal(run.wanted, 0);
+    assert.equal(run.heat, 0);
+    return { throws, points, heats, weight: run.weight };
+  }
+  for (const [count, interval] of [[1, 1.1], [4, .8]]) {
+    const served = steal(count);
+    assert.deepEqual(served, steal(count));
+    assert.deepEqual(served.heats, [1, 2, 3, 3].slice(0, count));
+    assert.deepEqual(served.points, [20, 75, 225, 105].slice(0, count));
+    assert.equal(served.weight, count);
+    assert.ok(served.throws.length >= 3);
+    assert.ok(Math.abs(served.throws[0].born - TICK - interval) < 1e-9);
+    for (let i = 1; i < served.throws.length; i++) {
+      assert.ok(Math.abs(served.throws[i].born - served.throws[i - 1].born - interval) < 1e-9);
+    }
+  }
+});
+
+test('a slipper is lethal on its arc and a timed flap dodges it', () => {
+  for (const dodge of [false, true]) {
+    const run = createRun();
+    tap(run);
+    run.time = 1.1 - TICK;
+    run.heat = 1;
+    run.wantedUntil = 4;
+    for (let i = 0; i < 110 && run.phase === 'playing'; i++) {
+      if (run.slippers.length && (dodge ? i === 40 : i === 10 || i === 25)) tap(run);
+      step(run, emptyGate);
+    }
+    assert.equal(run.throws, 1);
+    assert.equal(run.cause, dodge ? null : 'slipper');
+  }
+});
+
+test('weight scales gravity, flap, and collision radius through the five-unit cap', () => {
+  const run = createRun();
+  run.weight = 5;
+  tap(run);
+  assert.equal(hitRadius(run), 16);
+  assert.equal(run.vy, FLAP_VY * .85);
+  const vy = run.vy;
+  step(run, emptyGate);
+  assert.equal(run.vy, vy + GRAVITY * 1.25 * TICK);
+  run.y = FLOOR - 15;
+  run.vy = 0;
+  step(run, emptyGate);
+  assert.equal(run.cause, 'floor');
+  for (const [type, points, weight] of [['crumb', 5, 4.5], ['fries', 32, 5], ['wing', 43, 5]]) {
+    const fed = createRun();
+    fed.weight = 4.5;
+    tap(fed);
+    const gateAt = (_, index) => index ? emptyGate(0, index) :
+      { x: 130, items: [{ type, x: 112, y: START_Y }] };
+    step(fed, gateAt);
+    assert.equal(fed.itemPoints, points);
+    assert.equal(fed.weight, weight);
+  }
+});
+
+test('presents require weight, spend one unit and score only on a head hit', () => {
+  for (const target of ['uncle', 'aunty', undefined]) {
+    const run = createRun();
+    tap(run);
+    run.weight = .5;
+    assert.equal(drop(run), false);
+    run.weight = 2;
+    assert.equal(drop(run), true);
+    assert.equal(run.weight, 1);
+    assert.equal(run.presents, 1);
+    const gate = { x: 130, items: [] };
+    if (target === 'uncle') gate.uncle = { x: 140, y: FLOOR - 61 };
+    if (target === 'aunty') gate.bottom = obstacle('aunty', -29, 68, 540, false);
+    const gateAt = (_, i) => i ? emptyGate(0, i) : gate;
+    let splat;
+    for (let tick = 0; tick < 120 && !splat; tick++) {
+      if (tick % 42 === 0) tap(run);
+      step(run, gateAt);
+      splat = run.pickups.find(event => event.type === 'splat');
+      if (splat && target === 'aunty') assert.ok(run.pickups.some(event => event.type === 'broomShake'));
+    }
+    assert.equal(run.phase, 'playing');
+    assert.equal(run.blobs.length, 0);
+    assert.equal(splat.target, target);
+    assert.equal(splat.points, target ? 60 : 0);
+    assert.equal(run.itemPoints, splat.points);
+  }
 });

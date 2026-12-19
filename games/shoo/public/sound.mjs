@@ -67,6 +67,14 @@ export function play(event) {
       tone('sine', 880, 880, .095, .2, .065);
       tone('triangle', 1108, 1108, .14, .15, .13);
       break;
+    case 'heist':
+      tone('triangle', 540, 850, .12, .24);
+      tone('square', 740, 450, .18, .10, .10);
+      break;
+    case 'throw': swish(); break;
+    case 'slipper': tone('square', 190, 65, .14, .3); break;
+    case 'drop': tone('sine', 510, 180, .13, .17); break;
+    case 'splat': tone('triangle', 240, 55, .12, .27); break;
     case 'close': tone('triangle', 1060, 1490, .10, .16); break;
     case 'rush':
       tone('triangle', 330, 440, .11, .22);
