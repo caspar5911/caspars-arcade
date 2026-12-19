@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  autopilot, CEILING, createPose, createRun, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, hitRadius,
+  autopilot, CEILING, createPose, createReplay, createRun, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
   LOOKAHEAD, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
-  replay, step, tap, TICK,
+  replay, step, stepReplay, tap, TICK,
 } from '../games/shoo-lab/public/engine.mjs';
+import { slipperThreat, SLIPPER_WARNING_TIME } from '../games/shoo-lab/public/render.mjs';
 
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
   assert.equal(ENGINE_VERSION, 6);
@@ -79,7 +80,8 @@ for (const cause of ['fan', 'slipper', 'floor']) {
       run.y = cause === 'fan' ? 215 : cause === 'floor' ? FLOOR - RADIUS : 300;
       run.vy = 0;
       if (cause === 'slipper') {
-        run.slippers[0] = { x: PIGEON_X + distanceAt(run.time + TICK), y: run.y, vx: 0, vy: 0, born: run.time + TICK };
+        const arrives = run.time + TICK;
+        run.slippers[0] = { x: PIGEON_X + distanceAt(arrives), y: run.y, vx: 0, vy: 0, born: arrives, arrives };
       }
       step(run, gateAt);
     };
@@ -143,6 +145,130 @@ test('a second helmet gives 25 points and preserves the held shield', () => {
   step(run, gateAt);
   assert.equal(run.itemPoints, 25);
   assert.equal(run.pickups.length, 0);
+});
+
+function stepAtHeight(run, y, gateAt = noObstacles, vy = 0) {
+  run.y = y - vy * TICK;
+  run.vy = vy - GRAVITY * (1 + .05 * run.weight) * TICK;
+  step(run, gateAt);
+}
+
+function steal(run) {
+  const x = PIGEON_X + distanceAt(run.time + TICK);
+  const item = { x, y: 380, type: 'wing', key: run.heists };
+  stepAtHeight(run, 350, (_, i) => i === run.gateIndex ? { x, items: [item] } : emptyGate);
+  assert.ok(run.pickups.some(item => item.type === 'heist'));
+}
+
+function assertNear(actual, expected) {
+  assert.ok(Math.abs(actual - expected) < 1e-8, `expected ${expected}, got ${actual}`);
+}
+
+for (const [heat, count, spacing, duration] of [[1, 2, 1.8, 4], [2, 3, 1.8, 5.5], [3, 4, 1.4, 6.1]]) {
+  test(`heat ${heat} resets the chase to ${count} throws spaced ${spacing} seconds apart`, () => {
+    const run = createRun();
+    tap(run);
+    for (let i = 1; i <= heat; i++) {
+      steal(run);
+      assert.equal(run.heat, i);
+      assert.equal(run.wanted, run.wantedDuration);
+      if (i === heat) break;
+      for (let tick = 0; tick < 48; tick++) stepAtHeight(run, 250);
+      assert.ok(run.thrower, 'the next steal interrupts a wind-up');
+      assert.equal(run.throws, 0);
+    }
+    const stolenAt = run.time;
+    assertNear(run.wantedDuration, duration);
+    const windups = [];
+    const throws = [];
+    const rewards = [];
+    for (let tick = 0; tick < 8 / TICK; tick++) {
+      const thrower = run.thrower;
+      const scheduled = run.nextThrow;
+      const launching = scheduled !== null && Math.abs(run.time + TICK - scheduled) < TICK / 2;
+      stepAtHeight(run, launching ? 350 : 250);
+      if (run.thrower !== thrower) windups.push(run.time);
+      if (run.throws > throws.length) {
+        assertNear(run.time, scheduled);
+        assert.ok(run.wanted > 0);
+        throws.push(run.time);
+      }
+      rewards.push(...run.pickups.map(item => item.type));
+    }
+    assert.equal(run.phase, 'playing');
+    assert.equal(run.wanted, 0);
+    assert.equal(run.nextThrow, null);
+    assert.equal(run.slippers.length, 0);
+    assert.equal(throws.length, count);
+    assert.equal(windups.length, count);
+    assertNear(throws[0] - stolenAt, .8);
+    for (let i = 0; i < count; i++) {
+      assertNear(throws[i] - windups[i], .6);
+      if (i > 0) assertNear(throws[i] - throws[i - 1], spacing);
+    }
+    assert.equal(rewards.filter(type => type === 'trickShot').length, count);
+    assert.deepEqual(rewards.filter(type => type.startsWith('escape')), ['escapeBonus', 'escape']);
+  });
+}
+
+test('slippers aim at the current height, cross in 1.1 s, and miss 40 units above or below', () => {
+  for (const offset of [0, -40, 40]) {
+    const run = createRun();
+    tap(run);
+    // Launch before Rush and cross during it to exercise the change in scroll speed.
+    run.time = 24;
+    run.distance = distanceAt(run.time);
+    steal(run);
+    for (let tick = 0; tick < Math.round(.8 / TICK); tick++) stepAtHeight(run, 350, noObstacles, -300);
+    assert.equal(run.throws, 1);
+    const [shoe] = run.slippers;
+    const thrownAt = run.time;
+    assertNear(shoe.x - (run.distance + PIGEON_X), -85);
+    assert.equal(shoe.y, FLOOR - 14);
+    assert.equal(SLIPPER_WARNING_TIME, 1.1);
+    assertNear(slipperThreat(shoe, thrownAt).time, 1.1);
+    assertNear(slipperThreat(shoe, thrownAt).y, 350);
+    for (let tick = 1; tick <= Math.round(1.1 / TICK); tick++) {
+      assert.ok(shoe.x < run.distance + PIGEON_X);
+      stepAtHeight(run, 350 + offset);
+    }
+    assertNear(run.time - thrownAt, 1.1);
+    assertNear(shoe.x, run.distance + PIGEON_X);
+    assertNear(shoe.y, 350);
+    assert.equal(run.cause, offset === 0 ? 'slipper' : null);
+    if (offset) {
+      for (let tick = 0; tick < 60; tick++) stepAtHeight(run, 350 + offset);
+      assert.equal(run.cause, null);
+    }
+  }
+});
+
+test('a present can still block a slipper before it crosses', () => {
+  const run = createRun();
+  tap(run);
+  steal(run);
+  for (let tick = 0; tick < Math.round(.8 / TICK); tick++) stepAtHeight(run, 350);
+  assert.equal(run.throws, 1);
+  const [shoe] = run.slippers;
+  run.blobs.push({ x: shoe.x, y: shoe.y - 8, vx: 0, vy: 0, points: 40 });
+  stepAtHeight(run, 350);
+  assert.equal(run.slippers.length, 0);
+  assert.equal(run.blobs.length, 0);
+  assert.deepEqual(run.pickups.map(item => item.type), ['splatBlock']);
+});
+
+test('a recorded steal, slipper throw, and present replay deterministically', () => {
+  const seed = 1;
+  const taps = [72, 138, 198, 264, 330, 396, 426, 516, 528, 582, 660, 690];
+  const drops = [611];
+  const flight = createReplay(seed, taps, drops);
+  while (stepReplay(flight)) { /* Play the recorded inputs through the chase. */ }
+  assert.equal(flight.run.heists, 1);
+  assert.equal(flight.run.throws, 1);
+  assert.equal(flight.run.presents, 1);
+  assert.equal(flight.run.phase, 'dead');
+  assert.equal(replay(seed, taps, drops), flight.run.score);
+  assert.equal(replay(seed, taps, drops), flight.run.score);
 });
 
 // Use the same visibility and decision interval as the live game's traversal test.

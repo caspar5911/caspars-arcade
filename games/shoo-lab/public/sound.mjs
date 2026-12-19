@@ -153,6 +153,7 @@ export function play(event, streak = 1) {
       tone('triangle', 330, 155, .07, .24);
       swish(.23, 620, 2800, .25, 1.1, .045);
       break;
+    case 'slipperWindup': tone('triangle', 310, 790, .24, .17); break;
     case 'throw': swish(.145, 620, 5100, .38, 1.4); break;
     case 'slipper':
       duckMusic();

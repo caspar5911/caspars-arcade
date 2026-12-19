@@ -1,4 +1,4 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_GRAB_BONUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, canPrankUncle, speedAt, SLIPPER_GRAVITY, SLIPPER_RADIUS, TICK } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_GRAB_BONUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, canPrankUncle, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -46,7 +46,7 @@ const EFFECT_LABELS = {
   shieldSaved: 'SAVED!', shieldBonus: '+25',
 };
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
-export const SLIPPER_WARNING_TIME = .7;
+export const SLIPPER_WARNING_TIME = SLIPPER_FLIGHT;
 const VICTIM_TIME = .95;
 const BEST_TIME = 1.1;
 const REACTIONS = {
@@ -589,10 +589,9 @@ function trickProp(ctx, x, y, target, hit, reduced) {
 }
 
 // When and at what height a slipper will cross the pigeon's column, or null if it will not.
-export function slipperThreat(shoe, worldX, flightSpeed) {
-  const relativeVx = shoe.vx - flightSpeed;
-  const approach = relativeVx > 0 ? (worldX - shoe.x) / relativeVx : -1;
-  if (approach < 0) return null;
+export function slipperThreat(shoe, time) {
+  if (time > shoe.arrives + TICK / 2) return null;
+  const approach = Math.max(0, Math.min(SLIPPER_FLIGHT, shoe.arrives - time));
   const y = shoe.y + (shoe.vy + SLIPPER_GRAVITY * (approach + TICK) / 2) * approach;
   return y < FLOOR ? { time: approach, y } : null;
 }
@@ -895,8 +894,8 @@ export function createRenderer(board) {
     const flightSpeed = speedAt(run.time);
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
-      const threat = slipperThreat(shoe, worldX, flightSpeed);
-      if (threat && threat.time <= .4) {
+      const threat = slipperThreat(shoe, run.time);
+      if (threat && threat.time <= SLIPPER_CHIRP_TIME) {
         const birdY = y + run.vy * Math.min(.12, threat.time);
         if (Math.abs(threat.y - birdY) <= 80) afraid = true;
       }
@@ -972,19 +971,33 @@ export function createRenderer(board) {
     }
     if (run.thrower) {
       const x = run.thrower.x - distance;
-      const age = propTime - run.thrower.born;
-      const peek = Math.max(0, 1 - age / .65);
-      if (peek && x > -30) {
-        uncleHead(ctx, x, FLOOR - (reduced ? 9 : 9 + 6 * peek));
-        const fistY = FLOOR - 19 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
-        oval(ctx, x + 23, fistY, 7, 7, '#edaa77', true);
+      const age = propTime - run.thrower.release;
+      if (age < 0) {
+        const rise = reduced ? 0 : 34 * Math.min(1, -age / SLIPPER_WINDUP);
+        const headY = FLOOR - 15 + rise;
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, WIDTH, FLOOR);
+        ctx.clip();
+        uncleHead(ctx, x - 15, headY);
+        oval(ctx, x, SLIPPER_ORIGIN_Y + rise + 5, 7, 7, '#edaa77', true);
+        slipper(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
+        lettering(ctx, '!', x - 15, headY - 20, 16, '#ff5454');
+        ctx.restore();
+      } else {
+        const peek = Math.max(0, 1 - age / .65);
+        if (peek && x > -30) {
+          uncleHead(ctx, x - 15, FLOOR - (reduced ? 15 : 9 + 6 * peek));
+          const fistY = SLIPPER_ORIGIN_Y + 5 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
+          oval(ctx, x, fistY, 7, 7, '#edaa77', true);
+        }
       }
     }
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted);
-      const threat = run.phase === 'playing' && slipperThreat(shoe, worldX, flightSpeed);
+      const threat = run.phase === 'playing' && slipperThreat(shoe, run.time);
       if (threat && threat.time <= SLIPPER_WARNING_TIME) slipperMarker(ctx, threat.y, 1 - .6 * threat.time / SLIPPER_WARNING_TIME);
     }
     for (let i = 0; i < run.blobs.length; i++) {
