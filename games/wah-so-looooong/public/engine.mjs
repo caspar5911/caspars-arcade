@@ -96,7 +96,7 @@ export function sceneAt(config, tick) {
     };
   });
   const touristX = touristStart === null ? -30 : -22 + (time - touristStart) * 73;
-  const tourist = touristX > -15 && touristX < WIDTH + 15 ? { x: touristX, y: 126, halfWidth: 9 } : null;
+  const tourist = touristX > -15 && touristX < WIDTH + 15 ? { x: touristX, y: 126 } : null;
   let warning = '';
   if (dive && time >= 2 && time < 2.8) warning = 'Eh, speeding up!';
   const bubbling = dive !== null && time >= dive.start - 0.85 && time < dive.start;
@@ -117,16 +117,54 @@ export const OTTER_SHAPES = [
   { part: 'head', x: 12, y: -4, rx: 8, ry: 8 },
 ];
 
+// The legs and shadow stay below the otters' swimming lanes.
+export const TOURIST_OVALS = [
+  { x: 0, y: -4, rx: 9, ry: 9, color: '#ec795a' },
+  { x: -5, y: -4, rx: 3, ry: 6, color: '#934e55' },
+  { x: 1, y: -16, rx: 6, ry: 6, color: '#d69865' },
+  { x: 1, y: -20, rx: 7, ry: 3, color: '#fbd383' },
+];
+export const TOURIST_BRIM = { x: -6, y: -19, width: 15, height: 2 };
+
+function touristSpans(tourist, x) {
+  const localX = x - tourist.x;
+  const spans = [];
+  for (const shape of TOURIST_OVALS) {
+    const fraction = (localX - shape.x) / shape.rx;
+    if (Math.abs(fraction) >= 1) continue;
+    const center = tourist.y + shape.y;
+    const halfHeight = shape.ry * Math.sqrt(1 - fraction * fraction);
+    spans.push([center - halfHeight, center + halfHeight]);
+  }
+  const brim = TOURIST_BRIM;
+  if (localX >= brim.x && localX < brim.x + brim.width) {
+    spans.push([tourist.y + brim.y, tourist.y + brim.y + brim.height]);
+  }
+  return spans;
+}
+
 export function sampleColumn(scene, x) {
   let tag = BACKGROUND;
+  const tourist = scene.tourist;
+  const spans = tourist && Math.abs(x - tourist.x) <= TOURIST_OVALS[0].rx ? touristSpans(tourist, x) : [];
+  let overlaps = false;
   for (const otter of scene.otters) {
     if (otter.submerged) continue;
     const localX = (x - otter.x) * otter.direction / otter.scale;
+    let otterOverlap = false;
     for (const shape of OTTER_SHAPES) {
-      if (Math.abs(localX - shape.x) < shape.rx) tag = { otter: otter.id, part: shape.part };
+      const fraction = (localX - shape.x) / shape.rx;
+      if (Math.abs(fraction) >= 1) continue;
+      tag = { otter: otter.id, part: shape.part };
+      if (spans.length) {
+        const center = otter.y + shape.y * otter.scale;
+        const halfHeight = shape.ry * otter.scale * Math.sqrt(1 - fraction * fraction);
+        otterOverlap ||= spans.some(([top, bottom]) => top < center + halfHeight && bottom > center - halfHeight);
+      }
+      overlaps = otterOverlap;
     }
   }
-  if (scene.tourist && Math.abs(scene.tourist.x - x) < scene.tourist.halfWidth) {
+  if (spans.length && (overlaps || tag === BACKGROUND)) {
     return { otter: tag.otter, part: 'tourist' };
   }
   return tag;

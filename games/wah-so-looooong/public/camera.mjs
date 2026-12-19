@@ -47,7 +47,7 @@ export function createShutterInput() {
       target = shutter;
     },
     apply(input, shutter) {
-      if (input.type === 'position') target = Math.max(target, input.x);
+      if (input.type === 'position') target = Math.max(shutter, input.x);
       if (input.type === 'cancel') target = shutter;
       if (input.type === 'down') {
         if (!keys.size) target = shutter;

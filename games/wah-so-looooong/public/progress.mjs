@@ -78,8 +78,24 @@ export function recordRun(progress, run) {
   }
 }
 
-export function saveProgress(storage, progress) {
-  return write(storage, SAVE_KEY, progress);
+export function saveProgress(storage, progress, settingChanges = {}) {
+  const stored = loadProgress(storage, progress.reduced);
+  const daily = { ...stored.daily };
+  for (const [date, score] of Object.entries(progress.daily)) {
+    daily[date] = Math.max(daily[date] ?? 0, score);
+  }
+  const merged = {
+    ...stored,
+    ...settingChanges,
+    seen: stored.seen || progress.seen,
+    best: Math.max(stored.best, progress.best),
+    legacyBest: Math.max(stored.legacyBest, progress.legacyBest),
+    longest: Math.max(stored.longest, progress.longest),
+    daily: dailyScores(daily),
+  };
+  const saved = write(storage, SAVE_KEY, merged);
+  Object.assign(progress, saved ? merged : settingChanges);
+  return saved;
 }
 
 function validFavorite(item) {

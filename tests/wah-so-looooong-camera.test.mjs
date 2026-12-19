@@ -10,6 +10,7 @@ test('the camera plays with corrupt storage across ten restarts, and with unavai
 });
 
 async function testCamera(t) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: new Date(2026, 11, 20, 23, 59, 59) });
   const withStorage = t.name === 'corrupt';
   let now = 0;
   let frameId = 0;
@@ -125,6 +126,12 @@ async function testCamera(t) {
   }
   await import('../games/wah-so-looooong/public/app.mjs?' + t.name);
   assert.equal(registrations, 1);
+  assert.equal(get('daily').textContent, 'Daily River · 2026-12-20 (local date)');
+  t.mock.timers.tick(1000);
+  assert.equal(get('daily').textContent, 'Daily River · 2026-12-21 (local date)');
+  t.mock.timers.setTime(new Date(2026, 11, 22, 14).getTime());
+  fire(document, 'visibilitychange');
+  assert.equal(get('daily').textContent, 'Daily River · 2026-12-22 (local date)');
   assert.equal(get('sound').textContent, 'Sound off');
   fire(get('sound'), 'click');
   fire(get('motion'), 'click');
@@ -221,4 +228,24 @@ async function testCamera(t) {
   await Promise.resolve();
   assert.equal(get('share-copy').hidden, false);
   assert.match(get('share-copy').value, /total score/);
+
+  let finishCopy;
+  navigator.clipboard = { writeText(text) {
+    assert.equal(text, get('share-copy').value);
+    return new Promise(resolve => { finishCopy = resolve; });
+  } };
+  let failShare;
+  navigator.share = data => {
+    assert.equal(data.text, get('share-copy').value);
+    return new Promise((resolve, reject) => { failShare = reject; });
+  };
+  fire(get('share-photo'), 'click');
+  navigator.share = undefined;
+  fire(get('share-text'), 'click');
+  fire(get('restart'), 'click');
+  failShare(new Error('Sharing failed'));
+  finishCopy();
+  await Promise.resolve();
+  assert.equal(links.length, 1);
+  assert.equal(get('share-status').textContent, 'Copy the selected text.');
 }
