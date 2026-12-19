@@ -3,7 +3,7 @@ export const RUN_TICKS = 9000;
 export const OFFER_TICKS = 600;
 export const RECOVERY_TICKS = 35;
 export const COMPLAINT_LIMIT = 3;
-export const RENOVATION_GOAL = 100;
+export const RENOVATION_GOAL = 115;
 export const NEIGHBOURS = ['Left', 'Below', 'Right'];
 
 export const JOBS = {
@@ -44,7 +44,8 @@ function schedule(seed) {
   while (start < RUN_TICKS) {
     const kind = covers.length === 0 ? 'train' : kinds[Math.floor(random(source) * kinds.length)];
     const settings = difficulty(start);
-    const end = start + Math.round(SOUNDS[kind].duration * settings.durationScale);
+    const duration = covers.length === 0 ? 290 : Math.round(SOUNDS[kind].duration * settings.durationScale);
+    const end = start + duration;
     covers.push({ kind, start, end });
     start = end + Math.round(settings.minGap + random(source) * settings.gapSpread);
   }
@@ -53,11 +54,15 @@ function schedule(seed) {
 
 function refreshOffers(run, offeredAt = run.tick) {
   const { heavyChance } = difficulty(offeredAt);
-  const first = random(run) < heavyChance * 0.65 ? 'triple' : 'hammer';
-  const heavy = random(run) < heavyChance;
-  let second = first === 'hammer' ? 'triple' : 'hammer';
-  if (heavy) second = random(run) < 0.6 ? 'drill' : 'tiles';
-  run.offers = [first, second].map((kind) => ({
+  const ready = Math.max(offeredAt, run.readyAt);
+  const window = run.covers.find(({ start, end }) =>
+    end - Math.max(start, ready) > JOBS.triple.duration);
+  let second = 'triple';
+  if (offeredAt > 0 && random(run) < heavyChance) {
+    const duration = window ? window.end - Math.max(window.start, ready) : 0;
+    second = duration > JOBS.tiles.duration && random(run) < 0.65 ? 'tiles' : 'drill';
+  }
+  run.offers = ['hammer', second].map((kind) => ({
     kind,
     neighbour: Math.floor(random(run) * NEIGHBOURS.length),
   }));
@@ -77,7 +82,28 @@ export function createRun(seed) {
 }
 
 export function coverAt(run, tick) {
-  return run.covers.find(({ start, end }) => start <= tick && tick < end);
+  let low = 0;
+  let high = run.covers.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >>> 1;
+    const cover = run.covers[mid];
+    if (tick < cover.start) high = mid - 1;
+    else if (tick >= cover.end) low = mid + 1;
+    else return cover;
+  }
+}
+
+export function hiddenAt(run, kind, start) {
+  const job = JOBS[kind];
+  if (!job.continuous) return job.hits.every((hit) => coverAt(run, start + hit));
+  let tick = start;
+  const end = start + job.duration;
+  while (tick < end) {
+    const cover = coverAt(run, tick);
+    if (!cover) return false;
+    tick = cover.end;
+  }
+  return true;
 }
 
 export function canStart(run, slot) {
@@ -95,7 +121,7 @@ export function step(run, slot) {
   }
 
   for (let i = 0; i < run.suspicion.length; i++) {
-    run.suspicion[i] = Math.max(0, run.suspicion[i] - 0.03);
+    run.suspicion[i] = Math.max(0, run.suspicion[i] - 0.048);
   }
 
   const cover = coverAt(run, run.tick);
@@ -129,7 +155,7 @@ export function step(run, slot) {
     if (age === job.duration && !run.reason) {
       const { hidden } = run.active;
       run.combo = hidden ? run.combo + 1 : 0;
-      const bonus = Math.min(5, Math.max(0, run.combo - 1));
+      const bonus = Math.floor(job.points * Math.min(4, Math.max(0, run.combo - 1)) / 5);
       run.progress += job.points;
       run.points += job.points + bonus;
       events.push({ type: 'finish', hidden, points: job.points + bonus, bonus });

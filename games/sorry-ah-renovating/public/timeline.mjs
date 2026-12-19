@@ -61,10 +61,13 @@ export function drawTimeline(canvas, run, selection) {
   for (let i = 0; i < samples; i++) {
     const tick = start + (job.continuous ? i : job.hits[i]);
     if (tick < run.tick) continue;
-    ctx.fillStyle = coverAt(run, tick) ? '#d4ffef' : '#ff8273';
+    const hidden = Boolean(coverAt(run, tick));
+    ctx.fillStyle = hidden ? '#d4ffef' : '#ff8273';
     ctx.strokeStyle = '#182c36';
     if (job.continuous) {
-      ctx.fillRect(x(tick), 51, Math.ceil(scale), 10);
+      // Split the exposed band so it stays distinguishable without colour.
+      ctx.fillRect(x(tick), 51, Math.ceil(scale), hidden ? 10 : 3);
+      if (!hidden) ctx.fillRect(x(tick), 58, Math.ceil(scale), 3);
     } else {
       ctx.save();
       ctx.translate(x(tick), 56);
@@ -72,6 +75,10 @@ export function drawTimeline(canvas, run, selection) {
       ctx.fillRect(-4.5, -4.5, 9, 9);
       ctx.strokeRect(-4.5, -4.5, 9, 9);
       ctx.restore();
+      if (!hidden) {
+        ctx.fillStyle = '#182c36';
+        ctx.fillRect(x(tick) - 3, 55, 6, 2);
+      }
     }
   }
 }
