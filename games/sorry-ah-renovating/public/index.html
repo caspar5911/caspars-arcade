@@ -13,7 +13,7 @@
       <a href="../../" aria-label="All games">‹ Arcade</a>
       <div class="preferences">
         <button id="sound" type="button" aria-pressed="false">Sound off</button>
-        <button id="motion" type="button" aria-pressed="true">Effects on</button>
+        <button id="motion" type="button" aria-label="Reduced motion" aria-pressed="false">Motion full</button>
       </div>
     </header>
     <h1>Sorry Ah,<br><em>Renovating!</em></h1>
@@ -21,14 +21,14 @@
     <section id="intro" class="panel">
       <p class="eyebrow">HDB AFTERNOON SHIFT</p>
       <p>Get the flat done while the neighbourhood makes a racket.</p>
-      <div id="instructions">
-        <h2>How to play</h2>
+      <details id="instructions" open>
+        <summary>How to play</summary>
         <ol>
           <li>Watch the coloured sounds slide toward <b>NOW</b>.</li>
-          <li>Hold a job to preview its hits. Release when they line up with the bands.</li>
+          <li>Hold a job, or focus it and hold Space or Enter. Release when all hits line up with cover.</li>
           <li>Hide every hit to build a combo. Three complaints bring the town council.</li>
         </ol>
-      </div>
+      </details>
       <button id="start" class="primary" type="button">Start renovation</button>
     </section>
 
@@ -42,11 +42,12 @@
       <div id="block" class="block panel">
         <div class="windows">
           <div class="flat"><span class="face" aria-hidden="true">😴</span><b>Left</b><progress max="100" value="0" aria-label="Left neighbour suspicion"></progress><small>Sleeping</small></div>
-          <div class="worksite"><span id="tool" aria-hidden="true">🪣</span><b>Your flat</b><small id="percent">0% done</small></div>
+          <div id="worksite" class="worksite"><span id="tool" aria-hidden="true">🪣</span><b>Your flat</b><small id="percent">0% done</small></div>
           <div class="flat"><span class="face" aria-hidden="true">😴</span><b>Right</b><progress max="100" value="0" aria-label="Right neighbour suspicion"></progress><small>Sleeping</small></div>
           <div class="flat downstairs"><span class="face" aria-hidden="true">😴</span><b>Below</b><progress max="100" value="0" aria-label="Downstairs neighbour suspicion"></progress><small>Sleeping</small></div>
         </div>
         <p id="reaction" class="reaction">Wah, so quiet.</p>
+        <span id="impact" hidden></span>
         <span id="pop" aria-hidden="true" hidden></span>
       </div>
 
@@ -57,10 +58,11 @@
       </div>
 
       <div class="job-status"><b id="job-status">Choose a job</b><span id="expiry"></span></div>
-      <div class="jobs">
+      <div id="jobs" class="jobs">
         <button class="job" type="button"><b></b><small></small></button>
         <button class="job" type="button"><b></b><small></small></button>
       </div>
+      <button id="resume" class="primary" type="button" hidden>Resume renovation</button>
     </section>
 
     <section id="results" class="panel" hidden>

@@ -60,7 +60,7 @@ test('hammer and triple jobs award their base values, and hidden streaks add a b
   assert.equal(run.progress, 6);
   assert.equal(run.combo, 2);
   assert.equal(run.usedCovers.size, 1);
-  assert.match(shareText(run), /6% .*1 MRT train\./);
+  assert.match(shareText(run), /5% .*1 MRT train\./);
 
   advance(run, 200);
   offer(run, 'hammer', 2);
@@ -132,9 +132,194 @@ test('idle offers expire after six seconds and later play has shorter cover, lon
   let lateHeavy = 0;
   for (let seed = 0; seed < 32; seed++) {
     const idle = createRun(seed);
+    advance(idle, OFFER_TICKS);
     if (JOBS[idle.offers[1].kind].points >= 8) earlyHeavy++;
     advance(idle, 8400);
     if (JOBS[idle.offers[1].kind].points >= 8) lateHeavy++;
   }
   assert.ok(lateHeavy > earlyHeavy);
+});
+
+test('cover starts inclusive and ends exclusive, with exact decay on every exposed drill tick', () => {
+  const run = createRun(22);
+  run.covers = [{ kind: 'bike', start: 1, end: 2 }];
+  offer(run, 'drill', 1);
+  assert.equal(coverAt(run, 0), undefined);
+  assert.equal(coverAt(run, 1), run.covers[0]);
+  assert.equal(coverAt(run, 2), undefined);
+  let expected = 0;
+  for (let tick = 0; tick < JOBS.drill.duration; tick++) {
+    step(run, tick === 0 ? 0 : undefined);
+    expected = Math.max(0, expected - 0.048) + (tick === 1 ? 0 : JOBS.drill.suspicion);
+    assert.equal(run.suspicion[1], expected, `drill tick ${tick}`);
+  }
+  assert.equal(run.progress, 0);
+  step(run);
+  assert.equal(run.progress, JOBS.drill.points);
+  assert.equal(run.suspicion[1], expected - 0.048);
+});
+
+test('a job started on the final offer tick keeps its identity through expiry', () => {
+  const run = createRun(4);
+  run.covers = [];
+  advance(run, OFFER_TICKS - 1);
+  offer(run, 'tiles', 2);
+  const version = run.offerVersion;
+  assert.ok(step(run, 0).some(({ type }) => type === 'start'));
+  assert.equal(run.offerVersion, version);
+  assert.equal(run.active.kind, 'tiles');
+  assert.equal(run.active.neighbour, 2);
+  advance(run, OFFER_TICKS + JOBS.tiles.duration);
+  assert.equal(run.progress, JOBS.tiles.points);
+  assert.equal(run.offerVersion, version + 1);
+});
+
+test('a complaint on the final impact prevents finish credit and freezes the run', () => {
+  const run = createRun(4);
+  run.covers = [{ kind: 'dog', start: 0, end: 90 }];
+  run.complaints = 2;
+  run.suspicion[0] = 90;
+  offer(run, 'triple');
+  step(run, 0);
+  advance(run, 90);
+  assert.deepEqual(step(run).map(({ type }) => type), ['impact', 'complaint']);
+  assert.equal(run.reason, 'complaints');
+  assert.equal(run.progress, 0);
+  assert.equal(run.points, 0);
+  assert.deepEqual(step(run, 0), []);
+  assert.equal(run.tick, 91);
+});
+
+test('browser wiring drops canceled, expired and backgrounded releases and shows muted feedback', async (t) => {
+  class Element extends EventTarget {
+    children = new Map();
+    captured = new Set();
+    dataset = {};
+    style = {};
+    classList = { toggle() {} };
+    clientWidth = 312;
+    clientHeight = 85;
+
+    querySelector(selector) {
+      if (!this.children.has(selector)) this.children.set(selector, new Element());
+      return this.children.get(selector);
+    }
+
+    setAttribute() {}
+    focus() {}
+    setPointerCapture(id) { this.captured.add(id); }
+    hasPointerCapture(id) { return this.captured.has(id); }
+    releasePointerCapture(id) { this.captured.delete(id); }
+    getContext() {
+      return new Proxy({ measureText: () => ({ width: 14 }) }, {
+        get: (context, key) => context[key] ?? (() => {}),
+      });
+    }
+  }
+
+  const window = new EventTarget();
+  const document = new EventTarget();
+  const keys = new Map([['sorry-ah-effects', 'off']]);
+  const ids = new Element();
+  const jobs = [new Element(), new Element()];
+  document.getElementById = (id) => ids.querySelector(id);
+  document.querySelectorAll = (selector) => selector === '.job' ? jobs : [];
+  document.hidden = false;
+  const frames = new Map();
+  let nextFrame = 0;
+  let clock = 0;
+  const motion = new EventTarget();
+  const browser = {
+    window, document,
+    localStorage: { getItem: (key) => keys.get(key) ?? null, setItem: (key, value) => keys.set(key, value) },
+    matchMedia: () => motion,
+    requestAnimationFrame: (fn) => { frames.set(++nextFrame, fn); return nextFrame; },
+    cancelAnimationFrame: (id) => frames.delete(id),
+  };
+  for (const [key, value] of Object.entries(browser)) {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    });
+  }
+  t.mock.method(performance, 'now', () => clock);
+
+  function fire(target, type, data = {}) {
+    target.dispatchEvent(Object.assign(new Event(type), data));
+  }
+  function advanceTo(target) {
+    while (clock < target) {
+      assert.equal(frames.size, 1);
+      const [[id, fn]] = frames;
+      frames.delete(id);
+      clock = Math.min(target, clock + 50);
+      fn(clock);
+    }
+  }
+  const $ = document.getElementById;
+  const pointer = { button: 0, pointerId: 1 };
+  const space = { code: 'Space' };
+
+  await import('../games/sorry-ah-renovating/public/app.mjs');
+  fire($('start'), 'click');
+  assert.equal($('sound').textContent, 'Sound off');
+  assert.equal($('motion').textContent, 'Motion reduced');
+  advanceTo(2190);
+  fire(jobs[0], 'pointerdown', pointer);
+  assert.match($('preview').textContent, /will be heard/);
+  advanceTo(2200);
+  assert.match($('preview').textContent, /Release now/);
+  for (const cancellation of ['pointercancel', 'lostpointercapture']) {
+    fire(jobs[0], cancellation, pointer);
+    fire(jobs[0], 'pointerup', pointer);
+    advanceTo(clock + 10);
+    assert.equal($('points').textContent, 0);
+    fire(jobs[0], 'pointerdown', pointer);
+  }
+
+  advanceTo(6000);
+  assert.match($('preview').textContent, /Offer expired/);
+  fire(jobs[0], 'pointerup', pointer);
+  advanceTo(6010);
+  assert.equal($('points').textContent, 0);
+
+  fire(jobs[0], 'keydown', space);
+  fire(jobs[0], 'keyup', space);
+  fire(window, 'blur');
+  assert.equal(frames.size, 0);
+  assert.equal($('resume').hidden, false);
+  fire(window, 'focus');
+  assert.equal(frames.size, 0);
+  clock += 10000;
+  fire($('resume'), 'click');
+  assert.equal($('time').textContent, '84s');
+  advanceTo(clock + 10);
+  assert.equal($('points').textContent, 0);
+
+  fire(jobs[0], 'keydown', space);
+  document.hidden = true;
+  fire(document, 'visibilitychange');
+  fire(jobs[0], 'keyup', space);
+  assert.equal(frames.size, 0);
+  document.hidden = false;
+  fire(document, 'visibilitychange');
+  fire($('resume'), 'click');
+  while (!$('cover').textContent.endsWith(' now') || $('cover').textContent === 'Quiet now') {
+    assert.ok(clock < 25000);
+    advanceTo(clock + 10);
+  }
+  fire(jobs[0], 'keydown', space);
+  assert.match($('preview').textContent, /All hits under cover/);
+  fire(jobs[0], 'keyup', space);
+  advanceTo(clock + 10);
+  assert.equal($('points').textContent, 1);
+  assert.equal($('impact').textContent, '✓ Masked hit');
+  assert.equal($('impact').hidden, false);
+  assert.match($('pop').textContent, /Hidden/);
+  fire($('motion'), 'click');
+  assert.equal(keys.get('sorry-ah-effects'), 'on');
+  fire($('sound'), 'click');
+  assert.equal(keys.get('sorry-ah-sound'), 'on');
 });
