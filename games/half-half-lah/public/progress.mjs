@@ -61,9 +61,23 @@ export function loadProgress(storage = () => localStorage) {
   };
 }
 
-export function saveProgress(progress, storage = () => localStorage) {
-  try { storage().setItem(SAVE_KEY, JSON.stringify(progress)); }
-  catch { /* Keep progress in memory for this visit. */ }
+export function saveProgress(progress, storage = () => localStorage, settings = {}) {
+  Object.assign(progress, settings);
+  try {
+    const target = storage();
+    const latest = loadProgress(() => target);
+    latest.seen ||= progress.seen;
+    if (progress.bestAverage !== null) {
+      latest.bestAverage = Math.min(latest.bestAverage ?? Infinity, progress.bestAverage);
+    }
+    latest.bestPerfect = Math.max(latest.bestPerfect, progress.bestPerfect);
+    for (const [day, result] of Object.entries(progress.daily)) recordResult(latest, result, day);
+    progress.seen = latest.seen;
+    progress.bestAverage = latest.bestAverage;
+    progress.bestPerfect = latest.bestPerfect;
+    progress.daily = latest.daily;
+    target.setItem(SAVE_KEY, JSON.stringify({ ...latest, ...settings }));
+  } catch { /* Keep progress in memory for this visit. */ }
 }
 
 export function recordResult(progress, { average, perfect, squares, bonus }, day) {

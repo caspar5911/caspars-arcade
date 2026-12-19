@@ -18,6 +18,8 @@ The manifest remains draft. Round 3 implements the seven game-specific Complete 
 
 Use the `half-half-lah-build` meta tag and top-level modules. Copy `app.mjs`, `controls.mjs`, `engine.mjs`, `progress.mjs` and `style.css` into `assets/<build>/`. Generate root `index.html` and `version.json` and substitute the build and the exact five asset paths into root `sw.js`. No extra runtime assets. The worker also supports direct local preview and serves the game page offline for dated links after a successful install.
 
+The worker checks the fetched index build marker before caching a release and keeps the previous cache until the new HTML and assets finish installing. Saves merge records from other tabs and write only settings that the player changes. Restarting or leaving a run discards pending share feedback for its receipt. The menu refreshes the local Daily Plate date when the tab becomes visible and at local midnight.
+
 ## Verification and open release evidence
 
 | Seeded bot measure | Target | Round 3 |
@@ -31,3 +33,5 @@ Use the `half-half-lah-build` meta tag and top-level modules. Copy `app.mjs`, `c
 Node 24.22.2 passed all 21 targeted tests via `node --test --test-isolation=none tests/half-half-lah*.test.mjs`. Coverage includes 10,000 area conservation checks, all topping layouts, daily uniqueness and invalid dates, a midnight boundary, training with unavailable storage, save validation and streaks, share arithmetic and mocked development and production worker caches. The full suite passed via `bash .team/check` (31 test files, 84.07 seconds). `node --check` passed for the app and worker, and `git diff --check` passed. A Node mock-DOM smoke check covered blocked storage and service worker registration, a linked daily run through results, the selectable share fallback and starting untimed training.
 
 Browser launch is blocked in this workspace. Chromium verification, actual offline reopening and build upgrades, native share and Apple/Android behaviour, 360×640 fit and phone frame rates remain pending. Human playtesting still needs to verify enjoyment and weighted-result comprehension. Hub cover capture and crop checks, Pages integration, README and promotion remain with the lead.
+
+The review fixes have Node regression coverage for stale HTML and failed asset installs, saves from two tabs, delayed share completions after restart, and local-date refresh through a simulated clock and visibility event. All 11 release tests and all 34 test files in `bash .team/check` passed.

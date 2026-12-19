@@ -8,10 +8,19 @@ const PAGE = new URL('./', self.location);
 const INDEX = new URL('./index.html', PAGE);
 const assets = new Set(FILES.map(file => new URL(file, PAGE).href));
 
+async function matchesBuild(response) {
+  if (!response?.ok) return false;
+  const html = await response.clone().text();
+  return html.match(/name="half-half-lah-build" content="([^"]+)"/)?.[1] === (RELEASE ? BUILD : 'development');
+}
+
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
+    const index = await fetch(new Request(INDEX, { cache: 'reload' }));
+    if (!await matchesBuild(index)) throw new Error('Half Half Lah index does not match the worker build');
     const cache = await caches.open(CACHE);
-    await cache.addAll([...assets, new Request(PAGE, { cache: 'reload' })]);
+    await cache.addAll([...assets]);
+    await cache.put(PAGE, index);
     await self.skipWaiting();
   })());
 });
@@ -40,14 +49,9 @@ self.addEventListener('fetch', event => {
 async function pageFirst(request) {
   try {
     const response = await fetch(request);
-    if (response.ok) {
-      const html = await response.clone().text();
-      const build = html.match(/name="half-half-lah-build" content="([^"]+)"/)?.[1];
-      // Only pair a cached page with the files this worker precached.
-      if (build === (RELEASE ? BUILD : 'development')) {
-        const cache = await caches.open(CACHE);
-        await cache.put(PAGE, response.clone()).catch(() => {});
-      }
+    if (await matchesBuild(response)) {
+      const cache = await caches.open(CACHE);
+      await cache.put(PAGE, response.clone()).catch(() => {});
     }
     return response;
   } catch (error) {

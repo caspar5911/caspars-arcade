@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import * as engine from '../games/half-half-lah/public/engine.mjs';
+import * as persistence from '../games/half-half-lah/public/progress.mjs';
 import { dailySeed, grade, makeRun, makeTraining, platePose, portionValue, step, summarize, swipe }
   from '../games/half-half-lah/public/engine.mjs';
 import { currentStreak, dayKey, linkedDay, loadProgress, recordResult, SAVE_KEY, saveProgress, shareResult }
@@ -115,6 +117,31 @@ test('versioned saves preserve records across restarts and validate corrupt fiel
   assert.equal(loadProgress(storage).bestAverage, null);
 });
 
+test('older tabs merge records and write only the settings they change', () => {
+  let saved;
+  const storage = () => ({ getItem: () => saved ?? null, setItem: (_, value) => { saved = value; } });
+  const older = loadProgress(storage);
+  const newer = loadProgress(storage);
+  recordResult(newer, { ...summary, average: 2, perfect: 3 }, day);
+  recordResult(newer, summary, '20261221');
+  saveProgress(newer, storage, { sound: true, motion: true });
+
+  recordResult(older, { ...summary, average: 2, bonus: 90 }, day);
+  recordResult(older, { ...summary, squares: '🟩🟩🟨🟥🟧' }, '20261221');
+  recordResult(older, summary, '20261222');
+  saveProgress(older, storage, { motion: false });
+  const merged = loadProgress(storage);
+  assert.equal(merged.sound, true);
+  assert.equal(merged.motion, false);
+  assert.equal(merged.bestAverage, 2);
+  assert.equal(merged.bestPerfect, 3);
+  assert.deepEqual(Object.keys(merged.daily).sort(), [day, '20261221', '20261222']);
+  assert.equal(merged.daily[day].bonus, 90);
+  assert.equal(merged.daily['20261221'].squares, summary.squares);
+  saveProgress(newer, storage);
+  assert.deepEqual(loadProgress(storage), merged);
+});
+
 test('daily streaks count dates across month and year boundaries and ignore replays', () => {
   const progress = loadProgress(() => null);
   for (const key of ['20261230', '20261231', '20261231', '20270101']) recordResult(progress, summary, key);
@@ -154,13 +181,18 @@ test('offline worker precaches its files and reopens a dated challenge in develo
     const saved = new Map();
     const cache = {
       addAll: async entries => {
-        for (const entry of entries) saved.set(entry.url ?? entry, 'cached ' + (entry.url ?? entry));
+        for (const entry of entries) saved.set(entry, 'cached ' + entry);
       },
       match: async key => saved.get(key.url ?? key.href ?? key),
+      put: async (key, value) => saved.set(key.href, value),
     };
+    const index = new Response(`<meta name="half-half-lah-build" content="${build ?? 'development'}">`);
     vm.runInNewContext(code, {
       URL, Request,
-      fetch: async () => { throw new Error('Offline'); },
+      fetch: async request => {
+        if (request.url === page + 'index.html') return index;
+        throw new Error('Offline');
+      },
       caches: { open: async name => {
         assert.equal(name, 'half-half-lah-offline-' + (build ?? 'dev-v1'));
         return cache;
@@ -177,11 +209,150 @@ test('offline worker precaches its files and reopens a dated challenge in develo
       handlers.fetch({ request: { method: 'GET', url, mode }, respondWith: value => { response = value; } });
       return response;
     };
-    assert.equal(await get(page + '?daily=20261220&v=1', 'navigate'), 'cached ' + page);
+    assert.equal(await get(page + '?daily=20261220&v=1', 'navigate'), index);
     for (const path of paths) {
       const url = new URL(path, page).href;
       assert.equal(await get(url, 'cors'), 'cached ' + url);
     }
     assert.equal(get('https://elsewhere.example/', 'navigate'), undefined);
   }
+});
+
+test('a Pages worker keeps the previous cache until matching HTML and all new assets are cached', async () => {
+  const source = await readFile(new URL('../games/half-half-lah/public/sw.js', import.meta.url), 'utf8');
+  const path = './assets/42/app.mjs';
+  const code = source.replace("'__BUILD__'", '"42"').replace('__FILES__', JSON.stringify([path]));
+  const previous = 'half-half-lah-offline-41';
+  const handlers = {};
+  const events = [];
+  let marker = '41';
+  let missingAsset = true;
+  vm.runInNewContext(code, {
+    URL, Request,
+    fetch: async request => {
+      assert.equal(request.url, page + 'index.html');
+      assert.equal(request.cache, 'reload');
+      return new Response(`<meta name="half-half-lah-build" content="${marker}">`);
+    },
+    caches: {
+      open: async () => ({
+        addAll: async urls => {
+          assert.deepEqual([...urls], [new URL(path, page).href]);
+          if (missingAsset) throw new Error('Missing asset');
+          events.push('assets');
+        },
+        put: async () => { events.push('page'); },
+      }),
+      keys: async () => [previous, 'half-half-lah-offline-42'],
+      delete: async key => { events.push(key); },
+    },
+    self: {
+      location: page + 'sw.js',
+      addEventListener: (type, handler) => { handlers[type] = handler; },
+      skipWaiting: () => { events.push('skipWaiting'); },
+      clients: { claim: () => { events.push('claim'); } },
+    },
+  });
+  const dispatch = type => new Promise(resolve => handlers[type]({ waitUntil: resolve }));
+  await assert.rejects(dispatch('install'), /does not match/);
+  marker = '42';
+  await assert.rejects(dispatch('install'), /Missing asset/);
+  assert.deepEqual(events, []);
+  missingAsset = false;
+  await dispatch('install');
+  await dispatch('activate');
+  assert.deepEqual(events, ['assets', 'page', 'skipWaiting', previous, 'claim']);
+});
+
+async function loadApp({ navigator = {}, now = new Date(), setTimeout = () => {}, clearTimeout = () => {} } = {}) {
+  const source = await readFile(new URL('../games/half-half-lah/public/app.mjs', import.meta.url), 'utf8');
+  const ignore = () => {};
+  const elements = new Map();
+  const element = () => ({
+    getContext: ignore, addEventListener: ignore, querySelector: element, focus: ignore, select: ignore,
+    setAttribute: ignore, replaceChildren: ignore, append: ignore, style: {},
+    classList: { remove: ignore, toggle: ignore },
+  });
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, element());
+    return elements.get(id);
+  };
+  const document = Object.assign(new EventTarget(), {
+    getElementById: get, documentElement: element(), querySelector: ignore, createElement: element,
+  });
+  const context = vm.createContext({
+    ...engine, ...persistence, URL, document, navigator, window: new EventTarget(),
+    location: { href: page }, matchMedia: element, requestAnimationFrame: ignore,
+    Date: class extends Date {
+      constructor(...args) { super(...(args.length ? args : [now])); }
+    },
+    setTimeout, clearTimeout,
+  });
+  const run = code => vm.runInContext(code, context);
+  run(source.replace(/^import [\s\S]*? from '[^']+';\n/gm, ''));
+  return { get, run, document };
+}
+
+test('restarting discards pending native and clipboard shares from the previous receipt', async () => {
+  const clipboard = [];
+  const native = [];
+  const navigator = {
+    share: ({ text }) => {
+      const pending = Promise.withResolvers();
+      native.push({ text, ...pending });
+      return pending.promise;
+    },
+    clipboard: { writeText: text => {
+      const pending = Promise.withResolvers();
+      clipboard.push({ text, ...pending });
+      return pending.promise;
+    } },
+  };
+  const { get, run } = await loadApp({ navigator });
+  const finish = () => run(`while (run.stage !== 'done') tick();`);
+  run(`start('daily', '${day}');`);
+  finish();
+  const nativeShare = get('share').onclick();
+  assert.match(native[0].text, /Daily Plate 2026-12-20/);
+  get('restart').onclick();
+  finish();
+  native[0].reject(new Error('Share unavailable'));
+  await nativeShare;
+  assert.deepEqual(clipboard, []);
+
+  delete navigator.share;
+  for (const settle of ['resolve', 'reject']) {
+    const share = get('share').onclick();
+    assert.equal(clipboard.at(-1).text, native[0].text);
+    get('restart').onclick();
+    finish();
+    clipboard.at(-1)[settle]();
+    await share;
+    assert.equal(get('share-status').textContent, '');
+    assert.equal(get('share-copy').hidden, true);
+  }
+});
+
+test('the menu updates the local date at midnight and when the tab becomes visible', async () => {
+  const now = new Date(2026, 11, 31, 23, 59, 59);
+  const timers = new Map();
+  const { get, document } = await loadApp({
+    now,
+    setTimeout: (fn, delay) => {
+      const id = Symbol();
+      timers.set(id, { fn, delay });
+      return id;
+    },
+    clearTimeout: id => timers.delete(id),
+  });
+  assert.match(get('daily').textContent, /2026-12-31 \(local date\)/);
+  const [timer] = timers.values();
+  assert.equal(timer.delay, 1000);
+  now.setSeconds(now.getSeconds() + 1);
+  timer.fn();
+  assert.match(get('daily').textContent, /2027-01-01 \(local date\)/);
+  now.setDate(2);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.match(get('daily').textContent, /2027-01-02 \(local date\)/);
+  assert.equal(timers.size, 1);
 });
