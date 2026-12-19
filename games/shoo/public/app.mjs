@@ -61,6 +61,8 @@ const showBoardButton = $('showBoard');
 const refreshBoardButton = $('refreshBoard');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const settingsPanel = $('settings');
+// New players see how to play until they have flown a few times; it stays one tap away after that.
+$('howto').open = Math.max(0, Math.trunc(Number(read('shoo-flights'))) || 0) < 3;
 const settingsKey = 'shoo-settings';
 const STREAK_LABELS = ['', '', 'x2', 'x3'];
 const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10}%`);
@@ -95,7 +97,7 @@ const CAUSE_TIP_FLIGHTS = 10;
 const OPENING_TIP_FLIGHTS = 3;
 const OPENING_TIP = 'Let it fall between flaps';
 const FULL_BELLY_TIP = 'FULL BELLY ×2.25! Drop a present to fly lighter';
-const DROP_TIP = 'Tap ⬇ or swipe ↓ to drop. A lighter bird flies better!';
+const DROP_TIP = 'Tap DROP or swipe ↓ to drop a present. Lighter and it splats slippers!';
 const DESKTOP_DROP_TIP = 'Press ArrowDown or S, or right-click to drop. A lighter bird flies better!';
 
 function read(key) {
@@ -906,7 +908,7 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #dropButton';
+const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
 function queueDrop() {
   if (frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
