@@ -1,7 +1,9 @@
-import { autopilot, createRun, drop, FLOOR, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, step, tap, TICK } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, obstacleAt, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK } from './engine.mjs';
 import { createRenderer, REACTION_TIME } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
+import { dailyGhost, rememberGhost } from './ghost.mjs';
+import { activeMissions, completeMissions, cosmetics, loadProgress, saveProgress, unlocked } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
 const board = $('board');
@@ -9,6 +11,7 @@ const score = $('score');
 const streak = $('streak');
 const wanted = $('wanted');
 const belly = $('belly');
+const bellyStops = belly.querySelectorAll('stop');
 const title = $('title');
 const quip = $('quip');
 const bestScore = $('best');
@@ -20,6 +23,15 @@ const resultBest = $('resultBest');
 const resultStats = $('resultStats');
 const status = $('status');
 const play = $('play');
+const daily = $('daily');
+const share = $('share');
+const chase = $('chase');
+const target = $('target');
+const rushBanner = $('rushBanner');
+const rushLabel = $('rushLabel');
+const rushBar = $('rushBar');
+const progress = loadProgress();
+const formatScore = new Intl.NumberFormat('en-SG');
 const soundButton = $('sound');
 const saveForm = $('save');
 const nameInput = $('name');
@@ -77,9 +89,17 @@ let previousDistance = run.distance;
 let previousFrame;
 let availableTime = 0;
 let raf = 0;
-let nextTicket = null;
-let fetchingTicket = false;
-let ticketRetry;
+const tickets = { endless: [], daily: [] };
+const fetchingTickets = new Set();
+const ticketRetries = {};
+let dailyRollover;
+let mode = 'endless';
+let dailyDay;
+let ghost;
+let ghostY;
+let flightStats;
+let countdown = 0;
+let weeklyRank;
 let currentTicket = null;
 let ticks = 0;
 let taps = [];
@@ -93,6 +113,11 @@ const saving = new Set();
 let boardData = null;
 let boardTab = 'week';
 let boardRequest = 0;
+let hudBoard;
+let hudTab;
+let hudFlight;
+let hudWarning = -1;
+let hudRemaining = -1;
 
 function storedBest() {
   const value = Number(read('shoo-best'));
@@ -119,20 +144,68 @@ function updateHUD() {
   }
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
-    belly.value = shownWeight;
+    for (const stop of bellyStops) stop.setAttribute('offset', `${100 - shownWeight * 20}%`);
+    belly.setAttribute('aria-valuenow', String(shownWeight));
   }
-  if (run.score !== shownScore) {
+  const scoreChanged = run.score !== shownScore;
+  if (scoreChanged) {
     shownScore = run.score;
     score.textContent = shownScore;
   }
+  const flying = run.phase === 'playing';
+  const hideStreak = !flying && run.streak === 1;
+  if (streak.hidden !== hideStreak) streak.hidden = hideStreak;
   if (run.streak !== shownStreak) {
     shownStreak = run.streak;
-    streak.hidden = shownStreak === 1;
+    streak.dataset.level = shownStreak;
     streak.textContent = `x${shownStreak}`;
   }
+  const tab = mode === 'daily' ? 'daily' : boardTab === 'all' ? 'all' : 'week';
+  const board = tab === 'daily' && boardData?.day !== dailyDay ? null : boardData;
+  if (scoreChanged || board !== hudBoard || tab !== hudTab || flying !== hudFlight) {
+    const short = bestAtStart + 1 - run.score;
+    setHUDText(chase, flying && bestAtStart > 0 && short > 0 && run.score >= bestAtStart * .75
+      ? `${formatScore.format(short)} to beat BEST` : '');
+    const cutoff = board?.cutoff?.[tab] ?? 0;
+    const next = flying && board?.[tab]?.findLast(row => row.score > run.score);
+    setHUDText(target, !flying ? '' : cutoff > run.score ? `Top 10: ${formatScore.format(cutoff)}` :
+      next ? `Next: ${next.name} ${formatScore.format(next.score)}` : '');
+    hudBoard = board;
+    hudTab = tab;
+    hudFlight = flying;
+  }
+  const remaining = flying ? rushRemaining(run.time) : 0;
+  const warning = flying ? rushCountdown(run.time) : 0;
+  if (warning !== hudWarning || Boolean(remaining) !== Boolean(hudRemaining)) {
+    rushBanner.hidden = !remaining && !warning;
+    rushLabel.textContent = remaining ? 'DOUBLE FRIES!' : warning ? `LUNCH RUSH IN ${warning}` : '';
+    rushBar.hidden = !remaining;
+    hudWarning = warning;
+  }
+  if (remaining && remaining !== hudRemaining) rushBar.value = remaining / RUSH_DURATION;
+  hudRemaining = remaining;
   if (best !== shownBest) {
     shownBest = best;
     bestScore.textContent = shownBest;
+  }
+}
+
+function setHUDText(element, value) {
+  if (element.textContent !== value) element.textContent = value;
+}
+
+function showProgress() {
+  const list = $('missionList');
+  list.replaceChildren();
+  for (const { label } of activeMissions(progress)) {
+    const row = document.createElement('li');
+    row.textContent = label;
+    list.append(row);
+  }
+  for (const select of $('cosmetics').querySelectorAll('select')) {
+    const category = select.name;
+    select.replaceChildren(...unlocked(progress, category).map(value => new Option(cosmetics[category][value], value)));
+    select.value = progress.selected[category];
   }
 }
 
@@ -142,25 +215,47 @@ function showResults() {
   badge.hidden = run.score <= bestAtStart;
   resultScore.textContent = run.score;
   resultBest.textContent = best;
+  const short = bestAtStart + 1 - run.score;
+  $('shortNote').textContent = short > 0 && run.score >= bestAtStart * .85 ? `Just ${formatScore.format(short)} short!` : '';
+  share.hidden = !dailyDay;
+  daily.textContent = mode === 'daily' ? 'Daily again' : 'Daily';
+  $('shareNote').textContent = '';
+  showProgress();
+  $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presents} presents`;
   title.hidden = true;
   status.hidden = true;
   $('dropHint').hidden = true;
   quip.textContent = QUIPS[run.cause];
   play.setAttribute('aria-describedby', 'quip');
-  play.textContent = 'Again';
+  play.textContent = mode === 'daily' ? 'Endless' : 'Again';
   overlay.hidden = false;
   offerSave();
 }
 
-function takeInput() {
+function takeInput(requestedMode = mode) {
   if (frozen || document.hidden) return;
   sound.unlock();
   const starting = run.phase !== 'playing';
+  if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
+  if (starting && requestedMode === 'daily') {
+    discardOldDailyTickets();
+    if (!tickets.daily.length) {
+      showNote(lb.available() ? 'Getting a Daily ticket. Try Daily again in a moment.' :
+        'Daily needs a connection to the leaderboard.', true);
+      connectLeaderboard();
+      return;
+    }
+  }
   if (!tap(run)) return;
   if (starting) {
-    currentTicket = nextTicket;
-    nextTicket = null;
+    mode = requestedMode;
+    currentTicket = tickets[mode].shift() ?? null;
+    dailyDay = currentTicket?.day;
+    ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
+    ghostY = ghost?.run.y;
+    countdown = 0;
+    flightStats = { rewards: [], survivedRush: false, hitAunty: false, daily: mode === 'daily' };
     if (currentTicket) run.seed = currentTicket.seed;
     ticks = 0;
     taps = [];
@@ -174,10 +269,11 @@ function takeInput() {
     boardPanel.hidden = true;
     resetBoardRequest();
     showNote('');
-    refillTicket();
+    refillTickets(mode);
     bestAtStart = best;
     renderer.clear();
     score.classList.remove('bump-a', 'bump-b');
+    shownStreak = -1;
     previousY = run.y;
     previousDistance = run.distance;
     previousFrame = undefined;
@@ -213,6 +309,14 @@ function tick() {
   }
   queuedDrops = 0;
   step(run);
+  if (wasPlaying && ghost) {
+    ghostY = ghost.run.y;
+    if (!stepReplay(ghost) || ghost.run.phase === 'dead') ghost = null;
+  }
+  if (wasPlaying && wasRush && !run.rush && run.phase === 'playing') flightStats.survivedRush = true;
+  const warning = run.phase === 'playing' ? rushCountdown(run.time) : 0;
+  if (warning && warning !== countdown) sound.play('bell');
+  countdown = warning;
   if (run.throws !== previousThrows) sound.play('throw');
   if (wasPlaying && currentTicket) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
@@ -226,14 +330,21 @@ function tick() {
     score.classList.toggle('bump-a', !alternate);
     score.classList.toggle('bump-b', alternate);
   }
+  if (bestAtStart > 0 && previousScore <= bestAtStart && run.score > bestAtStart) {
+    renderer.newBest(run.time);
+    sound.play('best');
+  }
   if (run.score > best) best = run.score;
   for (const item of run.pickups) {
     renderer.emit(item.type, item.x, item.y, run.time, item);
-    sound.play(item.type);
+    sound.play(item.type, item.multiplier);
+    if (item.type === 'splat' && item.target === 'aunty') flightStats.hitAunty = true;
   }
   if (wasPlaying && run.phase === 'dead') {
+    flightStats.rewards = completeMissions(progress, run, flightStats);
+    if (dailyDay) rememberGhost(dailyDay, { seed: run.seed, taps, drops, score: run.score });
     if (currentTicket && run.score > 0) {
-      finishedRun = { ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score };
+      finishedRun = { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score };
       lb.keepPending(finishedRun);
     }
     currentTicket = null;
@@ -250,7 +361,8 @@ function draw() {
   const time = run.phase === 'ready' ? run.readyFor :
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
-    previousY + (run.y - previousY) * alpha, time, motion.matches);
+    previousY + (run.y - previousY) * alpha, time, motion.matches, progress.selected,
+    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0);
 }
 
 function frame(now) {
@@ -276,18 +388,33 @@ function resize() {
   draw();
 }
 
-async function refillTicket() {
-  if (nextTicket || fetchingTicket || !lb.available()) return;
-  clearTimeout(ticketRetry);
-  fetchingTicket = true;
-  nextTicket = await lb.ticket();
-  fetchingTicket = false;
-  if (!nextTicket) {
-    ticketRetry = setTimeout(refillTicket, 8000);
-  } else if (showBoardButton.hidden) {
-    showBoardButton.hidden = false;
-    if (!overlay.hidden) offerSave();
+function discardOldDailyTickets() {
+  const day = lb.singaporeDay();
+  tickets.daily = tickets.daily.filter(ticket => ticket.day === day);
+}
+
+async function refillTickets(forMode) {
+  if (forMode === 'daily') discardOldDailyTickets();
+  if (!lb.available() || fetchingTickets.has(forMode)) return;
+  const capacity = forMode === 'daily' ? 2 : 1;
+  if (tickets[forMode].length >= capacity) return;
+  clearTimeout(ticketRetries[forMode]);
+  fetchingTickets.add(forMode);
+  const ticket = await lb.ticket(forMode);
+  fetchingTickets.delete(forMode);
+  if (ticket) {
+    tickets[forMode].push(ticket);
+    refillTickets(forMode);
+  } else {
+    ticketRetries[forMode] = setTimeout(() => refillTickets(forMode), 8000);
   }
+}
+
+function refreshDailyTickets() {
+  refillTickets('daily');
+  clearTimeout(dailyRollover);
+  const tomorrow = Date.parse(lb.singaporeDay() + 'T16:00:00Z');
+  dailyRollover = setTimeout(refreshDailyTickets, Math.max(0, tomorrow - Date.now()) + 100);
 }
 
 function showNote(message, bad = false) {
@@ -297,7 +424,7 @@ function showNote(message, bad = false) {
 
 function offerSave() {
   if (showBoardButton.hidden) return;
-  const waiting = lb.pending();
+  const waiting = lb.pending(mode) ?? (run.phase === 'ready' ? lb.pending('daily') : null);
   toSave = waiting && (!finishedRun || waiting.score > finishedRun.score) ? waiting : finishedRun;
   if (!toSave) {
     if (run.phase === 'dead' && run.score > 0) showNote("This run started without a leaderboard ticket and can't be saved.");
@@ -308,7 +435,7 @@ function offerSave() {
   saveButton.textContent = 'Save';
   nameInput.value = lb.savedName();
   if (saveButton.disabled) showNote('Saving…');
-  else if (toSave !== finishedRun) showNote(`You have an unsaved score of ${toSave.score} from earlier. Save it now?`);
+  else if (toSave.ticket !== finishedRun?.ticket) showNote(`You have an unsaved score of ${toSave.score} from earlier. Save it now?`);
 }
 
 async function saveNow(byItself = false) {
@@ -335,7 +462,9 @@ async function saveNow(byItself = false) {
     } catch (error) {
       // The server may have saved the score before the connection dropped.
       if (!/already saved/i.test(error.message)) throw error;
-      data = { ...(await lb.top(name)), saved: true, name };
+      const top = await lb.top(name);
+      data = { ...top, saved: true, name, rank: Object.fromEntries(['week', 'all', 'daily']
+        .map(tab => [tab, top[tab]?.find(row => row.you)?.place ?? null])) };
     }
     if (!data?.saved) {
       const error = new Error("Couldn't confirm that the score was saved.");
@@ -348,9 +477,16 @@ async function saveNow(byItself = false) {
     resetBoardRequest();
     toSave = null;
     saveForm.hidden = true;
-    const mine = (data.week ?? []).find(row => row.you);
-    showNote(mine ? `Saved! You're #${mine.place} this week.` : 'Saved!');
-    showBoard(data, 'week');
+    const mine = data.rank?.week;
+    const week = data.week_from ?? boardData?.week_from;
+    const previous = weeklyRank?.week === week ? weeklyRank?.place : null;
+    const up = previous && mine && previous - mine;
+    weeklyRank = week && mine ? { week, place: mine } : null;
+    showNote(mine ? `You're #${mine} this week${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
+    const tabs = ['week', 'all', 'daily'];
+    showBoard({ week_from: week, day: lb.singaporeDay(), ...data,
+      cutoff: data.cutoff ?? Object.fromEntries(tabs.map(tab => [tab, data[tab]?.[9]?.score ?? 0])),
+    }, entry.mode === 'daily' ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
     if (!stillShowing()) return;
@@ -373,8 +509,15 @@ async function saveNow(byItself = false) {
   }
 }
 
-function showBoard(data, tab = boardTab) {
+function cacheBoard(data) {
   boardData = data;
+  const place = data.week?.find(row => row.you)?.place;
+  if (place) weeklyRank = { week: data.week_from, place };
+  else if (weeklyRank?.week !== data.week_from) weeklyRank = null;
+}
+
+function showBoard(data, tab = boardTab) {
+  cacheBoard(data);
   boardTab = tab;
   boardPanel.hidden = false;
   boardNote.textContent = '';
@@ -435,11 +578,24 @@ for (const button of boardPanel.querySelectorAll('[data-tab]')) {
 showBoardButton.addEventListener('click', loadBoard);
 refreshBoardButton.addEventListener('click', loadBoard);
 
+let connecting = false;
 async function connectLeaderboard() {
-  if (lb.available() || await lb.connect()) refillTicket();
+  if (frozen || debugSeed || connecting) return;
+  connecting = true;
+  try {
+    if (!lb.available() && !await lb.connect()) return;
+    showBoardButton.hidden = false;
+    if (!overlay.hidden && !toSave) offerSave();
+    refillTickets('endless');
+    refreshDailyTickets();
+    const request = boardRequest;
+    const data = await lb.top();
+    if (boardRequest === request) cacheBoard(data);
+  } catch { /* The game and cached board can still be used. */ }
+  finally { connecting = false; }
 }
 
-const controls = 'a, button, #save, #leaderboard';
+const controls = 'a, button, select, #save, #leaderboard, #missions';
 function queueDrop() {
   if (frozen || document.hidden || run.phase !== 'playing' || run.weight < queuedDrops + 1) return;
   sound.unlock();
@@ -479,8 +635,38 @@ for (const type of ['pointerup', 'pointercancel']) {
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (!frozen) sound.unlock(); }, { capture: true, passive: true });
 }
+$('cosmetics').addEventListener('change', event => {
+  const { name, value } = event.target;
+  if (!Object.hasOwn(cosmetics, name) || !unlocked(progress, name).includes(value)) return;
+  progress.selected[name] = value;
+  saveProgress(progress);
+  draw();
+});
+daily.addEventListener('click', () => {
+  takeInput('daily');
+  scheduleFrame();
+});
+share.addEventListener('click', async () => {
+  const url = new URL(location.href);
+  url.search = '';
+  url.hash = '';
+  const text = `Shoo! Daily ${dailyDay} 🐦 ${formatScore.format(run.score)}
+🍟x${Math.max(1, Math.min(3, run.longestStreak))} 🥷${run.heists} heists 💩${run.presents} ✨${run.nearMisses} CLOSE
+${url.href}`;
+  const status = $('shareNote');
+  try {
+    if (navigator.share) {
+      try { await navigator.share({ text }); return; }
+      catch (error) { if (error.name === 'AbortError') return; }
+    }
+    await navigator.clipboard.writeText(text);
+    status.textContent = 'Copied daily result.';
+  } catch {
+    status.textContent = 'Could not share the daily result.';
+  }
+});
 play.addEventListener('click', () => {
-  takeInput();
+  takeInput('endless');
   scheduleFrame();
 });
 window.addEventListener('keydown', event => {
@@ -504,6 +690,7 @@ document.addEventListener('visibilitychange', () => {
     swipe = null;
     rememberBest();
   }
+  if (!document.hidden && lb.available()) refreshDailyTickets();
   cancelAnimationFrame(raf);
   raf = 0;
   previousFrame = undefined;
@@ -558,6 +745,7 @@ if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[na
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+showProgress();
 syncSound();
 updateHUD();
 resize();

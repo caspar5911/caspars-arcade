@@ -3,11 +3,29 @@
 // Fair play: each run's course comes from the server (a one-use ticket), and saving sends the exact taps and drops, which the
 // server replays with the same rules to check the score.
 
-import { ENGINE_VERSION } from './engine.mjs';
+import { createReplay, ENGINE_VERSION } from './engine.mjs';
 const nameKey = 'shoo-name';
 const pendingKey = `shoo-pending-v${ENGINE_VERSION}`; // a finished run not saved yet (the server was unreachable)
 let server = null;
-let waiting = null;
+const waiting = new Map();
+const deviceKey = 'shoo-device';
+let installation;
+
+export function device() {
+  if (installation) return installation;
+  try {
+    const stored = localStorage.getItem(deviceKey);
+    if (/^[a-f0-9]{32}$/.test(stored ?? '')) return installation = stored;
+  } catch { /* Keep the installation in memory when storage is unavailable. */ }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  installation = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem(deviceKey, installation); } catch { /* Storage is optional. */ }
+  return installation;
+}
+
+export function singaporeDay(now = Date.now()) {
+  return new Date(now + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 
 /** Find the leaderboard server (once). Returns whether there is one. */
 export async function connect() {
@@ -15,7 +33,7 @@ export async function connect() {
     const r = await fetch('../../arcade-config.json', { cache: 'no-store' });
     if (!r.ok) return false;
     const config = await r.json();
-    if (typeof config.server === 'string' && config.server.startsWith('https://')) server = config.server;
+    if (typeof config.server === 'string' && config.server.startsWith('https://')) server = config.server.replace(/\/+$/, '');
   } catch {
     server = null;
   }
@@ -61,25 +79,26 @@ async function call(path, body, timeout = 8000) {
 }
 
 /** A ticket for the next run's course ({seed, ticket, engine}), or null (offline: the run can't be saved). */
-export async function ticket() {
+export async function ticket(mode = 'endless') {
   if (!server) return null;
   try {
-    const t = await call('ticket', {}, 5000);
+    const t = await call(mode === 'daily' ? 'daily' : 'ticket', { device: device() }, 5000);
     return t && Number.isInteger(t.seed) && t.seed >= 0 && t.seed <= 0xffffffff &&
-      typeof t.ticket === 'string' && t.ticket.length > 0 && t.engine === ENGINE_VERSION ? t : null;
+      typeof t.ticket === 'string' && t.ticket.length > 0 && t.engine === ENGINE_VERSION && t.mode === mode &&
+      (mode !== 'daily' || t.day === singaporeDay()) ? t : null;
   } catch {
     return null;
   }
 }
 
 /** Save a run; returns the board ({week, all, name}), or throws with a friendly reason. */
-export function save({ ticket: t, seed, taps, drops, score, name }) {
-  return call('score', { ticket: t, seed, taps, drops, score, name, engine: ENGINE_VERSION }, 15000);
+export function save({ mode, ticket: t, seed, taps, drops, score, name }) {
+  return call('score', { mode, ticket: t, seed, taps, drops, score, name, engine: ENGINE_VERSION, device: device() }, 15000);
 }
 
 /** The board: this week's and all-time top 10. */
 export function top(name = '') {
-  return call('top', { name });
+  return call('top', { ...(name ? { name } : {}), device: device() });
 }
 
 export function savedName() {
@@ -98,37 +117,33 @@ export function rememberName(name) {
   }
 }
 
-/** Keep the best finished run for retry, including when storage is unavailable. */
+// One retry candidate per mode so a higher endless score cannot hide a daily run.
 export function keepPending(run) {
-  if ((pending()?.score ?? 0) >= run.score) return;
-  waiting = run;
+  if ((pending(run.mode)?.score ?? 0) >= run.score) return;
+  const entry = { ...run, device: device() };
+  waiting.set(run.mode, entry);
   try {
-    localStorage.setItem(pendingKey, JSON.stringify(run));
-  } catch {
-    // Kept in memory for this visit.
-  }
+    localStorage.setItem(pendingKey + '-' + run.mode, JSON.stringify(entry));
+  } catch { /* Kept in memory for this visit. */ }
 }
 
-export function pending() {
+export function pending(mode) {
   let stored;
   try {
-    stored = JSON.parse(localStorage.getItem(pendingKey) ?? 'null');
-  } catch {
-    return waiting;
-  }
-  if (typeof stored?.ticket === 'string' && Number.isInteger(stored.seed) &&
-      Number.isInteger(stored.score) && stored.score > (waiting?.score ?? 0) && Array.isArray(stored.taps) && Array.isArray(stored.drops)) {
-    return stored;
-  }
-  return waiting;
+    stored = JSON.parse(localStorage.getItem(pendingKey + '-' + mode) ?? 'null');
+  } catch { /* Check memory too. */ }
+  const valid = entry => entry?.mode === mode && entry.device === device() &&
+    (mode !== 'daily' || entry.day === singaporeDay()) && typeof entry.ticket === 'string' &&
+    Number.isSafeInteger(entry.score) && entry.score > 0 && createReplay(entry.seed, entry.taps, entry.drops);
+  const memory = waiting.get(mode);
+  if (valid(stored) && (!valid(memory) || stored.score > memory.score)) return stored;
+  return valid(memory) ? memory : null;
 }
 
 export function clearPending(run) {
-  if (waiting?.ticket === run.ticket) waiting = null;
+  if (waiting.get(run.mode)?.ticket === run.ticket) waiting.delete(run.mode);
   try {
-    const stored = JSON.parse(localStorage.getItem(pendingKey) ?? 'null');
-    if (stored?.ticket === run.ticket) localStorage.removeItem(pendingKey);
-  } catch {
-    // Storage can be unavailable.
-  }
+    const key = pendingKey + '-' + run.mode;
+    if (JSON.parse(localStorage.getItem(key) ?? 'null')?.ticket === run.ticket) localStorage.removeItem(key);
+  } catch { /* Storage is optional. */ }
 }

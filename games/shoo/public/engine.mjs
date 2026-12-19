@@ -1,5 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -39,7 +39,7 @@ export const FAN_AMPLITUDE = 14;
 export const AUNTY_AMPLITUDE = 18;
 export const MOTION_PERIOD = 1.6;
 export const CLOSE_RANGE = 10;
-export const CLOSE_POINTS = 3;
+export const CLOSE_POINTS = 8;
 export const RUSH_START = 25;
 export const RUSH_INTERVAL = 30;
 export const RUSH_DURATION = 5;
@@ -49,7 +49,7 @@ export const RUSH_FRIES = 2;
 export const HEIST_GRAB_BONUS = 12;
 export const SLIPPER_RADIUS = 9;
 export const PRESENT_RADIUS = 5;
-const FOOD_POINTS = { wing: 20, satay: 30, noodles: 50 };
+export const FOOD_POINTS = Object.freeze({ wing: 20, satay: 30, noodles: 50 });
 const SLIPPER_FLIGHT = .7;
 const SLIPPER_GRAVITY = 1100;
 const WANTED_TIME = 4;
@@ -58,6 +58,10 @@ export const hitRadius = run => RADIUS + .6 * run.weight;
 const gravity = run => GRAVITY * (1 + .05 * run.weight);
 const flapVelocity = run => FLAP_VY * (1 - .03 * run.weight);
 const foodMultiplier = run => 1 + .25 * run.weight;
+export function heistPoints(run, type) {
+  const multiplier = run.heat >= 2 ? 3 : run.heat === 1 ? 2 : 1;
+  return Math.round(FOOD_POINTS[type] * multiplier * foodMultiplier(run));
+}
 const throwInterval = heat => heat === 3 ? .8 : 1.1;
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -65,6 +69,16 @@ const ramp = FULL_DIFFICULTY_TIME - EASY_TIME;
 const acceleration = (MAX_SPEED - MIN_SPEED) / ramp;
 export const difficulty = time => clamp((time - EASY_TIME) / ramp, 0, 1);
 export const isRush = time => time >= RUSH_START && (time - RUSH_START) % RUSH_INTERVAL < RUSH_DURATION;
+export const RUSH_WARNING = 3;
+export function rushCountdown(time) {
+  const until = time < RUSH_START ? RUSH_START - time :
+    RUSH_INTERVAL - (time - RUSH_START) % RUSH_INTERVAL;
+  return until <= RUSH_WARNING ? Math.ceil(until) : 0;
+}
+
+export const rushRemaining = time => isRush(time)
+  ? RUSH_DURATION - (time - RUSH_START) % RUSH_INTERVAL : 0;
+
 const baseSpeed = time => MIN_SPEED + (MAX_SPEED - MIN_SPEED) * difficulty(time);
 export const speedAt = time => baseSpeed(time) * (isRush(time) ? RUSH_SPEED : 1);
 export const gapAt = time => EASY_GAP - (EASY_GAP - MIN_GAP) * difficulty(time);
@@ -217,6 +231,23 @@ function sway(object) {
   return object?.kind === 'lamp' || object?.kind === 'sign' ? object.amplitude : 0;
 }
 
+const patterns = ['fan alley', 'broom brigade', 'lamp staircase'];
+
+function gatePattern(seed, index, time, previous) {
+  if (time < 15) return null;
+  if (previous?.pattern && previous.pattern !== 'breather') {
+    if (previous.patternStep + 1 < previous.patternLength) {
+      return { pattern: previous.pattern, patternStep: previous.patternStep + 1, patternLength: previous.patternLength };
+    }
+    return { pattern: 'breather', patternStep: 0, patternLength: 1 };
+  }
+  // Pick one entry slot per block, leaving ordinary gates between set pieces.
+  const rng = mulberry32(mix(seed, Math.floor(index / 11)));
+  if (index % 11 !== Math.floor(rng() * 5)) return null;
+  const pattern = patterns[Math.floor(rng() * patterns.length)];
+  return { pattern, patternStep: 0, patternLength: pattern === 'broom brigade' && rng() < .5 ? 2 : 3 };
+}
+
 function makeGate(seed, index, previous) {
   const rng = mulberry32(mix(seed, index));
   let x = previous ? previous.x + EASY_SPACING : PIGEON_X + 320;
@@ -227,25 +258,36 @@ function makeGate(seed, index, previous) {
   // Size the opening for the earliest possible contact, including sway.
   const time = crossingTime(x - GATE_REACH);
   const crossing = crossingTime(x);
+  const piece = gatePattern(seed, index, time, previous);
+  const pattern = piece?.pattern;
+  const patternStep = piece?.patternStep;
   const direction = index < 3 ? 0 : rng() * 2 - 1;
-  const single = time >= EASY_TIME && rng() < .2;
+  const single = time >= EASY_TIME && rng() < .2 && !piece;
   const change = single ? SINGLE_SHIFT_MAX :
     PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
-  const shift = direction * change;
-  const gapSize = gapAt(time) + (single ? 24 : 0);
+  const shift = !piece ? direction * change : pattern === 'broom brigade' ? (patternStep % 2 ? 34 : -34) :
+    pattern === 'lamp staircase' && patternStep > 0 ? 34 : 0;
+  const gapSize = piece ? (pattern === 'breather' ? 220 : 198) : gapAt(time) + (single ? 24 : 0);
   // The wider single openings can use the full vertical change.
-  const gapY = index < 3 ? START_Y : clamp(previous.gapY + shift,
+  let gapY = index < 3 ? START_Y : clamp((piece && patternStep === 0 && pattern !== 'breather' ? clamp(previous.gapY, 245, 365) : previous.gapY) + shift,
     Math.max(MIN_GAP_Y, CEILING + gapSize / 2 + 53), Math.min(MAX_GAP_Y, FLOOR - gapSize / 2 - 22));
+  if (piece) {
+    const limit = PAIRED_SHIFT_MIN + (PAIRED_SHIFT_MAX - PAIRED_SHIFT_MIN) * difficulty(time);
+    gapY = clamp(gapY, previous.gapY - limit, previous.gapY + limit);
+  }
   const spread = difficulty(time);
-  const stagger = Math.round(109 * spread + rng() * (70 - 65 * spread)) * (rng() < .5 ? -1 : 1);
+  const rolledStagger = Math.round(109 * spread + rng() * (70 - 65 * spread)) * (rng() < .5 ? -1 : 1);
+  const stagger = piece ? 0 : rolledStagger;
   const topWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
   const bottomWidth = 60 + Math.floor(rng() * (31 - 20 * spread));
-  const topKind = topKinds[Math.floor(rng() * topKinds.length)];
+  const rolledTop = topKinds[Math.floor(rng() * topKinds.length)];
+  const topKind = pattern === 'fan alley' ? 'fan' : pattern === 'lamp staircase' ? 'lamp' :
+    pattern === 'breather' ? 'sign' : rolledTop;
   const rolledBottom = bottomKinds[Math.floor(rng() * bottomKinds.length)];
-  const bottomKind = index === 2 ? 'table' : rolledBottom;
+  const bottomKind = index === 2 ? 'table' : pattern === 'broom brigade' ? 'aunty' : piece ? 'tray' : rolledBottom;
   // Leave the approach open on big changes in elevation.
   const topOnly = single && (Math.abs(shift) > 55 ? shift < 0 : rng() < .5);
-  const motionChance = crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
+  const motionChance = !piece && crossing >= MOTION_START ? MOTION_MAX_CHANCE * difficulty(crossing) : 0;
   const topAmplitude = rng() < motionChance ? (topKind === 'fan' ? FAN_AMPLITUDE : SWAY_AMPLITUDE) * difficulty(crossing) : 0;
   const bottomAmplitude = bottomKind === 'aunty' && rng() < motionChance ? AUNTY_AMPLITUDE * difficulty(crossing) : 0;
   const phase = rng() * Math.PI * 2;
@@ -255,6 +297,7 @@ function makeGate(seed, index, previous) {
   const bottom = topOnly ? null :
     obstacle(bottomKind, -stagger / 2 - bottomWidth / 2, bottomWidth, index === 2 ? 480 : gapY + gapSize / 2, false,
       Math.min(bottomAmplitude, (FLOOR - gapY - gapSize / 2 - 17) / 2), phase);
+  if (pattern === 'breather') x += 45;
   const actualShift = previous ? Math.abs(gapY - previous.gapY) : 0;
   if (previous) {
     const right = Math.max(previous.top ? previous.top.x + previous.top.width + sway(previous.top) : -Infinity,
@@ -283,7 +326,7 @@ function makeGate(seed, index, previous) {
   let uncle = null;
   if (bottom && (bottom.kind === 'table' || bottom.kind === 'tray')) {
     const firstGrab = crossingTime(x + bottom.x + bottom.width / 2 - RADIUS - 3 - HEIST_GRAB_BONUS);
-    if (index === 2 || (firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
+    if (index === 2 || (!piece && firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
       const roll = index === 2 ? 0 : rng();
       const type = firstGrab >= MOTION_START && roll > .88 ? 'noodles' : roll > .53 ? 'satay' : 'wing';
       // A food item can share a horizontal coordinate with fries.
@@ -293,7 +336,7 @@ function makeGate(seed, index, previous) {
       uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
     }
   }
-  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
+  return Object.freeze({ x, gapY, gapSize, time: crossingTime(x), ...piece, top, bottom, uncle, items: Object.freeze(items.map(Object.freeze)) });
 }
 
 export function obstacleAt(seed, index) {
@@ -461,9 +504,8 @@ function collect(run, items, worldX, radius, heistsOnly = false) {
     if (base) {
       const alreadyWanted = run.heat > 0;
       if (!alreadyWanted) run.lastThrow = run.time;
+      award(run, { ...item, type: 'heist', points: heistPoints(run, item.type) });
       run.heat = Math.min(3, run.heat + 1);
-      const multiplier = alreadyWanted ? (run.heat === 3 ? 3 : 2) : 1;
-      award(run, { ...item, type: 'heist', points: Math.round(base * multiplier * foodMultiplier(run)) });
       run.wanted = WANTED_TIME;
       run.wantedUntil = run.time + WANTED_TIME;
       run.heists++;
@@ -522,6 +564,7 @@ export function step(run, gateAt = obstacleAt) {
       run.collected.delete(item.key ?? item.x);
     }
     if (!foundFries) {
+      if (run.consecutiveFries > 1) run.pickups.push({ type: 'streakBroken', x: worldX, y: run.y });
       run.consecutiveFries = 0;
       run.streak = 1;
     }
@@ -688,23 +731,34 @@ function validTicks(actions) {
   return true;
 }
 
-/** The score a run reaches, or null if the input is invalid or the run never ends. */
-export function replay(seed, taps, drops = []) {
+// Both the leaderboard replay and the daily ghost use this input order.
+export function createReplay(seed, taps, drops = []) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !validTicks(taps) || !validTicks(drops)) return null;
   const run = createRun(seed);
   tap(run);
-  let nextTap = 0;
-  let nextDrop = 0;
-  for (let tick = 0; run.phase === 'playing' && tick < MAX_REPLAY_TICKS; tick++) {
-    while (taps[nextTap] === tick) {
-      tap(run);
-      nextTap++;
-    }
-    while (drops[nextDrop] === tick) {
-      drop(run);
-      nextDrop++;
-    }
-    step(run);
+  return { run, taps, drops, tick: 0, nextTap: 0, nextDrop: 0 };
+}
+
+export function stepReplay(replay) {
+  const { run, tick, taps, drops } = replay;
+  if (run.phase !== 'playing' || tick >= MAX_REPLAY_TICKS) return false;
+  while (taps[replay.nextTap] === tick) {
+    tap(run);
+    replay.nextTap++;
   }
-  return run.phase === 'dead' ? run.score : null;
+  while (drops[replay.nextDrop] === tick) {
+    drop(run);
+    replay.nextDrop++;
+  }
+  step(run);
+  replay.tick++;
+  return true;
+}
+
+/** The score a run reaches, or null if the input is invalid or the run never ends. */
+export function replay(seed, taps, drops = []) {
+  const flight = createReplay(seed, taps, drops);
+  if (!flight) return null;
+  while (stepReplay(flight)) { /* Run until death or the replay limit. */ }
+  return flight.run.phase === 'dead' ? flight.run.score : null;
 }
