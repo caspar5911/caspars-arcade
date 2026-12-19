@@ -5,7 +5,8 @@ let output;
 const voices = Array(12).fill(null);
 const ends = new Float64Array(voices.length);
 const CRUMB_NOTES = [523, 587, 659, 784, 880];
-const MASTER_GAIN = .16;
+// The compressor holds peaks near -9 dB, so this leaves headroom while staying audible on phones.
+const MASTER_GAIN = .45;
 let noise;
 let muted = false;
 
@@ -37,6 +38,13 @@ export function unlock() {
       output = audio.createGain();
       mix.connect(output);
       output.connect(audio.destination);
+      const soften = audio.createBiquadFilter();
+      soften.type = 'lowpass';
+      soften.frequency.value = 2600;
+      musicBus = audio.createGain();
+      musicBus.gain.value = musicLevel();
+      musicBus.connect(soften).connect(output);
+      setInterval(scheduleMusic, 50);
       setMuted(muted);
       noise = audio.createBuffer(1, Math.round(audio.sampleRate * .2), audio.sampleRate);
       const samples = noise.getChannelData(0);
@@ -184,4 +192,92 @@ export function play(event, streak = 1) {
     case 'broom': swish(.19, 2200, 440, .32); // falls through to the impact
     case 'crash': tone('triangle', 155, 45, .19, .45); break;
   }
+}
+
+// Background music: a soft music-box loop, quieter than the effects and on its own bus,
+// so it never takes a sound-effect voice. 16 bars at 100 bpm (about 38 s) before it repeats.
+const EIGHTH = .3;
+const MELODY = [
+  76, 0, 79, 0, 84, 0, 79, 0, 81, 0, 79, 76, 0, 0, 72, 0, 77, 0, 81, 0, 84, 0, 81, 0, 79, 0, 0, 74, 79, 0, 0, 0,
+  76, 0, 79, 0, 84, 0, 86, 0, 84, 0, 81, 0, 79, 0, 76, 0, 77, 0, 76, 0, 74, 0, 79, 0, 72, 0, 0, 0, 0, 0, 0, 0,
+  84, 0, 0, 79, 0, 0, 76, 0, 72, 0, 76, 0, 81, 0, 0, 0, 81, 0, 0, 77, 0, 0, 72, 0, 74, 0, 79, 0, 83, 0, 79, 0,
+  84, 0, 0, 0, 79, 0, 76, 79, 81, 0, 0, 0, 76, 0, 72, 0, 74, 0, 79, 0, 83, 0, 86, 0, 84, 0, 0, 0, 0, 0, 0, 0,
+];
+const ROOTS = [48, 45, 41, 43, 48, 45, 41, 48, 48, 45, 41, 43, 48, 45, 43, 48];
+const CHORDS = { 48: [60, 64, 67], 45: [57, 60, 64], 41: [57, 60, 65], 43: [55, 59, 62] };
+const MUSIC_LEVEL = { calm: .3, play: .45, rush: .45 };
+let musicBus;
+let musicOn = true;
+let mood = 'calm';
+let nextNote = 0;
+let musicStep = 0;
+
+const hz = note => 440 * 2 ** ((note - 69) / 12);
+const musicLevel = () => musicOn ? MUSIC_LEVEL[mood] : 0;
+
+function musicNote(frequency, at, length, volume, type = 'sine') {
+  const voice = audio.createOscillator();
+  const envelope = audio.createGain();
+  voice.type = type;
+  voice.frequency.value = frequency;
+  envelope.gain.setValueAtTime(.0001, at);
+  envelope.gain.linearRampToValueAtTime(volume, at + .012);
+  envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
+  voice.connect(envelope).connect(musicBus);
+  voice.start(at);
+  voice.stop(at + length + .02);
+}
+
+function shaker(at) {
+  const source = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  const envelope = audio.createGain();
+  source.buffer = noise;
+  filter.type = 'highpass';
+  filter.frequency.value = 5000;
+  envelope.gain.setValueAtTime(.0001, at);
+  envelope.gain.linearRampToValueAtTime(.05, at + .004);
+  envelope.gain.exponentialRampToValueAtTime(.0001, at + .05);
+  source.connect(filter).connect(envelope).connect(musicBus);
+  source.start(at);
+  source.stop(at + .06);
+}
+
+function scheduleMusic() {
+  if (muted || !musicOn || audio.state !== 'running' || document.hidden) return;
+  const now = audio.currentTime;
+  if (nextNote < now) nextNote = now + .05;
+  while (nextNote < now + .2) {
+    const bar = (musicStep >> 3) % ROOTS.length;
+    const beat = musicStep & 7;
+    const root = ROOTS[bar];
+    const melody = MELODY[bar * 8 + beat];
+    if (melody) {
+      musicNote(hz(melody), nextNote, .75, .2);
+      musicNote(hz(melody) * 4, nextNote, .12, .02); // the music-box "ting"
+    }
+    if (beat === 0 || beat === 4) musicNote(hz(root), nextNote, .5, .2, 'triangle');
+    if (mood !== 'calm' && (beat === 2 || beat === 6)) {
+      for (const note of CHORDS[root]) musicNote(hz(note), nextNote, .2, .04, 'triangle');
+    }
+    if (mood === 'rush' && beat & 1) shaker(nextNote);
+    nextNote += EIGHTH;
+    musicStep++;
+  }
+}
+
+function fadeMusic() {
+  if (musicBus) musicBus.gain.setTargetAtTime(musicLevel(), audio.currentTime, .35);
+}
+
+export function setMusic(on) {
+  musicOn = on;
+  fadeMusic();
+}
+
+/** calm (title, results), play or rush; cheap to call every frame. */
+export function setMood(next) {
+  if (next === mood) return;
+  mood = next;
+  fadeMusic();
 }

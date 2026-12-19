@@ -1118,7 +1118,7 @@ test('simultaneous captions stack and dead runs draw until their effects expire'
 });
 
 test('Daily only celebrates a higher score, coalesces the best cue, and idles after effects', async t => {
-  const soundURL = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{};';
+  const soundURL = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (context.parentURL?.includes('/app.mjs?daily-check=')) {

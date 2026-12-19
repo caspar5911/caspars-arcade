@@ -85,7 +85,7 @@ let sampleTotal = 0;
 let lastFpsUpdate = -Infinity;
 if (frameTimes) fps.hidden = false;
 
-const settings = { reduceMotion: null, vibration: true, largeText: false };
+const settings = { reduceMotion: null, vibration: true, largeText: false, music: true };
 try {
   const stored = JSON.parse(read(settingsKey));
   for (const name of Object.keys(settings)) {
@@ -449,6 +449,7 @@ function tick() {
     if (settings.vibration) navigator.vibrate?.(35);
   }
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
+  sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
   return beatGhost || newBest;
 }
 
@@ -867,6 +868,8 @@ function applySettings() {
   settingsPanel.querySelector('[name="reduceMotion"]').checked = reducedMotion;
   settingsPanel.querySelector('[name="vibration"]').checked = settings.vibration;
   settingsPanel.querySelector('[name="largeText"]').checked = settings.largeText;
+  settingsPanel.querySelector('[name="music"]').checked = settings.music;
+  sound.setMusic(settings.music);
   document.documentElement.classList.toggle('reduce-motion', reducedMotion);
   document.documentElement.classList.toggle('large-text', settings.largeText);
   renderer.setReducedMotion(reducedMotion);
