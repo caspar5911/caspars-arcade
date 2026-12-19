@@ -8,6 +8,14 @@
 
 [Play Shoo!](https://caspar5911.github.io/caspars-arcade/games/shoo/), a one-tap flyer: tap to flap a cheeky pigeon past ceiling fans, lamps and signboards above, and tables, tray-return stands and a broom-wielding aunty below. Collect fries and crumbs, with your best score saved on the phone, and it plays offline.
 
+[Play Sorry Ah, Renovating!](https://caspar5911.github.io/caspars-arcade/games/sorry-ah-renovating/), a timing game about renovating an HDB flat. Hide hammer blows and drill bursts under passing trains and other neighbourhood noise, and finish the flat before the neighbours complain.
+
+[Play Half Half Lah!](https://caspar5911.github.io/caspars-arcade/games/half-half-lah/), a swipe puzzle for two fussy siblings. Split five hawker snacks as fairly as you can, then try the three-way bonus or share your Daily Plate receipt.
+
+[Play One Trip Only!](https://caspar5911.github.io/caspars-arcade/games/one-trip-only/), a grocery-loading and balance game. Stack both hands, lean against gusts and dash for the lift with your eggs intact.
+
+[Play Wah, So Looooong!](https://caspar5911.github.io/caspars-arcade/games/wah-so-looooong/), an otter photography game at Bishan Park and Marina Bay. Pan with the swimmers, squeeze them into three panoramas and share your longest shot.
+
 [Play Hawker Rush](https://caspar5911.github.io/caspars-arcade/games/hawker-rush/), a cooking-and-serving game at a hawker stall. Build ten dishes ingredient by ingredient and serve before customers lose patience. Upgrade your stall through 15 campaign days, share a Daily Rush challenge, race to serve 15 customers in the weekly Speed Run, or run one stall live with up to three friends.
 
 [Play Kopi Sort](https://caspar5911.github.io/caspars-arcade/games/kopi-sort/), a sorting puzzle with a hawker twist: pour cups between trays until each holds one drink. 20 levels and a daily tray everyone shares.

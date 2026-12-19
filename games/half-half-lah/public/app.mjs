@@ -602,7 +602,7 @@ menu();
 requestAnimationFrame(frame);
 
 const build = document.querySelector('meta[name="half-half-lah-build"]')?.content ?? '';
-if (/^(?:development|\d+)$/.test(build)) {
+if (/^\d+$/.test(build)) {
   try { navigator.serviceWorker?.register('./sw.js').catch(() => {}); }
   catch { /* Offline installation is optional. */ }
 }

@@ -69,6 +69,33 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   assert.match(shooIndex, /name="shoo-build" content="42"/);
   assert.match(shooIndex, /src="\.\/assets\/42\/app\.mjs"/);
   assert.match(hub, /href="\.\/games\/shoo\/"/);
+  for (const [slug, extraModules] of [
+    ['sorry-ah-renovating', ['progress.mjs', 'timeline.mjs']],
+    ['half-half-lah', ['controls.mjs', 'progress.mjs']],
+    ['one-trip-only', ['progress.mjs', 'render.mjs']],
+    ['wah-so-looooong', ['camera.mjs', 'progress.mjs', 'scene.mjs']],
+  ]) {
+    const game = join(output, 'games', slug);
+    assert.ok(hub.includes(`href="./games/${slug}/"`), slug);
+    assert.ok(hub.includes(`src="./games/${slug}/cover.png?v=42"`), slug);
+    assert.ok((await readFile(join(game, 'cover.png'))).length > 0, slug);
+    assert.deepEqual(JSON.parse(await readFile(join(game, 'version.json'), 'utf8')), { build: 42 }, slug);
+
+    const index = await readFile(join(game, 'index.html'), 'utf8');
+    assert.ok(index.includes(`name="${slug}-build" content="42"`), slug);
+    assert.match(index, /src="\.\/assets\/42\/app\.mjs"/, slug);
+    assert.match(index, /href="\.\/assets\/42\/style\.css"/, slug);
+
+    const worker = await readFile(join(game, 'sw.js'), 'utf8');
+    assert.match(worker, /const BUILD = "42";/, slug);
+    const fileList = worker.match(/^const FILES = (?:(?:RELEASE|releases) \? )?(\[[^\]\n]*\])(?: : [^;]+)?;$/m)?.[1];
+    assert.ok(fileList, slug);
+    const injectedFiles = JSON.parse(fileList);
+    const expectedFiles = ['app.mjs', 'engine.mjs', 'style.css', ...extraModules]
+      .sort().map(file => './assets/42/' + file);
+    assert.deepEqual(injectedFiles, expectedFiles, slug);
+    for (const file of expectedFiles) assert.ok((await readFile(join(game, file))).length > 0, file);
+  }
   for (const file of kept) assert.ok((await readFile(join(output, 'games', 'hawker-rush', file))).length > 0, file);
   const snap = join(output, 'games', 'snap-ruler');
   const snapIndex = await readFile(join(snap, 'index.html'), 'utf8');
