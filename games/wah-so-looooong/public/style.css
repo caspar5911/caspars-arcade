@@ -16,6 +16,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; }
+#play, #results { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#share-copy { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 main {
   width: min(100%, 43rem);
   margin: 0 auto;
@@ -110,6 +112,8 @@ ol { margin: 5px 0 0; padding-left: 20px; font-size: .87rem; line-height: 1.4; }
 #drag::-webkit-slider-thumb { appearance: none; width: var(--thumb-width); height: 44px; background: var(--gold); border: 1px solid #655127; border-radius: 6px; }
 #drag::-moz-range-thumb { width: var(--thumb-width); height: 44px; background: var(--gold); border: 1px solid #655127; border-radius: 6px; box-sizing: border-box; }
 #camera-help { color: var(--muted); font-size: .78rem; line-height: 1.35; margin-top: 4px; }
+.keyboard-hint { display: none; }
+@media (hover: hover) and (pointer: fine) { .keyboard-hint { display: inline; } }
 .film-heading { display: flex; justify-content: space-between; gap: 4px; margin: 12px 0 5px; }
 .film { position: relative; background: repeating-linear-gradient(135deg, #263e3a 0 6px, #294541 6px 12px); }
 .tracking .film { border-color: #ad7c23; }

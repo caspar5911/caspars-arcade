@@ -9,9 +9,11 @@ const MAX_IMAGE_LENGTH = 250_000;
 const MAX_TOTAL = PHOTO_COUNT * Math.round(REEL_WIDTH * 1.25);
 const DAY = 86_400_000;
 
-export function todayInSingapore(now = new Date()) {
-  const singaporeOffset = 8 * 60 * 60 * 1000;
-  return new Date(now.getTime() + singaporeOffset).toISOString().slice(0, 10);
+export function todayLocal(now = new Date()) {
+  const year = String(now.getFullYear()).padStart(4, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return year + '-' + month + '-' + day;
 }
 
 export function dailyRiver(date) {

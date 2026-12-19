@@ -7,7 +7,7 @@ import { createCameraClock, createShutterInput, pointerPosition, THUMB_WIDTH } f
 
 import {
   GALLERY_LIMIT, bestPhotoIndex, dailyRiver, linkedRiver, loadGallery, loadProgress, metres,
-  photoCaption, recordRun, saveGallery, saveProgress, shareLine, todayInSingapore,
+  photoCaption, recordRun, saveGallery, saveProgress, shareLine, todayLocal,
 } from './progress.mjs';
 
 const $ = id => document.getElementById(id);
@@ -73,12 +73,12 @@ function updateBest() {
   const records = [];
   if (progress.best) records.push('Best outing ' + metres(progress.best));
   if (progress.longest) records.push('Longest otter ' + metres(progress.longest));
-  const today = progress.daily[todayInSingapore()];
+  const today = progress.daily[todayLocal()];
   if (today !== undefined) records.push('Today’s best ' + metres(today));
   $('best').textContent = records.join(' · ');
 }
 
-function start(mode, river = dailyRiver(todayInSingapore())) {
+function start(mode, river = dailyRiver(todayLocal())) {
   const seed = mode === 'daily' ? river.seed : Math.floor(Math.random() * 0x100000000);
   run = { seed, mode, date: river.date, schedule: mode === 'daily' ? river.schedule : undefined,
     photos: [], round: 0, paused: false };
