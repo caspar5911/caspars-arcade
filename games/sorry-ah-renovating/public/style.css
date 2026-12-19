@@ -10,6 +10,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; }
+main, #results { user-select: none; -webkit-touch-callout: none; }
 main {
   width: min(100%, 480px);
   margin: auto;
@@ -146,6 +147,7 @@ canvas { display: block; width: 100%; height: 85px; }
 #best, #medals { font-size: .9rem; line-height: 1.4; }
 #results button { margin: 0 2px 5px 0; }
 #share-fallback { display: block; margin-top: 8px; }
+#share-text { user-select: text; -webkit-user-select: text; -webkit-touch-callout: default; }
 #tool { display: inline; font-size: inherit; }
 #room {
   position: relative;
@@ -182,4 +184,7 @@ canvas { display: block; width: 100%; height: 85px; }
   .flat { min-width: 0; }
   .flat small { font-size: .61rem; }
   .windows { gap: 5px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .keyboard-hint { display: inline; }
 }

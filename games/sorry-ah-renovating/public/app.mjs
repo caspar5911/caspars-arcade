@@ -44,7 +44,10 @@ const voices = new Set();
 const MILESTONES = ['Bare flat', 'Walls stripped', 'Wiring in', 'Walls sealed', 'Tiles laid', 'Fittings in', 'Move-in ready'];
 const MILESTONE_PERCENT = [0, 17, 34, 50, 67, 84, 100];
 const MEDAL_NAMES = ['No medal', 'Bronze', 'Silver', 'Gold'];
-const todayMode = () => 'daily:' + new Date().toISOString().slice(0, 10);
+const todayMode = () => {
+  const now = new Date();
+  return 'daily:' + [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+};
 const modeName = (mode) => mode.startsWith('daily:') ? `Daily Flat ${mode.slice(6)} UTC`
   : CONTRACTS.find(({ id }) => id === mode)?.name ?? 'Practice';
 
