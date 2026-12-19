@@ -26,6 +26,7 @@ let keyboard;
 let paused = false;
 let resumeFocus;
 let shareText;
+let midnightTimer;
 let previousFrame;
 let accumulator = 0;
 let trauma = 0;
@@ -70,6 +71,7 @@ function show(panel) {
 function start(kind, day = null) {
   mode = kind;
   session = { day };
+  shareText = null;
   progress.seen = true;
   saveProgress(progress);
   const seed = day ? Number(day) : Math.floor(Math.random() * 4294967296);
@@ -515,13 +517,17 @@ for (const eventName of ['pointercancel', 'lostpointercapture']) {
 }
 
 function refreshDaily() {
-  const today = dayKey();
-  $('daily').textContent = `Daily Plate · ${dateLabel(today)}`;
+  const now = new Date();
+  const today = dayKey(now);
+  $('daily').textContent = `Daily Plate · ${dateLabel(today)} (local date)`;
   $('challenge').hidden = !historyDay || historyDay === today;
   if (historyDay) $('challenge').textContent = `Play linked plate · ${dateLabel(historyDay)}`;
   const best = progress.bestAverage === null ? '' :
     `Best ${progress.bestAverage.toFixed(2)} pp off · ${progress.bestPerfect}/5 Perfect · `;
   $('menu-best').textContent = `${best}Daily streak ${currentStreak(progress.daily, today)}`;
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  clearTimeout(midnightTimer);
+  midnightTimer = setTimeout(refreshDaily, midnight - now);
 }
 
 function showHelp(visible) {
@@ -532,6 +538,8 @@ function showHelp(visible) {
 function menu() {
   clearInput();
   run = null;
+  session = null;
+  shareText = null;
   setPaused(false);
   showHelp(!progress.seen);
   refreshDaily();
@@ -561,7 +569,6 @@ $('leave').onclick = menu;
 $('help').onclick = () => showHelp($('tutorial').hidden);
 window.addEventListener('focus', refreshDaily);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDaily(); });
-setInterval(() => { if (!run) refreshDaily(); }, 15000);
 function setMotion(value) {
   motion = value;
   $('motion').setAttribute('aria-pressed', motion);
@@ -571,27 +578,29 @@ function setMotion(value) {
 setMotion(motion);
 $('motion').onclick = () => {
   setMotion(!motion);
-  progress.motion = motion;
-  saveProgress(progress);
+  saveProgress(progress, undefined, { motion });
 };
 $('sound').setAttribute('aria-pressed', sound);
 $('sound').onclick = () => {
   sound = !sound;
   $('sound').setAttribute('aria-pressed', sound);
-  progress.sound = sound;
-  saveProgress(progress);
+  saveProgress(progress, undefined, { sound });
   if (!sound) audio?.suspend().catch(() => {});
 };
 $('share').onclick = async () => {
+  const text = shareText;
+  const receipt = session;
+  if (!text) return;
   if (navigator.share) {
-    try { await navigator.share({ text: shareText }); return; }
-    catch (error) { if (error.name === 'AbortError') return; }
+    try { await navigator.share({ text }); return; }
+    catch (error) { if (error.name === 'AbortError' || session !== receipt) return; }
   }
   try {
-    await navigator.clipboard.writeText(shareText);
-    $('share-status').textContent = 'Copied!';
+    await navigator.clipboard.writeText(text);
+    if (session === receipt) $('share-status').textContent = 'Copied!';
   } catch {
-    $('share-copy').value = shareText;
+    if (session !== receipt) return;
+    $('share-copy').value = text;
     $('share-copy').hidden = false;
     $('share-copy').focus();
     $('share-copy').select();
