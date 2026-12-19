@@ -1,10 +1,11 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_GRAB_BONUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
 const CLOSE_POP = `+${CLOSE_POINTS} CLOSE!`;
 const SHAKE_TIME = .25;
 const CLOSE_FLASH_TIME = .16;
+const SNATCH_FADE_TIME = .24;
 const TILE_BAY = 240;
 const STALLS = [
   ['Ah Seng', 'CHICKEN RICE', '#9d4441'],
@@ -379,20 +380,49 @@ function drawItem(ctx, x, y, type, time, run) {
     round(ctx, x - 10, y - 4, 20, 15, 3, '#dd2d35', true);
     oval(ctx, x, y + 3.5, 4, 3, '#ffe284');
   } else {
-    const pulse = Math.sin(time * 6);
     ctx.save();
     ctx.translate(x, y);
-    ctx.strokeStyle = '#925830';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 4; i++) {
-      const angle = i * Math.PI / 2 + time * .9;
-      star(ctx, Math.cos(angle) * (24 + 2 * pulse), -12 + Math.sin(angle) * 12, 3.5 + pulse);
-    }
     lettering(ctx, heistLabels[type][run.heat][run.weight * 2], 0, -27, 14, '#fff1ad');
     ctx.scale(1.35, 1.65);
     drawFood(ctx, type);
     ctx.restore();
   }
+}
+
+function createSnatchGlow() {
+  const glow = document.createElement('canvas');
+  glow.width = 2 * HEIST_GRAB_HALF_WIDTH;
+  glow.height = 64;
+  const ctx = glow.getContext('2d');
+  const horizontal = ctx.createLinearGradient(0, 0, glow.width, 0);
+  horizontal.addColorStop(0, 'rgba(255, 222, 134, .08)');
+  horizontal.addColorStop(.5, '#ffde86');
+  horizontal.addColorStop(1, 'rgba(255, 222, 134, .08)');
+  ctx.fillStyle = horizontal;
+  ctx.fillRect(0, 0, glow.width, glow.height);
+  const vertical = ctx.createLinearGradient(0, 0, 0, glow.height);
+  vertical.addColorStop(0, 'rgba(255, 255, 255, .12)');
+  vertical.addColorStop(.6, '#fff');
+  vertical.addColorStop(1, 'rgba(255, 255, 255, .4)');
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.fillStyle = vertical;
+  ctx.fillRect(0, 0, glow.width, glow.height);
+  return glow;
+}
+
+function snatchColumn(ctx, glow, x, y, radius, time, opacity) {
+  const height = radius + HEIST_GRAB_BONUS;
+  ctx.globalAlpha = opacity * (.23 + .07 * Math.sin(time * 5));
+  ctx.drawImage(glow, x - HEIST_GRAB_HALF_WIDTH, y - height, 2 * HEIST_GRAB_HALF_WIDTH, height);
+  for (let i = 0; i < 3; i++) {
+    const phase = (time * .65 + i / 3) % 1;
+    const px = x + .65 * HEIST_GRAB_HALF_WIDTH * Math.sin(i * 2.4 + time);
+    const py = y - 4 - phase * (height - 8);
+    ctx.globalAlpha = opacity * .65 * Math.sin(Math.PI * phase);
+    box(ctx, px - 1, py - 3, 2, 6, '#fff2bf');
+    box(ctx, px - 3, py - 1, 6, 2, '#fff2bf');
+  }
+  ctx.globalAlpha = 1;
 }
 
 function drawFood(ctx, type) {
@@ -497,6 +527,7 @@ export function createRenderer(board) {
   const ctx = board.getContext('2d', { alpha: false });
   const tile = document.createElement('canvas');
   const backdrop = tile.getContext('2d', { alpha: false });
+  const snatchGlow = createSnatchGlow();
   const particles = Array.from({ length: 48 }, () => ({
     x: 0, y: 0, vx: 0, vy: 0, born: -10, life: 0, type: '',
   }));
@@ -554,6 +585,7 @@ export function createRenderer(board) {
       p.y = y;
       p.born = time;
       p.type = event;
+      if (event === 'heist') p.radius = pickup.radius;
       p.label = event === 'close' ? CLOSE_POP : event === 'streakBroken' ? 'STREAK BROKEN' :
         event === 'heist' ? heistPops[pickup.points] : event === 'splat' ? splatPops[pickup.target]?.[pickup.points] :
         event === 'fries' ? friesPops[pickup.multiplier][pickup.points] : event === 'crumb' ? '+5' : '';
@@ -639,7 +671,12 @@ export function createRenderer(board) {
       if (i < run.gateIndex) continue;
       for (let j = 0; j < gate.items.length; j++) {
         const item = gate.items[j];
-        if (!run.collected.has(item.key ?? item.x)) drawItem(ctx, item.x - distance, item.y, item.type, reduced ? 0 : time, run);
+        if (run.collected.has(item.key ?? item.x)) continue;
+        const itemX = item.x - distance;
+        if (FOOD_POINTS[item.type]) {
+          snatchColumn(ctx, snatchGlow, itemX, item.y, hitRadius(run), reduced ? 0 : time, 1);
+        }
+        drawItem(ctx, itemX, item.y, item.type, reduced ? 0 : time, run);
       }
     }
 
@@ -665,6 +702,9 @@ export function createRenderer(board) {
       const p = particles[i];
       const age = time - p.born;
       if (age < 0 || age >= p.life) continue;
+      if (p.type === 'heist' && age < SNATCH_FADE_TIME) {
+        snatchColumn(ctx, snatchGlow, p.x - distance, p.y, p.radius, reduced ? 0 : time, 1 - age / SNATCH_FADE_TIME);
+      }
       ctx.globalAlpha = 1 - age / p.life;
       const x = p.x - distance + (reduced ? 0 : p.vx * age);
       const py = p.y + (reduced ? 0 : p.vy * age);
