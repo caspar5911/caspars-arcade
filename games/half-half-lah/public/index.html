@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f8efd9">
+  <title>Half Half Lah! · Caspar’s Arcade</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <a href="../../">‹ Arcade</a>
+      <div>
+        <button id="motion" type="button" aria-pressed="false">Reduce motion</button>
+        <button id="sound" type="button" aria-pressed="false">Sound</button>
+      </div>
+    </header>
+    <section id="menu">
+      <div class="hero">
+        <h1>Half Half<br><em>Lah!</em></h1>
+        <div class="supper" aria-hidden="true">🍞</div>
+        <p>One swipe. Two fussy siblings.</p>
+      </div>
+      <div id="tutorial" class="tutorial" hidden>
+        <h2>How to play</h2>
+        <ol>
+          <li>Start outside the snack.</li>
+          <li>Swipe straight across and finish outside.</li>
+          <li>Split the value evenly. Bright toppings count extra!</li>
+        </ol>
+      </div>
+      <div class="actions">
+        <button id="daily" class="primary" type="button">Play daily</button>
+        <button id="practice" type="button">Practice</button>
+      </div>
+      <p id="menu-best" class="best"></p>
+    </section>
+    <section id="play" hidden>
+      <div class="dish-head">
+        <div class="dish-meta"><span id="round"></span><span id="progress"></span></div>
+        <h2 id="dish"></h2>
+        <p id="modifier"></p>
+        <progress id="timer" aria-label="Time left to swipe"></progress>
+      </div>
+      <div id="board">
+        <canvas id="plate" width="360" height="286" aria-label="Swipe across the food from edge to edge"></canvas>
+        <div id="pop" aria-hidden="true"></div>
+      </div>
+      <div class="siblings">
+        <div class="sibling mei"><span id="face-mei" aria-hidden="true">😋</span><div><b>Mei</b><output id="share-mei">—</output></div></div>
+        <div class="sibling guest" id="guest" hidden><div><b>Guest</b><output id="share-guest">—</output></div></div>
+        <div class="sibling kor"><span id="face-kor" aria-hidden="true">😏</span><div><b>Kor</b><output id="share-kor">—</output></div></div>
+      </div>
+      <p id="hint" role="status"></p>
+    </section>
+    <section id="results" hidden>
+      <div class="receipt">
+        <h2>Bill, please!</h2>
+        <output id="result-score"></output>
+        <p id="tiles" aria-label="Daily dish grades"></p>
+        <p id="result-detail"></p>
+        <p id="result-best" class="best"></p>
+      </div>
+      <div class="actions">
+        <button id="restart" class="primary" type="button">Restart</button>
+        <button id="share" type="button">Share</button>
+        <button id="back" type="button">Menu</button>
+      </div>
+      <input id="share-copy" readonly aria-label="Share text" hidden>
+      <p id="share-status" role="status"></p>
+    </section>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
