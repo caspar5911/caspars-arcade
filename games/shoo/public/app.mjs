@@ -150,7 +150,7 @@ function draw() {
 function frame(now) {
   raf = 0;
   if (document.hidden) return;
-  availableTime += Math.min(.25, (now - (previousFrame ?? now)) / 1000);
+  availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
   while (availableTime >= TICK) {
     tick();
