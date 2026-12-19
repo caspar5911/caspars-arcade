@@ -47,6 +47,7 @@ export const RUSH_SPEED = 1.15;
 export const RUSH_FRIES = 2;
 
 export const HEIST_GRAB_BONUS = 12;
+const PICKUP_GRAB_BONUS = 7;
 export const SLIPPER_RADIUS = 9;
 export const PRESENT_RADIUS = 5;
 export const FOOD_POINTS = Object.freeze({ wing: 20, satay: 30, noodles: 50 });
@@ -55,6 +56,7 @@ const SLIPPER_GRAVITY = 1100;
 const WANTED_TIME = 4;
 
 export const hitRadius = run => RADIUS + .6 * run.weight;
+const FOOD_PICKUP_CLEARANCE = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + PICKUP_GRAB_BONUS;
 const gravity = run => GRAVITY * (1 + .05 * run.weight);
 const flapVelocity = run => FLAP_VY * (1 - .03 * run.weight);
 const foodMultiplier = run => 1 + .25 * run.weight;
@@ -329,8 +331,13 @@ function makeGate(seed, index, previous) {
     if (index === 2 || (!piece && firstGrab >= EASY_TIME && rng() < (bottom.kind === 'table' ? .78 : .38))) {
       const roll = index === 2 ? 0 : rng();
       const type = firstGrab >= MOTION_START && roll > .88 ? 'noodles' : roll > .53 ? 'satay' : 'wing';
-      // A food item can share a horizontal coordinate with fries.
-      items.push({ x: x + bottom.x + bottom.width / 2, y: bottom.edge, type, key: `heist-${index}` });
+      const food = { x: x + bottom.x + bottom.width / 2, y: bottom.edge, type, key: `heist-${index}` };
+      for (const item of items) {
+        if (item.type === 'fries' && Math.hypot(item.x - food.x, item.y - food.y) <= FOOD_PICKUP_CLEARANCE) {
+          item.y = gapY;
+        }
+      }
+      items.push(food);
     }
     if (bottom.kind === 'table' && (index === 2 || rng() < .55)) {
       uncle = Object.freeze({ x: x + bottom.x + bottom.width + 21, y: FLOOR - 61 });
@@ -499,7 +506,7 @@ function collect(run, items, worldX, radius, heistsOnly = false) {
     const base = FOOD_POINTS[item.type];
     const key = item.key ?? item.x;
     if ((heistsOnly && !base) || run.collected.has(key)) continue;
-    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + (base ? HEIST_GRAB_BONUS : 7)) ** 2) continue;
+    if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + (base ? HEIST_GRAB_BONUS : PICKUP_GRAB_BONUS)) ** 2) continue;
     run.collected.add(key);
     if (base) {
       const alreadyWanted = run.heat > 0;

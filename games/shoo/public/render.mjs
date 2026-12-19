@@ -739,5 +739,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { celebrate, clear, draw, emit, newBest, resize };
+  return { celebrate, clear, draw, emit, newBest, resize, screenY: y => top + y * scale };
 }
