@@ -6,7 +6,11 @@ const DAY_MS = 86_400_000;
 const MAX_SCORE = 1890;
 const validCount = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
 
-export function dailyChallenge(date = new Date().toISOString().slice(0, 10)) {
+export function localDate(date = new Date()) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+export function dailyChallenge(date = localDate()) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   const timestamp = Date.parse(date);
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== date) return null;

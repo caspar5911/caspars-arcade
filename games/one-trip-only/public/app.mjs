@@ -151,7 +151,7 @@ function showMenu() {
   nodes.tutorial.open = !progress.tutorialSeen;
   const daily = linkedDaily ?? dailyChallenge();
   const dailyBest = progress.daily[daily.date];
-  setText(nodes['daily-detail'], daily.date + ' UTC' + (dailyBest === undefined ? '' : ' · Best ' + dailyBest + ' pts'));
+  setText(nodes['daily-detail'], daily.date + (dailyBest === undefined ? '' : ' · Best ' + dailyBest + ' pts'));
   nodes.start.classList.toggle('primary', !linkedDaily);
   nodes.daily.classList.toggle('primary', Boolean(linkedDaily));
   if (linkedDaily) nodes.daily.focus({ preventScroll: true });
@@ -446,6 +446,12 @@ nodes.menu.addEventListener('click', () => {
   (linkedDaily ? nodes.daily : nodes.start).focus({ preventScroll: true });
 });
 nodes.share.addEventListener('click', shareResult);
+nodes.tutorial.addEventListener('toggle', () => {
+  if (nodes.tutorial.open && !progress.tutorialSeen) {
+    progress.tutorialSeen = true;
+    saveProgress(getStorage, progress);
+  }
+});
 for (const [direction, button] of [[-1, controls.left], [1, controls.right]]) {
   button.addEventListener('click', event => {
     if (event.detail === 0 && playing && !paused && run.phase === 'walking') tap = { direction, ticks: 7 };
