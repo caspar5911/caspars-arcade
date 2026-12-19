@@ -67,6 +67,15 @@ export function play(event) {
       tone('sine', 880, 880, .095, .2, .065);
       tone('triangle', 1108, 1108, .14, .15, .13);
       break;
+    case 'close': tone('triangle', 1060, 1490, .10, .16); break;
+    case 'rush':
+      tone('triangle', 330, 440, .11, .22);
+      tone('triangle', 523, 784, .16, .22, .09);
+      break;
+    case 'milestone':
+      tone('sine', 784, 784, .1, .2);
+      tone('triangle', 1047, 1319, .15, .18, .08);
+      break;
     case 'broom': swish(); // falls through to the impact
     case 'crash': tone('triangle', 155, 45, .19, .45); break;
   }

@@ -14,12 +14,15 @@ const result = $('result');
 const badge = $('resultBadge');
 const resultScore = $('resultScore');
 const resultBest = $('resultBest');
+const resultStats = $('resultStats');
 const status = $('status');
 const play = $('play');
 const soundButton = $('sound');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const renderer = createRenderer(board);
 
+const MILESTONE_STEP = 100;
+const MILESTONES = ['Steady lah!', 'Power!', 'Wah, not bad!', 'Siao liao!', 'Pigeon king!'];
 const QUIPS = {
   broom: 'Aunty says this table is reserved.',
   fan: 'That fan had a bone to pick.',
@@ -98,6 +101,7 @@ function showResults() {
   badge.hidden = run.score <= bestAtStart;
   resultScore.textContent = run.score;
   resultBest.textContent = best;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak}`;
   title.hidden = true;
   status.hidden = true;
   quip.textContent = QUIPS[run.cause];
@@ -114,6 +118,7 @@ function takeInput() {
   if (starting) {
     bestAtStart = best;
     renderer.clear();
+    score.classList.remove('bump-a', 'bump-b');
     previousY = run.y;
     previousDistance = run.distance;
     previousFrame = undefined;
@@ -136,10 +141,23 @@ function tick() {
   previousY = run.y;
   previousDistance = run.distance;
   const wasPlaying = run.phase === 'playing';
+  const wasRush = run.rush;
+  const previousScore = run.score;
   step(run);
+  if (run.rush && !wasRush) sound.play('rush');
+  const milestone = Math.floor(run.score / MILESTONE_STEP);
+  if (milestone > Math.floor(previousScore / MILESTONE_STEP)) {
+    renderer.celebrate(MILESTONES[(milestone - 1) % MILESTONES.length], run.time);
+    sound.play('milestone');
+  }
+  if (run.pickups.length) {
+    const alternate = score.classList.contains('bump-a');
+    score.classList.toggle('bump-a', !alternate);
+    score.classList.toggle('bump-b', alternate);
+  }
   if (run.score > best) best = run.score;
   for (const item of run.pickups) {
-    renderer.emit(item.type, item.x, item.y, run.time, item.multiplier);
+    renderer.emit(item.type, item.x, item.y, run.time, item.multiplier, run.rush);
     sound.play(item.type);
   }
   if (wasPlaying && run.phase === 'dead') {
