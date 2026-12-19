@@ -7,7 +7,7 @@ import {
 } from '../games/wah-so-looooong/public/engine.mjs';
 import {
   GALLERY_KEY, SAVE_KEY, SAVE_VERSION, bestPhotoIndex, dailyRiver, linkedRiver, loadGallery,
-  loadProgress, recordRun, riverLink, saveGallery, saveProgress, shareLine, todayInSingapore,
+  loadProgress, recordRun, riverLink, saveGallery, saveProgress, shareLine, todayLocal,
 } from '../games/wah-so-looooong/public/progress.mjs';
 
 const page = 'https://example.com/arcade/games/wah-so-looooong/';
@@ -60,8 +60,8 @@ test('28 consecutive Daily Rivers have distinct seeds and authored schedules, wi
   assert.equal(dailyRiver('2026-02-29'), null);
   assert.equal(dailyRiver('2026-12-1'), null);
   assert.equal(linkedRiver(page + '?river=v2-2026-12-20'), null);
-  assert.equal(todayInSingapore(new Date('2026-12-19T15:59:59Z')), '2026-12-19');
-  assert.equal(todayInSingapore(new Date('2026-12-19T16:00:00Z')), date);
+  assert.equal(todayLocal({ getFullYear: () => 2026, getMonth: () => 11, getDate: () => 20 }), date);
+  assert.equal(todayLocal({ getFullYear: () => 7, getMonth: () => 0, getDate: () => 3 }), '0007-01-03');
 });
 
 test('a dive clears the slit and a turn mirrors the body geometry in painter order', () => {
