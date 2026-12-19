@@ -26,32 +26,38 @@
       <aside id="instructions" hidden>
         <h2>How to play</h2>
         <ol>
-          <li>Drag the shutter strip to the right.</li>
-          <li>Keep the line on an otter’s body to stretch it.</li>
-          <li>Reach the edge in 12 s. One head and one tail earn a bonus!</li>
+          <li>Drag the shutter right, or hold End for a fast sweep.</li>
+          <li>Match the otter’s speed with the line on its body.</li>
+          <li>Sweep to the edge before time runs out to keep your full score and qualify for the head-and-tail bonus.</li>
         </ol>
       </aside>
       <div class="actions">
         <button id="daily" type="button" class="primary">Today’s river</button>
         <button id="practice" type="button">Random practice</button>
       </div>
+      <button id="help" type="button" aria-controls="instructions" aria-expanded="false">How to play</button>
       <p class="best" id="best"></p>
     </section>
 
     <section id="play" aria-label="Panorama camera" hidden>
       <div class="round">
         <div><p class="eyebrow" id="round-number"></p><h2 id="round-name"></h2></div>
-        <div id="timer" aria-label="Seconds remaining"></div>
+        <div class="round-controls">
+          <div id="timer" aria-label="Seconds remaining"></div>
+          <button id="pause" type="button">Pause</button>
+        </div>
       </div>
-      <div class="camera" id="camera">
+      <div class="camera">
         <div class="viewfinder">
           <canvas id="live" width="360" height="146" aria-label="Live river scene"></canvas>
           <span class="view-label"><i></i> LIVE</span>
           <div id="shutter" aria-hidden="true"></div>
+          <div id="guide" aria-hidden="true" hidden></div>
           <div id="cue" aria-live="polite"></div>
         </div>
-        <input type="range" id="drag" min="0" max="360" value="0" step="1" aria-label="Shutter position">
+        <input type="range" id="drag" min="0" max="360" value="0" step="1" aria-label="Shutter position" aria-describedby="camera-help">
       </div>
+      <p id="camera-help">Drag right · Hold End to catch up or finish, Right Arrow to track</p>
       <div class="film-heading">
         <span>Panorama</span><span id="film-note"></span>
       </div>
@@ -60,6 +66,7 @@
         <div id="tape" hidden><span id="tape-length"></span></div>
       </div>
       <p id="caption" aria-live="polite"></p>
+      <button id="skip" type="button" hidden>Next photo</button>
     </section>
 
     <section id="results" hidden>
