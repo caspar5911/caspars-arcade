@@ -1,5 +1,5 @@
 import { autopilot, createRun, drop, FLOOR, MAX_REPLAY_TICKS, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, step, stepReplay, tap, TICK, WANTED_TIME } from './engine.mjs';
-import { createRenderer, REACTION_TIME } from './render.mjs';
+import { createRenderer } from './render.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost } from './ghost.mjs';
@@ -115,7 +115,6 @@ let shownStreak = -1;
 let shownHeat = -1;
 let shownWanted = -1;
 let landedPresent = read(prankKey) === 'true';
-let crumbChain = 0;
 let shownWeight = -1;
 let previousY = run.y;
 let previousDistance = run.distance;
@@ -130,6 +129,7 @@ let mode = 'endless';
 let dailyDay;
 let ghost;
 let ghostY;
+let ghostScore;
 let flightStats;
 let countdown = 0;
 let weeklyRank;
@@ -314,8 +314,8 @@ function takeInput(requestedMode = mode) {
     dailyDay = currentTicket?.day;
     ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
     ghostY = ghost?.run.y;
+    ghostScore = ghost?.finalScore;
     countdown = 0;
-    crumbChain = 0;
     flightStats = { rewards: [], survivedRush: false, hitAunty: false, daily: mode === 'daily' };
     if (currentTicket) run.seed = currentTicket.seed;
     ticks = 0;
@@ -378,13 +378,12 @@ function tick() {
   step(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
-    if (!stepReplay(ghost) || ghost.run.phase === 'dead') {
-      if (ghost.run.phase === 'dead' && run.phase === 'playing' && run.distance >= ghost.run.distance) {
-        renderer.emit('ghostBeaten', run.distance + PIGEON_X, run.y, run.time);
-        sound.play('best');
-      }
-      ghost = null;
-    }
+    if (!stepReplay(ghost) || ghost.run.phase === 'dead') ghost = null;
+  }
+  const beatGhost = wasPlaying && ghostScore !== undefined && run.score > ghostScore;
+  if (beatGhost) {
+    renderer.emit('ghostBeaten', run.distance + PIGEON_X, run.y, run.time);
+    ghostScore = undefined;
   }
   if (run.phase === 'playing') {
     const worldX = run.distance + PIGEON_X;
@@ -413,21 +412,15 @@ function tick() {
     renderer.celebrate(MILESTONES[(milestone - 1) % MILESTONES.length], run.time);
     sound.play('milestone');
   }
-  if (bestAtStart > 0 && previousScore <= bestAtStart && run.score > bestAtStart) {
-    renderer.newBest(run.time);
-    sound.play('best');
-  }
+  const newBest = bestAtStart > 0 && previousScore <= bestAtStart && run.score > bestAtStart;
+  if (newBest) renderer.newBest(run.time);
   if (run.score > best) best = run.score;
   let bumpScore = false;
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
     if (item.points > 0) bumpScore = true;
-    if (item.type === 'crumbMiss') {
-      crumbChain = 0;
-      continue;
-    }
     renderer.emit(item.type, item.x, item.y, run.time, item);
-    sound.play(item.type, item.type === 'crumb' ? ++crumbChain : item.multiplier);
+    sound.play(item.type, item.crumbChain ?? item.multiplier);
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
     if (item.type === 'splat' && item.target) {
       if (item.target === 'aunty') flightStats.hitAunty = true;
@@ -456,6 +449,7 @@ function tick() {
     if (settings.vibration) navigator.vibrate?.(35);
   }
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
+  return beatGhost || newBest;
 }
 
 function draw() {
@@ -480,13 +474,15 @@ function frame(now) {
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
+  let playBest = false;
   while (availableTime >= TICK) {
-    tick();
+    playBest = tick() || playBest;
     availableTime -= TICK;
   }
+  if (playBest) sound.play('best');
   updateHUD();
   draw();
-  if (run.phase !== 'dead' || run.deadFor < REACTION_TIME) scheduleFrame();
+  scheduleFrame();
 }
 
 function recordFrameTime(now, elapsed) {
@@ -502,7 +498,9 @@ function recordFrameTime(now, elapsed) {
 }
 
 function scheduleFrame() {
-  if (!raf && !frozen && !document.hidden) raf = requestAnimationFrame(frame);
+  if (!raf && !frozen && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+    raf = requestAnimationFrame(frame);
+  }
 }
 
 function measureFlightStatus() {
@@ -860,7 +858,7 @@ document.addEventListener('visibilitychange', () => {
   availableTime = 0;
   previousY = run.y;
   previousDistance = run.distance;
-  if (run.phase !== 'dead' || run.deadFor < REACTION_TIME) scheduleFrame();
+  scheduleFrame();
 });
 window.addEventListener('pagehide', rememberBest);
 window.addEventListener('resize', resize);

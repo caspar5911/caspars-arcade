@@ -29,7 +29,7 @@ function readFlight(day, seed) {
 
 export function dailyGhost(day, seed) {
   const entry = readFlight(day, seed);
-  return entry && createReplay(seed, entry.taps.slice(), entry.drops?.slice());
+  return entry && { ...createReplay(seed, entry.taps.slice(), entry.drops?.slice()), finalScore: entry.score };
 }
 
 export function rememberGhost(day, { seed, taps, drops }) {
