@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import {
   autopilot, canPrankUncle, nextHeistMultiplier, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR, FOOD_POINTS,
-  gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
+  gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
 } from '../games/shoo/public/engine.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
@@ -116,7 +116,7 @@ test('the first three crumbs keep their cue positions on the 65-tick tapping arc
   assert.ok(run.collected.has(crumbs[2].x));
 });
 
-test('fries and heist pickup zones stay separate across 18,000 gates', () => {
+test('fries retain engine 6 spacing from dishes across 18,000 gates', () => {
   const clearance = 2 * hitRadius({ weight: 5 }) + HEIST_GRAB_BONUS + 7;
   for (let seed = 0; seed < 60; seed++) {
     for (let index = 0; index < 300; index++) {
@@ -584,8 +584,8 @@ function recordedRun(seed) {
   return { seed, taps, drops, score: run.score };
 }
 
-test('v6 replay applies same-tick taps before drops and validates both streams', () => {
-  assert.equal(ENGINE_VERSION, 6);
+test('v7 replay applies same-tick taps before drops and validates both streams', () => {
+  assert.equal(ENGINE_VERSION, 7);
   const { seed, taps, drops, score } = recordedRun(4242);
   assert.ok(taps.includes(drops[0]));
   assert.equal(replay(seed, taps, drops), score);
@@ -689,7 +689,7 @@ test('a forged pending score cannot block a valid run', t => {
   leaderboard.clearPending(run);
 });
 
-test('the daily ghost keeps the better flight and matches v6 replay with drops', t => {
+test('the daily ghost keeps the better flight and matches v7 replay with drops', t => {
   mockStorage(t);
   const day = '2026-12-20';
   const flight = recordedRun(4242);
@@ -784,11 +784,16 @@ test('the opening wing sits on a low table and leaves a fair swoop (36+ units of
   }
   const gate = obstacleAt(0, 2);
   const wing = gate.items.find(item => item.type === 'wing');
-  for (const [clearance, staysAlive, steals] of [[HEIST_GRAB_BONUS + 1, true, 0], [36, true, 1], [10, true, 1], [0, false, 0]]) {
+  assert.equal(HEIST_SNATCH_REACH, 58);
+  for (const [clearance, staysAlive, steals, leftOfPlate = 0] of [
+    [HEIST_SNATCH_REACH + 1, true, 0], [HEIST_SNATCH_REACH - 1, true, 1],
+    [58, true, 1, 22], [58, true, 0, 23],
+    [36, true, 1], [10, true, 1], [0, false, 0],
+  ]) {
     const run = createRun(0);
     tap(run);
     run.gateIndex = 2;
-    run.distance = wing.x - PIGEON_X - distanceAt(TICK);
+    run.distance = wing.x - leftOfPlate - PIGEON_X - distanceAt(TICK);
     run.y = wing.y - RADIUS - clearance;
     run.vy = -GRAVITY * TICK;
     step(run);
@@ -1357,8 +1362,8 @@ test('the DROP tutorial eats, blocks a slipper, then hits Uncle in a real replay
     for (const item of run.pickups) {
       if (item.type === 'heist') events.push(['eat', run.weight]);
       if (item.type === 'splatBlock') {
-        assert.ok(gap >= 45, 'slipper clearance ' + gap);
-        assert.ok(item.y - run.y - hitRadius(run) >= 45, 'block must be visibly below the pigeon');
+        assert.ok(gap >= 90, 'slipper clearance ' + gap);
+        assert.ok(item.y - run.y - hitRadius(run) >= 90, 'block must be visibly below the pigeon');
         events.push(['block', replay.tick]);
       }
       if (item.type === 'splat') events.push([item.target, replay.tick, item.points]);
@@ -1377,7 +1382,7 @@ test('the DROP tutorial eats, blocks a slipper, then hits Uncle in a real replay
     }
   }
   assert.deepEqual(events, [
-    ['eat', 1], ['eat', 2], ['drop', 707], ['block', 733], ['drop', 855], ['uncle', 922, 50],
+    ['eat', 1], ['eat', 2], ['drop', 707], ['block', 731], ['drop', 855], ['uncle', 923, 50],
   ]);
 });
 
@@ -1399,7 +1404,7 @@ test('DROP hints wait for three seconds, require a charge and only retire on suc
 
 test('prediction requires a safe hit by the new present and leaves the live flight intact', () => {
   const flight = createReplay(DEMO.seed, DEMO.taps);
-  while (flight.tick < 696) assert.ok(stepReplay(flight));
+  while (flight.tick < 698) assert.ok(stepReplay(flight));
   const { run } = flight;
   const before = structuredClone(run);
   const learned = { dropped: true, landed: true };
@@ -1421,7 +1426,7 @@ test('prediction requires a safe hit by the new present and leaves the live flig
   drop(before);
   for (let i = 0; i < 12; i++) step(before);
   assert.equal(dropLesson(before, learned, 0), null, 'the older blob will block it first');
-  for (let i = 0; i < 6; i++) step(before);
+  for (let i = 0; i < 5; i++) step(before);
   assert.ok(before.pickups.some(item => item.type === 'splatBlock'));
 });
 
@@ -1437,8 +1442,8 @@ test('a live DROP freeze accepts only DROP and records exactly the replayed inpu
   });
   t.after(() => hooks.deregister());
   for (const [kind, freeze, hit, action] of [
-    ['slipper', 696, 714, 'KeyS'], ['uncle', 536, 576, 'button'],
-    ['slipper', 696, 714, 'right-click'], ['uncle', 536, 576, 'ArrowDown'],
+    ['slipper', 698, 715, 'KeyS'], ['uncle', 536, 576, 'button'],
+    ['slipper', 698, 715, 'right-click'], ['uncle', 536, 576, 'ArrowDown'],
     ['no freeze', 707, null, 'Daily ghost'], ['no freeze', 707, null, 'completed lessons'],
   ]) {
     await t.test(kind + ' via ' + action, async t => {
@@ -1576,7 +1581,7 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   assert.ok(!labels.has('SPLAT! Blocked +20'));
   const rings = [];
   canvas.getContext().arc = (x, y, radius) => {
-    if (radius === 22 && y > 400 && y < 402) rings.push(x);
+    if (radius === 22 && y > 388 && y < 390) rings.push(x);
   };
   frame(4600);
   assert.match(caption.textContent, /SPLAT! Blocked/);
@@ -1585,7 +1590,7 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   assert.match(caption.textContent, /SPLAT! Blocked/);
   assert.equal(rings.length, 2);
   const ringSpeed = (rings[0] - rings[1]) / .599;
-  assert.ok(Math.abs(ringSpeed / speedAt(733 * TICK) - .35) < .02);
+  assert.ok(Math.abs(ringSpeed / speedAt(731 * TICK) - .35) < .02);
   frame(9100);
   assert.match(caption.textContent, /Hit Uncle/);
   frame(9300);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   autopilot, CEILING, createPose, createReplay, createRun, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
   LOOKAHEAD, nextDishWithin, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
@@ -60,8 +61,18 @@ test('the HUD checks upcoming uncollected dishes at their column crossing', () =
   assert.equal(nextDishWithin(createRun(37), 5), true);
 });
 
+test('engine 7 preserves engine 6 obstacles and items across 50 seeds', () => {
+  // Snapshot of complete gates from engine 6 at 845dabbf, in seed and gate order.
+  const layouts = createHash('sha256');
+  for (let seed = 0; seed < 50; seed++) {
+    const gates = Array.from({ length: 120 }, (_, i) => obstacleAt(seed, i));
+    layouts.update(JSON.stringify(gates));
+  }
+  assert.equal(layouts.digest('hex'), '0d53c997f73162e7d10f93eb017738a00bd67276cd717382e5b3bfef11c8d4e0');
+});
+
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
-  assert.equal(ENGINE_VERSION, 6);
+  assert.equal(ENGINE_VERSION, 7);
   const seed = 8675309;
   const snapshots = Array.from({ length: 180 }, (_, i) => obstacleAt(seed, i));
   assert.ok(snapshots.some(gate => gate.items.some(item => item.type === 'shield')));
@@ -353,10 +364,10 @@ test('autopilot traverses the opening and 60 seconds on 12 seeds without needing
 });
 
 test('a recorded flight that collects and spends a shield replays to the same score twice', () => {
-  const seed = 30;
+  const seed = 285;
   const run = createRun(seed);
   const taps = [];
-  fly(run, 17.25, tick => taps.push(tick));
+  fly(run, 17.75, tick => taps.push(tick));
   assert.equal(run.shield, 1);
   while (run.phase === 'playing') step(run);
   assert.equal(run.shieldSaves, 1);

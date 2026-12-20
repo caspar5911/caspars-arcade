@@ -1,5 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 6;
+export const ENGINE_VERSION = 7;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -47,7 +47,8 @@ export const RUSH_SPEED = 1.15;
 export const RUSH_FRIES = 2;
 
 export const HEIST_GRAB_HALF_WIDTH = 22; // (half the width of the snatch column over the food)
-export const HEIST_GRAB_BONUS = 40; // (how far above the table top a swoop still snatches the food: about 1.5 pigeons)
+export const HEIST_GRAB_BONUS = 40; // Keep engine 6 clearance for seeded level generation.
+export const HEIST_SNATCH_REACH = 58; // How far above the table top a swoop still snatches the food in engine 7.
 const PICKUP_GRAB_BONUS = 7;
 const SHIELD_START = 15;
 const SHIELD_MIN_SPACING = 30;
@@ -640,7 +641,7 @@ function collect(run, items, worldX, radius, tick, heistsOnly = false) {
       // Table food: a tall, narrow column above the plate. A swoop down onto it steals it with room to spare,
       // flying past nearby (or low over the table's edge) does not.
       const above = item.y - run.y;
-      if (Math.abs(worldX - item.x) > HEIST_GRAB_HALF_WIDTH || above < 0 || above > radius + HEIST_GRAB_BONUS) continue;
+      if (Math.abs(worldX - item.x) > HEIST_GRAB_HALF_WIDTH || above < 0 || above > radius + HEIST_SNATCH_REACH) continue;
     } else if ((worldX - item.x) ** 2 + (run.y - item.y) ** 2 > (radius + PICKUP_GRAB_BONUS) ** 2) {
       continue;
     }
@@ -866,7 +867,7 @@ export function autopilot(run, gateAt = obstacleAt, leadTicks = 0, { avoidFood =
     }
     if (top > CEILING + radius && bottom < FLOOR - radius) target = (top + bottom) / 2;
     for (const item of food) {
-      if (Math.abs(at - item.x) <= HEIST_GRAB_HALF_WIDTH) bottom = Math.min(bottom, item.y - radius - HEIST_GRAB_BONUS);
+      if (Math.abs(at - item.x) <= HEIST_GRAB_HALF_WIDTH) bottom = Math.min(bottom, item.y - radius - HEIST_SNATCH_REACH);
     }
     let slipperY = Infinity;
     let slipperMargin = 0;

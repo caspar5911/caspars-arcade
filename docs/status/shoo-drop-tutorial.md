@@ -10,7 +10,7 @@ After three seconds of flight, a full charge enables two one-time prompts. A saf
 
 At each eligible tick the tutorial checks for an incoming slipper or a reachable head in the current or next gate. For Uncle it uses the engine's existing aim check. For Aunty it checks horizontal range and lets the engine resolve her moving head. With a candidate it deep-copies the run once, drops one present and steps without flaps. The new present must produce the matching hit while the bird remains alive. A block must involve the incoming slipper by its arrival tick. The simulation stops on death, present removal or the deadline. A full fall from ceiling to floor bounds the work to 94 engine steps. With no candidate there is no clone or speculative step.
 
-In a local Node 24 timing run, seed 9 took about 22 µs per call across ticks 629–696 with the head lesson complete and an incoming slipper. Ticks 533–536 with both lessons open averaged about 5 µs per call. These are medians of five warmed batches of at least 5,000 calls on saved tick states, excluding setup and rendering. Phone timings remain unmeasured.
+In a local Node 24 timing run on engine 6, seed 9 took about 22 µs per call across ticks 629–696 with the head lesson complete and an incoming slipper. Ticks 533–536 with both lessons open averaged about 5 µs per call. These are medians of five warmed batches of at least 5,000 calls on saved tick states, excluding setup and rendering. Phone timings remain unmeasured.
 
 The frame loop stops at the first qualifying tick, including partway through a long frame. The prompt spotlights the bird and target. Its arrow starts at the measured DROP button, which moves right temporarily if it would obscure either subject. Reduced motion keeps the ring steady. Hiding the tab preserves the prompt. Only DROP, S, ArrowDown or right-click spends a charge and runs the pending tick immediately, discarding elapsed wall time. Ordinary pauses still count down from three. The same ticket input recorder and post-crash validation handle both guided and ordinary drops.
 
@@ -20,18 +20,20 @@ The four-second belly caption sits under the score, ignores pointer events and r
 
 After each of the first three flights that actually showed the belly caption, results offer **Watch how to drop**. The shortcut restarts the inline How to play demo, scrolls it into view and focuses its playback control. The offer count uses `shoo-drop-demo-offers`. How to play keeps the demo available independently of this count. The in-flight demo dialog and its pause path are gone.
 
-## Replay and checks
+## Engine 7 and replay checks
 
-The 9.2-second demo uses seed 9. After the automatic launch, flap at ticks 63, 126, 189, 252, 315, 378, 441, 533, 547, 629, 659, 681, 707, 773, 803, 837 and 901. Drop at ticks 707 and 855. Heists occur at 533 and 665. The warning starts at tick 629. The block at tick 733 starts the highlight ring and **SPLAT! Blocked** caption. The next 25 ticks take 600 ms (0.347×). The second present lands on Uncle at tick 922 for 50 points.
+To make higher swoops easier, table food is now within reach up to 58 units above the plate, measured from the bottom of the pigeon’s hit circle. The half-width stays at 22. The glow and autopilot use the new reach. Level generation keeps the old 40-unit clearance. All 6,000 gates and their items on seeds 0–49 match the engine 6 snapshot.
 
-The engine throws from behind the bird. The pigeon flaps away as it drops and the slipper meets the present below it. At the block, bird and slipper centres are 125.91 world units apart, leaving 103.31 between hit circles. The splat itself is 102.54 units from the edge of the bird’s hit circle. The replay uses the original engine, without a shield save or a crash. Motion reduction steps through six stills.
+The lead must give the replay server the same engine 7 snapshot as the client. Leaderboards keep engine 6 scores.
 
-The live app tests use ticket seed 9 and the demo flaps up to each freeze, then one DROP and no further inputs. With both lessons open, Uncle triggers at tick 536 and scores at 576. With the head lesson complete, the slipper triggers at 696 and blocks at 714. The pending replays score 162 and 284 respectively, matching the results screen.
+The 9.2-second demo uses seed 9. After the automatic launch, flap at ticks 63, 126, 189, 252, 315, 378, 441, 533, 547, 628, 659, 686, 707, 773, 803, 837 and 901. Drop at ticks 707 and 855. Heists occur at 530 and 665. The warning starts at tick 626. The block at tick 731 starts the highlight ring and **SPLAT! Blocked** caption. The splat is 94.78 units from the bird’s hit circle. The next 25 ticks take 600 ms (0.347×). The second present lands on Uncle at tick 923 for 50 points. Motion reduction steps through six stills.
+
+The live app tests use ticket seed 9 and the demo flaps up to each freeze, then one DROP and no further inputs. With both lessons open, Uncle triggers at tick 536 and scores at 576. With the head lesson complete, the slipper triggers at 698 and blocks at 715. The pending replays score 162 and 285 respectively, matching the results screen.
 
 - `bash .team/check` passed all 36 test files.
-- `node --test --test-isolation=none --test-name-pattern='lesson|DROP|tutorial|Daily coalesces|prediction requires' tests/shoo.test.mjs` passed 22 tests including subtests. The mocked app checks all four DROP controls, ignored flaps, tab hiding, completion timing, replay inputs, Daily ghosts, completed lessons and ordinary pause countdowns. Engine-backed tests cover Aunty, crash rejection, older presents and prediction isolation.
-- A separate Node sweep compared predictions against unconditional no-flap drops on 6,902 charged flight ticks using the demo taps on seeds 0–59. All matched, including 719 Uncle hits, 73 Aunty hits and 227 blocks.
-- `git diff --check` passed. The engine, replay validation and server files are unchanged.
+- 13 focused Node checks passed, including the layout snapshot, pickup boundaries, shield replay, DROP controls, prediction and demo timing.
+- On engine 6 a separate Node sweep compared predictions against unconditional no-flap drops on 6,902 charged flight ticks using the demo taps on seeds 0–59. All matched, including 719 Uncle hits, 73 Aunty hits and 227 blocks.
+- `git diff --check` passed.
 
 ## Browser handoff
 
