@@ -412,6 +412,33 @@ h1 {
   pointer-events: none;
 }
 #dropLesson.obstructed { visibility: hidden; }
+.hud:has(#dropLesson.interactive) > :not(#dropLesson) { visibility: hidden; }
+#dropLesson.interactive {
+  top: max(12px, env(safe-area-inset-top), calc(50dvh - min(46dvh, 82vw)));
+  max-width: calc(100% - 32px);
+  padding: 10px 14px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 3px solid #ffcf47;
+  box-shadow: 0 3px var(--ink);
+  font-size: min(1.4rem, 6vw, 5dvh);
+  text-wrap: balance;
+}
+#dropLesson.interactive.below {
+  position: fixed;
+  top: auto;
+  bottom: var(--play-bottom);
+}
+body:has(#dropLesson.interactive) #dropButton { background: #ffcf47; }
+/* Move clear of a nearby slipper or bird only for the frozen prompt. */
+#dropButton.clear-target {
+  left: auto;
+  right: max(12px, env(safe-area-inset-right), var(--play-edge));
+}
+@media (max-height: 480px) {
+  body:has(#dropLesson.interactive) #dropButton { bottom: max(18px, env(safe-area-inset-bottom), 23dvh); }
+  #dropLesson.interactive { padding: 5px 10px; }
+}
 #dropKeys { font-weight: 750; white-space: nowrap; }
 #watchHow, #demoToggle {
   min-height: 44px;

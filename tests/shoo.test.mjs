@@ -12,7 +12,6 @@ import { activeMissions, completeMissions, loadProgress, missionProgress, unlock
 import { createRenderer } from '../games/shoo/public/render.mjs';
 import { createDemo, DEMO, dropLesson } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
-globalThis.__shooResumeCountdown = 50; // (the app's 3-2-1 resume countdown, shortened for tests)
 
 function mockStorage(t) {
   const data = new Map();
@@ -1243,7 +1242,7 @@ test('the DROP tutorial eats, blocks a slipper, then hits Uncle in a real replay
       const learned = { dropped: true, blocked: true };
       const target = dropLesson(run, learned, 1);
       assert.equal(target.kind, 'uncle');
-      assert.equal(target.ready, true);
+      assert.equal(target.caption, 'Tap DROP to poop on Uncle!');
       assert.equal(dropLesson(run, { ...learned, landed: true }, 1), null);
     }
   }
@@ -1262,10 +1261,167 @@ test('DROP hints wait for three seconds, require a charge and only retire on suc
   assert.equal(dropLesson(run, {}, 0).kind, 'belly');
   assert.equal(dropLesson(run, {}, 4), null);
   assert.equal(dropLesson(run, { dropped: true }, 0), null);
-  run.distance = obstacleAt(0, 0).x - PIGEON_X;
+  run.distance = obstacleAt(0, 0).x - PIGEON_X - 10;
   assert.equal(dropLesson(run, { dropped: true }, 0).kind, 'aunty');
   run.weight = .5;
   assert.equal(dropLesson(run, {}, 0), null);
+});
+
+test('prediction requires a safe hit by the new present and leaves the live flight intact', () => {
+  const flight = createReplay(DEMO.seed, DEMO.taps);
+  while (flight.tick < 696) assert.ok(stepReplay(flight));
+  const { run } = flight;
+  const before = structuredClone(run);
+  const learned = { dropped: true, landed: true };
+  assert.equal(dropLesson(run, learned, 0).kind, 'slipper');
+  assert.deepEqual(run, before);
+  assert.equal(dropLesson(run, learned, 0, false), null);
+  assert.equal(dropLesson(run, { ...learned, blocked: true }, 0), null);
+  // Lower the encounter to the tabletop, then change only the bird's velocity.
+  run.y = 460;
+  run.slippers[0].y += run.y - before.y;
+  assert.equal(dropLesson(run, learned, 0).kind, 'slipper');
+  run.vy = MAX_FALL;
+  assert.equal(dropLesson(run, learned, 0), null);
+  drop(run);
+  step(run);
+  step(run);
+  assert.equal(run.cause, 'table');
+
+  drop(before);
+  for (let i = 0; i < 12; i++) step(before);
+  assert.equal(dropLesson(before, learned, 0), null, 'the older blob will block it first');
+  for (let i = 0; i < 6; i++) step(before);
+  assert.ok(before.pickups.some(item => item.type === 'splatBlock'));
+});
+
+test('a live DROP freeze accepts only DROP and records exactly the replayed input', async t => {
+  // Give each flight its own pending-score cache and real ticket/validation path.
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.includes('/app.mjs?freeze=') && specifier === './leaderboard.mjs') {
+        return nextResolve(specifier + new URL(context.parentURL).search, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  for (const [kind, freeze, hit, action] of [
+    ['slipper', 696, 714, 'KeyS'], ['uncle', 536, 576, 'button'],
+    ['slipper', 696, 714, 'right-click'], ['uncle', 536, 576, 'ArrowDown'],
+    ['no freeze', 707, null, 'Daily ghost'], ['no freeze', 707, null, 'completed lessons'],
+  ]) {
+    await t.test(kind + ' via ' + action, async t => {
+      const { canvas, labels } = mockRenderer(t);
+      const { getElementById: get, events } = mockAppDocument(canvas);
+      events.closest = () => null;
+      const button = get('dropButton');
+      button.focus = () => { document.activeElement = button; };
+      button.blur = () => { document.activeElement = null; };
+      button.getBoundingClientRect = () => action === 'KeyS' ?
+        { left: 288, top: 350, width: 60, height: 60 } : { left: 12, top: 478, width: 60, height: 60 };
+      mockStorage(t);
+      const slipper = kind === 'slipper';
+      const flag = slipper ? 'shoo-drop-slipper-done' : 'shoo-drop-head-done';
+      if (slipper) localStorage.setItem('shoo-drop-head-done', 'true');
+      let frame, settle;
+      const timeout = globalThis.setTimeout;
+      t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+        if (ms === 0) settle = fn;
+        else return timeout(fn, ms).unref();
+      });
+      const day = leaderboard.singaporeDay();
+      mockGlobals(t, {
+        location: { search: '' },
+        matchMedia: () => Object.assign(new EventTarget(), { matches: action === 'button' }),
+        ResizeObserver: class { observe() {} },
+        requestAnimationFrame: callback => { frame = callback; return 1; },
+        cancelAnimationFrame: () => { frame = undefined; },
+        fetch: async url => {
+          const mode = url.endsWith('/daily') ? 'daily' : 'endless';
+          let body = { engine: ENGINE_VERSION, seed: DEMO.seed, ticket: 'fixture', mode, day: mode === 'daily' ? day : undefined };
+          if (url.endsWith('arcade-config.json')) body = { server: 'https://shoo.test' };
+          if (url.endsWith('/top')) body = { week: [], all: [], daily: [], day, week_from: day };
+          return { ok: true, json: async () => body };
+        },
+      });
+      const daily = action === 'Daily ghost';
+      if (daily) localStorage.setItem('shoo-daily-ghost', JSON.stringify({
+        engine: ENGINE_VERSION, seed: DEMO.seed, day, taps: DEMO.taps, drops: DEMO.drops,
+      }));
+      if (action === 'completed lessons') {
+        localStorage.setItem('shoo-drop-head-done', 'true');
+        localStorage.setItem('shoo-drop-slipper-done', 'true');
+      }
+      await import(`../games/shoo/public/app.mjs?freeze=${action}`);
+      await new Promise(resolve => setImmediate(resolve));
+      const key = code => window.dispatchEvent(Object.assign(new Event('keydown'), { code }));
+      const press = (target, button) => target.dispatchEvent(Object.assign(new Event('pointerdown'),
+        { button, pointerType: 'mouse', isPrimary: true }));
+      let now = 0;
+      function advance(ms = TICK * 1000 + .001) {
+        const callback = frame;
+        frame = undefined;
+        now += ms;
+        callback(now);
+      }
+      get(daily ? 'daily' : 'play').dispatchEvent(new Event('click'));
+      assert.equal(get('overlay').hidden, true);
+      advance(0);
+      const taps = DEMO.taps.filter(tick => tick < freeze);
+      for (let tick = 0; tick < freeze; tick++) {
+        if (taps.includes(tick)) key('Space');
+        // A long frame must stop at the first opportunity, even with ticks left.
+        advance(tick === freeze - 1 ? 49 : undefined);
+      }
+      if (kind === 'no freeze') {
+        assert.equal(typeof frame, 'function');
+        assert.equal(get('dropLesson').dataset.kind, 'belly');
+        return;
+      }
+      const caption = slipper ? 'Tap DROP to splat the slipper!' : 'Tap DROP to poop on Uncle!';
+      assert.equal(frame, undefined);
+      assert.equal(get('dropCaption').textContent, caption);
+      assert.equal(button.hidden, false);
+      assert.equal(document.activeElement, button);
+      const score = get('score').textContent;
+      press(events, 0);
+      key('Space');
+      key('ArrowUp');
+      assert.equal(frame, undefined);
+      document.hidden = true;
+      events.dispatchEvent(new Event('visibilitychange'));
+      key('KeyS');
+      document.hidden = false;
+      events.dispatchEvent(new Event('visibilitychange'));
+      assert.equal(get('flightNote').hidden, true);
+      assert.equal(get('dropCaption').textContent, caption);
+      assert.equal(get('score').textContent, score);
+      assert.equal(frame, undefined);
+      if (action === 'button') press(get('dropButton'), 0);
+      else if (action === 'right-click') press(events, 2);
+      else key(action);
+      assert.equal(get('dropLesson').hidden, true);
+      assert.notEqual(document.activeElement, button);
+      assert.equal(get('flightNote').hidden, true);
+      assert.equal(localStorage.getItem('shoo-dropped-present'), 'true');
+      advance(12000); // restart the frame clock, discarding the frozen wall time
+      for (let tick = freeze + 1; tick < hit; tick++) {
+        assert.equal(localStorage.getItem(flag), null);
+        advance();
+      }
+      assert.equal(localStorage.getItem(flag), 'true');
+      advance();
+      if (slipper) assert.ok(labels.has('SPLAT! Blocked +20'));
+      for (let i = 0; i < 200 && get('overlay').hidden; i++) advance();
+      settle();
+      const flight = JSON.parse(localStorage.getItem('shoo-pending-v' + ENGINE_VERSION + '-endless'));
+      assert.deepEqual(flight.taps, taps);
+      assert.deepEqual(flight.drops, [freeze]);
+      assert.equal(flight.score, get('resultScore').textContent);
+      assert.equal(replay(flight.seed, flight.taps, flight.drops), flight.score);
+    });
+  }
 });
 
 test('the tutorial loops, pauses and steps through captioned stills without storage', t => {
@@ -1287,14 +1443,14 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   assert.match(caption.textContent, /Slipper coming → DROP! · Belly 2/);
   frame(4599);
   assert.match(caption.textContent, /DROP → lighter · Belly 1/);
-  assert.ok(!labels.has('SPLAT BLOCK! +20'));
+  assert.ok(!labels.has('SPLAT! Blocked +20'));
   const rings = [];
   canvas.getContext().arc = (x, y, radius) => {
     if (radius === 22 && y > 400 && y < 402) rings.push(x);
   };
   frame(4600);
   assert.match(caption.textContent, /SPLAT! Blocked/);
-  assert.ok(labels.has('SPLAT BLOCK! +20'));
+  assert.ok(labels.has('SPLAT! Blocked +20'));
   frame(5199);
   assert.match(caption.textContent, /SPLAT! Blocked/);
   assert.equal(rings.length, 2);
@@ -1520,9 +1676,18 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       events.dispatchEvent(new Event('visibilitychange'));
       assert.equal(frame, undefined);
       assert.equal(getElementById('flightNote').textContent, 'Tap to continue');
+      let clock = 0, countdown;
+      t.mock.method(performance, 'now', () => clock);
+      t.mock.method(globalThis, 'setInterval', callback => { countdown = callback; return 1; });
+      t.mock.method(globalThis, 'clearInterval', () => { countdown = undefined; });
       window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
-      assert.match(getElementById('flightNote').textContent, /^Get ready… \d$/, 'a 3-2-1 countdown before the flight resumes');
-      await new Promise(resolve => setTimeout(resolve, 200));
+      for (const number of [3, 2, 1]) {
+        assert.equal(getElementById('flightNote').textContent, 'Get ready… ' + number);
+        assert.equal(frame, undefined);
+        clock += 1000;
+        countdown();
+      }
+      assert.equal(countdown, undefined);
       assert.equal(getElementById('flightNote').hidden, true);
       let ghostShown = false;
       let bestShown = false;

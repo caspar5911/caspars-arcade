@@ -42,7 +42,7 @@ const VICTIM_LINES = {
 };
 const EFFECT_LABELS = {
   emptyBelly: 'Belly empty!', escape: 'CANNOT CATCH ME!', rushSurvived: 'RUSH SURVIVED! +25',
-  splatBlock: 'SPLAT BLOCK! +20', ghostBeaten: 'GHOST BEATEN!', oi: 'OI!',
+  splatBlock: 'SPLAT! Blocked +20', ghostBeaten: 'GHOST BEATEN!', oi: 'OI!',
   shieldSaved: 'SAVED!', shieldBonus: '+25',
 };
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
@@ -612,40 +612,6 @@ function slipperMarker(ctx, y, strength) {
   ctx.restore();
 }
 
-function lessonMarker(ctx, lesson, distance, y) {
-  ctx.save();
-  ctx.lineCap = ctx.lineJoin = 'round';
-  ctx.beginPath();
-  if (lesson.kind === 'slipper') {
-    // Point at the orange lane chevrons, staying clear of the pigeon.
-    const dx = -48;
-    const dy = lesson.y - y;
-    ctx.translate(PIGEON_X, y);
-    ctx.rotate(Math.atan2(dy, dx));
-    const tip = Math.hypot(dx, dy);
-    ctx.moveTo(27, 0);
-    ctx.lineTo(tip, 0);
-    ctx.moveTo(tip - 9, -6);
-    ctx.lineTo(tip, 0);
-    ctx.lineTo(tip - 9, 6);
-  } else {
-    ctx.translate(lesson.x - distance, lesson.y);
-    ctx.arc(0, 0, 23, 0, 2 * Math.PI);
-    for (let i = 0; i < 4; i++) {
-      ctx.moveTo(18, 0);
-      ctx.lineTo(29, 0);
-      ctx.rotate(Math.PI / 2);
-    }
-  }
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = INK;
-  ctx.stroke();
-  ctx.lineWidth = 1.5;
-  ctx.strokeStyle = lesson.ready === false ? '#fff6e1' : '#ffcf47';
-  ctx.stroke();
-  ctx.restore();
-}
-
 function slipperTrail(ctx, x, y, dx, dy) {
   ctx.save();
   for (let k = 1; k <= 3; k++) {
@@ -882,7 +848,61 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
     popLettering(ctx, label, x, y, size, color, pop);
   }
 
-  function draw(run, distance, y, time, cosmetic, ghost, ghostY, lesson) {
+  function coversTarget(button, target, distance, y) {
+    const x = (button.left + button.width / 2 - left) / scale;
+    const by = (button.top + button.height / 2 - top) / scale;
+    const reach = button.width / (2 * scale) + 44;
+    return Math.hypot(x - PIGEON_X, by - y) < reach ||
+      Math.hypot(x - (target.x - distance), by - target.y) < reach;
+  }
+
+  function spotlight(button, target, distance, y) {
+    const x = target.x - distance;
+    const dx = (button.left + button.width / 2 - left) / scale - x;
+    const dy = (button.top + button.height / 2 - top) / scale - target.y;
+    const width = board.clientWidth / scale;
+    const height = board.clientHeight / scale;
+    ctx.save();
+    // Separate clips keep overlapping circles bright, including in the overlap.
+    for (const [cx, cy, r] of [[PIGEON_X, y, 34], [x, target.y, 22]]) {
+      ctx.beginPath();
+      ctx.rect(-width, -height, width * 2, height * 2);
+      ctx.moveTo(cx + r, cy);
+      ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+      ctx.clip('evenodd');
+    }
+    box(ctx, -width, -height, width * 2, height * 2, 'rgba(18, 23, 37, .48)');
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(x, target.y);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, 2 * Math.PI);
+    ctx.moveTo(dx, dy);
+    // Approach a slipper from below or above when a straight shaft from
+    // right-handed DROP would cross the bird on the way to its left.
+    if (dx > 0 && x < PIGEON_X) {
+      const side = target.y >= y ? 1 : -1;
+      ctx.quadraticCurveTo(0, side * 110, 0, side * 28);
+      ctx.rotate(side * Math.PI / 2);
+    } else {
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.lineTo(28, 0);
+    }
+    ctx.moveTo(39, -8);
+    ctx.lineTo(28, 0);
+    ctx.lineTo(39, 8);
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffcf47';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function draw(run, distance, y, time, cosmetic, ghost, ghostY, lesson, button) {
     captionCount = 0;
     const deviceScale = scale * ratio;
     const viewLeft = -left / scale;
@@ -918,8 +938,6 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       const shake = trauma ** 2;
       ctx.translate(9 * shake * Math.sin(t * 1.7), 6 * shake * Math.sin(t * 2.3));
     }
-    // Paint guidance behind the course so dishes, people and hazards stay legible.
-    if (lesson && lesson.kind !== 'belly') lessonMarker(ctx, lesson, distance, y);
     let lessonLimit = Math.min(120, y - 30);
     const propTime = run.phase === 'dead' ? run.time : time;
     let nearestFood;
@@ -1231,8 +1249,9 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       }
     }
     ctx.restore();
+    if (button) spotlight(button, lesson.target, distance, y);
     return top + lessonLimit * scale;
   }
 
-  return { celebrate, clear, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
+  return { celebrate, clear, coversTarget, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
 }
