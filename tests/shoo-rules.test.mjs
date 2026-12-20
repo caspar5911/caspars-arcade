@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
-  autopilot, CEILING, createPose, createReplay, createRun, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
+  autopilot, CEILING, createPose, createReplay, createRun, launch, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
   LOOKAHEAD, nextDishWithin, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
   replay, step, stepReplay, tap, TICK,
 } from '../games/shoo/public/engine.mjs';
@@ -72,7 +72,7 @@ test('engine 7 preserves engine 6 obstacles and items across 50 seeds', () => {
 });
 
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
-  assert.equal(ENGINE_VERSION, 7);
+  assert.equal(ENGINE_VERSION, 8);
   const seed = 8675309;
   const snapshots = Array.from({ length: 180 }, (_, i) => obstacleAt(seed, i));
   assert.ok(snapshots.some(gate => gate.items.some(item => item.type === 'shield')));
@@ -323,7 +323,7 @@ test('a present can still block a slipper before it crosses', () => {
 
 test('a recorded steal, slipper throw, and present replay deterministically', () => {
   const seed = 1;
-  const taps = [72, 138, 198, 264, 330, 396, 426, 516, 528, 582, 660, 690];
+  const taps = [0, 72, 138, 198, 264, 330, 396, 426, 516, 528, 582, 660, 690];
   const drops = [611];
   const flight = createReplay(seed, taps, drops);
   while (stepReplay(flight)) { /* Play the recorded inputs through the chase. */ }
@@ -366,11 +366,29 @@ test('autopilot traverses the opening and 60 seconds on 12 seeds without needing
 test('a recorded flight that collects and spends a shield replays to the same score twice', () => {
   const seed = 285;
   const run = createRun(seed);
-  const taps = [];
+  const taps = [0]; // (the opening flap: engine 8 replays launch without one)
   fly(run, 17.75, tick => taps.push(tick));
   assert.equal(run.shield, 1);
   while (run.phase === 'playing') step(run);
   assert.equal(run.shieldSaves, 1);
   assert.equal(replay(seed, taps, []), run.score);
   assert.equal(replay(seed, taps, []), run.score);
+});
+
+test('engine 8 launches without a flap: the first tap is the first flap, and tap 0 matches the old start', () => {
+  const run = createRun(5);
+  assert.equal(launch(run), true);
+  assert.equal(run.phase, 'playing');
+  assert.equal(run.vy, 0);
+  step(run);
+  assert.ok(run.vy > 0, 'the pigeon glides down until the player taps');
+  const flight = createReplay(5, []);
+  assert.equal(flight.run.vy, 0);
+  const flapped = createRun(5);
+  tap(flapped);
+  const replayed = createReplay(5, [0]);
+  stepReplay(replayed);
+  step(flapped);
+  assert.equal(replayed.run.y, flapped.y);
+  assert.equal(replayed.run.vy, flapped.vy);
 });

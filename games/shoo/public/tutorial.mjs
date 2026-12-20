@@ -69,7 +69,7 @@ export function dropLesson(run, learned, bellyTime, interactive = true) {
 
 export const DEMO = {
   seed: 9,
-  taps: [63, 126, 189, 252, 315, 378, 441, 533, 547, 628, 659, 686, 707, 773, 803, 837, 901],
+  taps: [0, 63, 126, 189, 252, 315, 378, 441, 533, 547, 628, 659, 686, 707, 773, 803, 837, 901],
   drops: [707, 855],
 };
 

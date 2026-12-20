@@ -1,5 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 7;
+export const ENGINE_VERSION = 8;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -428,6 +428,17 @@ export function createRun(seed = 1) {
     wantedUntilTick: 0, wantedDuration: 0, nextThrow: null, throwsLeft: 0,
     slippers: [], blobs: [], thrower: null, throws: 0,
   };
+}
+
+/** Start a flight without a flap (engine 8): after the 3-2-1 the pigeon glides off and the player's first tap is the
+ *  first flap. A tap at tick 0 reproduces engine 7's flapping start. Restarts a dead run like tap(). */
+export function launch(run) {
+  if (run.phase === 'dead') {
+    if (run.deadFor < RESTART_DELAY) return false;
+    Object.assign(run, createRun(nextSeed(run.seed)));
+  }
+  run.phase = 'playing';
+  return true;
 }
 
 export function tap(run) {
@@ -951,7 +962,7 @@ function validTicks(actions) {
 export function createReplay(seed, taps, drops = []) {
   if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !validTicks(taps) || !validTicks(drops)) return null;
   const run = createRun(seed);
-  tap(run);
+  launch(run);
   return { run, taps, drops, tick: 0, nextTap: 0, nextDrop: 0 };
 }
 

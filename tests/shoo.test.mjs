@@ -566,8 +566,8 @@ test('close passes score once per obstacle, and touches never award them', () =>
 
 function recordedRun(seed) {
   const run = createRun(seed);
-  tap(run); // The starting tap is implicit in replay.
-  const taps = [];
+  tap(run); // (replays launch without a flap since engine 8: the opening flap is tap 0)
+  const taps = [0];
   const drops = [];
   for (let ticks = 0; run.phase === 'playing'; ticks++) {
     const present = drops.length === 0 && run.weight >= 1;
@@ -585,7 +585,7 @@ function recordedRun(seed) {
 }
 
 test('v7 replay applies same-tick taps before drops and validates both streams', () => {
-  assert.equal(ENGINE_VERSION, 7);
+  assert.equal(ENGINE_VERSION, 8);
   const { seed, taps, drops, score } = recordedRun(4242);
   assert.ok(taps.includes(drops[0]));
   assert.equal(replay(seed, taps, drops), score);
@@ -714,7 +714,7 @@ test('daily ghosts rank by replay score and discard corrupt input', t => {
   const day = '2026-12-22';
   const seed = 37;
   const short = { engine: ENGINE_VERSION, day, seed, taps: [], drops: [] };
-  const long = { ...short, taps: [110, 175] };
+  const long = { ...short, taps: [0, 110, 175] };
   assert.ok(replay(seed, long.taps) > replay(seed, short.taps));
   rememberGhost(day, short);
   localStorage.setItem(key, JSON.stringify({ ...long, score: 0 }));
@@ -1763,9 +1763,9 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
   });
   const day = leaderboard.singaporeDay();
   for (const [ghostTaps, finalScore, taps, expectedScore, expectedCues] of [
-    [[60], 19, [110, 175], 16, 0],
-    [[60], 19, [52, 92, 176], 46, 1],
-    [[48, 118, 184], 38, [52, 92, 176], 46, 1],
+    [[0, 60], 19, [0, 110, 175], 16, 0],
+    [[0, 60], 19, [0, 52, 92, 176], 46, 1],
+    [[0, 48, 118, 184], 38, [0, 52, 92, 176], 46, 1],
   ]) {
     await t.test(`score ${expectedScore} against a ghost with ${finalScore}`, async t => {
       const { canvas, labels } = mockRenderer(t);

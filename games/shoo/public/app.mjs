@@ -1,4 +1,4 @@
-import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH } from './engine.mjs';
+import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import { createDemo, dropLesson } from './tutorial.mjs';
 import * as sound from './sound.mjs';
@@ -445,7 +445,7 @@ function takeInput(requestedMode = mode) {
     if (!resumeTimer) startResume();
     return;
   }
-  if (!tap(run)) return;
+  if (!(starting ? launch(run) : tap(run))) return; // (engine 8: the starting tap only launches; no flap)
   paused = false;
   if (starting) {
     mode = requestedMode;
@@ -489,7 +489,7 @@ function takeInput(requestedMode = mode) {
     availableTime = 0;
     overlay.hidden = true;
     updateHUD();
-    // Every flight starts with a 3-2-1: the first flap is in, but the world waits until the count ends.
+    // Every flight starts with a 3-2-1, then the pigeon glides off; the first flap is the next tap.
     if (!fastForward && !frozen && query.get('countdown') !== '0') { // (?countdown=0: tests and debugging)
       paused = true;
       startResume();
@@ -499,6 +499,7 @@ function takeInput(requestedMode = mode) {
     taps.push(ticks);
   }
   updateFlightNote();
+  if (starting) return;
   renderer.emit('flap', run.distance + PIGEON_X - 19, run.y + 5, run.time);
   sound.play('flap');
 }
