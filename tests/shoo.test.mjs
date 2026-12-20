@@ -1294,7 +1294,7 @@ test('only the first three visible belly lessons offer the demo at game over', a
       get('dropLesson').getBoundingClientRect = () => ({ bottom });
       let frame;
       mockGlobals(t, {
-        location: { search: '?seed=' + DEMO.seed },
+        location: { search: '?countdown=0&seed=' + DEMO.seed },
         matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
         ResizeObserver: class { observe() {} },
         requestAnimationFrame: callback => { frame = callback; return 1; },
@@ -1467,7 +1467,7 @@ test('a live DROP freeze accepts only DROP and records exactly the replayed inpu
       });
       const day = leaderboard.singaporeDay();
       mockGlobals(t, {
-        location: { search: '' },
+        location: { search: '?countdown=0' },
         matchMedia: () => Object.assign(new EventTarget(), { matches: action === 'button' }),
         ResizeObserver: class { observe() {} },
         requestAnimationFrame: callback => { frame = callback; return 1; },
@@ -1871,4 +1871,64 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       assert.equal(getElementById('saveNote').textContent, "You're #4 in the Daily.");
     });
   }
+});
+
+test('a flight starts after a 3-2-1, and the pause button stops it until another 3-2-1', async t => {
+  // (Only this page's own events: earlier tests' apps still listen on the shared window.)
+  const { canvas } = mockRenderer(t);
+  const { getElementById: get, events } = mockAppDocument(canvas);
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true'); // (keeps the shared sound module's timers out of the fake clock)
+  let frame;
+  let clock = 0;
+  let countdown;
+  mockGlobals(t, {
+    location: { search: '?seed=' + DEMO.seed },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    // Offline: the shared leaderboard module may still hold an earlier test's server, and its retries would keep
+    // the test process alive.
+    fetch: async () => { throw new TypeError('offline'); },
+  });
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'setInterval', callback => { countdown = callback; return 1; });
+  t.mock.method(globalThis, 'clearInterval', () => { countdown = undefined; });
+  t.mock.method(globalThis, 'setTimeout', () => 0); // (ticket retries and UI timers never outlive this test)
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  await import('../games/shoo/public/app.mjs?start-countdown');
+  const click = name => get(name).dispatchEvent(new Event('click'));
+  events.closest = () => null;
+  const touch = () => events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, pointerType: 'touch', button: 0 }));
+  const count = () => {
+    for (const number of [3, 2, 1]) {
+      assert.equal(get('flightNote').textContent, 'Get ready… ' + number);
+      if (frame) { const f = frame; frame = undefined; f(clock); } // (a frame queued before the count does nothing)
+      assert.equal(frame, undefined, 'the world waits during the count');
+      assert.equal(get('pause').hidden, true);
+      touch(); // (taps during the count neither flap nor restart it)
+      clock += 1000;
+      countdown();
+    }
+    assert.equal(countdown, undefined);
+    assert.equal(get('flightNote').hidden, true);
+    assert.equal(typeof frame, 'function');
+  };
+  click('play');
+  assert.equal(get('overlay').hidden, true);
+  count();
+  let now = 0;
+  for (let i = 0; i < 30; i++) { const f = frame; frame = undefined; f(now); now += TICK * 1000 + .001; }
+  assert.equal(get('pause').hidden, false);
+  const scoreBefore = get('score').textContent;
+  click('pause');
+  assert.equal(get('pause').hidden, true);
+  assert.equal(frame, undefined);
+  assert.equal(get('flightNote').textContent, 'Tap to continue');
+  assert.equal(get('score').textContent, scoreBefore);
+  touch();
+  count();
+  click('pause'); // (leave this app paused, so it cannot run on after the test)
+  assert.equal(get('flightNote').textContent, 'Tap to continue');
 });

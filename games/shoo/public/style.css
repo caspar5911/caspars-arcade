@@ -42,7 +42,7 @@ html, body {
   padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
   pointer-events: none;
 }
-.home, #sound {
+.home, #sound, #pause {
   display: grid;
   place-items: center;
   width: 44px;
@@ -57,7 +57,10 @@ html, body {
   pointer-events: auto;
 }
 .home { font: 850 2rem/1 system-ui, sans-serif; text-decoration: none; }
-#sound svg { display: block; }
+#sound svg, #pause svg { display: block; }
+/* Pause sits under the sound button during a flight. */
+#pause { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); right: max(10px, env(safe-area-inset-right)); }
+#pause[hidden] { display: none; }
 #sound .waves, #sound .mute {
   fill: none;
   stroke: currentColor;

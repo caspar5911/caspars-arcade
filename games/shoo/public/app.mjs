@@ -62,6 +62,7 @@ const rushBar = $('rushBar');
 const progress = loadProgress();
 const formatScore = new Intl.NumberFormat('en-SG');
 const soundButton = $('sound');
+const pauseButton = $('pause');
 const saveForm = $('save');
 const nameInput = $('name');
 const saveButton = $('saveButton');
@@ -372,6 +373,8 @@ function updateFlightNote() {
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);
+  const hidePause = !playing || paused || waitingForDrop();
+  if (pauseButton.hidden !== hidePause) pauseButton.hidden = hidePause;
 }
 
 function showProgress() {
@@ -484,6 +487,11 @@ function takeInput(requestedMode = mode) {
     availableTime = 0;
     overlay.hidden = true;
     updateHUD();
+    // Every flight starts with a 3-2-1: the first flap is in, but the world waits until the count ends.
+    if (!fastForward && !frozen && query.get('countdown') !== '0') { // (?countdown=0: tests and debugging)
+      paused = true;
+      startResume();
+    }
   } else if (currentTicket) {
     taps.push(ticks);
   }
@@ -719,6 +727,18 @@ function startResume() {
     scheduleFrame();
   }, 100);
   updateFlightNote();
+}
+
+function pauseFlight() {
+  if (run.phase !== 'playing' || paused || placingDrop || frozen || waitingForDrop()) return;
+  paused = true;
+  queuedDrops = 0;
+  stopResume();
+  rememberBest();
+  cancelAnimationFrame(raf);
+  raf = 0;
+  updateFlightNote();
+  draw();
 }
 
 function stopResume() {
@@ -1219,6 +1239,12 @@ play.addEventListener('click', () => {
   scheduleFrame();
 });
 window.addEventListener('keydown', event => {
+  if ((event.code === 'KeyP' || event.code === 'Escape') && run.phase === 'playing' && !paused &&
+      !event.altKey && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    pauseFlight();
+    return;
+  }
   const present = event.code === 'ArrowDown' || event.code === 'KeyS';
   if (placingDrop || (!present && event.code !== 'Space' && event.code !== 'ArrowUp') ||
       (!waitingForDrop() && event.target.closest(controls)) || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -1228,6 +1254,7 @@ window.addEventListener('keydown', event => {
   else takeInput();
   scheduleFrame();
 });
+pauseButton.addEventListener('click', () => pauseFlight());
 soundButton.addEventListener('click', () => {
   muted = !muted;
   save('shoo-muted', muted);
