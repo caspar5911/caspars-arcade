@@ -9,6 +9,7 @@ import {
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
+import { createDemo, DEMO, dropLesson } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
 
 function mockStorage(t) {
@@ -1118,6 +1119,86 @@ function mockGlobals(t, globals) {
     });
   }
 }
+
+test('the DROP tutorial eats, blocks a slipper, then hits Uncle in a real replay', () => {
+  const replay = createReplay(DEMO.seed, DEMO.taps, DEMO.drops);
+  const { run } = replay;
+  const events = [];
+  while (replay.tick < 966) {
+    const weight = run.weight;
+    assert.ok(stepReplay(replay));
+    if (DEMO.drops.includes(replay.tick - 1)) assert.equal(run.weight, weight - 1);
+    for (const item of run.pickups) {
+      if (item.type === 'heist') events.push(['eat', run.weight]);
+      if (item.type === 'splatBlock') events.push(['block', replay.tick]);
+      if (item.type === 'splat') events.push([item.target, replay.tick, item.points]);
+    }
+    if (replay.tick === 533) assert.equal(dropLesson(run, {}, 0).kind, 'belly');
+    if (replay.tick === 745) {
+      assert.equal(dropLesson(run, {}, 1).kind, 'slipper');
+      assert.equal(dropLesson(run, { blocked: true, landed: true }, 1).kind, 'belly');
+    }
+    if (replay.tick === 880) {
+      const learned = { dropped: true, blocked: true };
+      const target = dropLesson(run, learned, 1);
+      assert.equal(target.kind, 'uncle');
+      assert.equal(target.ready, true);
+      assert.equal(dropLesson(run, { ...learned, landed: true }, 1), null);
+    }
+  }
+  assert.deepEqual(events, [['eat', 1], ['eat', 2], ['block', 755], ['uncle', 941, 50]]);
+  assert.equal(run.phase, 'playing');
+});
+
+test('DROP hints wait for three seconds, require a charge and only retire on success', () => {
+  const run = createRun(0);
+  tap(run);
+  run.weight = 1;
+  run.time = 3 - TICK;
+  assert.equal(dropLesson(run, {}, 0), null);
+  run.time = 3;
+  assert.equal(dropLesson(run, {}, 0).kind, 'belly');
+  assert.equal(dropLesson(run, {}, 4), null);
+  assert.equal(dropLesson(run, { dropped: true }, 0), null);
+  run.distance = obstacleAt(0, 0).x - PIGEON_X;
+  assert.equal(dropLesson(run, { dropped: true }, 0).kind, 'aunty');
+  run.weight = .5;
+  assert.equal(dropLesson(run, {}, 0), null);
+});
+
+test('the tutorial loops, pauses and steps through captioned stills without storage', t => {
+  const { canvas, labels } = mockRenderer(t);
+  document.addEventListener = () => {};
+  let frame;
+  mockGlobals(t, {
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    localStorage: { setItem: () => assert.fail('demo saved data') },
+  });
+  const toggle = Object.assign(new EventTarget(), { setAttribute() {} });
+  const caption = {};
+  const demo = createDemo(canvas, caption, toggle);
+  demo.restart();
+  frame(0);
+  frame(4700);
+  assert.match(caption.textContent, /Splat slippers/);
+  assert.ok(labels.has('SPLAT BLOCK! +20'));
+  frame(9100);
+  assert.match(caption.textContent, /Hit Uncle/);
+  frame(9300);
+  assert.match(caption.textContent, /Eat/);
+  toggle.dispatchEvent(new Event('click'));
+  assert.equal(frame, undefined);
+  toggle.dispatchEvent(new Event('click'));
+  assert.equal(typeof frame, 'function');
+  demo.setReducedMotion(true);
+  for (const label of [/Eat/, /DROP/, /Splat slippers/, /Hit Uncle/, /Eat/]) {
+    assert.match(caption.textContent, label);
+    assert.equal(frame, undefined);
+    toggle.dispatchEvent(new Event('click'));
+  }
+});
 
 test('simultaneous captions stack and dead runs draw until their effects expire', t => {
   const { canvas, labels } = mockRenderer(t);

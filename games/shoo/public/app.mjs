@@ -1,5 +1,6 @@
 import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
+import { createDemo, dropLesson } from './tutorial.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -14,7 +15,9 @@ const wantedLabel = $('wantedLabel');
 const wantedBar = $('wantedBar');
 const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
 const prankKey = 'shoo-landed-present';
-const dropLessonKey = 'shoo-drop-lesson';
+// The old shoo-drop-lesson only recorded seeing the tip.
+const dropLessonKey = 'shoo-dropped-present';
+const blockLessonKey = 'shoo-blocked-slipper';
 const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
 const slipperLessonKey = 'shoo-slipper-lesson';
@@ -41,6 +44,10 @@ const localOnly = $('localOnly');
 const flightNote = $('flightNote');
 const dropButton = $('dropButton');
 const dropCount = $('dropCount');
+const lessonPanel = $('dropLesson');
+const watchHow = $('watchHow');
+const demoDialog = $('demoDialog');
+const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'));
 const bellyMultiplier = $('bellyMultiplier');
 const shieldIcon = $('shieldIcon');
 const share = $('share');
@@ -99,9 +106,6 @@ const CAUSE_TIP_FLIGHTS = 10;
 const OPENING_TIP_FLIGHTS = 3;
 const OPENING_TIP = 'Let it fall between flaps';
 const FULL_BELLY_TIP = 'FULL BELLY ×2.25! Drop a present to fly lighter';
-const DROP_TIP = 'Tap DROP or swipe ↓ to drop a present. Lighter and it splats slippers!';
-const DESKTOP_DROP_TIP = 'Press ArrowDown or S, or right-click to drop. A lighter bird flies better!';
-
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
@@ -119,11 +123,15 @@ let sampleTotal = 0;
 let lastFpsUpdate = -Infinity;
 if (frameTimes) fps.hidden = false;
 
-const settings = { reduceMotion: null, vibration: true, largeText: false, music: true };
+const positions = { dropSide: ['left', 'right'], dropHeight: ['low', 'middle', 'high'] };
+const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, dropSide: 'left', dropHeight: 'low' };
+function validSetting(name, value) {
+  return Object.hasOwn(positions, name) ? positions[name].includes(value) : typeof value === 'boolean';
+}
 try {
   const stored = JSON.parse(read(settingsKey));
   for (const name of Object.keys(settings)) {
-    if (typeof stored?.[name] === 'boolean') settings[name] = stored[name];
+    if (validSetting(name, stored?.[name])) settings[name] = stored[name];
   }
 } catch { /* Use defaults if the saved settings are invalid. */ }
 let reducedMotion;
@@ -148,14 +156,18 @@ let shownBest = -1;
 let shownStreak = -1;
 let shownHeat = -1;
 let shownWanted = -1;
-let landedPresent = read(prankKey) === 'true';
-let taughtDrop = read(dropLessonKey) === 'true';
+const learned = {
+  dropped: read(dropLessonKey) === 'true',
+  blocked: read(blockLessonKey) === 'true',
+  landed: read(prankKey) === 'true',
+};
+let lesson = null;
+let bellyTime = 0;
 let taughtTable = read(tableLessonKey) === 'true';
 let taughtSteal = read(stealLessonKey) === 'true';
 let taughtSlipper = read(slipperLessonKey) === 'true';
 let taughtShield = read(shieldLessonKey) === 'true';
 let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey))) || 0));
-let dropTipUntil = 0;
 let fullBellyUntil = 0;
 let fullBellyShown = false;
 let warnedSlipper = 0;
@@ -315,8 +327,17 @@ function setHUDText(element, value) {
 
 function updateFlightNote() {
   const playing = run.phase === 'playing';
-  const message = paused ? 'Tap to continue' :
-    playing && run.time < dropTipUntil ? (touchFlight ? DROP_TIP : DESKTOP_DROP_TIP) :
+  const active = paused ? null : lesson;
+  const kind = active?.kind ?? '';
+  if (lessonPanel.dataset.kind !== kind) {
+    lessonPanel.dataset.kind = kind;
+    lessonPanel.hidden = !active;
+    setHUDText($('dropCaption'), active?.caption ?? '');
+    watchHow.hidden = kind !== 'belly';
+    dropButton.classList.toggle('teaching', kind === 'belly');
+  }
+  if (active && $('dropKeys').hidden !== touchFlight) $('dropKeys').hidden = touchFlight;
+  const message = active || demoDialog.open ? '' : paused ? 'Tap to continue' :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
@@ -391,7 +412,8 @@ function takeInput(requestedMode = mode) {
     currentTicket = tickets[mode].shift() ?? null;
     dailyDay = currentTicket?.day;
     localOnly.hidden = Boolean(currentTicket);
-    dropTipUntil = 0;
+    lesson = null;
+    bellyTime = 0;
     fullBellyUntil = 0;
     fullBellyShown = false;
     warnedSlipper = 0;
@@ -468,11 +490,17 @@ function tick() {
       }
       break;
     }
+    if (!learned.dropped) {
+      learned.dropped = true;
+      save(dropLessonKey, 'true');
+    }
     if (currentTicket) drops.push(ticks);
     sound.play('drop');
   }
   queuedDrops = 0;
   step(run);
+  lesson = dropLesson(run, learned, bellyTime);
+  if (lesson?.kind === 'belly') bellyTime += TICK;
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
     if (!stepReplay(ghost) || ghost.run.phase === 'dead') ghost = null;
@@ -495,7 +523,7 @@ function tick() {
         save(tableLessonKey, 'true');
       }
     }
-    if (!taughtShield) {
+    if (!lesson && !taughtShield) {
       for (let i = run.gateIndex; ; i++) {
         const visible = i === run.gateIndex ? gate : obstacleAt(run.seed, i);
         if (visible.x - run.distance > WIDTH + 12) break;
@@ -526,7 +554,7 @@ function tick() {
   }
   if (run.throws !== previousThrows) {
     sound.play('throw');
-    if (!taughtSlipper && run.phase === 'playing') {
+    if (!lesson && !taughtSlipper && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 265, run.time, 'Dodge the slippers!');
       taughtSlipper = true;
       save(slipperLessonKey, 'true');
@@ -549,16 +577,20 @@ function tick() {
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
     if (item.type === 'shieldSaved' && settings.vibration) navigator.vibrate?.(25);
-    if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
+    if (!lesson && item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
       taughtSteal = true;
       save(stealLessonKey, 'true');
     }
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
+    if (item.type === 'splatBlock' && !learned.blocked) {
+      learned.blocked = true;
+      save(blockLessonKey, 'true');
+    }
     if (item.type === 'splat' && item.target) {
       if (item.target === 'aunty') flightStats.hitAunty = true;
-      if (!landedPresent) {
-        landedPresent = true;
+      if (!learned.landed) {
+        learned.landed = true;
         save(prankKey, 'true');
       }
     }
@@ -566,7 +598,7 @@ function tick() {
   if (run.phase === 'playing') {
     if (run.weight >= 5 && !fullBellyShown) {
       fullBellyShown = true;
-      fullBellyUntil = Math.max(run.time, dropTipUntil) + 1.8;
+      fullBellyUntil = run.time + 1.8;
     }
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
@@ -577,11 +609,6 @@ function tick() {
         sound.play('slipperWarning');
       }
     }
-  }
-  if (!taughtDrop && run.phase === 'playing' && run.weight >= 1) {
-    taughtDrop = true;
-    dropTipUntil = run.time + 2.5;
-    save(dropLessonKey, 'true');
   }
   if (bumpScore && !reducedMotion) {
     const alternate = score.classList.contains('bump-a');
@@ -622,7 +649,7 @@ function draw() {
   }
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
-    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, !landedPresent);
+    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, paused ? null : lesson);
 }
 
 function frame(now) {
@@ -921,7 +948,28 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
+watchHow.addEventListener('click', () => {
+  if (run.phase !== 'playing' || paused || frozen) return;
+  paused = true;
+  swipe = null;
+  cancelAnimationFrame(raf);
+  raf = 0;
+  $('demoSlot').append($('dropDemo'));
+  demoDialog.showModal();
+  demo.restart();
+  updateFlightNote();
+});
+$('resumeFlight').addEventListener('click', () => demoDialog.close());
+demoDialog.addEventListener('close', () => {
+  $('demoHome').append($('dropDemo'));
+  watchHow.blur();
+  previousFrame = undefined;
+  paused = document.hidden;
+  updateFlightNote();
+  scheduleFrame();
+});
+
+const controls = 'a, button, input, select, #demoDialog, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
 function queueDrop() {
   if (frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
@@ -934,6 +982,7 @@ dropButton.addEventListener('click', event => {
   if (event.detail === 0) queueDrop();
 });
 dropButton.addEventListener('pointerdown', event => {
+  event.stopPropagation();
   if (!event.isPrimary) return;
   event.preventDefault();
   queueDrop();
@@ -1057,6 +1106,11 @@ function applySettings() {
   settingsPanel.querySelector('[name="vibration"]').checked = settings.vibration;
   settingsPanel.querySelector('[name="largeText"]').checked = settings.largeText;
   settingsPanel.querySelector('[name="music"]').checked = settings.music;
+  for (const name of Object.keys(positions)) {
+    $(name).value = settings[name];
+    document.documentElement.dataset[name] = settings[name];
+  }
+  demo.setReducedMotion(reducedMotion);
   sound.setMusic(settings.music);
   document.documentElement.classList.toggle('reduce-motion', reducedMotion);
   document.documentElement.classList.toggle('large-text', settings.largeText);
@@ -1064,9 +1118,10 @@ function applySettings() {
 }
 
 settingsPanel.addEventListener('change', event => {
-  const { name, checked } = event.target;
-  if (!Object.hasOwn(settings, name)) return;
-  settings[name] = checked;
+  const { name, checked, value } = event.target;
+  const choice = Object.hasOwn(positions, name) ? value : checked;
+  if (!Object.hasOwn(settings, name) || !validSetting(name, choice)) return;
+  settings[name] = choice;
   save(settingsKey, JSON.stringify(settings));
   applySettings();
   measureFlightStatus();
