@@ -6,6 +6,9 @@
   --ink: #26313d;
   --red: #ab312c;
   --text-scale: 1;
+  --play-edge: calc((100vw - min(100vw, 56.25dvh)) / 2 + 10px);
+  --play-bottom: max(18px, env(safe-area-inset-bottom), calc((100dvh - min(100dvh, 177.78vw)) / 2 + 14px));
+  --drop-lift: 0px;
 }
 :root.large-text { font-size: 20px; --text-scale: 1.25; }
 * { box-sizing: border-box; }
@@ -19,14 +22,14 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 [hidden] { display: none !important; }
-canvas, #overlay {
+#board, #overlay {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
   height: 100dvh;
 }
-canvas { display: block; cursor: pointer; touch-action: none; }
+#board { display: block; cursor: pointer; touch-action: none; }
 .hud {
   position: fixed;
   z-index: 2;
@@ -320,7 +323,7 @@ h1 {
   position: fixed;
   z-index: 2;
   left: 50%;
-  bottom: max(18px, env(safe-area-inset-bottom), calc((100dvh - min(100dvh, 177.78vw)) / 2 + 14px));
+  bottom: var(--play-bottom);
   transform: translateX(-50%);
   width: max-content;
   max-width: calc(100% - 32px);
@@ -339,8 +342,7 @@ h1 {
 #dropButton {
   position: fixed;
   z-index: 2;
-  right: max(12px, env(safe-area-inset-right), calc((100vw - min(100vw, 56.25dvh)) / 2 + 10px));
-  bottom: calc(max(18px, env(safe-area-inset-bottom), calc((100dvh - min(100dvh, 177.78vw)) / 2 + 14px)) + 84px);
+  bottom: calc(var(--play-bottom) + 84px + var(--drop-lift));
   display: grid;
   place-items: center;
   width: 60px;
@@ -356,7 +358,24 @@ h1 {
   -webkit-user-select: none;
   user-select: none;
 }
-#dropButton[hidden] { display: none; }
+[data-drop-height="middle"] { --drop-lift: min(10dvh, 18vw); }
+[data-drop-height="high"] { --drop-lift: min(20dvh, 36vw); }
+#dropButton, #dropLesson { left: max(12px, env(safe-area-inset-left), var(--play-edge)); }
+[data-drop-side="right"] :is(#dropButton, #dropLesson) {
+  left: auto;
+  right: max(12px, env(safe-area-inset-right), var(--play-edge));
+}
+#dropButton.teaching::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 3px solid #ffcf47;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--ink);
+  pointer-events: none;
+}
+:root:not(.reduce-motion) #dropButton.teaching::before { animation: drop-ring .9s ease-in-out infinite alternate; }
+@keyframes drop-ring { to { transform: scale(1.12); opacity: .55; } }
 #dropButton b {
   position: absolute;
   top: -6px;
@@ -373,6 +392,85 @@ h1 {
 #dropButton span { font-size: 1.15rem; line-height: 1; }
 #dropButton small { font-size: .62rem; font-weight: 900; letter-spacing: .04em; }
 
+#dropLesson {
+  position: fixed;
+  z-index: 2;
+  bottom: var(--play-bottom);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(336px, calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
+  padding: 6px 9px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--paper);
+  font-size: 1.05rem;
+  font-weight: 850;
+  line-height: 1.15;
+  pointer-events: none;
+}
+[data-drop-side="right"] #dropLesson { flex-direction: row-reverse; text-align: right; }
+#dropKeys { display: block; margin-top: 3px; font-weight: 650; }
+#watchHow, #demoToggle, #resumeFlight {
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: #f8bb56;
+  color: var(--ink);
+  font: 800 .9rem/1.15 system-ui, sans-serif;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#watchHow { flex: none; max-width: 7.5em; }
+#demoDialog {
+  padding: 14px;
+  max-height: calc(100dvh - 24px);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: center;
+}
+#demoDialog::backdrop { background: rgb(38 49 61 / .65); }
+#demoSlot { width: min(246px, 75vw); }
+#dropDemo { margin: 0 auto 8px; text-align: center; }
+.demo-view {
+  position: relative;
+  width: min(100%, 220px);
+  aspect-ratio: 360 / 510;
+  overflow: hidden;
+  margin: 0 auto 5px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+}
+#demoCanvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 360 / 640;
+  transform: translateY(-17%);
+}
+#demoCaption {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 6px 3px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: .9rem;
+  line-height: 1.15;
+}
+#demoToggle { width: min(100%, 220px); background: var(--paper); }
+#settings select {
+  min-height: 44px;
+  width: 50%;
+  margin: 2px 0 2px auto;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink);
+  background: #fffcf5;
+}
 #howto { margin-top: 8px; text-align: left; font-size: .8rem; }
 #howto summary { min-height: 28px; cursor: pointer; font-weight: 750; }
 #howto ul { margin: 2px 0 4px; padding-left: 1.1em; }

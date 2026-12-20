@@ -63,7 +63,7 @@ test('the Pages artifact contains a hub and a versioned RuleReaper game', async 
   const shooWorker = await readFile(join(shoo, 'sw.js'), 'utf8');
   assert.match(shooWorker, /const BUILD = "42";/);
   const shooKept = JSON.parse(shooWorker.match(/const FILES = (\[.*\]);/)[1]);
-  for (const file of ['./assets/42/app.mjs', './assets/42/engine.mjs', './assets/42/render.mjs', './assets/42/sound.mjs', './assets/42/style.css']) assert.ok(shooKept.includes(file), file);
+  for (const file of ['./assets/42/app.mjs', './assets/42/engine.mjs', './assets/42/render.mjs', './assets/42/tutorial.mjs', './assets/42/sound.mjs', './assets/42/style.css']) assert.ok(shooKept.includes(file), file);
   for (const file of shooKept) assert.ok((await readFile(join(shoo, file))).length > 0, file);
   const shooIndex = await readFile(join(shoo, 'index.html'), 'utf8');
   assert.match(shooIndex, /name="shoo-build" content="42"/);

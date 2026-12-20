@@ -62,6 +62,14 @@
   </div>
   <p id="flightNote" role="status" hidden></p>
   <button id="dropButton" type="button" hidden aria-label="Drop a present"><span aria-hidden="true">⬇</span><small aria-hidden="true">DROP</small><b id="dropCount"></b></button>
+  <div id="dropLesson" hidden>
+    <div><span id="dropCaption" role="status"></span><small id="dropKeys" hidden>ArrowDown, S or right-click</small></div>
+    <button id="watchHow" type="button" aria-label="Watch how to drop presents">Watch how</button>
+  </div>
+  <dialog id="demoDialog" aria-label="How to drop presents">
+    <div id="demoSlot"></div>
+    <button id="resumeFlight" type="button" aria-label="Resume flight" autofocus>Resume flight</button>
+  </dialog>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
@@ -89,12 +97,22 @@
       <p id="shareNote" class="note" role="status"></p>
       <details id="howto">
         <summary>How to play</summary>
+        <div id="demoHome">
+          <div id="dropDemo">
+            <div class="demo-view">
+              <canvas id="demoCanvas" aria-label="A pigeon eats, blocks a slipper and drops a present on Uncle"></canvas>
+              <strong id="demoCaption"></strong>
+            </div>
+            <button id="demoToggle" type="button" aria-label="Pause tutorial">Pause</button>
+          </div>
+        </div>
         <ul>
           <li><b>Tap</b> to flap (on a computer: Space, ↑ or click). Follow the crumbs through the gaps.</li>
           <li><b>Fries</b> give points. Grab them gap after gap for a ×2 and ×3 streak.</li>
           <li><b>Swoop low over a table</b> to steal the food: big points, but you get heavier and you’re <b>WANTED</b>.</li>
           <li>While wanted, Uncle throws <b>slippers</b>. Watch for the red <b>!</b> and the orange arrows, and change height to dodge. Outlast the chase for a bonus.</li>
-          <li><b>Drop a present</b> (the <b>DROP</b> button or swipe down; on a computer S, ↓ or right-click). It makes you lighter, <b>splats a slipper</b> out of the air, and scores when it lands on Aunty or Uncle.</li>
+          <li><b>DROP a present</b> (pigeon poop!) to fly lighter. Hit a slipper to splat it out of the air. Land one on Aunty or Uncle for bonus points.</li>
+          <li>Tap <b>DROP</b> or swipe down. On a computer press S, ↓ or right-click.</li>
           <li>A fuller belly makes food worth more (up to ×2.25) but makes you heavier to fly.</li>
           <li>Grab a <b>kopi-cup helmet</b>: it saves you from one crash.</li>
           <li><b>Lunch Rush</b>: everything speeds up and fries count double.</li>
@@ -112,6 +130,19 @@
       </section>
       <details id="settings">
         <summary>Settings</summary>
+        <label>Drop button
+          <select id="dropSide" name="dropSide" aria-label="Drop button">
+            <option value="left">Left</option>
+            <option value="right">Right</option>
+          </select>
+        </label>
+        <label>Height
+          <select id="dropHeight" name="dropHeight" aria-label="Drop button height">
+            <option value="low">Low</option>
+            <option value="middle">Middle</option>
+            <option value="high">High</option>
+          </select>
+        </label>
         <label><input name="reduceMotion" type="checkbox"> Reduce motion</label>
         <label><input name="music" type="checkbox"> Music</label>
         <label><input name="vibration" type="checkbox"> Vibration</label>
