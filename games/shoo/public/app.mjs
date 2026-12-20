@@ -493,6 +493,7 @@ function takeInput(requestedMode = mode) {
     if (!fastForward && !frozen && query.get('countdown') !== '0') { // (?countdown=0: tests and debugging)
       paused = true;
       startResume();
+      draw(); // (show the new flight's starting line during the count, not the last flight's crash)
     }
   } else if (currentTicket) {
     taps.push(ticks);
