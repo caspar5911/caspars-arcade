@@ -14,14 +14,13 @@ const wanted = $('wanted');
 const wantedLabel = $('wantedLabel');
 const wantedBar = $('wantedBar');
 const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
-const prankKey = 'shoo-landed-present';
+const prankKey = 'shoo-drop-head-done';
 // The old shoo-drop-lesson only recorded seeing the tip.
 const dropLessonKey = 'shoo-dropped-present';
 const demoOffersKey = 'shoo-drop-demo-offers';
-const blockLessonKey = 'shoo-blocked-slipper';
+const blockLessonKey = 'shoo-drop-slipper-done';
 const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
-const slipperLessonKey = 'shoo-slipper-lesson';
 const shieldLessonKey = 'shoo-shield-lesson';
 const tipsKey = 'shoo-tips-seen';
 const flightsKey = 'shoo-flights';
@@ -158,10 +157,13 @@ let shownHeat = -1;
 let shownWanted = -1;
 const learned = {
   dropped: read(dropLessonKey) === 'true',
-  blocked: read(blockLessonKey) === 'true',
-  landed: read(prankKey) === 'true',
+  // Honour successful hits from before the interactive lessons, too.
+  blocked: read(blockLessonKey) === 'true' || read('shoo-blocked-slipper') === 'true',
+  landed: read(prankKey) === 'true' || read('shoo-landed-present') === 'true',
 };
 let lesson = null;
+let interactiveLessons = false;
+const waitingForDrop = () => Boolean(lesson?.target);
 let bellyTime = 0;
 let sawBelly = false;
 let lessonBottom = 0;
@@ -169,7 +171,6 @@ let lessonLimit = 0;
 let demoOffers = Math.max(0, Math.trunc(Number(read(demoOffersKey))) || 0);
 let taughtTable = read(tableLessonKey) === 'true';
 let taughtSteal = read(stealLessonKey) === 'true';
-let taughtSlipper = read(slipperLessonKey) === 'true';
 let taughtShield = read(shieldLessonKey) === 'true';
 let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey))) || 0));
 let fullBellyUntil = 0;
@@ -268,7 +269,7 @@ function updateHUD() {
   const flying = run.phase === 'playing';
   const hideShield = !flying || !run.shield;
   if (shieldIcon.hidden !== hideShield) shieldIcon.hidden = hideShield;
-  const dropCharges = flying && touchFlight ? Math.floor(run.weight) : 0; // (fries add half a present)
+  const dropCharges = flying && (touchFlight || waitingForDrop()) ? Math.floor(run.weight) : 0; // (fries add half a present)
   if (dropCharges !== shownDropCharges) {
     shownDropCharges = dropCharges;
     dropButton.hidden = dropCharges === 0;
@@ -339,7 +340,12 @@ function updateFlightNote() {
     lessonPanel.dataset.kind = kind;
     lessonPanel.hidden = !active;
     setHUDText($('dropCaption'), active?.caption ?? '');
-    dropButton.classList.toggle('teaching', kind === 'belly');
+    dropButton.classList.toggle('teaching', !!active);
+    dropButton.classList.remove('clear-target');
+    lessonPanel.classList.toggle('interactive', waitingForDrop());
+    lessonPanel.classList.toggle('below', waitingForDrop() && Math.min(run.y, lesson.target.y) < 155);
+    if (waitingForDrop()) dropButton.focus({ preventScroll: true });
+    else if (document.activeElement === dropButton) dropButton.blur();
   }
   if (active && $('dropKeys').hidden !== touchFlight) $('dropKeys').hidden = touchFlight;
   const message = active ? '' : paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
@@ -399,7 +405,7 @@ function showResults() {
 }
 
 function takeInput(requestedMode = mode) {
-  if (frozen || document.hidden) return;
+  if (frozen || waitingForDrop() || document.hidden) return;
   sound.unlock();
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
@@ -432,6 +438,7 @@ function takeInput(requestedMode = mode) {
     warnedSlipper = 0;
     if (!fastForward) save(flightsKey, ++flights);
     ghost = dailyDay && settings.ghost ? dailyGhost(dailyDay, currentTicket.seed) : null; // (Settings → Show ghost)
+    interactiveLessons = !frozen && !debugSeed && !frameTimes && !query.has('debug') && !ghost;
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
     countdown = 0;
@@ -502,6 +509,11 @@ function tick() {
       }
       break;
     }
+    if (waitingForDrop()) {
+      // Don't ask for a second present while the guided one is still falling.
+      if (lesson.kind === 'slipper') learned.blocking = run.blobs.at(-1);
+      else learned.landing = run.blobs.at(-1);
+    }
     if (!learned.dropped) {
       learned.dropped = true;
       save(dropLessonKey, 'true');
@@ -511,8 +523,6 @@ function tick() {
   }
   queuedDrops = 0;
   step(run);
-  lesson = dropLesson(run, learned, bellyTime);
-  if (lesson?.kind === 'belly') bellyTime += TICK;
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
     if (!stepReplay(ghost) || ghost.run.phase === 'dead') ghost = null;
@@ -564,14 +574,7 @@ function tick() {
   if (run.phase === 'playing' && run.thrower !== previousThrower && run.thrower?.release > run.time) {
     sound.play('slipperWindup');
   }
-  if (run.throws !== previousThrows) {
-    sound.play('throw');
-    if (!lesson && !taughtSlipper && run.phase === 'playing') {
-      renderer.emit('lesson', WIDTH / 2, 265, run.time, 'Dodge the slippers!');
-      taughtSlipper = true;
-      save(slipperLessonKey, 'true');
-    }
-  }
+  if (run.throws !== previousThrows) sound.play('throw');
   if (wasPlaying) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
   const milestone = Math.floor(run.score / MILESTONE_STEP);
@@ -607,6 +610,9 @@ function tick() {
       }
     }
   }
+  // The state after step is the input boundary for the next replay tick.
+  lesson = dropLesson(run, learned, bellyTime, interactiveLessons);
+  if (lesson?.kind === 'belly') bellyTime += TICK;
   if (run.phase === 'playing') {
     if (run.weight >= 5 && !fullBellyShown) {
       fullBellyShown = true;
@@ -649,7 +655,7 @@ function tick() {
 }
 
 function draw() {
-  const alpha = frozen ? 1 : availableTime / TICK;
+  const alpha = frozen || waitingForDrop() ? 1 : availableTime / TICK;
   const time = run.phase === 'ready' ? run.readyFor :
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   const y = previousY + (run.y - previousY) * alpha;
@@ -659,15 +665,24 @@ function draw() {
     nearPigeon = near;
     flightStatus.classList.toggle('near-pigeon', near);
   }
+  let button;
+  if (waitingForDrop()) {
+    dropButton.classList.remove('clear-target');
+    button = dropButton.getBoundingClientRect();
+    if (renderer.coversTarget(button, lesson.target, run.distance, y)) {
+      dropButton.classList.add('clear-target');
+      button = dropButton.getBoundingClientRect();
+    }
+  }
   lessonLimit = renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
-    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, paused ? null : lesson);
+    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, paused ? null : lesson, button);
   updateLessonVisibility();
 }
 
 function updateLessonVisibility() {
   if (lessonPanel.hidden) return;
-  const fits = lessonBottom > 0 && lessonBottom <= lessonLimit;
+  const fits = waitingForDrop() || (lessonBottom > 0 && lessonBottom <= lessonLimit);
   lessonPanel.classList.toggle('obstructed', !fits);
   if (fits && lesson?.kind === 'belly') sawBelly = true;
 }
@@ -698,7 +713,7 @@ function frame(now) {
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
   let playBest = false;
-  while (availableTime >= TICK) {
+  while (availableTime >= TICK && !waitingForDrop()) {
     playBest = tick() || playBest;
     availableTime -= TICK;
   }
@@ -722,7 +737,7 @@ function recordFrameTime(now, elapsed) {
 }
 
 function scheduleFrame() {
-  if (!raf && !frozen && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+  if (!raf && !frozen && !waitingForDrop() && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -1002,6 +1017,16 @@ function queueDrop() {
   if (frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
   queuedDrops++;
+  if (waitingForDrop()) {
+    // Consume this input now, before another flap or visibility change can
+    // intervene. Discard both the interrupted frame's backlog and the wait.
+    previousFrame = undefined;
+    availableTime = 0;
+    if (tick()) sound.play('best');
+    updateHUD();
+    updateFlightNote();
+    draw();
+  }
   scheduleFrame();
 }
 
@@ -1022,7 +1047,7 @@ document.addEventListener('pointerdown', event => {
     queueDrop();
     return;
   }
-  if (event.button !== 0) return;
+  if (event.button !== 0 || waitingForDrop()) return;
   event.preventDefault();
   touchFlight = event.pointerType === 'touch';
   takeInput();
@@ -1076,8 +1101,8 @@ play.addEventListener('click', () => {
 });
 window.addEventListener('keydown', event => {
   const present = event.code === 'ArrowDown' || event.code === 'KeyS';
-  if ((!present && event.code !== 'Space' && event.code !== 'ArrowUp') || event.target.closest(controls) ||
-      event.altKey || event.ctrlKey || event.metaKey) return;
+  if ((!present && event.code !== 'Space' && event.code !== 'ArrowUp') ||
+      (!waitingForDrop() && event.target.closest(controls)) || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat) return;
   if (present) queueDrop();
@@ -1093,7 +1118,7 @@ soundButton.addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     queuedDrops = 0;
-    if (!frozen && run.phase === 'playing') paused = true;
+    if (!frozen && !waitingForDrop() && run.phase === 'playing') paused = true;
     stopResume();
     rememberBest();
   }

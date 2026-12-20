@@ -2,11 +2,19 @@
 
 The default is Left and Low. Settings store `dropSide` and `dropHeight` alongside the existing booleans in `shoo-settings`. Middle and High lift the button by roughly 10% and 20% of the playfield height. Low keeps the old bottom offset.
 
-The three lessons wait three seconds and require a full charge. An incoming slipper takes priority. The belly lesson gets a short introduction before target advice because the first dish sits beside Uncle. Time spent on other cues pauses its four-second timer. Each new flight retries unfinished lessons. A successful drop sets `shoo-dropped-present`, a block sets `shoo-blocked-slipper`, and a hit on either person sets the existing `shoo-landed-present`. The old `shoo-drop-lesson` recorded exposure only.
+## Interactive DROP lessons
+
+After three seconds of flight, a full charge enables two one-time prompts. A safe slipper block takes priority. A safe head hit can trigger first if no block is available. Each successful block sets `shoo-drop-slipper-done` and a hit on either Uncle or Aunty sets `shoo-drop-head-done`. Prior successes recorded in `shoo-blocked-slipper` and `shoo-landed-present` also count. The guided present suppresses another prompt of the same type while it falls. Only actual engine events complete the lessons. The app skips freezes for flights with a Daily ghost, seeded debug flights, debug and FPS views, fast-forward and death previews.
+
+At each eligible tick the tutorial checks for an incoming slipper or a reachable head in the current or next gate. For Uncle it uses the engine's existing aim check. For Aunty it checks horizontal range and lets the engine resolve her moving head. With a candidate it deep-copies the run once, drops one present and steps without flaps. The new present must produce the matching hit while the bird remains alive. A block must involve the incoming slipper by its arrival tick. The simulation stops on death, present removal or the deadline. A full fall from ceiling to floor bounds the work to 94 engine steps. With no candidate there is no clone or speculative step.
+
+In a local Node 24 timing run, seed 9 took about 22 µs per call across ticks 629–696 with the head lesson complete and an incoming slipper. Ticks 533–536 with both lessons open averaged about 5 µs per call. These are medians of five warmed batches of at least 5,000 calls on saved tick states, excluding setup and rendering. Phone timings remain unmeasured.
+
+The frame loop stops at the first qualifying tick, including partway through a long frame. The prompt spotlights the bird and target. Its arrow starts at the measured DROP button, which moves right temporarily if it would obscure either subject. Reduced motion keeps the ring steady. Hiding the tab preserves the prompt. Only DROP, S, ArrowDown or right-click spends a charge and runs the pending tick immediately, discarding elapsed wall time. Ordinary pauses still count down from three. The same ticket input recorder and post-crash validation handle both guided and ordinary drops.
 
 ## In-flight guidance and results
 
-The DROP caption sits under the score and belly at the top of the play area. It temporarily uses the space for score targets and the local-only note. The caption has no controls and ignores pointer events. A resize observer measures the lower edge against the renderer’s screen coordinates. If there is too little room above world y=120, the pigeon or high fries, the caption hides. The thin arrow, lane chevrons and target rings draw behind the course.
+The four-second belly caption sits under the score, ignores pointer events and retires on the first successful drop (`shoo-dropped-present`). It hides where it would cover the bird or high food. A freeze takes over the caption area and focuses DROP.
 
 After each of the first three flights that actually showed the belly caption, results offer **Watch how to drop**. The shortcut restarts the inline How to play demo, scrolls it into view and focuses its playback control. The offer count uses `shoo-drop-demo-offers`. How to play keeps the demo available independently of this count. The in-flight demo dialog and its pause path are gone.
 
@@ -16,10 +24,13 @@ The 9.2-second demo uses seed 9. After the automatic launch, flap at ticks 63, 1
 
 The engine throws from behind the bird. The pigeon flaps away as it drops and the slipper meets the present below it. At the block, bird and slipper centres are 125.91 world units apart, leaving 103.31 between hit circles. The splat itself is 102.54 units from the edge of the bird’s hit circle. The replay uses the original engine, without a shield save or a crash. Motion reduction steps through six stills.
 
+The live app tests use ticket seed 9 and the demo flaps up to each freeze, then one DROP and no further inputs. With both lessons open, Uncle triggers at tick 536 and scores at 576. With the head lesson complete, the slipper triggers at 696 and blocks at 714. The pending replays score 162 and 284 respectively, matching the results screen.
+
 - `bash .team/check` passed all 36 test files.
-- `node --test --test-isolation=none --test-name-pattern='lesson|DROP|tutorial|Daily coalesces' tests/shoo.test.mjs` passed 14 tests including subtests. Coverage includes static markup and CSS checks, mocked app input, results visibility, playback timing and replay clearance.
+- `node --test --test-isolation=none --test-name-pattern='lesson|DROP|tutorial|Daily coalesces|prediction requires' tests/shoo.test.mjs` passed 22 tests including subtests. The mocked app checks all four DROP controls, ignored flaps, tab hiding, completion timing, replay inputs, Daily ghosts, completed lessons and ordinary pause countdowns. Engine-backed tests cover Aunty, crash rejection, older presents and prediction isolation.
+- A separate Node sweep compared predictions against unconditional no-flap drops on 6,902 charged flight ticks using the demo taps on seeds 0–59. All matched, including 719 Uncle hits, 73 Aunty hits and 227 blocks.
 - `git diff --check` passed. The engine, replay validation and server files are unchanged.
 
 ## Browser handoff
 
-Chromium verification is pending with the lead. Check 360×640, letterboxing, safe areas and large text. On `?seed=9`, tap through the caption to flap and check that the second plate stays visible. Check both DROP sides and all three heights. Confirm that the results shortcut reveals the demo and moves keyboard focus to Pause or Next frame. Check the warning, block ring and Uncle hit with motion on and off.
+Chromium QA remains with the lead. Use a mocked seed 9 ticket on the normal game URL. The `?seed=9` debug view intentionally skips freezes. Check the two sequences above on a phone viewport and a letterboxed desktop, including large text, reduced motion, both DROP sides and all three heights. Confirm that switching tabs leaves the highlighted button and caption visible, and that the results shortcut still focuses the inline demo.
