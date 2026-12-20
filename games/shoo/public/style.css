@@ -421,6 +421,8 @@ h1 {
   font-size: .75rem;
 }
 #dropButton:active { background: #f8bb56; }
+#dropButton.empty, #dropButton.empty:active { background: #e4dfd3; color: #8d877b; border-color: #b9b2a4; box-shadow: none; }
+#dropButton.empty b { opacity: .55; }
 #dropButton { grid-template-rows: auto auto; align-content: center; gap: 1px; }
 #dropButton span { font-size: 1.15rem; line-height: 1; }
 #dropButton small { font-size: .62rem; font-weight: 900; letter-spacing: .04em; }

@@ -283,11 +283,15 @@ function updateHUD() {
   const flying = run.phase === 'playing';
   const hideShield = !flying || !run.shield;
   if (shieldIcon.hidden !== hideShield) shieldIcon.hidden = hideShield;
-  const dropCharges = flying && (touchFlight || waitingForDrop()) ? Math.floor(run.weight) : 0; // (fries add half a present)
+  const showDrop = flying && (touchFlight || waitingForDrop());
+  const dropCharges = showDrop ? Math.floor(run.weight) : -1; // (fries add half a present; -1: no button)
   if (dropCharges !== shownDropCharges) {
     shownDropCharges = dropCharges;
-    dropButton.hidden = dropCharges === 0;
-    dropCount.textContent = dropCharges;
+    // With nothing to drop the button stays put, greyed out, so its spot never turns into a flap.
+    dropButton.hidden = !showDrop;
+    dropButton.classList.toggle('empty', dropCharges === 0);
+    dropButton.setAttribute('aria-disabled', String(dropCharges === 0));
+    dropCount.textContent = Math.max(0, dropCharges);
   }
   const hideStreak = run.streak === 1;
   if (streak.hidden !== hideStreak) streak.hidden = hideStreak;
@@ -1132,7 +1136,7 @@ dropButton.addEventListener('pointerdown', event => {
   if (!event.isPrimary) return;
   event.preventDefault();
   if (!placingDrop) {
-    queueDrop();
+    if (!dropButton.classList.contains('empty')) queueDrop();
     return;
   }
   if (event.button !== 0) return;
