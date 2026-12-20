@@ -17,6 +17,7 @@ const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
 const prankKey = 'shoo-landed-present';
 // The old shoo-drop-lesson only recorded seeing the tip.
 const dropLessonKey = 'shoo-dropped-present';
+const demoOffersKey = 'shoo-drop-demo-offers';
 const blockLessonKey = 'shoo-blocked-slipper';
 const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
@@ -46,7 +47,6 @@ const dropButton = $('dropButton');
 const dropCount = $('dropCount');
 const lessonPanel = $('dropLesson');
 const watchHow = $('watchHow');
-const demoDialog = $('demoDialog');
 const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'));
 const bellyMultiplier = $('bellyMultiplier');
 const shieldIcon = $('shieldIcon');
@@ -163,6 +163,10 @@ const learned = {
 };
 let lesson = null;
 let bellyTime = 0;
+let sawBelly = false;
+let lessonBottom = 0;
+let lessonLimit = 0;
+let demoOffers = Math.max(0, Math.trunc(Number(read(demoOffersKey))) || 0);
 let taughtTable = read(tableLessonKey) === 'true';
 let taughtSteal = read(stealLessonKey) === 'true';
 let taughtSlipper = read(slipperLessonKey) === 'true';
@@ -332,11 +336,10 @@ function updateFlightNote() {
     lessonPanel.dataset.kind = kind;
     lessonPanel.hidden = !active;
     setHUDText($('dropCaption'), active?.caption ?? '');
-    watchHow.hidden = kind !== 'belly';
     dropButton.classList.toggle('teaching', kind === 'belly');
   }
   if (active && $('dropKeys').hidden !== touchFlight) $('dropKeys').hidden = touchFlight;
-  const message = active || demoDialog.open ? '' : paused ? 'Tap to continue' :
+  const message = active ? '' : paused ? 'Tap to continue' :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
@@ -362,6 +365,8 @@ function showProgress() {
 function showResults() {
   overlay.dataset.result = '';
   result.hidden = false;
+  watchHow.hidden = !sawBelly || demoOffers >= 3;
+  if (!watchHow.hidden) save(demoOffersKey, ++demoOffers);
   badge.hidden = run.score <= bestAtStart;
   resultScore.textContent = run.score;
   resultBest.textContent = best;
@@ -413,6 +418,8 @@ function takeInput(requestedMode = mode) {
     localOnly.hidden = Boolean(currentTicket);
     lesson = null;
     bellyTime = 0;
+    sawBelly = false;
+    watchHow.hidden = true;
     fullBellyUntil = 0;
     fullBellyShown = false;
     warnedSlipper = 0;
@@ -645,9 +652,17 @@ function draw() {
     nearPigeon = near;
     flightStatus.classList.toggle('near-pigeon', near);
   }
-  renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
+  lessonLimit = renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, paused ? null : lesson);
+  updateLessonVisibility();
+}
+
+function updateLessonVisibility() {
+  if (lessonPanel.hidden) return;
+  const fits = lessonBottom > 0 && lessonBottom <= lessonLimit;
+  lessonPanel.classList.toggle('obstructed', !fits);
+  if (fits && lesson?.kind === 'belly') sawBelly = true;
 }
 
 function frame(now) {
@@ -690,6 +705,8 @@ function measureFlightStatus() {
   const rect = flightStatus.getBoundingClientRect();
   statusTop = rect.top;
   statusBottom = rect.bottom;
+  lessonBottom = lessonPanel.getBoundingClientRect().bottom;
+  updateLessonVisibility();
 }
 
 function resize() {
@@ -947,26 +964,14 @@ async function connectLeaderboard() {
 }
 
 watchHow.addEventListener('click', () => {
-  if (run.phase !== 'playing' || paused || frozen) return;
-  paused = true;
-  cancelAnimationFrame(raf);
-  raf = 0;
-  $('demoSlot').append($('dropDemo'));
-  demoDialog.showModal();
+  if (overlay.hidden || watchHow.hidden) return;
+  $('howto').open = true;
   demo.restart();
-  updateFlightNote();
-});
-$('resumeFlight').addEventListener('click', () => demoDialog.close());
-demoDialog.addEventListener('close', () => {
-  $('demoHome').append($('dropDemo'));
-  watchHow.blur();
-  previousFrame = undefined;
-  paused = document.hidden;
-  updateFlightNote();
-  scheduleFrame();
+  $('demoToggle').focus({ preventScroll: true });
+  $('dropDemo').scrollIntoView({ block: 'center' });
 });
 
-const controls = 'a, button, input, select, #demoDialog, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
+const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
 function queueDrop() {
   if (frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
@@ -1109,7 +1114,10 @@ motion.addEventListener('change', () => {
   applySettings();
   draw();
 });
-new ResizeObserver(measureFlightStatus).observe(flightStatus);
+const hudObserver = new ResizeObserver(measureFlightStatus);
+hudObserver.observe(flightStatus);
+hudObserver.observe(lessonPanel.parentElement);
+hudObserver.observe(lessonPanel);
 applySettings();
 
 function stageCrash(cause) {

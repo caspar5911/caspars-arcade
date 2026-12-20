@@ -2,7 +2,7 @@ import { canPrankUncle, createPose, createReplay, obstacleAt, obstaclePose, PIGE
 import { createRenderer, slipperThreat } from './render.mjs';
 
 const pose = createPose();
-const belly = { kind: 'belly', caption: 'Heavy belly! DROP to fly lighter' };
+const belly = { kind: 'belly', caption: 'Heavy belly? DROP to fly lighter' };
 
 // Show the approaching target before the short window directly underneath the bird.
 // Time-sensitive cues borrow the caption slot from the four-second belly lesson.
@@ -11,7 +11,7 @@ export function dropLesson(run, { dropped, blocked, landed }, bellyTime) {
   if (!blocked) {
     for (const shoe of run.slippers) {
       const threat = slipperThreat(shoe, run.time);
-      if (threat) return { kind: 'slipper', y: threat.y, caption: 'DROP now: a present splats the slipper!' };
+      if (threat) return { kind: 'slipper', y: threat.y, caption: 'DROP to block the slipper!' };
     }
   }
   // The first plate is right beside Uncle. Introduce DROP before teaching aim.
@@ -24,7 +24,7 @@ export function dropLesson(run, { dropped, blocked, landed }, bellyTime) {
       if (uncle && uncle.x >= bird - 18 && uncle.x <= bird + 125 && run.y < uncle.y) {
         const ready = canPrankUncle(run, uncle);
         if (ready || uncle.x >= bird) {
-          return { kind: 'uncle', ...uncle, ready, caption: 'DROP on Uncle for bonus points!' };
+          return { kind: 'uncle', ...uncle, ready, caption: 'DROP on Uncle for points!' };
         }
       }
       if (gate.bottom?.kind !== 'aunty') continue;
@@ -33,7 +33,7 @@ export function dropLesson(run, { dropped, blocked, landed }, bellyTime) {
       const x = gate.x + body.x + head.x + head.w / 2;
       if (x >= bird - head.w / 2 && x <= bird + 125 && run.y < head.y) {
         return { kind: 'aunty', x, y: head.y + head.h / 2, ready: x - bird <= head.w / 2 + 25,
-          caption: 'DROP on Aunty for bonus points!' };
+          caption: 'DROP on Aunty for points!' };
       }
     }
   }
@@ -41,19 +41,22 @@ export function dropLesson(run, { dropped, blocked, landed }, bellyTime) {
 }
 
 export const DEMO = {
-  seed: 6,
-  taps: [63, 126, 189, 252, 315, 378, 441, 534, 578, 647, 704, 730, 780, 825, 875, 938],
-  drops: [745, 880],
+  seed: 9,
+  taps: [63, 126, 189, 252, 315, 378, 441, 533, 547, 629, 659, 681, 707, 773, 803, 837, 901],
+  drops: [707, 855],
 };
 
-// Map playback milliseconds to engine ticks. Skip the opening and slow down the two hits.
+// Playback milliseconds map to real replay ticks. The warning starts before input 707.
+// Hold the block in slow motion for 600 ms (25 ticks at 120 Hz ≈ 0.35×).
 const scenes = [
   { start: 0, tick: 410, still: 540, caption: 'Eat → heavier' },
-  { start: 2600, tick: 704, still: 749, caption: 'DROP → lighter' },
-  { start: 4600, tick: 755, still: 762, caption: 'Splat slippers' },
-  { start: 6600, tick: 865, still: 948, caption: 'Hit Uncle +points' },
+  { start: 3100, tick: 629, still: 698, caption: 'Slipper coming → DROP!' },
+  { start: 4300, tick: 708, still: 723, caption: 'DROP → lighter' },
+  { start: 4600, tick: 733, still: 733, caption: 'SPLAT! Blocked' },
+  { start: 5200, tick: 758, still: 864, caption: 'DROP on Uncle' },
+  { start: 8200, tick: 922, still: 928, caption: 'Hit Uncle +points' },
 ];
-const end = { start: 9200, tick: 966 };
+const end = { start: 9200, tick: 946 };
 
 // This player owns its replay, clock and effects. No live input, audio or progress callbacks.
 export function createDemo(canvas, caption, toggle) {
@@ -74,7 +77,12 @@ export function createDemo(canvas, caption, toggle) {
     }
     const { run } = replay;
     while (replay.tick < tick && stepReplay(replay)) {
-      for (const item of run.pickups) renderer.emit(item.type, item.x, item.y, run.time, item);
+      for (const item of run.pickups) {
+        // Leave the interception clear of crumb scores and close-call flashes.
+        if (item.type === 'heist' || item.type === 'splatBlock' || item.type === 'splat') {
+          renderer.emit(item.type, item.x, item.y, run.time, item);
+        }
+      }
     }
     renderer.draw(run, run.distance, run.y, run.time);
     const label = current.caption + ' · Belly ' + run.weight;
@@ -96,7 +104,7 @@ export function createDemo(canvas, caption, toggle) {
     toggle.textContent = label;
     toggle.setAttribute('aria-label', reduced ? 'Next tutorial frame' : label + ' tutorial');
     if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return;
-    renderer ??= createRenderer(canvas);
+    renderer ??= createRenderer(canvas, { highlightBlock: true });
     renderer.setReducedMotion(reduced);
     renderer.resize();
     paint();

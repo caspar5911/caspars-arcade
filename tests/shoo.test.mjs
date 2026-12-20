@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import {
   autopilot, canPrankUncle, nextHeistMultiplier, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, difficulty, distanceAt, drop, ENGINE_VERSION, FLAP_VY, FLOOR, FOOD_POINTS,
@@ -1120,25 +1121,124 @@ function mockGlobals(t, globals) {
   }
 }
 
+function mockAppDocument(canvas) {
+  const element = () => Object.assign(new EventTarget(), {
+    dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false },
+    setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
+    replaceChildren() {}, append() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
+  });
+  const nodes = new Map([['board', canvas], ['belly', Object.assign(element(), { parentElement: element() })]]);
+  const getElementById = name => {
+    if (!nodes.has(name)) nodes.set(name, element());
+    return nodes.get(name);
+  };
+  const events = new EventTarget();
+  Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
+  return { getElementById, events };
+}
+
+test('the flight lesson passes taps through and has no focusable or clickable controls', () => {
+  const html = readFileSync(new URL('../games/shoo/public/index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../games/shoo/public/style.css', import.meta.url), 'utf8');
+  const lesson = html.match(/<div id="dropLesson"[^>]*>[\s\S]*?<\/div>/)[0];
+  assert.match(css, /^#dropLesson\s*\{[^}]*pointer-events:\s*none;/m);
+  assert.doesNotMatch(css, /(?:#dropLesson|#dropCaption|#dropKeys)[^{]*\{[^}]*pointer-events:\s*auto/);
+  assert.doesNotMatch(lesson, /<(?!\/?(?:div|span|small)\b)|\b(?:tabindex|contenteditable|on\w+)\s*=/i);
+  const overlay = html.slice(html.indexOf('<section id="overlay"'));
+  assert.match(overlay, /<div id="result" hidden>[^]*?<button id="watchHow"[^>]*hidden>Watch how to drop/);
+  assert.match(overlay, /<details id="howto">[^]*?<button id="demoToggle"/);
+});
+
+test('only the first three visible belly lessons offer the demo at game over', async t => {
+  for (const [offers, bottom, expected] of [[0, 121, false], [0, 110, true], [2, 110, true], [3, 110, false]]) {
+    await t.test(`after ${offers} offers with lesson bottom at ${bottom}`, async t => {
+      const { canvas } = mockRenderer(t);
+      const { getElementById: get, events } = mockAppDocument(canvas);
+      mockStorage(t);
+      localStorage.setItem('shoo-drop-demo-offers', String(offers));
+      get('dropLesson').getBoundingClientRect = () => ({ bottom });
+      let frame;
+      mockGlobals(t, {
+        location: { search: '?seed=' + DEMO.seed },
+        matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+        ResizeObserver: class { observe() {} },
+        requestAnimationFrame: callback => { frame = callback; return 1; },
+        cancelAnimationFrame: () => { frame = undefined; },
+      });
+      await import(`../games/shoo/public/app.mjs?lesson=${offers}-${bottom}`);
+      const click = name => get(name).dispatchEvent(new Event('click'));
+      click('play');
+      frame(0);
+      for (let tick = 0; tick < 533; tick++) {
+        if (DEMO.taps.includes(tick)) window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
+        frame((tick + 1) * (TICK * 1000 + .001));
+      }
+      assert.equal(get('dropLesson').dataset.kind, 'belly');
+      assert.equal(get('overlay').hidden, true);
+      assert.equal(get('watchHow').hidden, true);
+      get('howto').open = false;
+      click('watchHow');
+      assert.equal(get('howto').open, false);
+      // A tap through the caption must still flap to reach the next dish.
+      events.closest = () => null;
+      for (let tick = 533; tick < 665; tick++) {
+        if (DEMO.taps.includes(tick)) {
+          events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, pointerType: 'touch', button: 0 }));
+        }
+        frame((tick + 1) * (TICK * 1000 + .001));
+      }
+      assert.equal(get('dropCount').textContent, 2);
+      // Leave the pigeon to crash, then check the offer and keyboard focus.
+      for (let tick = 666; tick < 830 && get('overlay').hidden; tick++) frame(tick * (TICK * 1000 + .001));
+      assert.equal(get('overlay').hidden, false);
+      assert.equal(get('watchHow').hidden, !expected);
+      assert.equal(Number(localStorage.getItem('shoo-drop-demo-offers')), offers + Number(expected));
+      if (expected) {
+        const focus = get('demoToggle').focus = t.mock.fn();
+        get('dropDemo').scrollIntoView = () => {};
+        click('watchHow');
+        assert.equal(get('howto').open, true);
+        assert.equal(focus.mock.callCount(), 1);
+        click('play');
+        assert.equal(get('watchHow').hidden, true);
+      }
+    });
+  }
+});
+
 test('the DROP tutorial eats, blocks a slipper, then hits Uncle in a real replay', () => {
   const replay = createReplay(DEMO.seed, DEMO.taps, DEMO.drops);
   const { run } = replay;
   const events = [];
-  while (replay.tick < 966) {
+  while (replay.tick < 946) {
     const weight = run.weight;
+    // The engine advances the shoe in place before removing it on the block tick.
+    const shoe = run.slippers[0];
     assert.ok(stepReplay(replay));
-    if (DEMO.drops.includes(replay.tick - 1)) assert.equal(run.weight, weight - 1);
+    assert.equal(run.phase, 'playing', 'crash at tick ' + replay.tick);
+    assert.equal(run.shieldSaves, 0);
+    if (DEMO.drops.includes(replay.tick - 1)) {
+      assert.equal(run.weight, weight - 1);
+      events.push(['drop', replay.tick - 1]);
+    }
+    const birdX = run.distance + PIGEON_X;
+    const gap = shoe && Math.hypot(shoe.x - birdX, shoe.y - run.y) - hitRadius(run) - SLIPPER_RADIUS;
+    if (shoe) assert.ok(gap > 0, 'apparent slipper hit at tick ' + replay.tick);
     for (const item of run.pickups) {
       if (item.type === 'heist') events.push(['eat', run.weight]);
-      if (item.type === 'splatBlock') events.push(['block', replay.tick]);
+      if (item.type === 'splatBlock') {
+        assert.ok(gap >= 45, 'slipper clearance ' + gap);
+        assert.ok(item.y - run.y - hitRadius(run) >= 45, 'block must be visibly below the pigeon');
+        events.push(['block', replay.tick]);
+      }
       if (item.type === 'splat') events.push([item.target, replay.tick, item.points]);
     }
     if (replay.tick === 533) assert.equal(dropLesson(run, {}, 0).kind, 'belly');
-    if (replay.tick === 745) {
+    if (replay.tick === DEMO.drops[0]) {
       assert.equal(dropLesson(run, {}, 1).kind, 'slipper');
       assert.equal(dropLesson(run, { blocked: true, landed: true }, 1).kind, 'belly');
     }
-    if (replay.tick === 880) {
+    if (replay.tick === DEMO.drops[1]) {
       const learned = { dropped: true, blocked: true };
       const target = dropLesson(run, learned, 1);
       assert.equal(target.kind, 'uncle');
@@ -1146,8 +1246,9 @@ test('the DROP tutorial eats, blocks a slipper, then hits Uncle in a real replay
       assert.equal(dropLesson(run, { ...learned, landed: true }, 1), null);
     }
   }
-  assert.deepEqual(events, [['eat', 1], ['eat', 2], ['block', 755], ['uncle', 941, 50]]);
-  assert.equal(run.phase, 'playing');
+  assert.deepEqual(events, [
+    ['eat', 1], ['eat', 2], ['drop', 707], ['block', 733], ['drop', 855], ['uncle', 922, 50],
+  ]);
 });
 
 test('DROP hints wait for three seconds, require a charge and only retire on success', () => {
@@ -1181,9 +1282,23 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   const demo = createDemo(canvas, caption, toggle);
   demo.restart();
   frame(0);
-  frame(4700);
-  assert.match(caption.textContent, /Splat slippers/);
+  frame(4200);
+  assert.match(caption.textContent, /Slipper coming → DROP! · Belly 2/);
+  frame(4599);
+  assert.match(caption.textContent, /DROP → lighter · Belly 1/);
+  assert.ok(!labels.has('SPLAT BLOCK! +20'));
+  const rings = [];
+  canvas.getContext().arc = (x, y, radius) => {
+    if (radius === 22 && y > 400 && y < 402) rings.push(x);
+  };
+  frame(4600);
+  assert.match(caption.textContent, /SPLAT! Blocked/);
   assert.ok(labels.has('SPLAT BLOCK! +20'));
+  frame(5199);
+  assert.match(caption.textContent, /SPLAT! Blocked/);
+  assert.equal(rings.length, 2);
+  const ringSpeed = (rings[0] - rings[1]) / .599;
+  assert.ok(Math.abs(ringSpeed / speedAt(733 * TICK) - .35) < .02);
   frame(9100);
   assert.match(caption.textContent, /Hit Uncle/);
   frame(9300);
@@ -1193,7 +1308,7 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   toggle.dispatchEvent(new Event('click'));
   assert.equal(typeof frame, 'function');
   demo.setReducedMotion(true);
-  for (const label of [/Eat/, /DROP/, /Splat slippers/, /Hit Uncle/, /Eat/]) {
+  for (const label of [/Eat/, /Slipper coming → DROP!/, /DROP → lighter/, /SPLAT! Blocked/, /DROP on Uncle/, /Hit Uncle/, /Eat/]) {
     assert.match(caption.textContent, label);
     assert.equal(frame, undefined);
     toggle.dispatchEvent(new Event('click'));
@@ -1369,18 +1484,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       localStorage.setItem('shoo-best', String(finalScore));
       cues.length = 0;
       replays.length = 0;
-      const element = () => Object.assign(new EventTarget(), {
-        dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false },
-        setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
-        replaceChildren() {}, append() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
-      });
-      const nodes = new Map([['board', canvas], ['belly', Object.assign(element(), { parentElement: element() })]]);
-      const getElementById = name => {
-        if (!nodes.has(name)) nodes.set(name, element());
-        return nodes.get(name);
-      };
-      const events = new EventTarget();
-      Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
+      const { getElementById, events } = mockAppDocument(canvas);
       let frame;
       let dailyTickets = 0;
       mockGlobals(t, {
