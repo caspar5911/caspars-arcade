@@ -199,7 +199,6 @@ let ticks = 0;
 let taps = [];
 let drops = [];
 let queuedDrops = 0;
-let swipe = null;
 let finishedRun = null;
 let toSave = null;
 let retryTimer;
@@ -428,7 +427,6 @@ function takeInput(requestedMode = mode) {
     taps = [];
     drops = [];
     queuedDrops = 0;
-    swipe = null;
     finishedRun = null;
     toSave = null;
     clearTimeout(retryTimer);
@@ -951,7 +949,6 @@ async function connectLeaderboard() {
 watchHow.addEventListener('click', () => {
   if (run.phase !== 'playing' || paused || frozen) return;
   paused = true;
-  swipe = null;
   cancelAnimationFrame(raf);
   raf = 0;
   $('demoSlot').append($('dropDemo'));
@@ -998,29 +995,10 @@ document.addEventListener('pointerdown', event => {
   event.preventDefault();
   touchFlight = event.pointerType === 'touch';
   takeInput();
-  if (event.pointerType === 'touch' && run.phase === 'playing') {
-    swipe = { id: event.pointerId, y: event.clientY, time: event.timeStamp };
-  }
   scheduleFrame();
 });
 document.addEventListener('contextmenu', event => {
   if (!event.target.closest(controls)) event.preventDefault();
-});
-function checkSwipe(event) {
-  if (swipe?.id !== event.pointerId) return;
-  if (event.timeStamp - swipe.time > 250) swipe = null;
-  else if (event.clientY - swipe.y >= 30) {
-    swipe = null;
-    queueDrop();
-  }
-}
-document.addEventListener('pointermove', checkSwipe);
-document.addEventListener('pointerup', event => {
-  checkSwipe(event);
-  if (swipe?.id === event.pointerId) swipe = null;
-});
-document.addEventListener('pointercancel', event => {
-  if (swipe?.id === event.pointerId) swipe = null;
 });
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (!frozen) sound.unlock(); }, { capture: true, passive: true });
@@ -1083,7 +1061,6 @@ soundButton.addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    swipe = null;
     queuedDrops = 0;
     if (!frozen && run.phase === 'playing') paused = true;
     rememberBest();
