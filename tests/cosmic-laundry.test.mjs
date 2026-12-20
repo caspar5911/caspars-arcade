@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRun, chooseUpgrade, step } from '../games/cosmic-laundry/public/engine.mjs';
+import { FIRE_TICKS, createRun, chooseUpgrade, step } from '../games/cosmic-laundry/public/engine.mjs';
 
 const fireUp = { x: 0, y: -1 };
 
@@ -42,7 +42,7 @@ test('the third parasite to reach the core ends the run', () => {
 
 test('an aimed shot scores, fire is throttled, and a scripted player reaches an upgrade', () => {
   const run = createRun();
-  for (let i = 0; i < 20; i++) step(run, { fire: fireUp });
+  for (let i = 0; i < FIRE_TICKS; i++) step(run, { fire: fireUp });
   assert.equal(run.shots, 1);
   assert.equal(run.score, 1);
   step(run, { fire: fireUp });
@@ -105,4 +105,104 @@ test('the boss appears at 90 seconds and its outer weak spot rewards a bank', ()
   step(bank, { fire: fireUp });
   for (let i = 0; i < 30; i++) step(bank);
   assert.equal(bank.enemies[0].hp, 8);
+});
+
+test('a typical random-input run leaks around 40–60 seconds', () => {
+  const leakTimes = [];
+  for (let seed = 1; seed <= 12; seed++) {
+    const run = createRun();
+    let state = seed;
+    const random = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 2 ** 32;
+    };
+    while (!run.breaches && !run.ended) {
+      const angle = random() * 2 * Math.PI;
+      step(run, {
+        fire: random() < 0.15 ? { x: Math.cos(angle), y: Math.sin(angle) } : null,
+        drag: random() < 0.04 ? (random() - 0.5) * 8 : 0,
+        flick: random() < 0.006 ? 1 : 0,
+      });
+      if (run.offer) chooseUpgrade(run, run.offer[0]);
+    }
+    leakTimes.push(run.breaches ? run.tick / 60 : Infinity);
+  }
+  assert.ok(leakTimes.filter(time => time >= 38 && time <= 60).length >= 9, String(leakTimes));
+});
+
+test('aiming and spinning for shield banks and clingers completes the cycle', () => {
+  const run = createRun();
+  let shieldKills = 0;
+  let combos = 0;
+  while (!run.ended) {
+    const closest = enemies => enemies.reduce((a, b) => !a || b.distance < a.distance ? b : a, null);
+    const shield = closest(run.enemies.filter(e => e.type === 'shield'));
+    const clinger = run.enemies.some(e => e.type === 'clinger' && e.latch > 0);
+    const direct = closest(run.enemies.filter(e => e.type !== 'boss' && e.type !== 'shield' &&
+      (e.type !== 'clinger' || e.latch <= 0)));
+    const target = shield && shield.distance < 0.58 ? shield : direct ?? shield;
+    let fire = run.tick === 0 ? fireUp : null;
+    if (target && run.tick + 1 >= run.fireAt) {
+      const bank = target === shield ? 0.18 + Math.abs(run.spin) * 0.065 : 0;
+      const angle = target.angle + (run.spin > 0 ? -bank : bank);
+      fire = { x: Math.cos(angle), y: Math.sin(angle) };
+    }
+    step(run, { fire, drag: shield || clinger ? 2.8 : 0 });
+    for (const event of run.events) {
+      if (event.parasite === 'shield' && event.type === 'clean') shieldKills++;
+      if (event.combo > 1) combos++;
+    }
+    if (run.offer) chooseUpgrade(run, run.offer[0]);
+  }
+  assert.equal(run.ended, 'complete');
+  assert.equal(run.tick, 7200);
+  assert.ok(shieldKills >= 8);
+  assert.ok(combos > 0);
+});
+
+test('spin loosens a clinger and an exposed parasite warns before it leaks', () => {
+  const still = createRun();
+  still.tick = 36 * 60;
+  still.spawned = 7;
+  still.nextOffer = Infinity;
+  step(still);
+  still.nextSpawn = Infinity;
+  assert.equal(still.enemies[0].type, 'clinger');
+  const spinning = structuredClone(still);
+  for (let i = 0; i < 24; i++) {
+    step(still);
+    step(spinning, { drag: 2.8 });
+  }
+  assert.ok(still.enemies[0].latch > 0);
+  assert.equal(spinning.enemies[0].latch, 0);
+  let warnings = 0;
+  while (!spinning.breaches && spinning.tick < 45 * 60) {
+    step(spinning);
+    if (spinning.events.some(event => event.type === 'warning')) {
+      warnings++;
+      assert.equal(spinning.breaches, 0);
+    }
+  }
+  assert.equal(warnings, 1);
+  assert.equal(spinning.breaches, 1);
+});
+
+test('a shield deflects a shot fired straight from the core', () => {
+  const run = createRun();
+  run.tick = 28 * 60;
+  run.spawned = 4;
+  run.nextOffer = Infinity;
+  step(run);
+  run.nextSpawn = Infinity;
+  const [shield] = run.enemies;
+  assert.equal(shield.type, 'shield');
+  step(run, { fire: { x: shield.x, y: shield.y } });
+  let blocked = false;
+  for (let i = 0; i < 30 && !blocked; i++) {
+    step(run);
+    blocked = run.events.some(event => event.type === 'block');
+  }
+  assert.equal(blocked, true);
+  assert.equal(shield.hp, 1);
+  assert.equal(run.score, 0);
 });
