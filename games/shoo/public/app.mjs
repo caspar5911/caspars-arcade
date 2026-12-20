@@ -124,7 +124,7 @@ let lastFpsUpdate = -Infinity;
 if (frameTimes) fps.hidden = false;
 
 const positions = { dropSide: ['left', 'right'], dropHeight: ['low', 'middle', 'high'] };
-const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, dropSide: 'left', dropHeight: 'low' };
+const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, ghost: true, dropSide: 'left', dropHeight: 'low' };
 function validSetting(name, value) {
   return Object.hasOwn(positions, name) ? positions[name].includes(value) : typeof value === 'boolean';
 }
@@ -179,6 +179,9 @@ let shownDropCharges = -1;
 let flights = Math.max(0, Math.trunc(Number(read(flightsKey))) || 0);
 let touchFlight = matchMedia('(pointer: coarse)').matches;
 let paused = false;
+let resumeTimer = 0; // (after a pause: a 3-2-1 countdown, then the flight continues)
+let resumeAt = 0;
+const RESUME_COUNTDOWN = 3000;
 let shownWeight = -1;
 let previousY = run.y;
 let previousDistance = run.distance;
@@ -339,7 +342,7 @@ function updateFlightNote() {
     dropButton.classList.toggle('teaching', kind === 'belly');
   }
   if (active && $('dropKeys').hidden !== touchFlight) $('dropKeys').hidden = touchFlight;
-  const message = active ? '' : paused ? 'Tap to continue' :
+  const message = active ? '' : paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
@@ -409,6 +412,10 @@ function takeInput(requestedMode = mode) {
       return;
     }
   }
+  if (paused && run.phase === 'playing') {
+    if (!resumeTimer) startResume();
+    return;
+  }
   if (!tap(run)) return;
   paused = false;
   if (starting) {
@@ -424,7 +431,7 @@ function takeInput(requestedMode = mode) {
     fullBellyShown = false;
     warnedSlipper = 0;
     if (!fastForward) save(flightsKey, ++flights);
-    ghost = dailyDay ? dailyGhost(dailyDay, currentTicket.seed) : null;
+    ghost = dailyDay && settings.ghost ? dailyGhost(dailyDay, currentTicket.seed) : null; // (Settings → Show ghost)
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
     countdown = 0;
@@ -663,6 +670,25 @@ function updateLessonVisibility() {
   const fits = lessonBottom > 0 && lessonBottom <= lessonLimit;
   lessonPanel.classList.toggle('obstructed', !fits);
   if (fits && lesson?.kind === 'belly') sawBelly = true;
+}
+
+function startResume() {
+  resumeAt = performance.now() + RESUME_COUNTDOWN;
+  resumeTimer = setInterval(() => {
+    if (performance.now() < resumeAt) { updateFlightNote(); return; }
+    stopResume();
+    paused = false;
+    previousFrame = undefined;
+    availableTime = 0;
+    updateFlightNote();
+    scheduleFrame();
+  }, 100);
+  updateFlightNote();
+}
+
+function stopResume() {
+  clearInterval(resumeTimer);
+  resumeTimer = 0;
 }
 
 function frame(now) {
@@ -1068,6 +1094,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     queuedDrops = 0;
     if (!frozen && run.phase === 'playing') paused = true;
+    stopResume();
     rememberBest();
   }
   if (!document.hidden && lb.available()) refreshDailyTickets();
@@ -1088,6 +1115,7 @@ function applySettings() {
   settingsPanel.querySelector('[name="vibration"]').checked = settings.vibration;
   settingsPanel.querySelector('[name="largeText"]').checked = settings.largeText;
   settingsPanel.querySelector('[name="music"]').checked = settings.music;
+  settingsPanel.querySelector('[name="ghost"]').checked = settings.ghost;
   for (const name of Object.keys(positions)) {
     $(name).value = settings[name];
     document.documentElement.dataset[name] = settings[name];
@@ -1104,6 +1132,7 @@ settingsPanel.addEventListener('change', event => {
   const choice = Object.hasOwn(positions, name) ? value : checked;
   if (!Object.hasOwn(settings, name) || !validSetting(name, choice)) return;
   settings[name] = choice;
+  if (name === 'ghost' && !choice) { ghost = null; ghostScore = undefined; }
   save(settingsKey, JSON.stringify(settings));
   applySettings();
   measureFlightStatus();
