@@ -11,7 +11,7 @@
 </head>
 <body>
   <canvas id="board" aria-label="A pigeon flying through a hawker centre"></canvas>
-  <div class="hud">
+  <div class="hud" id="hud">
     <a class="home" href="../../" aria-label="All games">‹</a>
     <div class="score-stack">
       <div class="scores">
@@ -59,6 +59,13 @@
         <path class="mute" d="m16 9 5 6m0-6-5 6"/>
       </svg>
     </button>
+    <section id="dropPlacement" aria-label="Move DROP button" hidden>
+      <p id="dropPlacementHint">Drag the DROP button where your thumb likes it</p>
+      <div>
+        <button id="dropDone" type="button">Done</button>
+        <button id="dropReset" type="button">Reset</button>
+      </div>
+    </section>
     <div id="dropLesson" hidden>
       <span id="dropCaption" role="status"></span><small id="dropKeys" hidden> · ↓ / S</small>
     </div>
@@ -124,19 +131,7 @@
       </section>
       <details id="settings">
         <summary>Settings</summary>
-        <label>Drop button side
-          <select id="dropSide" name="dropSide" aria-label="Drop button">
-            <option value="left">Left</option>
-            <option value="right">Right</option>
-          </select>
-        </label>
-        <label>Drop button height
-          <select id="dropHeight" name="dropHeight" aria-label="Drop button height">
-            <option value="low">Low</option>
-            <option value="middle">Middle</option>
-            <option value="high">High</option>
-          </select>
-        </label>
+        <button id="moveDrop" type="button">Move DROP button</button>
         <label><input name="reduceMotion" type="checkbox"> Reduce motion</label>
         <label><input name="music" type="checkbox"> Music</label>
         <label><input name="vibration" type="checkbox"> Vibration</label>

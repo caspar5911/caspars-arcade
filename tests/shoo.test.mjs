@@ -1123,7 +1123,11 @@ function mockGlobals(t, globals) {
 
 function mockAppDocument(canvas) {
   const element = () => Object.assign(new EventTarget(), {
-    dataset: {}, classList: { toggle() {}, remove() {}, contains: () => false },
+    dataset: {}, style: {
+      setProperty(name, value) { this[name] = value; },
+      removeProperty(name) { delete this[name]; },
+    },
+    focus() {}, classList: { toggle() {}, remove() {}, contains: () => false },
     setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
     replaceChildren() {}, append() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
   });
@@ -1147,6 +1151,132 @@ test('the flight lesson passes taps through and has no focusable or clickable co
   const overlay = html.slice(html.indexOf('<section id="overlay"'));
   assert.match(overlay, /<div id="result" hidden>[^]*?<button id="watchHow"[^>]*hidden>Watch how to drop/);
   assert.match(overlay, /<details id="howto">[^]*?<button id="demoToggle"/);
+});
+
+test('Settings offer DROP placement in place of the old selects', () => {
+  const html = readFileSync(new URL('../games/shoo/public/index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../games/shoo/public/style.css', import.meta.url), 'utf8');
+  assert.match(html, /<details id="settings">[^]*?<button id="moveDrop"[^>]*>Move DROP button/);
+  assert.doesNotMatch(html, /dropSide|dropHeight/);
+  assert.match(html, /id="dropPlacement"[^>]*hidden[^]*?Drag the DROP button where your thumb likes it/);
+  assert.match(css, /#dropButton \{[^}]*left: clamp\([^}]*top: clamp\([^}]*touch-action: none/);
+  assert.match(css, /#dropPlacement button \{[^}]*min-height: 44px/);
+});
+
+test('DROP placement saves viewport fractions and restores defaults and legacy settings', async t => {
+  const defaultCenter = { x: 42, y: 508 };
+  const cases = [
+    ['default', {}, defaultCenter],
+    ['custom', { dropPos: { x: .75, y: .6 } }, { x: 270, y: 384 }],
+    ['invalid string', { dropPos: { x: '0.5', y: .5 }, dropSide: 'right' }, defaultCenter],
+    ['missing coordinate', { dropPos: { x: .5 } }, defaultCenter],
+    ['invalid null', { dropPos: null, dropSide: 'right' }, defaultCenter],
+    ['invalid nonfinite', '{"dropPos":{"x":1e999,"y":0.5}}', defaultCenter],
+    ['bounded numeric', { dropPos: { x: 3, y: -2 } }, { x: 324, y: 138 }],
+    ...['left', 'right'].flatMap(side => ['low', 'middle', 'high'].map((height, lift) => [
+      side + ' ' + height, { dropSide: side, dropHeight: height },
+      { x: side === 'left' ? 42 : 318, y: defaultCenter.y - 64 * lift },
+    ])),
+  ];
+  for (const [label, stored, initialCenter] of cases) {
+    await t.test(label, async t => {
+      const { canvas } = mockRenderer(t);
+      const { getElementById: get, events } = mockAppDocument(canvas);
+      const button = get('dropButton');
+      mockStorage(t);
+      localStorage.setItem('shoo-settings', typeof stored === 'string' ? stored : JSON.stringify(stored));
+      let frame;
+      mockGlobals(t, {
+        location: { search: '?seed=9' },
+        matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+        ResizeObserver: class { observe() {} },
+        requestAnimationFrame: callback => { frame = callback; return 1; },
+        cancelAnimationFrame: () => { frame = undefined; },
+      });
+      get('hud').getBoundingClientRect = () => ({ bottom: 52 });
+      get('dropPlacement').getBoundingClientRect = () => ({ bottom: canvas.clientHeight === HEIGHT ? 100 : 86 });
+      // Stand in for CSS layout, including the legacy anchors and safe bounds.
+      button.getBoundingClientRect = () => {
+        const { clientWidth: w, clientHeight: h } = canvas;
+        const leftEdge = Math.max(12, (w - Math.min(w, .5625 * h)) / 2 + 10) + 30;
+        const lift = ['low', 'middle', 'high'].indexOf(button.dataset.legacyHeight ?? 'low');
+        const low = h - Math.max(18, (h - Math.min(h, 1.7778 * w)) / 2 + 14) - 114;
+        const x = button.style['--drop-x'] ? parseFloat(button.style['--drop-x']) * w / 100 :
+          button.dataset.legacySide === 'right' ? w - leftEdge : leftEdge;
+        const y = button.style['--saved-drop-y'] ? parseFloat(button.style['--saved-drop-y']) * h / 100 :
+          low - lift * Math.min(.1 * h, .18 * w);
+        const cx = Math.min(w - 36, Math.max(36, x));
+        const cy = Math.min(h - 36, Math.max(38 + (parseFloat(button.style['--drop-hud-bottom']) || 0), y));
+        return { left: cx - 30, right: cx + 30, top: cy - 30, bottom: cy + 30 };
+      };
+      const center = () => {
+        const { left, top } = button.getBoundingClientRect();
+        return { x: Math.round(left + 30), y: Math.round(top + 30) };
+      };
+      button.setPointerCapture = t.mock.fn();
+      get('moveDrop').focus = t.mock.fn();
+      get('dropDone').focus = t.mock.fn();
+      const click = name => get(name).dispatchEvent(new Event('click'));
+      const pointer = (type, clientX, clientY, pointerId = 2) => button.dispatchEvent(Object.assign(new Event(type), {
+        isPrimary: true, button: 0, pointerId, clientX, clientY,
+      }));
+      const saved = () => JSON.parse(localStorage.getItem('shoo-settings'));
+
+      await import(`../games/shoo/public/app.mjs?drop-placement=${label}`);
+      click('moveDrop');
+      assert.equal(get('overlay').inert, true);
+      assert.equal(get('dropPlacement').hidden, false);
+      assert.equal(button.hidden, false);
+      assert.equal(get('dropDone').focus.mock.callCount(), 1);
+      assert.deepEqual(center(), initialCenter);
+      if (stored.dropSide && !Object.hasOwn(stored, 'dropPos')) {
+        assert.deepEqual(saved().dropPos, { x: initialCenter.x / WIDTH, y: initialCenter.y / HEIGHT });
+        assert.equal(Object.hasOwn(saved(), 'dropSide'), false);
+        assert.equal(Object.hasOwn(saved(), 'dropHeight'), false);
+      }
+
+      if (label === 'custom') {
+        const press = (target, type, fields) => target.dispatchEvent(Object.assign(new Event(type), fields));
+        press(events, 'pointerdown', { isPrimary: true, button: 0, pointerType: 'touch' });
+        press(events, 'pointerdown', { isPrimary: true, button: 2, pointerType: 'mouse' });
+        for (const code of ['Space', 'ArrowUp', 'KeyS', 'ArrowDown']) press(window, 'keydown', { code });
+        click('play');
+        assert.equal(frame, undefined);
+        assert.equal(localStorage.getItem('shoo-flights'), null);
+        pointer('pointerdown', initialCenter.x + 10, initialCenter.y + 10);
+        assert.equal(button.setPointerCapture.mock.calls[0].arguments[0], 2);
+        pointer('pointermove', 900, -100, 3);
+        assert.deepEqual(center(), initialCenter);
+        pointer('pointermove', 900, -100);
+        pointer('lostpointercapture', 900, -100);
+        pointer('pointermove', 100, 400);
+        assert.deepEqual(center(), { x: 324, y: 138 });
+        assert.deepEqual(saved().dropPos, stored.dropPos);
+        click('dropDone');
+        assert.deepEqual(saved().dropPos, { x: .9, y: 138 / 640 });
+        assert.equal(get('overlay').inert, false);
+        assert.equal(button.hidden, true);
+        assert.equal(get('moveDrop').focus.mock.callCount(), 1);
+        click('moveDrop');
+        canvas.clientWidth = 640;
+        canvas.clientHeight = 360;
+        window.dispatchEvent(new Event('resize'));
+        assert.equal(button.style['--drop-hud-bottom'], '86px');
+        assert.deepEqual(center(), { x: 576, y: 124 });
+        assert.deepEqual(saved().dropPos, { x: .9, y: 138 / 640 });
+        canvas.clientWidth = WIDTH;
+        canvas.clientHeight = HEIGHT;
+        window.dispatchEvent(new Event('resize'));
+      }
+
+      click('dropReset');
+      assert.equal(get('dropPlacement').hidden, false);
+      assert.deepEqual(center(), defaultCenter);
+      click('dropDone');
+      assert.equal(Object.hasOwn(saved(), 'dropPos'), false);
+      assert.equal(get('dropPlacement').hidden, true);
+    });
+  }
 });
 
 test('only the first three visible belly lessons offer the demo at game over', async t => {

@@ -1,6 +1,8 @@
 # Shoo! DROP controls and tutorial
 
-The default is Left and Low. Settings store `dropSide` and `dropHeight` alongside the existing booleans in `shoo-settings`. Middle and High lift the button by roughly 10% and 20% of the playfield height. Low keeps the old bottom offset.
+## DROP button placement
+
+Settings → **Move DROP button** hides the menu and stops gameplay while the player drags with touch or mouse. **Done** saves the centre as fractions of the visible play area in `shoo-settings.dropPos` and returns to Settings. **Reset** restores the responsive left/low default and keeps placement open. Existing side and height preferences migrate from their original anchors at the current viewport size. Layout clamps the button after resize and keeps it clear of the HUD and placement controls. Node tests cover the default and Reset, clamped drag saves, invalid storage, legacy migration and resize with mocked layout. `bash .team/check` passed all 36 test files. Chromium QA remains with the lead.
 
 ## Interactive DROP lessons
 
@@ -33,4 +35,4 @@ The live app tests use ticket seed 9 and the demo flaps up to each freeze, then 
 
 ## Browser handoff
 
-Chromium QA remains with the lead. Use a mocked seed 9 ticket on the normal game URL. The `?seed=9` debug view intentionally skips freezes. Check the two sequences above on a phone viewport and a letterboxed desktop, including large text, reduced motion, both DROP sides and all three heights. Confirm that switching tabs leaves the highlighted button and caption visible, and that the results shortcut still focuses the inline demo.
+Chromium QA remains with the lead. Use a mocked seed 9 ticket on the normal game URL. The `?seed=9` debug view intentionally skips freezes. Check the two sequences above on a phone viewport and a letterboxed desktop, including large text, reduced motion, and placements on either side. Check dragging with touch and mouse, Reset and Done, and rotate with DROP near the top of the available area. Confirm that switching tabs leaves the highlighted button and caption visible, and that the results shortcut still focuses the inline demo.

@@ -44,6 +44,10 @@ const localOnly = $('localOnly');
 const flightNote = $('flightNote');
 const dropButton = $('dropButton');
 const dropCount = $('dropCount');
+const hud = $('hud');
+const dropPlacement = $('dropPlacement');
+const moveDrop = $('moveDrop');
+const dropDone = $('dropDone');
 const lessonPanel = $('dropLesson');
 const watchHow = $('watchHow');
 const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'));
@@ -122,17 +126,27 @@ let sampleTotal = 0;
 let lastFpsUpdate = -Infinity;
 if (frameTimes) fps.hidden = false;
 
-const positions = { dropSide: ['left', 'right'], dropHeight: ['low', 'middle', 'high'] };
-const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, ghost: true, dropSide: 'left', dropHeight: 'low' };
-function validSetting(name, value) {
-  return Object.hasOwn(positions, name) ? positions[name].includes(value) : typeof value === 'boolean';
-}
+const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, ghost: true };
+const fraction = value => Math.max(0, Math.min(1, value));
+let legacyDrop;
 try {
   const stored = JSON.parse(read(settingsKey));
   for (const name of Object.keys(settings)) {
-    if (validSetting(name, stored?.[name])) settings[name] = stored[name];
+    if (typeof stored?.[name] === 'boolean') settings[name] = stored[name];
+  }
+  if (stored && Object.hasOwn(stored, 'dropPos')) {
+    const { x, y } = stored.dropPos ?? {};
+    if (Number.isFinite(x) && Number.isFinite(y)) settings.dropPos = { x: fraction(x), y: fraction(y) };
+  } else if (stored && (Object.hasOwn(stored, 'dropSide') || Object.hasOwn(stored, 'dropHeight'))) {
+    legacyDrop = {
+      side: stored.dropSide === 'right' ? 'right' : 'left',
+      height: ['middle', 'high'].includes(stored.dropHeight) ? stored.dropHeight : 'low',
+    };
   }
 } catch { /* Use defaults if the saved settings are invalid. */ }
+let placingDrop = false;
+let draftDrop;
+let dropDrag;
 let reducedMotion;
 let statusTop = 0;
 let statusBottom = 0;
@@ -405,7 +419,7 @@ function showResults() {
 }
 
 function takeInput(requestedMode = mode) {
-  if (frozen || waitingForDrop() || document.hidden) return;
+  if (placingDrop || frozen || waitingForDrop() || document.hidden) return;
   sound.unlock();
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
@@ -670,6 +684,8 @@ function draw() {
     dropButton.classList.remove('clear-target');
     button = dropButton.getBoundingClientRect();
     if (renderer.coversTarget(button, lesson.target, run.distance, y)) {
+      dropButton.dataset.clearSide = settings.dropPos && (button.left + button.right) / 2 > board.clientWidth / 2
+        ? 'left' : 'right';
       dropButton.classList.add('clear-target');
       button = dropButton.getBoundingClientRect();
     }
@@ -708,7 +724,7 @@ function stopResume() {
 
 function frame(now) {
   raf = 0;
-  if (document.hidden || paused) return;
+  if (placingDrop || document.hidden || paused) return;
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
@@ -737,7 +753,7 @@ function recordFrameTime(now, elapsed) {
 }
 
 function scheduleFrame() {
-  if (!raf && !frozen && !waitingForDrop() && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+  if (!raf && !placingDrop && !frozen && !waitingForDrop() && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -753,6 +769,7 @@ function measureFlightStatus() {
 function resize() {
   renderer.resize();
   measureFlightStatus();
+  measureDropClearance();
   draw();
 }
 
@@ -1012,9 +1029,85 @@ watchHow.addEventListener('click', () => {
   $('dropDemo').scrollIntoView({ block: 'center' });
 });
 
+function positionDrop(position) {
+  if (position) {
+    dropButton.style.setProperty('--drop-x', `${position.x * 100}vw`);
+    dropButton.style.setProperty('--saved-drop-y', `${position.y * 100}dvh`);
+  } else {
+    dropButton.style.removeProperty('--drop-x');
+    dropButton.style.removeProperty('--saved-drop-y');
+  }
+}
+
+function dropCoordinates(x, y) {
+  return { x: fraction(x / board.clientWidth), y: fraction(y / board.clientHeight) };
+}
+
+function measuredDropPosition() {
+  const { left, right, top, bottom } = dropButton.getBoundingClientRect();
+  return dropCoordinates((left + right) / 2, (top + bottom) / 2);
+}
+
+function migrateDropPosition() {
+  if (!legacyDrop) return;
+  // Measure the original CSS anchors at the current viewport, including safe areas.
+  dropButton.dataset.legacySide = legacyDrop.side;
+  dropButton.dataset.legacyHeight = legacyDrop.height;
+  dropButton.hidden = false;
+  settings.dropPos = measuredDropPosition();
+  dropButton.hidden = true;
+  delete dropButton.dataset.legacySide;
+  delete dropButton.dataset.legacyHeight;
+  save(settingsKey, JSON.stringify(settings));
+}
+
+function measureDropClearance() {
+  const { bottom } = (placingDrop ? dropPlacement : hud).getBoundingClientRect();
+  dropButton.style.setProperty('--drop-hud-bottom', `${bottom}px`);
+}
+
+moveDrop.addEventListener('click', () => {
+  if (placingDrop || overlay.hidden || run.phase === 'playing') return;
+  placingDrop = true;
+  draftDrop = settings.dropPos;
+  cancelAnimationFrame(raf);
+  raf = 0;
+  overlay.inert = true;
+  dropPlacement.hidden = false;
+  dropButton.hidden = false;
+  dropButton.classList.toggle('placing', true);
+  dropButton.setAttribute('aria-label', 'Move DROP button');
+  measureDropClearance();
+  dropDone.focus();
+});
+$('dropReset').addEventListener('click', () => {
+  if (!placingDrop) return;
+  draftDrop = undefined;
+  dropDrag = undefined;
+  positionDrop(draftDrop);
+});
+dropDone.addEventListener('click', () => {
+  if (!placingDrop) return;
+  if (draftDrop) settings.dropPos = draftDrop;
+  else delete settings.dropPos;
+  save(settingsKey, JSON.stringify(settings));
+  placingDrop = false;
+  dropDrag = undefined;
+  dropButton.hidden = true;
+  dropButton.classList.toggle('placing', false);
+  dropButton.setAttribute('aria-label', 'Drop a present');
+  dropPlacement.hidden = true;
+  overlay.inert = false;
+  measureDropClearance();
+  moveDrop.focus();
+  previousFrame = undefined;
+  availableTime = 0;
+  scheduleFrame();
+});
+
 const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
 function queueDrop() {
-  if (frozen || paused || document.hidden || run.phase !== 'playing') return;
+  if (placingDrop || frozen || paused || document.hidden || run.phase !== 'playing') return;
   sound.unlock();
   queuedDrops++;
   if (waitingForDrop()) {
@@ -1038,10 +1131,32 @@ dropButton.addEventListener('pointerdown', event => {
   event.stopPropagation();
   if (!event.isPrimary) return;
   event.preventDefault();
-  queueDrop();
+  if (!placingDrop) {
+    queueDrop();
+    return;
+  }
+  if (event.button !== 0) return;
+  const { left, right, top, bottom } = dropButton.getBoundingClientRect();
+  dropDrag = {
+    id: event.pointerId,
+    offsetX: event.clientX - (left + right) / 2,
+    offsetY: event.clientY - (top + bottom) / 2,
+  };
+  dropButton.setPointerCapture(event.pointerId);
 });
+dropButton.addEventListener('pointermove', event => {
+  if (!dropDrag || dropDrag.id !== event.pointerId) return;
+  positionDrop(dropCoordinates(event.clientX - dropDrag.offsetX, event.clientY - dropDrag.offsetY));
+  draftDrop = measuredDropPosition();
+  positionDrop(draftDrop);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  dropButton.addEventListener(type, event => {
+    if (dropDrag?.id === event.pointerId) dropDrag = undefined;
+  });
+}
 document.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
+  if (placingDrop || !event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
   if (event.pointerType === 'mouse' && event.button === 2) {
     event.preventDefault();
     queueDrop();
@@ -1101,7 +1216,7 @@ play.addEventListener('click', () => {
 });
 window.addEventListener('keydown', event => {
   const present = event.code === 'ArrowDown' || event.code === 'KeyS';
-  if ((!present && event.code !== 'Space' && event.code !== 'ArrowUp') ||
+  if (placingDrop || (!present && event.code !== 'Space' && event.code !== 'ArrowUp') ||
       (!waitingForDrop() && event.target.closest(controls)) || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat) return;
@@ -1141,10 +1256,6 @@ function applySettings() {
   settingsPanel.querySelector('[name="largeText"]').checked = settings.largeText;
   settingsPanel.querySelector('[name="music"]').checked = settings.music;
   settingsPanel.querySelector('[name="ghost"]').checked = settings.ghost;
-  for (const name of Object.keys(positions)) {
-    $(name).value = settings[name];
-    document.documentElement.dataset[name] = settings[name];
-  }
   demo.setReducedMotion(reducedMotion);
   sound.setMusic(settings.music);
   document.documentElement.classList.toggle('reduce-motion', reducedMotion);
@@ -1153,11 +1264,10 @@ function applySettings() {
 }
 
 settingsPanel.addEventListener('change', event => {
-  const { name, checked, value } = event.target;
-  const choice = Object.hasOwn(positions, name) ? value : checked;
-  if (!Object.hasOwn(settings, name) || !validSetting(name, choice)) return;
-  settings[name] = choice;
-  if (name === 'ghost' && !choice) { ghost = null; ghostScore = undefined; }
+  const { name, checked } = event.target;
+  if (name === 'dropPos' || !Object.hasOwn(settings, name) || typeof checked !== 'boolean') return;
+  settings[name] = checked;
+  if (name === 'ghost' && !checked) { ghost = null; ghostScore = undefined; }
   save(settingsKey, JSON.stringify(settings));
   applySettings();
   measureFlightStatus();
@@ -1168,11 +1278,17 @@ motion.addEventListener('change', () => {
   applySettings();
   draw();
 });
-const hudObserver = new ResizeObserver(measureFlightStatus);
+const hudObserver = new ResizeObserver(() => {
+  measureFlightStatus();
+  measureDropClearance();
+});
 hudObserver.observe(flightStatus);
-hudObserver.observe(lessonPanel.parentElement);
+hudObserver.observe(hud);
 hudObserver.observe(lessonPanel);
+hudObserver.observe(dropPlacement);
 applySettings();
+migrateDropPosition();
+if (settings.dropPos) positionDrop(settings.dropPos);
 
 function stageCrash(cause) {
   const kind = cause === 'broom' ? 'aunty' : cause;
