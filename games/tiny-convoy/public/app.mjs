@@ -1,4 +1,4 @@
-import { OFFER_TICKS, PARTS, STEP, attach, clamp, createRun, restart, step } from './engine.mjs';
+import { FIRST_OFFER_TICKS, OFFER_TICKS, PARTS, STEP, attach, clamp, createRun, restart, step } from './engine.mjs';
 import { createView } from './render.mjs';
 
 const view = createView(document.querySelector('canvas'));
@@ -12,6 +12,8 @@ const distance = document.querySelector('#distance');
 const bestLabel = document.querySelector('#best');
 const charge = document.querySelector('#charge i');
 const gas = document.querySelector('#gas');
+const brake = pedals[0].querySelector('span');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 const BEST_KEY = 'tiny-convoy-best';
 let best = 0;
@@ -74,6 +76,15 @@ function createAudio() {
         tone(110, 27, 0.32, 0.22, 'triangle');
         tone(218, 43, 0.24, 0.11, 'sawtooth', 0.026);
         tone(630, 98, 0.18, 0.055, 'square', 0.06);
+        tone(740, 190, 0.16, 0.095, 'triangle', 0.15);
+        tone(420, 62, 0.24, 0.085, 'sawtooth', 0.27);
+        break;
+      case 'air':
+        tone(170, 360, 0.23, 0.06, 'sine');
+        break;
+      case 'stunt':
+        tone(410, 610, 0.10, 0.10, 'triangle');
+        tone(620, 920, 0.15, 0.085, 'triangle', 0.08);
         break;
       case 'offer':
       case 'attach':
@@ -108,8 +119,8 @@ let seed = Date.now() >>> 0;
 let run = createRun(seed);
 const previous = { wheels: [{}, {}] };
 let started = false, activePointer = null, activeKey = null, throttle = 0, gasTap = false;
-let freeze = 0, tumble = 0, bank = 0, elapsed = 0, lastFrame;
-let shownDistance, shownBest, shownGas;
+let freeze = 0, slow = 0, tumble = 0, bank = 0, elapsed = 0, lastFrame;
+let shownDistance, shownBest, shownGas, shownBrake;
 
 function snapshot() {
   const { x, y, angle } = run.car;
@@ -211,7 +222,8 @@ for (const choice of choices) {
     if (!attach(run, choice.dataset.part)) return;
     audio.wake();
     audio.sound('attach');
-    view.feedback('attach', run);
+    if (run.boost) audio.sound('boost');
+    view.feedback({ type: 'attach' }, run);
     offer.hidden = true;
     drive.hidden = false;
     if (event.detail === 0) pedals[1].focus();
@@ -220,12 +232,16 @@ for (const choice of choices) {
 
 function handleEvent(event) {
   audio.sound(event.type);
-  view.feedback(event.type, run, event.impact);
+  view.feedback(event, run);
+  if (event.bonus) audio.sound('stunt');
   if (event.type === 'crash') {
     freeze = 0.075;
-    tumble = 0.48;
+    tumble = 0.88;
+    slow = 0;
     saveBest();
-  } else if (event.type === 'land' && event.impact > 5.5) {
+  } else if (event.type === 'air' && !reducedMotion.matches) {
+    slow = 0.28;
+  } else if ((event.type === 'land' || event.type === 'bounce') && event.impact > 5.5) {
     freeze = 0.048;
   }
 }
@@ -240,8 +256,15 @@ function updateHud() {
     shownBest = best;
     bestLabel.textContent = 'BEST ' + best + ' m';
   }
-  const after = clamp(1 - (run.nextOffer - run.tick) / OFFER_TICKS, 0, 1);
+  const interval = run.nextOffer === FIRST_OFFER_TICKS ? FIRST_OFFER_TICKS : OFFER_TICKS;
+  const after = clamp(1 - (run.nextOffer - run.tick) / interval, 0, 1);
   charge.style.transform = 'scaleX(' + after + ')';
+  const brakeLabel = run.airTicks >= 8 && !run.wreck ? 'FLIP' : 'BRAKE';
+  if (brakeLabel !== shownBrake) {
+    shownBrake = brakeLabel;
+    brake.textContent = brakeLabel;
+    pedals[0].setAttribute('aria-label', brakeLabel === 'FLIP' ? 'Hold to flip' : 'Hold to brake or reverse');
+  }
   const gasLabel = run.fuel ? 'GAS · ⚡' + run.fuel : 'GAS';
   if (gasLabel !== shownGas) {
     shownGas = gasLabel;
@@ -263,7 +286,9 @@ function frame(now) {
       view.snap(run);
     }
   } else if (started && !run.offer) {
-    bank = Math.min(bank + dt, 8 * STEP);
+    const slowTime = Math.min(slow, dt);
+    slow -= slowTime;
+    bank = Math.min(bank + dt - slowTime * 0.50, 10 * STEP);
     while (bank >= STEP) {
       snapshot();
       step(run, throttle || (gasTap ? 1 : 0), gasTap);
@@ -282,8 +307,7 @@ function frame(now) {
       run = createRun(++seed);
       snapshot();
       view.snap(run);
-      freeze = 0;
-      tumble = 0;
+      freeze = slow = tumble = 0;
     }
   }
 

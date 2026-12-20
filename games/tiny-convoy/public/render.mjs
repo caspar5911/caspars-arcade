@@ -1,4 +1,4 @@
-import { HEAD, LENGTH, PARTS, START_X, chunkAt, groundAt, mix } from './engine.mjs';
+import { HEAD, LENGTH, PARTS, START_X, clamp, chunkAt, groundAt, mix } from './engine.mjs';
 
 const INK = '#192537';
 const CREAM = '#fff6dd';
@@ -8,10 +8,11 @@ export function createView(canvas) {
   const ctx = canvas.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const dust = Array.from({ length: 80 }, () => ({ life: 0 }));
-  const chunks = Array.from({ length: 13 }, () => ({ life: 0 }));
+  const chunks = Array.from({ length: 14 }, () => ({ life: 0 }));
   const surface = {};
   let cursor = 0, trauma = 0, squash = 0, clock = 0;
-  let cameraX = START_X, cameraY = -1;
+  let cameraX = START_X, cameraY = -1, lead = 0;
+  let popup;
   let width = 1, height = 1, ratio = 1;
 
   function resize() {
@@ -37,14 +38,26 @@ export function createView(canvas) {
     }
   }
 
-  function feedback(type, run, impact = 0) {
+  function feedback(event, run) {
+    const { type, impact = 0, bonus, flips } = event;
     const { car, wheels, parts } = run;
+    if (type === 'air') return;
     const wreck = type === 'crash';
     const landed = type === 'land' || type === 'bounce';
-    trauma = Math.min(1, trauma + (wreck ? 0.96 : landed ? 0.42 : 0.24));
-    squash = type === 'attach' ? -0.17 : 0.21;
-    scatter(car.x, car.y + (landed ? 0.6 : 0), wreck ? 38 : 12, wreck ? 10 : 5);
+    trauma = Math.min(1, trauma + (wreck ? 1 : flips ? 0.7 : landed ? 0.48 : 0.24));
+    squash = type === 'attach' ? -0.17 : landed ? clamp(0.16 + impact * 0.019, 0.16, 0.36) : 0;
+    if (landed) {
+      for (const wheel of wheels) {
+        if (wheel.contact) scatter(wheel.x, wheel.y + wheel.radius, flips ? 16 : 10, 3 + impact * 0.5, '#ffdca0');
+      }
+    } else {
+      scatter(car.x, car.y, wreck ? 40 : 12, wreck ? 10 : 5, type === 'attach' ? PARTS[parts.at(-1)].color : undefined);
+    }
+    if (bonus) {
+      popup = { x: car.x, y: car.y - 1.6, age: 0, text: (flips ? 'FLIP' : 'AIR TIME') + '  +' + bonus + ' m' };
+    }
     if (!wreck) return;
+    popup = null;
     const cos = Math.cos(car.angle), sin = Math.sin(car.angle);
     for (let i = 0; i < 7 + parts.length; i++) {
       const p = chunks[i];
@@ -54,11 +67,11 @@ export function createView(canvas) {
         x: i < 2 ? wheels[i].x : car.x + rx * cos - ry * sin,
         y: i < 2 ? wheels[i].y : car.y + rx * sin + ry * cos,
         vx: car.vx * 0.42 + (i % 2 ? 1 : -1) * (2 + Math.random() * 5),
-        vy: -2.5 - Math.random() * 5 - Math.min(2, impact / 4),
-        spin: (Math.random() - 0.5) * 23, angle: car.angle, life: 0.82,
+        vy: Math.min(0, car.vy * 0.35) - 3.6 - Math.random() * 6,
+        spin: (Math.random() - 0.5) * 23, angle: car.angle, life: 1.03,
         size: i < 2 ? wheels[i].radius : i === 2 ? 0.87 : 0.22,
         color: i < 2 ? INK : i === 2 ? '#ff896d' : i === 3 ? CREAM : PARTS[parts[i - 7]]?.color || '#ffd160',
-        round: i < 2 || i === 3,
+        kind: i < 2 ? 'wheel' : i === 3 ? 'driver' : 'scrap',
       });
     }
   }
@@ -88,7 +101,7 @@ export function createView(canvas) {
     box(0, 0, width, height, '#8ed8cc');
     circle(width * 0.79, height * 0.23, width * 0.12, '#fff0b6');
     for (let layer = 0; layer < 2; layer++) {
-      const y = height * (layer ? 0.57 : 0.48);
+      const y = height * (layer ? 0.53 : 0.40) - cameraY * scale * (layer ? 0.12 : 0.05);
       ctx.fillStyle = layer ? '#5caaa8' : '#73c3b9';
       ctx.beginPath();
       ctx.moveTo(-16, height);
@@ -153,11 +166,12 @@ export function createView(canvas) {
     }
   }
 
-  function wheelAt(x, y, r, angle, color) {
-    circle(x, y, r, INK);
-    circle(x, y, r * 0.68, color);
+  function wheelAt(x, y, r, angle, color, compression = 0) {
     ctx.save();
-    ctx.translate(x, y);
+    ctx.translate(x, y + r * compression);
+    ctx.scale(1 + compression * 0.55, 1 - compression);
+    circle(0, 0, r, INK);
+    circle(0, 0, r * 0.68, color);
     ctx.rotate(angle);
     box(-r * 0.55, -0.045, r * 1.1, 0.09, INK);
     box(-0.045, -r * 0.55, 0.09, r * 1.1, INK);
@@ -174,7 +188,8 @@ export function createView(canvas) {
       const axle = i === 0 ? -0.82 : 0.82;
       line(x + axle * cos, y + axle * sin, wx, wy, '#ffd160', 0.16);
       wheelAt(wx, wy, wheel.radius, mix(prev.wheels[i].angle, wheel.angle, t),
-        i === 0 && parts.includes('wheel') ? '#ffd160' : '#b7d8d3');
+        i === 0 && parts.includes('wheel') ? '#ffd160' : '#b7d8d3',
+        wheel.contact ? Math.max(0, squash) : 0);
     }
     if (parts.includes('trailer')) {
       line(x - cos * 1.05, y - sin * 1.05, trailer.x, trailer.y, INK, 0.12);
@@ -198,26 +213,31 @@ export function createView(canvas) {
     ctx.rotate(angle);
     ctx.scale(1 + squash * 0.6, 1 - squash);
     if (parts.includes('springs')) {
-      for (let i = 0; i < 4; i++) box(-0.38 + (i % 2) * 0.14, 0.19 + i * 0.095, 0.62, 0.07, '#a5e87c');
+      for (const axle of [-0.72, 0.72]) {
+        for (let i = 0; i < 4; i++) box(axle - 0.28 + (i % 2) * 0.12, 0.20 + i * 0.10, 0.44, 0.085, '#a5e87c');
+      }
     }
     box(-1.07, -0.33, 2.14, 0.58, INK);
     box(-0.98, -0.25, 1.96, 0.36, '#ff896d');
     box(0.81, -0.17, 0.25, 0.15, '#ffe48a');
     box(-0.89, -0.21, 0.21, 0.2, '#ffd160');
     if (parts.includes('rocket')) {
-      box(-1.38, -0.46, 0.85, 0.26, '#ffd160');
+      box(-1.55, -0.58, 1.02, 0.36, '#ff896d');
+      box(-1.45, -0.51, 0.82, 0.22, '#ffd160');
       if (run.boost > 0) {
         box(-2.43 - Math.sin(clock * 85) * 0.24, -0.44, 1.12, 0.19, '#ff896d');
         box(-1.86, -0.39, 0.55, 0.1, CREAM);
       }
     }
     if (parts.includes('anvil')) {
-      box(-0.74, -0.54, 0.57, 0.27, '#aebfdb');
-      box(-0.84, -0.61, 0.76, 0.13, '#aebfdb');
+      box(-0.89, -0.61, 0.57, 0.31, '#aebfdb');
+      box(-1.08, -0.76, 0.88, 0.19, '#aebfdb');
     }
     if (parts.includes('magnet')) {
-      box(0.63, -0.65, 0.31, 0.34, '#c3a8ff');
-      box(0.71, -0.67, 0.15, 0.19, INK);
+      box(0.58, -0.86, 0.45, 0.54, '#c3a8ff');
+      box(0.71, -0.86, 0.19, 0.31, INK);
+      box(0.58, -0.86, 0.13, 0.13, CREAM);
+      box(0.9, -0.86, 0.13, 0.13, CREAM);
     }
     circle(HEAD.x, HEAD.y, HEAD.radius + 0.042, INK);
     circle(HEAD.x, HEAD.y, HEAD.radius, CREAM);
@@ -233,12 +253,14 @@ export function createView(canvas) {
     if (Math.abs(squash) < 0.001) squash = 0;
     const x = mix(prev.x, run.car.x, t), y = mix(prev.y, run.car.y, t);
     const angle = mix(prev.angle, run.car.angle, t);
-    cameraX = mix(cameraX, x + Math.min(1.25, Math.max(0, run.car.vx * 0.08)), 1 - Math.exp(-dt * 13));
-    cameraY = mix(cameraY, y, 1 - Math.exp(-dt * 5));
-    const scale = width / 16.8;
+    lead = mix(lead, clamp(run.car.vx * 0.20, 0, 1.3), 1 - Math.exp(-dt * 5));
+    cameraX = x + lead;
+    const followY = y + clamp(cameraY - y, -0.20, 0.20);
+    cameraY = mix(cameraY, followY, 1 - Math.exp(-dt * 6));
+    const scale = width / 11.8;
     const shake = reduced.matches ? 0 : trauma * trauma;
-    const ox = width * 0.32 + shake * Math.sin(clock * 86) * 9;
-    const oy = height * 0.58 + shake * Math.sin(clock * 71) * 7;
+    const ox = width * 0.27 + shake * Math.sin(clock * 86) * 9;
+    const oy = height * 0.63 + shake * Math.sin(clock * 71) * 7;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     backdrop(scale);
     ctx.translate(ox, oy);
@@ -273,14 +295,47 @@ export function createView(canvas) {
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
-      if (p.round) circle(0, 0, p.size, p.color);
-      else box(-p.size, -0.16, p.size * 2, 0.32, p.color);
+      if (p.kind === 'wheel') wheelAt(0, 0, p.size, p.angle, '#b7d8d3');
+      else if (p.kind === 'driver') {
+        const flail = Math.sin(clock * 30) * 0.17;
+        line(0, 0.16, 0, 0.53, '#ff896d', 0.24);
+        line(-0.31, 0.16 + flail, 0.31, 0.31 - flail, CREAM, 0.09);
+        line(0, 0.44, -0.24, 0.71 - flail, INK, 0.12);
+        line(0, 0.44, 0.26, 0.72 + flail, INK, 0.12);
+        circle(0, 0, p.size, CREAM);
+        box(-0.24, -0.2, 0.47, 0.15, '#ffd160');
+      } else box(-p.size, -0.16, p.size * 2, 0.32, p.color);
       ctx.restore();
+    }
+    if (popup) {
+      popup.age += dt;
+      const lift = reduced.matches ? 0 : 24 * (1 - Math.exp(-popup.age * 5));
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.font = '900 15px system-ui';
+      ctx.textAlign = 'center';
+      const margin = ctx.measureText(popup.text).width / 2 + 10;
+      const px = clamp(ox + (popup.x - cameraX) * scale, margin, width - margin);
+      const py = clamp(oy + (popup.y - cameraY) * scale - lift, 105, height - 95);
+      ctx.globalAlpha = clamp((0.95 - popup.age) * 4, 0, 1);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.strokeText(popup.text, px, py);
+      ctx.fillStyle = '#ffd160';
+      ctx.fillText(popup.text, px, py);
+      ctx.globalAlpha = 1;
+      if (popup.age >= 0.95) popup = null;
     }
   }
 
   return {
     frame, feedback, scatter,
-    snap(run) { cameraX = run.car.x; cameraY = run.car.y; },
+    snap(run) {
+      cameraX = run.car.x;
+      cameraY = run.car.y;
+      lead = trauma = squash = 0;
+      popup = null;
+      for (const p of dust) p.life = 0;
+      for (const p of chunks) p.life = 0;
+    },
   };
 }
