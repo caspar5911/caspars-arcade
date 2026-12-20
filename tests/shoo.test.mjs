@@ -12,6 +12,7 @@ import { activeMissions, completeMissions, loadProgress, missionProgress, unlock
 import { createRenderer } from '../games/shoo/public/render.mjs';
 import { createDemo, DEMO, dropLesson } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
+globalThis.__shooResumeCountdown = 50; // (the app's 3-2-1 resume countdown, shortened for tests)
 
 function mockStorage(t) {
   const data = new Map();
@@ -1520,6 +1521,8 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       assert.equal(frame, undefined);
       assert.equal(getElementById('flightNote').textContent, 'Tap to continue');
       window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
+      assert.match(getElementById('flightNote').textContent, /^Get ready… \d$/, 'a 3-2-1 countdown before the flight resumes');
+      await new Promise(resolve => setTimeout(resolve, 200));
       assert.equal(getElementById('flightNote').hidden, true);
       let ghostShown = false;
       let bestShown = false;
