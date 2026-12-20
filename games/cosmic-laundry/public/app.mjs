@@ -1,5 +1,5 @@
 import {
-  STEP, CORE, SPEED, UPGRADES, createRun, step, chooseUpgrade, wallResponse,
+  STEP, CORE, FIRE_TICKS, SPEED, DANGER_MARGIN, UPGRADES, createRun, step, chooseUpgrade, wallResponse,
   moonAngle, moonCount, moonOrbit, MOON_RADIUS, arcRange,
 } from './engine.mjs';
 
@@ -17,7 +17,7 @@ const coreMeter = byId('core-meter');
 const auto = new URLSearchParams(location.search).get('auto') === '1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const TAU = Math.PI * 2;
-const colors = { blob: '#ff916e', zigzag: '#fbe185', shield: '#c29bff', boss: '#ff729f' };
+const colors = { blob: '#ff8869', zigzag: '#fff26f', shield: '#ed9bff', clinger: '#6dfff0', boss: '#ff729f' };
 const ice = '#b7fcab';
 const mint = '#76f1d2';
 const pink = '#ff829d';
@@ -38,17 +38,22 @@ let dragPixels = 0;
 let queuedFlick = 0;
 let keyAim = -Math.PI / 2;
 let freezeUntil = 0;
+let warningAt = -Infinity;
+let whooshAt = -Infinity;
+let comboReadout = null;
 let trauma = 0;
 let accumulator = 0;
 let muted = false;
 let audio;
 let master;
+let whooshNoise;
 let nextTone = 0;
 let nextWallTone = 0;
 let particleIndex = 0;
 let lastTime = performance.now();
 const held = new Set();
-const particles = Array.from({ length: 170 }, () => ({ life: 0 }));
+const particles = Array.from({ length: 280 }, () => ({ life: 0 }));
+const trails = new WeakMap();
 const speckles = Array.from({ length: 35 }, (_, i) => {
   const angle = i * 2.39996;
   const r = 0.94 * Math.sqrt((i + 0.4) / 35);
@@ -95,35 +100,61 @@ function voice(from, to, length, wave, volume, delay = 0) {
   oscillator.stop(start + length);
 }
 
-function play(type) {
+function whoosh() {
+  const now = audio.currentTime;
+  if (!whooshNoise) {
+    whooshNoise = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.38), audio.sampleRate);
+    const samples = whooshNoise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+  }
+  const source = audio.createBufferSource();
+  const filter = audio.createBiquadFilter();
+  const gain = audio.createGain();
+  source.buffer = whooshNoise;
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(430, now);
+  filter.frequency.exponentialRampToValueAtTime(2200, now + 0.09);
+  filter.frequency.exponentialRampToValueAtTime(210, now + 0.38);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.exponentialRampToValueAtTime(0.85, now + 0.065);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+  source.connect(filter).connect(gain).connect(master);
+  source.start();
+}
+
+function play(type, combo) {
   if (muted || !audio || audio.state !== 'running') return;
   const now = audio.currentTime;
-  if (type === 'wall' || type === 'clack') {
+  if (type === 'wall' || type === 'clack' || type === 'block') {
     if (now < nextWallTone) return;
     nextWallTone = now + 0.052;
     voice(type === 'wall' ? 315 : 480, 125, 0.07, 'sine', 0.09);
     return;
   }
-  if (now < nextTone && (type === 'clean' || type === 'armor')) return;
+  if (now < nextTone && type === 'clean' && combo < 2) return;
   nextTone = now + 0.033;
+  const pitch = 2 ** (Math.min(7, Math.max(0, combo - 1)) * 3 / 12);
   switch (type) {
     case 'fire': voice(175, 420, 0.105, 'triangle', 0.14); break;
     case 'black': voice(230, 47, 0.26, 'sine', 0.34); break;
-    case 'clean': voice(360, 710, 0.12, 'triangle', 0.17); voice(620, 290, 0.095, 'sine', 0.09, 0.035); break;
-    case 'armor': voice(270, 83, 0.13, 'triangle', 0.24); break;
-    case 'flick': voice(100, 350, 0.11, 'sawtooth', 0.095); voice(150, 48, 0.23, 'triangle', 0.25); break;
+    case 'clean': {
+      voice(360 * pitch, 710 * pitch, 0.12, 'triangle', 0.17);
+      voice(620 * pitch, 290 * pitch, 0.095, 'sine', 0.09, 0.035);
+      break;
+    }
+    case 'flick': whoosh(); voice(150, 48, 0.27, 'triangle', 0.28); break;
     case 'breach':
     case 'boss': voice(155, 38, 0.36, 'triangle', 0.34); break;
     case 'weak': voice(140, 55, 0.18, 'triangle', 0.27); voice(550, 385, 0.14, 'sine', 0.14); break;
     case 'bossClean':
     case 'offer':
     case 'upgrade':
-      [440, 554, 659].forEach((note, i) => voice(note, note * 1.01, 0.20, 'triangle', 0.14, i * 0.064));
+      [440, 554, 659].forEach((note, i) => voice(note * pitch, note * pitch * 1.01, 0.20, 'triangle', 0.14, i * 0.064));
       break;
   }
 }
 
-function burst(x, y, count, color, force, angle) {
+function burst(x, y, count, color, force, angle, size = 1) {
   for (let i = 0; i < count; i++) {
     const p = particles[particleIndex++ % particles.length];
     const direction = angle === undefined ? Math.random() * TAU : angle + (Math.random() - 0.5) * 2.2;
@@ -133,32 +164,39 @@ function burst(x, y, count, color, force, angle) {
     p.vx = Math.cos(direction) * speed;
     p.vy = Math.sin(direction) * speed;
     p.full = p.life = 0.16 + Math.random() * 0.33;
-    p.size = 0.006 + Math.random() * 0.015;
+    p.size = size * (0.006 + Math.random() * 0.015);
     p.color = color;
   }
 }
 
 function impact(event, now) {
-  const { type, x, y, angle } = event;
-  play(type);
+  const { type, x, y, angle, parasite, combo = 0 } = event;
+  if (type === 'warning') {
+    if (now - warningAt >= 440) warningAt = now;
+    return;
+  }
+  play(type, combo);
   if (type === 'offer') return;
-  if (type === 'wall' || type === 'clack' || type === 'fire') {
-    burst(x, y, 4, type === 'fire' ? ice : mint, 0.33, type === 'wall' ? angle + Math.PI : angle);
+  if (type === 'wall' || type === 'clack' || type === 'block' || type === 'fire') {
+    burst(x, y, type === 'block' ? 8 : 4, type === 'block' ? colors.shield : mint,
+      type === 'block' ? 0.65 : 0.33, type === 'wall' ? angle + Math.PI : angle);
     return;
   }
   if (type === 'flick' || type === 'upgrade') {
+    if (type === 'flick') whooshAt = now;
     for (let i = 0; i < 12; i++) {
       const a = i / 12 * TAU + run.angle;
       burst(Math.cos(a) * 0.96, Math.sin(a) * 0.96, 3, ice, 0.83, a + angle * Math.PI / 2);
     }
   } else {
-    const count = type === 'bossClean' ? 32 : type === 'clean' ? 11 : 17;
-    burst(x, y, count, type === 'clean' || type === 'upgrade' ? ice : pink, 1.03);
+    const count = type === 'bossClean' ? 38 : combo > 1 ? 32 : type === 'clean' ? 20 : 17;
+    burst(x, y, count, colors[parasite] ?? pink, 1.25, undefined, 1.65);
   }
-  const big = type === 'breach' || type === 'bossClean' || type === 'weak';
-  trauma = Math.min(1, trauma + (big ? 0.64 : 0.26));
-  if (big || type === 'flick' || type === 'armor') {
-    freezeUntil = Math.max(freezeUntil, now + (type === 'bossClean' ? 78 : big ? 62 : type === 'flick' ? 46 : 40));
+  if (combo > 1) comboReadout = { count: combo, at: now };
+  const big = type === 'breach' || type === 'bossClean' || type === 'weak' || combo > 1;
+  if (big) trauma = Math.min(1, trauma + (combo > 1 ? 0.8 : 0.55));
+  if (!reducedMotion.matches && (big || type === 'clean')) {
+    freezeUntil = Math.max(freezeUntil, now + (big ? 66 : 40));
   }
 }
 
@@ -174,6 +212,8 @@ function reset() {
   run = createRun({ auto });
   queuedShot = null;
   queuedFlick = dragPixels = accumulator = trauma = freezeUntil = 0;
+  warningAt = whooshAt = -Infinity;
+  comboReadout = null;
   result.hidden = offer.hidden = true;
   for (const p of particles) p.life = 0;
   updateReadouts();
@@ -327,7 +367,7 @@ function line(x, y, toX, toY, color, width) {
   ctx.stroke();
 }
 
-function drum() {
+function drum(now) {
   circle(0, 0.018, 1.071, '#100c20', '#6b537f', 0.012);
   circle(0, 0, 1.05, '#302344', '#ab8db4', 0.014);
   circle(0, 0, 1.003, '#19152f', '#89709b', 0.010);
@@ -335,6 +375,26 @@ function drum() {
   for (const dot of speckles) circle(dot.x, dot.y, dot.size, '#57486f');
   ctx.save();
   ctx.rotate(run.angle);
+  const flick = reducedMotion.matches ? 0 : Math.max(0, 1 - (now - whooshAt) / 390);
+  const sweep = reducedMotion.matches ? 0 : Math.min(1.25, Math.abs(run.spin) * 0.21);
+  const direction = Math.sign(run.spin);
+  for (let i = 0; i < 8; i++) {
+    const a = i * TAU / 8;
+    const stripe = i % 2 ? '#7862a3' : '#76f1d2';
+    line(Math.cos(a - 0.24) * 0.86, Math.sin(a - 0.24) * 0.86,
+      Math.cos(a) * 0.99, Math.sin(a) * 0.99, stripe, 0.023);
+    if (sweep < 0.18 && !flick) continue;
+    for (let j = 0; j < 3; j++) {
+      const end = a - direction * j * 0.12;
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.99 - j * 0.043, end - direction * (sweep + flick * 0.35) / (j + 1), end, direction < 0);
+      ctx.globalAlpha = Math.min(0.75, sweep * 0.37 + flick * 0.45) / (j + 1);
+      ctx.strokeStyle = stripe;
+      ctx.lineWidth = 0.018 + 0.015 * flick;
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   for (let i = 0; i < 32; i++) {
     const a = i * TAU / 32;
     const nx = Math.cos(a);
@@ -344,35 +404,52 @@ function drum() {
       nx * 1.041, ny * 1.041, mark ? ice : '#ad8eb8', mark ? 0.023 : 0.009);
   }
   ctx.restore();
-  if (run.flickUntil > run.tick || Math.abs(run.spin) > 1.2) {
-    const sweep = Math.min(1.4, Math.abs(run.spin) * 0.19);
-    for (let i = 0; i < 4; i++) {
-      const a = run.angle + i * Math.PI / 2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 0.967, a - sweep, a);
-      ctx.lineWidth = run.flickUntil > run.tick ? 0.025 : 0.013;
-      ctx.strokeStyle = '#76f1d29c';
-      ctx.stroke();
-    }
-  }
 }
 
 function enemy(e, t) {
   const age = Math.max(0, run.tick - e.impact);
   const pop = Math.max(0, 1 - age / 11) ** 2;
-  const wobble = reducedMotion.matches ? 0 : 0.055 * Math.sin(t * 7 + e.phase);
+  const wobble = reducedMotion.matches ? 0 : 0.13 * Math.sin(t * 12 + e.phase);
   ctx.save();
   ctx.translate(e.x, e.y);
   ctx.rotate(e.angle);
+  ctx.rotate(wobble * 0.65);
   ctx.scale(1 + pop * 0.24 + wobble, 1 - pop * 0.19 - wobble);
   const r = e.radius;
   const color = colors[e.type];
   for (const side of [-1, 1]) {
     line(r * 0.02, side * r * 0.55, r * 0.49, side * r * (1.08 + wobble), color, r * 0.22);
     if (e.type !== 'zigzag') line(-r * 0.5, side * r * 0.49, -r * 0.81, side * r * 0.92, color, r * 0.18);
+    if (e.type === 'clinger') {
+      line(r * 0.23, side * r * 0.34, r * 1.38, side * r * 0.71, color, r * 0.23);
+      circle(r * 1.35, side * r * 0.72, r * 0.24, e.latch > 0 ? '#e4fffc' : color, '#163d47');
+    }
   }
-  circle(0, 0, r * 0.91, age < 3 ? '#ffbdc4' : color, '#100d22', 0.008);
-  if (e.type === 'shield' && e.hp > 1) circle(0, 0, r * 1.12, null, '#ede0ff', 0.012);
+  if (e.type === 'zigzag') {
+    ctx.beginPath();
+    ctx.moveTo(-r, 0);
+    ctx.lineTo(r * 0.3, -r);
+    ctx.lineTo(r * 0.83, 0);
+    ctx.lineTo(r * 0.3, r);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#100d22';
+    ctx.lineWidth = 0.008;
+    ctx.stroke();
+  } else {
+    circle(0, 0, r * 0.91, age < 3 ? '#ffbdc4' : color, '#100d22', 0.008);
+  }
+  if (e.type === 'shield') {
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.92, Math.PI / 2, Math.PI * 1.5);
+    ctx.fillStyle = '#463078';
+    ctx.fill();
+    ctx.strokeStyle = '#f8d8ff';
+    ctx.lineWidth = 0.022;
+    ctx.stroke();
+    circle(r * 0.46, 0, r * 0.25, '#ffed87', '#512f6d');
+  }
   circle(-r * 0.29, -r * 0.30, r * 0.17, '#151126');
   circle(-r * 0.29, r * 0.30, r * 0.17, '#151126');
   if (e.type === 'boss') {
@@ -406,7 +483,13 @@ function planets() {
     const pop = Math.max(0, 1 - (run.tick - p.impact) / 9) ** 2;
     const color = p.black ? '#c29bff' : p.moon ? '#fbe185' : ice;
     if (!reducedMotion.matches) {
-      line(p.x, p.y, p.x - p.vx * 0.038, p.y - p.vy * 0.038, p.black ? '#a384f68e' : '#88eca77a', p.radius);
+      const points = trails.get(p)?.points ?? [];
+      for (let i = 1; i < points.length; i++) {
+        const strength = i / points.length;
+        ctx.globalAlpha = strength ** 2 * 0.57;
+        line(points[i - 1].x, points[i - 1].y, points[i].x, points[i].y, color, p.radius * strength * 1.6);
+      }
+      ctx.globalAlpha = 1;
     }
     if (p.black) {
       const pulse = 0.01 * Math.sin(run.tick * 0.23);
@@ -441,26 +524,34 @@ function aimGuide() {
   ctx.setLineDash([]);
 }
 
-function draw(t, elapsed) {
+function draw(now, elapsed) {
+  const t = now / 1000;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   const scale = canvas.width / 2.29;
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.scale(scale, scale);
-  trauma = Math.max(0, trauma - elapsed * 2.3);
-  const shake = reducedMotion.matches ? 0 : trauma * trauma * 0.036;
+  trauma = Math.max(0, trauma - elapsed * 3.2);
+  const shake = reducedMotion.matches ? 0 : trauma * trauma * 0.057;
   ctx.translate(shake * (Math.sin(t * 99) + 0.4 * Math.sin(t * 143)),
     shake * (Math.sin(t * 117) + 0.4 * Math.sin(t * 163)));
   ctx.lineCap = 'round';
-  drum();
+  drum(now);
   aimGuide();
-  circle(0, 0, CORE + 0.023, null, '#71978f', 0.009);
-  circle(0, 0, CORE, '#28354a', run.breaches ? pink : mint, 0.012);
-  const charge = Math.max(0, Math.min(1, 1 - (run.fireAt - run.tick) / 20));
+  const danger = run.enemies.some(e => e.distance <= CORE + e.radius + DANGER_MARGIN);
+  const flash = reducedMotion.matches ? 0 : Math.max(0, 1 - (now - warningAt) / 440) ** 2;
+  if (flash) {
+    ctx.globalAlpha = flash;
+    circle(0, 0, CORE + 0.16 * (1 - flash), null, '#ff9c4a', 0.05);
+    ctx.globalAlpha = 1;
+  }
+  circle(0, 0, CORE + 0.023, null, danger ? '#ffad60' : '#71978f', danger ? 0.018 : 0.009);
+  circle(0, 0, CORE, danger ? '#662938' : '#28354a', danger ? '#ffbf78' : run.breaches ? pink : mint, 0.012);
+  const charge = Math.max(0, Math.min(1, 1 - (run.fireAt - run.tick) / FIRE_TICKS));
   circle(0, 0, 0.053 + 0.028 * charge, charge === 1 ? ice : '#576f78');
   circle(-0.020, -0.021, 0.021, '#efffe2');
   if (!started) {
-    enemy({ x: 0, y: -0.892, radius: 0.057, angle: -Math.PI / 2, type: 'blob', impact: -100, phase: 0 }, t);
+    enemy({ x: 0, y: -0.8425, radius: 0.126, angle: -Math.PI / 2, type: 'blob', impact: -100, phase: 0 }, t);
     ctx.fillStyle = '#f8f0d7';
     ctx.font = 'bold 0.067px ui-monospace, monospace';
     ctx.textAlign = 'center';
@@ -476,6 +567,20 @@ function draw(t, elapsed) {
     if (reducedMotion.matches && p.size < 0.016) continue;
     ctx.globalAlpha = Math.max(0, p.life / p.full);
     circle(p.x, p.y, p.size, p.color);
+  }
+  ctx.globalAlpha = 1;
+  if (comboReadout && now - comboReadout.at < 850) {
+    const age = (now - comboReadout.at) / 850;
+    const scale = reducedMotion.matches ? 1 : 1 + 0.42 * Math.max(0, 1 - age * 7) ** 2;
+    ctx.font = '900 ' + 0.105 * scale + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.globalAlpha = Math.min(1, (1 - age) * 4);
+    ctx.strokeStyle = '#100d22';
+    ctx.lineWidth = 0.028;
+    const label = comboReadout.count + '× COMBO';
+    ctx.strokeText(label, 0, -0.25);
+    ctx.fillStyle = ice;
+    ctx.fillText(label, 0, -0.25);
   }
   ctx.restore();
 }
@@ -495,6 +600,17 @@ function tick(now) {
       const fire = queuedShot && queuedShot.until >= run.tick && run.tick + 1 >= run.fireAt ? queuedShot : null;
       const size = canvas.clientWidth;
       step(run, { drag: dragPixels * (115 / size) || keyboardSpin * 3.2, flick: queuedFlick, fire });
+      if (!reducedMotion.matches) {
+        for (const p of run.planets) {
+          let trail = trails.get(p);
+          if (trail?.expires !== p.expires) {
+            trail = { expires: p.expires, points: [] };
+            trails.set(p, trail);
+          }
+          trail.points.push({ x: p.x, y: p.y });
+          if (trail.points.length > 7) trail.points.shift();
+        }
+      }
       dragPixels = queuedFlick = 0;
       if (fire || queuedShot?.until < run.tick) queuedShot = null;
       for (const event of run.events) impact(event, now);
@@ -504,7 +620,7 @@ function tick(now) {
   } else {
     accumulator = 0;
   }
-  draw(now / 1000, elapsed);
+  draw(now, elapsed);
   requestAnimationFrame(tick);
 }
 

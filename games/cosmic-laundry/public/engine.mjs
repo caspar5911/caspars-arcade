@@ -1,7 +1,8 @@
 export const STEP = 1 / 60;
 export const CORE = 0.128;
-export const FIRE_TICKS = 20;
+export const FIRE_TICKS = 29;
 export const SPEED = 2.65;
+export const DANGER_MARGIN = 0.17;
 const TAU = 2 * Math.PI;
 const MAX_PLANETS = 48;
 const MAX_ENEMIES = 32;
@@ -20,10 +21,11 @@ export const UPGRADES = [
 ];
 
 const kinds = {
-  blob: { radius: 0.057, hp: 1, speed: 0.061, latch: 0.78 },
-  zigzag: { radius: 0.042, hp: 1, speed: 0.103, latch: 0.55 },
-  shield: { radius: 0.065, hp: 2, speed: 0.053, latch: 0.94 },
-  boss: { radius: 0.143, hp: 9, speed: 0, latch: 0 },
+  blob: { radius: 0.126, hp: 1, speed: 0.091, latch: 0.45 },
+  zigzag: { radius: 0.103, hp: 1, speed: 0.151, latch: 0.3 },
+  shield: { radius: 0.145, hp: 1, speed: 0.087, latch: 0.45 },
+  clinger: { radius: 0.112, hp: 1, speed: 0.117, latch: 2.5 },
+  boss: { radius: 0.22, hp: 9, speed: 0, latch: 0 },
 };
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
@@ -58,7 +60,7 @@ function addPlanet(run, x, y, vx, vy, moon = false, black = false) {
   const planet = run.planetPool.pop() ?? {};
   Object.assign(planet, {
     x, y, vx, vy, radius, invMass: (0.033 / radius) ** 2 / (1 + 0.3 * run.levels[4]),
-    moon, black, expires: run.tick + (moon ? 192 : 360), bounces: 0, stuckUntil: 0,
+    moon, black, expires: run.tick + (moon ? 92 : 115), bounces: 0, stuckUntil: 0, kills: 0,
     wallAngle: 0, phase: (vx - vy) * 7, impact: -100,
   });
   run.planets.push(planet);
@@ -125,7 +127,7 @@ function spawn(run, type, angle) {
   const enemy = run.enemyPool.pop() ?? {};
   Object.assign(enemy, {
     type, angle, distance, radius: stats.radius, hp: stats.hp,
-    latch: stats.latch, phase: random(run) * TAU, hurtUntil: 0, impact: -100,
+    latch: stats.latch, grip: 0, warned: false, phase: random(run) * TAU, hurtUntil: 0, impact: -100,
     x: Math.cos(angle) * distance, y: Math.sin(angle) * distance, weak: angle,
   });
   run.enemies.push(enemy);
@@ -142,11 +144,12 @@ function spawnWave(run) {
   }
   if (run.tick < run.nextSpawn || run.enemies.length >= MAX_ENEMIES) return;
   const count = run.spawned++;
-  const type = count < 3 ? 'blob' : run.tick > 12 * 60 && count % 5 === 4 ? 'shield' :
-    count % 3 === 1 || (run.tick > 45 * 60 && count % 5 === 2) ? 'zigzag' : 'blob';
+  let type = count >= 3 && count % 3 === 1 ? 'zigzag' : 'blob';
+  if (run.tick > 27 * 60 && count % 5 === 4) type = 'shield';
+  if (run.tick > 36 * 60 && count % 5 === 2) type = 'clinger';
   const angle = count === 0 ? -Math.PI / 2 : random(run) * TAU;
   spawn(run, type, angle);
-  run.nextSpawn = run.tick + Math.round(mix(108, 33, Math.min(1, run.tick / END_TICK)));
+  run.nextSpawn = run.tick + Math.round(mix(112, 52, Math.min(1, run.tick / END_TICK)));
 }
 
 function moveEnemy(run, e) {
@@ -157,14 +160,23 @@ function moveEnemy(run, e) {
   } else if (e.latch > 0) {
     e.latch -= STEP;
     e.angle += run.spin * STEP;
+    if (e.type === 'clinger') {
+      e.grip += Math.abs(run.spin) * STEP;
+      if (e.grip >= 0.65) e.latch = 0;
+    }
   } else {
     const drift = e.type === 'zigzag' ? 1.65 * Math.cos(time * 8 + e.phase) : 0.16 * Math.cos(time * 3 + e.phase);
     e.angle += (drift + run.spin * 0.11 * e.distance) * STEP;
-    e.distance -= kinds[e.type].speed * (1 + time * 0.004) * STEP;
+    const rush = e.type === 'clinger' && e.grip < 0.65 ? 1.75 : 1;
+    e.distance -= kinds[e.type].speed * rush * (1 + time * 0.004) * STEP;
   }
   e.x = Math.cos(e.angle) * e.distance;
   e.y = Math.sin(e.angle) * e.distance;
   e.weak = e.angle;
+  if (!e.warned && e.distance <= CORE + e.radius + DANGER_MARGIN) {
+    e.warned = true;
+    emit(run, 'warning', e.x, e.y);
+  }
 }
 
 function attract(run) {
@@ -283,17 +295,19 @@ function damage(run, e, x, y, parent) {
   if (e.hp === 0 || run.tick < e.hurtUntil) return false;
   const dx = x - e.x;
   const dy = y - e.y;
-  if (e.type === 'boss' && dx * Math.cos(e.weak) + dy * Math.sin(e.weak) < Math.hypot(dx, dy) * 0.52) {
+  const outward = dx * Math.cos(e.weak) + dy * Math.sin(e.weak);
+  if ((e.type === 'boss' || e.type === 'shield') &&
+      outward <= Math.hypot(dx, dy) * (e.type === 'boss' ? 0.52 : 0.08)) {
     return false;
   }
+  if (e.type === 'clinger' && e.latch > 0) return false;
   e.hp--;
-  e.hurtUntil = run.tick + (e.type === 'boss' ? 13 : 10);
+  e.hurtUntil = run.tick + 13;
   e.impact = run.tick;
-  if (e.latch <= 0 && e.type !== 'boss' && e.hp) {
-    e.distance = Math.min(1 - e.radius, e.distance + 0.09);
-  }
   if (!e.hp) run.score++;
-  emit(run, e.type === 'boss' ? (e.hp ? 'weak' : 'bossClean') : (e.hp ? 'armor' : 'clean'), e.x, e.y);
+  const type = e.type === 'boss' ? (e.hp ? 'weak' : 'bossClean') : 'clean';
+  const combo = !e.hp && parent ? ++parent.kills : 0;
+  run.events.push({ type, x: e.x, y: e.y, parasite: e.type, combo });
   if (parent && !parent.moon && run.levels[0]) {
     const heading = Math.atan2(parent.vy, parent.vx);
     const spread = 0.40 + 0.53 * (1 - 0.85 ** run.levels[0]);
@@ -333,8 +347,8 @@ function planetHits(run, count) {
             p.vy -= ny * speed * 1.83;
           }
         }
-        if (!damage(run, e, e.x + nx, e.y + ny, p) && e.type === 'boss' && speed < -0.6) {
-          emit(run, 'clack', p.x, p.y);
+        if (!damage(run, e, e.x + nx, e.y + ny, p) && speed < -0.6) {
+          emit(run, 'block', p.x, p.y);
         }
         p.impact = run.tick;
         continue;
