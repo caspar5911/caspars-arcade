@@ -207,6 +207,7 @@ let raf = 0;
 const tickets = { endless: [], daily: [] };
 const fetchingTickets = new Set();
 const ticketRetries = {};
+const ticketFailures = {}; // (failed fetches in a row per mode: each waits twice as long, up to 5 minutes)
 let connecting = false;
 let dailyRollover;
 let mode = 'endless';
@@ -819,10 +820,12 @@ async function refillTickets(forMode) {
   const ticket = await lb.ticket(forMode);
   fetchingTickets.delete(forMode);
   if (ticket) {
+    ticketFailures[forMode] = 0;
     tickets[forMode].push(ticket);
     refillTickets(forMode);
   } else {
-    ticketRetries[forMode] = setTimeout(() => refillTickets(forMode), 8000);
+    const failures = ticketFailures[forMode] = (ticketFailures[forMode] ?? 0) + 1;
+    ticketRetries[forMode] = setTimeout(() => refillTickets(forMode), Math.min(8000 * 2 ** (failures - 1), 300000));
   }
   if (forMode === 'daily') updateDailyStatus();
 }
