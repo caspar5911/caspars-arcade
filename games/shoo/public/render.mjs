@@ -1,4 +1,4 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_GRAB_BONUS, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -457,7 +457,7 @@ function createSnatchGlow() {
 }
 
 function snatchColumn(ctx, glow, x, y, radius, time, opacity) {
-  const height = radius + HEIST_GRAB_BONUS;
+  const height = radius + HEIST_SNATCH_REACH;
   ctx.globalAlpha = opacity * (.23 + .07 * Math.sin(time * 5));
   ctx.drawImage(glow, x - HEIST_GRAB_HALF_WIDTH, y - height, 2 * HEIST_GRAB_HALF_WIDTH, height);
   for (let i = 0; i < 3; i++) {

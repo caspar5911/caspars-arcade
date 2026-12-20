@@ -69,7 +69,7 @@ export function dropLesson(run, learned, bellyTime, interactive = true) {
 
 export const DEMO = {
   seed: 9,
-  taps: [63, 126, 189, 252, 315, 378, 441, 533, 547, 629, 659, 681, 707, 773, 803, 837, 901],
+  taps: [63, 126, 189, 252, 315, 378, 441, 533, 547, 628, 659, 686, 707, 773, 803, 837, 901],
   drops: [707, 855],
 };
 
@@ -77,11 +77,11 @@ export const DEMO = {
 // Hold the block in slow motion for 600 ms (25 ticks at 120 Hz ≈ 0.35×).
 const scenes = [
   { start: 0, tick: 410, still: 540, caption: 'Eat → heavier' },
-  { start: 3100, tick: 629, still: 698, caption: 'Slipper coming → DROP!' },
+  { start: 3100, tick: 626, still: 698, caption: 'Slipper coming → DROP!' },
   { start: 4300, tick: 708, still: 723, caption: 'DROP → lighter' },
-  { start: 4600, tick: 733, still: 733, caption: 'SPLAT! Blocked' },
-  { start: 5200, tick: 758, still: 864, caption: 'DROP on Uncle' },
-  { start: 8200, tick: 922, still: 928, caption: 'Hit Uncle +points' },
+  { start: 4600, tick: 731, still: 731, caption: 'SPLAT! Blocked' },
+  { start: 5200, tick: 756, still: 864, caption: 'DROP on Uncle' },
+  { start: 8200, tick: 923, still: 928, caption: 'Hit Uncle +points' },
 ];
 const end = { start: 9200, tick: 946 };
 
