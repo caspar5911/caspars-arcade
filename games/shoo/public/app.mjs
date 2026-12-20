@@ -63,6 +63,7 @@ const progress = loadProgress();
 const formatScore = new Intl.NumberFormat('en-SG');
 const soundButton = $('sound');
 const pauseButton = $('pause');
+const fullscreenButton = $('fullscreen');
 const saveForm = $('save');
 const nameInput = $('name');
 const saveButton = $('saveButton');
@@ -1258,6 +1259,22 @@ window.addEventListener('keydown', event => {
   scheduleFrame();
 });
 pauseButton.addEventListener('click', () => pauseFlight());
+// Full screen where the browser allows it (not iPhone Safari): the same button enters and exits.
+function syncFullscreen() {
+  const on = Boolean(document.fullscreenElement);
+  fullscreenButton.setAttribute('aria-pressed', String(on));
+  fullscreenButton.setAttribute('aria-label', on ? 'Exit full screen' : 'Full screen');
+}
+if (document.fullscreenEnabled && document.documentElement?.requestFullscreen) {
+  fullscreenButton.hidden = false;
+  syncFullscreen();
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  fullscreenButton.addEventListener('click', () => {
+    const change = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    change?.catch?.(() => {}); // (refused, e.g. not from a tap: the button simply stays as it was)
+    fullscreenButton.blur();
+  });
+}
 soundButton.addEventListener('click', () => {
   muted = !muted;
   save('shoo-muted', muted);
