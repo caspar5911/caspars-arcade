@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17132c">
+  <title>Cosmic Laundry</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main id="machine">
+    <header>
+      <h1>Cosmic<br>Laundry<span>.</span></h1>
+      <div class="switches">
+        <span id="auto" hidden>AUTO</span>
+        <button id="sound" type="button" aria-label="Mute sound" aria-pressed="false">Sound on</button>
+      </div>
+    </header>
+    <div class="readouts">
+      <div><span>Cleaned</span><strong id="score">00</strong></div>
+      <div><span>Best</span><strong id="best">00</strong></div>
+      <div class="clock"><span>Cycle left</span><strong id="clock">2:00</strong></div>
+    </div>
+    <div id="porthole">
+      <canvas id="drum" tabindex="0" aria-label="Washing drum. Tap to launch planets, drag sideways to spin, and flick to reverse. Keyboard: arrow keys aim or spin, space fires, and X reverses."></canvas>
+      <div id="result" hidden aria-live="polite"></div>
+      <div id="offer" hidden role="group" aria-label="Choose a laundry upgrade">
+        <h2>Boost the wash</h2>
+        <div id="choices"></div>
+      </div>
+    </div>
+    <footer>
+      <p id="controls">Tap to fire · Drag to spin · Flick to reverse</p>
+      <div class="core-meter" id="core-meter" role="img" aria-label="Core leaks 0 of 3">
+        <span>Core leaks</span><i></i><i></i><i></i>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./app.mjs"></script>
+</body>
+</html>
