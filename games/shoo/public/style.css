@@ -360,8 +360,8 @@ h1 {
 }
 [data-drop-height="middle"] { --drop-lift: min(10dvh, 18vw); }
 [data-drop-height="high"] { --drop-lift: min(20dvh, 36vw); }
-#dropButton, #dropLesson { left: max(12px, env(safe-area-inset-left), var(--play-edge)); }
-[data-drop-side="right"] :is(#dropButton, #dropLesson) {
+#dropButton { left: max(12px, env(safe-area-inset-left), var(--play-edge)); }
+[data-drop-side="right"] #dropButton {
   left: auto;
   right: max(12px, env(safe-area-inset-right), var(--play-edge));
 }
@@ -392,26 +392,28 @@ h1 {
 #dropButton span { font-size: 1.15rem; line-height: 1; }
 #dropButton small { font-size: .62rem; font-weight: 900; letter-spacing: .04em; }
 
+/* Reserve the area just below the score and belly for a single line of advice. */
+.hud:has(#dropLesson:not([hidden])) :is(.targets, #localOnly) { display: none; }
 #dropLesson {
-  position: fixed;
-  z-index: 2;
-  bottom: var(--play-bottom);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: min(336px, calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
-  padding: 6px 9px;
-  border: 2px solid var(--ink);
-  border-radius: 14px;
+  position: absolute;
+  top: max(calc(100% + 3px), calc(50dvh - min(50dvh, 88.889vw) + 4px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 3px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 12px;
   background: var(--paper);
-  font-size: 1.05rem;
+  font-size: min(.9rem, 4.2vw);
   font-weight: 850;
   line-height: 1.15;
+  text-align: center;
   pointer-events: none;
 }
-[data-drop-side="right"] #dropLesson { flex-direction: row-reverse; text-align: right; }
-#dropKeys { display: block; margin-top: 3px; font-weight: 650; }
-#watchHow, #demoToggle, #resumeFlight {
+#dropLesson.obstructed { visibility: hidden; }
+#dropKeys { font-weight: 750; white-space: nowrap; }
+#watchHow, #demoToggle {
   min-height: 44px;
   padding: 4px 10px;
   border: 2px solid var(--ink);
@@ -422,18 +424,7 @@ h1 {
   cursor: pointer;
   pointer-events: auto;
 }
-#watchHow { flex: none; max-width: 7.5em; }
-#demoDialog {
-  padding: 14px;
-  max-height: calc(100dvh - 24px);
-  border: 2px solid var(--ink);
-  border-radius: 18px;
-  background: var(--paper);
-  color: var(--ink);
-  text-align: center;
-}
-#demoDialog::backdrop { background: rgb(38 49 61 / .65); }
-#demoSlot { width: min(246px, 75vw); }
+#watchHow { margin-top: 6px; }
 #dropDemo { margin: 0 auto 8px; text-align: center; }
 .demo-view {
   position: relative;

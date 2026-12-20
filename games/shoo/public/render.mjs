@@ -600,7 +600,7 @@ function slipperMarker(ctx, y, strength) {
   ctx.save();
   ctx.globalAlpha = strength;
   ctx.strokeStyle = '#e8590c';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 1.5;
   ctx.lineCap = 'round';
   for (const dx of [-34, -26]) {
     ctx.beginPath();
@@ -637,10 +637,10 @@ function lessonMarker(ctx, lesson, distance, y) {
       ctx.rotate(Math.PI / 2);
     }
   }
-  ctx.lineWidth = 6;
+  ctx.lineWidth = 3;
   ctx.strokeStyle = INK;
   ctx.stroke();
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 1.5;
   ctx.strokeStyle = lesson.ready === false ? '#fff6e1' : '#ffcf47';
   ctx.stroke();
   ctx.restore();
@@ -718,7 +718,7 @@ function star(ctx, x, y, radius) {
 
 export const REACTION_TIME = .6;
 
-export function createRenderer(board) {
+export function createRenderer(board, { highlightBlock = false } = {}) {
   const ctx = board.getContext('2d', { alpha: false });
   const tile = document.createElement('canvas');
   const backdrop = tile.getContext('2d', { alpha: false });
@@ -918,6 +918,9 @@ export function createRenderer(board) {
       const shake = trauma ** 2;
       ctx.translate(9 * shake * Math.sin(t * 1.7), 6 * shake * Math.sin(t * 2.3));
     }
+    // Paint guidance behind the course so dishes, people and hazards stay legible.
+    if (lesson && lesson.kind !== 'belly') lessonMarker(ctx, lesson, distance, y);
+    let lessonLimit = Math.min(120, y - 30);
     const propTime = run.phase === 'dead' ? run.time : time;
     let nearestFood;
     let foodDistance = Infinity;
@@ -927,6 +930,9 @@ export function createRenderer(board) {
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       const threat = slipperThreat(shoe, run.time);
+      if (run.phase === 'playing' && threat && threat.time <= SLIPPER_WARNING_TIME) {
+        slipperMarker(ctx, threat.y, 1 - .6 * threat.time / SLIPPER_WARNING_TIME);
+      }
       if (threat && threat.time <= SLIPPER_CHIRP_TIME) {
         const birdY = y + run.vy * Math.min(.12, threat.time);
         if (Math.abs(threat.y - birdY) <= 80) afraid = true;
@@ -968,6 +974,9 @@ export function createRenderer(board) {
         const item = gate.items[j];
         if (run.collected.has(item.key ?? item.x)) continue;
         const itemX = item.x - distance;
+        if (item.type === 'fries' && itemX >= -12 && itemX <= WIDTH + 12) {
+          lessonLimit = Math.min(lessonLimit, item.y - 18);
+        }
         if ((FOOD_POINTS[item.type] || item.type === 'fries') && itemX >= PIGEON_X && itemX <= WIDTH) {
           const range = (itemX - PIGEON_X) ** 2 + (item.y - y) ** 2;
           if (range < foodDistance) {
@@ -1012,8 +1021,6 @@ export function createRenderer(board) {
       const shoe = run.slippers[i];
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted);
-      const threat = run.phase === 'playing' && slipperThreat(shoe, run.time);
-      if (threat && threat.time <= SLIPPER_WARNING_TIME) slipperMarker(ctx, threat.y, 1 - .6 * threat.time / SLIPPER_WARNING_TIME);
     }
     for (let i = 0; i < run.blobs.length; i++) {
       const blob = run.blobs[i];
@@ -1041,12 +1048,23 @@ export function createRenderer(board) {
         oval(ctx, p.x - distance, p.y, 11 * spread, 4, '#fff9eb');
         oval(ctx, p.x - distance - 7 * spread, p.y - 4, 3, 2, '#fff9eb');
       }
+      const block = highlightBlock && p.type === 'splatBlock';
+      if (block && age < .21) {
+        ctx.beginPath();
+        ctx.arc(x, p.y, 22, 0, 2 * Math.PI);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.strokeStyle = '#ffcf47';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
       if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         const saved = p.type === 'shieldSaved';
         const large = saved || p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
         const labelX = large ? WIDTH / 2 : p.type === 'lesson' ? p.x : x;
-        drawCaption(p.label, labelX, saved ? 205 : Math.max(76, py - 13),
+        drawCaption(p.label, labelX, saved ? 205 : block ? py - 32 : Math.max(76, py - 13),
           saved ? 44 : large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
       } else if (p.type === 'shieldSaved') {
         ctx.save();
@@ -1163,7 +1181,6 @@ export function createRenderer(board) {
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
       ctx.globalAlpha = 1;
     }
-    if (lesson && lesson.kind !== 'belly') lessonMarker(ctx, lesson, distance, y);
     if (shaking) ctx.restore();
 
     const reactionAge = time - reactionAt;
@@ -1214,6 +1231,7 @@ export function createRenderer(board) {
       }
     }
     ctx.restore();
+    return top + lessonLimit * scale;
   }
 
   return { celebrate, clear, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
