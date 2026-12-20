@@ -1,17 +1,18 @@
 export const STEP = 1 / 120;
 export const LENGTH = 40;
 export const RUN_TICKS = 105 * 120;
-export const OFFER_TICKS = 17 * 120;
+export const FIRST_OFFER_TICKS = 8 * 120;
+export const OFFER_TICKS = 15 * 120;
 export const START_X = 4;
 export const HEAD = { x: 0.27, y: -0.66, radius: 0.23 };
 export const AXLES = [-0.82, 0.82];
 
 export const PARTS = {
   balloon: { name: 'Moon Balloon', effect: 'Float over gaps', color: '#ffa2c0' },
-  wheel: { name: 'Monster Tire', effect: 'Raise the rear axle', color: '#ffd160' },
-  rocket: { name: 'Pocket Rocket', effect: 'Re-tap gas to boost', color: '#ff896d' },
-  springs: { name: 'Pogo Legs', effect: 'Bounce on hard landings', color: '#a5e87c' },
-  magnet: { name: 'Roof Magnet', effect: 'Ride low ceilings briefly', color: '#c3a8ff' },
+  wheel: { name: 'Monster Tire', effect: 'Big rear tire, stronger grip', color: '#ffd160' },
+  rocket: { name: 'Pocket Rocket', effect: 'Boost now, re-tap gas for more', color: '#ff896d' },
+  springs: { name: 'Pogo Legs', effect: 'Hop now, bounce on landings', color: '#a5e87c' },
+  magnet: { name: 'Roof Magnet', effect: 'Hug the road and low ceilings', color: '#c3a8ff' },
   trailer: { name: 'Jelly Trailer', effect: 'Tow a wobbly payload', color: '#79e4cf' },
   anvil: { name: 'Tiny Anvil', effect: 'More weight, less spin', color: '#aebfdb' },
 };
@@ -38,8 +39,8 @@ export function createRun(seed) {
     [order[i], order[j]] = [order[j], order[i]];
   }
   const run = {
-    seed, track: [], order, parts: [], offer: null, tick: 0, nextOffer: OFFER_TICKS,
-    checkpoint: START_X, distance: 0, fuel: 0, checkpointFuel: 0, boost: 0, event: null,
+    seed, track: [], order, parts: [], offer: null, tick: 0, nextOffer: FIRST_OFFER_TICKS,
+    checkpoint: START_X, distance: 0, courseMetres: 0, stuntMetres: 0, fuel: 0, checkpointFuel: 0, boost: 0, event: null,
     car: { x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0 },
     wheels: AXLES.map(() => ({ x: 0, y: 0, radius: 0.4, spin: 0, angle: 0, contact: false })),
     trailer: { x: 0, y: 0, vx: 0, vy: 0, wobble: 0 },
@@ -53,30 +54,39 @@ export function chunkAt(run, index) {
   if (run.track[index]) return run.track[index];
   const rng = random(run.seed ^ Math.imul(index + 1, 0x9e3779b1));
   const pick = rng();
-  const kind = index < 5 ? 'hills' : index <= 8
-    ? ['ramp', 'gap', 'roof', 'seesaw'][index - 5]
+  const kind = index <= 8
+    ? ['ramp', 'gap', 'hills', 'ramp', 'gap', 'ramp', 'gap', 'roof', 'seesaw'][index]
     : ['hills', 'gap', 'ramp', 'roof', 'seesaw'][Math.floor(pick * 5)];
   const heights = new Float32Array(LENGTH + 1);
-  const strength = Math.min(3.2, 0.62 + index * 0.20);
+  const strength = Math.min(3.5, 2.2 + index * 0.28);
   const phase = rng() * 6.28;
   for (let j = 6; j < LENGTH - 2; j++) {
     const edge = Math.min(1, (j - 5) / 8, (LENGTH - 2 - j) / 8);
     const window = edge * edge * (3 - 2 * edge);
     heights[j] = window * strength * (0.75 * Math.sin(j * 0.27 + phase) + 0.25 * Math.sin(j * 0.53));
   }
-  const gapEnd = 23 + Math.min(4, Math.floor(index / 5));
+  const lip = index === 0 ? 16 : index === 1 ? 15 : 21;
+  const gapEnd = lip + (index === 1 ? 2 : Math.min(4, 3 + Math.floor(index / 10)));
   if (kind === 'gap' || kind === 'ramp') {
     heights.fill(0);
-    for (let j = 13; j <= 21; j++) heights[j] = -((j - 13) ** 2) * (kind === 'gap' ? 0.031 : 0.029);
+    const rise = index === 0 ? 2.85 : index === 1 ? 1.8 : 3.2;
+    for (let j = lip - 8; j <= lip; j++) {
+      heights[j] = -rise * ((j - lip + 8) / 8) ** 2;
+    }
     if (kind === 'ramp') {
-      for (let j = 22; j < 30; j++) heights[j] = mix(heights[21], 0, (j - 21) / 9);
+      for (let j = lip + 1; j <= lip + 6; j++) {
+        const descent = (j - lip) / 6;
+        heights[j] = mix(-rise, 0, Math.sin(descent * Math.PI / 2));
+      }
     } else {
-      for (let j = gapEnd; j <= 32; j++) heights[j] = mix(0.35, 0, (j - gapEnd) / (32 - gapEnd));
+      for (let j = gapEnd; j <= gapEnd + 8; j++) {
+        heights[j] = mix(index === 1 ? 0.65 : 1.25, 0, (j - gapEnd) / 8);
+      }
     }
   }
   if (kind === 'roof' || kind === 'seesaw') heights.fill(0, 6, 34);
   const chunk = {
-    index, kind, heights, gapEnd, angle: 0, spin: 0, magnetUsed: 0,
+    index, kind, heights, lip, gapEnd, angle: 0, spin: 0, magnetUsed: 0,
     ceiling: kind === 'roof' ? -2.72 + Math.min(0.21, index * 0.008) : null,
   };
   run.track[index] = chunk;
@@ -89,7 +99,7 @@ export function groundAt(run, x, surface, includeBridge = true) {
   const chunk = chunkAt(run, index);
   const local = clamp(x - index * LENGTH, 0, LENGTH);
   surface.bridge = null;
-  if (chunk.kind === 'gap' && local > 21 && local < chunk.gapEnd) return false;
+  if (chunk.kind === 'gap' && local > chunk.lip && local < chunk.gapEnd) return false;
   if (chunk.kind === 'seesaw' && local > 16 && local < 26) {
     if (!includeBridge) return false;
     surface.slope = Math.tan(chunk.angle);
@@ -118,6 +128,9 @@ export function restart(run) {
   run.springCooldown = 0;
   run.event = null;
   run.wreck = false;
+  run.airTicks = 0;
+  run.takeoffAngle = run.car.angle;
+  run.airCue = false;
 }
 
 export function attach(run, id) {
@@ -127,10 +140,23 @@ export function attach(run, id) {
   const index = Math.floor(run.car.x / LENGTH);
   run.checkpoint = Math.max(run.checkpoint, index * LENGTH + (run.car.x % LENGTH >= 4 ? 4 : -LENGTH + 4));
   if (id === 'wheel') run.wheels[0].radius = 0.7;
-  if (id === 'rocket') run.fuel = 3;
+  if (id === 'rocket') {
+    run.fuel = 3;
+    run.boost = 48;
+  }
+  if (id === 'balloon') run.car.vy -= 2.6;
+  if (id === 'springs') run.car.vy -= 4.1;
+  if (id === 'magnet') {
+    run.car.vy += 4.8;
+    run.car.spin += 4.8;
+  }
+  if (id === 'anvil') {
+    run.car.vx *= 0.62;
+    run.car.spin *= 0.35;
+  }
   run.checkpointFuel = run.fuel;
   if (id === 'trailer') {
-    Object.assign(run.trailer, { x: run.car.x - 2.45, y: run.car.y + 0.4, vx: run.car.vx, vy: run.car.vy });
+    Object.assign(run.trailer, { x: run.car.x - 2.65, y: run.car.y + 0.4, vx: run.car.vx * 0.35, vy: run.car.vy });
   }
   return true;
 }
@@ -145,11 +171,12 @@ export function step(run, throttle, gasTap = false) {
   run.event = null;
   const car = run.car;
   const parts = run.parts;
+  const magnetic = parts.includes('magnet');
   const cos = Math.cos(car.angle), sin = Math.sin(car.angle);
   const mass = 1.55 + (parts.includes('anvil') ? 1.15 : 0) + (parts.includes('wheel') ? 0.18 : 0);
   const inertia = mass * (parts.includes('anvil') ? 1.05 : 0.72);
   let fx = -car.vx * (0.14 + 0.008 * Math.abs(car.vx));
-  let fy = mass * 17.5 - (parts.includes('balloon') ? 12 + car.vy * 1.1 : 0);
+  let fy = mass * (magnetic ? 21 : 17.5) - (parts.includes('balloon') ? 12 + car.vy * 1.1 : 0);
   let torque = -car.spin * 0.82 - (parts.includes('balloon') ? sin * 6 : 0);
   let grounded = false;
   let impact = 0;
@@ -165,7 +192,7 @@ export function step(run, throttle, gasTap = false) {
     const reach = 0.54;
     let extension = reach;
     wheel.contact = false;
-    const speed = throttle < 0 ? (car.vx > 0.65 ? 0 : -5.5) : 12.8;
+    const speed = throttle < 0 ? (car.vx > 0.65 ? 0 : -5.5) : 6.4;
     const motor = throttle ? (speed / wheel.radius - wheel.spin) * 8 : -wheel.spin * 0.4;
     wheel.spin += clamp(motor, -125, 100) * STEP;
     if (cos > 0.26 && groundAt(run, hubX - sin * reach, surface)) {
@@ -182,7 +209,8 @@ export function step(run, throttle, gasTap = false) {
           grounded = wheel.contact = true;
           const normal = clamp(185 * compression + 13 * into, 0, 230);
           const slip = wheel.spin * wheel.radius - (vx + (vy - bridgeV) * surface.slope) / norm;
-          const grip = clamp(19 * slip, -normal * 1.1, normal * 1.1);
+          const traction = i === 0 && parts.includes('wheel') ? 1.6 : 1.1;
+          const grip = clamp(19 * slip, -normal * traction, normal * traction);
           const wx = (grip + normal * surface.slope) / norm;
           const wy = (grip * surface.slope - normal) / norm;
           fx += wx;
@@ -211,12 +239,12 @@ export function step(run, throttle, gasTap = false) {
     chunk.angle = clamp(next, -0.14, 0.14);
     if (chunk.angle !== next) chunk.spin = 0;
   }
-  if (parts.includes('magnet') && chunk.ceiling !== null && local >= 14 && local <= 28 &&
+  if (magnetic && chunk.ceiling !== null && local >= 14 && local <= 28 &&
       chunk.magnetUsed < 150 && car.y < -0.62) {
     if (chunk.magnetUsed === 0) run.event = { type: 'magnet' };
     chunk.magnetUsed++;
     const target = chunk.ceiling + 1.18;
-    fy += -mass * 17.5 + (target - car.y) * 120 - car.vy * 20;
+    fy += -mass * 21 + (target - car.y) * 120 - car.vy * 20;
     torque += -sin * 55 - car.spin * 12;
     fx += throttle * 11;
   }
@@ -241,7 +269,6 @@ export function step(run, throttle, gasTap = false) {
     }
     trailer.wobble += (trailer.vx * 0.09 - ty * 0.012) * STEP;
   }
-  if (!grounded) torque += -throttle * 3.3 - sin * 3.1 - car.spin * 1.4;
   if (gasTap && run.fuel > 0 && run.boost === 0) {
     run.fuel--;
     run.boost = 52;
@@ -253,19 +280,37 @@ export function step(run, throttle, gasTap = false) {
     fy += 24 * sin;
     torque += 1.8;
   }
-  if (impact > 3.9 && run.impactCooldown <= 0) {
-    run.impactCooldown = 25;
-    run.event = { type: 'land', impact };
+  if (!grounded) {
+    if (throttle < 0) torque += inertia * 34;
+    else torque += -sin * 9 - car.spin * 3.5;
+    if (run.airTicks === 0) run.takeoffAngle = car.angle;
+    run.airTicks++;
+    if (run.airTicks >= 30 && !run.airCue) {
+      run.airCue = true;
+      run.event = { type: 'air' };
+    }
+  } else {
+    const turns = (car.angle - run.takeoffAngle) / (2 * Math.PI);
+    // Allow a slightly angled touchdown to finish a full rotation.
+    const flips = run.airTicks && Math.floor(Math.abs(turns) + 0.12);
+    const airBonus = run.airTicks >= 42 ? Math.floor(run.airTicks * STEP * 5) : 0;
+    const bonus = airBonus + flips * 10;
+    if ((impact > 2.15 || run.airTicks >= 18) && (run.impactCooldown <= 0 || bonus)) {
+      run.impactCooldown = 18;
+      run.event = { type: 'land', impact, bonus, flips };
+    }
+    run.airTicks = 0;
+    run.airCue = false;
   }
   if (impact > 2.35 && parts.includes('springs') && run.springCooldown <= 0) {
     car.vy -= 3.35;
     run.springCooldown = 92;
-    run.event = { type: 'bounce', impact };
+    run.event = { ...run.event, type: 'bounce', impact };
   }
 
   car.vx = clamp(car.vx + fx / mass * STEP, -8, 20);
   car.vy = clamp(car.vy + fy / mass * STEP, -17, 22);
-  car.spin = clamp(car.spin + torque / inertia * STEP, -8, 8);
+  car.spin = clamp(car.spin + torque / inertia * STEP, -8, 12);
   car.x = Math.max(1.6, car.x + car.vx * STEP);
   if (car.x === 1.6) car.vx = Math.max(0, car.vx);
   car.y += car.vy * STEP;
@@ -280,7 +325,9 @@ export function step(run, throttle, gasTap = false) {
   }
   if (!run.wreck && car.y > 7.5) crash(run, 'fall');
 
-  run.distance = Math.max(run.distance, Math.floor(car.x - START_X));
+  if (!run.wreck && run.event?.bonus) run.stuntMetres += run.event.bonus;
+  run.courseMetres = Math.max(run.courseMetres, Math.floor(car.x - START_X));
+  run.distance = run.courseMetres + run.stuntMetres;
   if (throttle || !grounded || Math.abs(car.vx) > 0.6) run.tick++;
   if (run.tick >= RUN_TICKS) run.finished = true;
   if (!run.wreck && !run.finished && run.tick >= run.nextOffer) {

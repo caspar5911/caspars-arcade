@@ -1,5 +1,6 @@
 {
   "title": "Tiny Convoy",
   "summary": "Drive a tiny truck over wild terrain and bolt on ridiculous parts as you go.",
-  "status": "draft"
+  "status": "prototype",
+  "unlisted": true
 }

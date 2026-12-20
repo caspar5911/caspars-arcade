@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  LENGTH, OFFER_TICKS, PARTS, RUN_TICKS, START_X, STEP,
+  FIRST_OFFER_TICKS, LENGTH, OFFER_TICKS, PARTS, RUN_TICKS, START_X, STEP,
   attach, chunkAt, createRun, groundAt, restart, step,
 } from '../games/tiny-convoy/public/engine.mjs';
 
@@ -27,39 +27,83 @@ test('seed and fixed-tick inputs reproduce terrain, offers, and bodies at differ
     return run;
   }
   assert.deepEqual(replay(30, 79), replay(144, 79));
-  assert.notDeepEqual(chunkAt(createRun(79), 1).heights, chunkAt(createRun(80), 1).heights);
+  assert.notDeepEqual(chunkAt(createRun(79), 2).heights, chunkAt(createRun(80), 2).heights);
 });
 
-test('gas crosses the opening hills, and the second offer stacks with the first', () => {
+test('the opening ramp launches before five seconds and offers arrive at 8 and 23 seconds', () => {
   const run = createRun(3);
-  drive(run, OFFER_TICKS - 1);
-  assert.ok(run.distance > 150);
+  let launchTick;
+  for (let i = 0; i < FIRST_OFFER_TICKS - 1; i++) {
+    step(run, 1);
+    assert.equal(run.wreck, false);
+    if (run.event?.type === 'air') launchTick ??= run.tick;
+  }
+  assert.ok(launchTick && launchTick < 5 / STEP);
+  assert.ok(run.stuntMetres >= 2);
+  assert.equal(run.distance, run.courseMetres + run.stuntMetres);
   assert.equal(run.offer, null);
   step(run, 1);
+  assert.equal(run.tick * STEP, 8);
   assert.equal(run.offer.length, 2);
   assert.notEqual(...run.offer);
   const frozen = { ...run.car };
   step(run, -1);
   assert.deepEqual(run.car, frozen);
-  assert.equal(run.tick, OFFER_TICKS);
+  assert.equal(run.tick, FIRST_OFFER_TICKS);
   assert.equal(attach(run, 'bogus'), false);
   const first = run.offer[0];
   assert.equal(attach(run, first), true);
   assert.equal(attach(run, first), false);
-  const checkpoint = run.checkpoint;
-  assert.ok(checkpoint > START_X);
+  assert.ok(run.checkpoint > START_X);
   drive(run, OFFER_TICKS);
-  assert.ok(run.distance > 340);
+  assert.equal(run.tick * STEP, 23);
+  assert.ok(run.car.x > 120);
   assert.ok(!run.offer.includes(first));
   const second = run.offer[1];
   assert.equal(attach(run, second), true);
   assert.deepEqual(run.parts, [first, second]);
-  assert.equal(Object.keys(PARTS).length, 7);
+});
+
+test('each attachment changes the moving rig in the first half second', () => {
+  for (const part of Object.keys(PARTS)) {
+    const run = createRun(3);
+    drive(run, FIRST_OFFER_TICKS);
+    const baseline = structuredClone(run);
+    baseline.offer = null;
+    run.offer = [part];
+    assert.equal(attach(run, part), true);
+    let changed = false;
+    for (let i = 0; i < 60; i++) {
+      step(run, 1);
+      step(baseline, 1);
+      const { x, y, angle } = run.car;
+      changed ||= Math.abs(x - baseline.car.x) > 0.12 ||
+        Math.abs(y - baseline.car.y) > 0.08 || Math.abs(angle - baseline.car.angle) > 0.11;
+    }
+    assert.ok(changed, part);
+  }
+});
+
+test('braking in flight can land a flip and bank bonus metres', () => {
+  const run = createRun(3);
+  drive(run, FIRST_OFFER_TICKS);
+  run.offer = ['balloon'];
+  attach(run, 'balloon');
+  for (let i = 0; i < 240 && (run.car.x < 53 || !run.airTicks); i++) step(run, 1);
+  assert.ok(run.car.x >= 53 && run.airTicks);
+  const before = run.stuntMetres;
+  drive(run, 48, -1);
+  for (let i = 0; i < 120 && !run.event?.flips && !run.wreck; i++) step(run, 1);
+  assert.equal(run.wreck, false);
+  assert.equal(run.event?.flips, 1);
+  assert.ok(run.event.bonus >= 10);
+  assert.equal(run.stuntMetres, before + run.event.bonus);
+  assert.equal(run.distance, run.courseMetres + run.stuntMetres);
 });
 
 test('chassis roof contact crashes, then the checkpoint restores a drivable stack', () => {
   const run = createRun(4);
-  drive(run, OFFER_TICKS);
+  drive(run, FIRST_OFFER_TICKS);
   attach(run, run.offer[0]);
   restart(run);
   run.car.angle = -2;
@@ -89,7 +133,9 @@ test('a fast driver head strike ends the drive at a low ceiling', () => {
 
 test('the course has a real gap and a load-sensitive see-saw', () => {
   const run = createRun(1);
+  assert.equal(groundAt(run, LENGTH + 16, {}), false);
   assert.equal(groundAt(run, 6 * LENGTH + 22, {}), false);
+  assert.ok(Math.max(...chunkAt(run, 2).heights) - Math.min(...chunkAt(run, 2).heights) > 3);
   const bridge = chunkAt(run, 8);
   assert.equal(bridge.kind, 'seesaw');
   Object.assign(run.car, { x: 8 * LENGTH + 18, vx: 3 });
@@ -101,7 +147,7 @@ test('the course has a real gap and a load-sensitive see-saw', () => {
 test('brake slows forward motion, reverse backs up, and a driving run finishes', () => {
   const run = createRun(79);
   drive(run, 155);
-  assert.ok(run.car.vx > 6);
+  assert.ok(run.car.vx > 4.5);
   drive(run, 195, -1);
   assert.ok(run.car.vx < -1);
   const long = createRun(79);
@@ -113,5 +159,5 @@ test('brake slows forward motion, reverse backs up, and a driving run finishes',
   }
   assert.equal(long.tick, RUN_TICKS);
   assert.equal(long.finished, true);
-  assert.ok(long.distance > 500);
+  assert.ok(long.distance > 280);
 });
