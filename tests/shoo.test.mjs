@@ -1460,6 +1460,7 @@ test('Daily shows best and ghost celebrations on the result card, validates once
       mockStorage(t);
       assert.equal(replay(37, ghostTaps), finalScore);
       assert.equal(replay(37, taps), expectedScore);
+      localStorage.setItem('shoo-settings', JSON.stringify({ ghost: true })); // (the ghost is off by default)
       localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: ENGINE_VERSION, day, seed: 37, taps: ghostTaps }));
       localStorage.setItem('shoo-best', String(finalScore));
       cues.length = 0;

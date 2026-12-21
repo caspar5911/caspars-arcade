@@ -125,7 +125,8 @@ let sampleTotal = 0;
 let lastFpsUpdate = -Infinity;
 if (frameTimes) fps.hidden = false;
 
-const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, ghost: true };
+// (ghost: off for new players; saved settings keep their choice. Owner's call, 2026-12-21)
+const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, ghost: false };
 try {
   const stored = JSON.parse(read(settingsKey));
   for (const name of Object.keys(settings)) {
