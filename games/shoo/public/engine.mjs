@@ -1,5 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 8;
+export const ENGINE_VERSION = 9;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -55,7 +55,8 @@ const SHIELD_MIN_SPACING = 30;
 const SHIELD_SPACING_VARIATION = 8;
 const SHIELD_BONUS = 25;
 const SHIELD_TICKS = Math.round(1 / TICK);
-export const PRESENT_RADIUS = 5;
+export const TRAY_RETURN_REACH = 45;
+export const TRAY_RETURN_POINTS = 40;
 export const FOOD_POINTS = Object.freeze({ wing: 35, satay: 45, noodles: 70 });
 
 // Slipper chase tuning. Times are in seconds, and the arrays are indexed by Wanted heat.
@@ -424,9 +425,9 @@ export function createRun(seed = 1) {
     collected: new Set(), pickups: [], crumbChain: 0, nextCrumbOrder: 0, rush: false, nearMisses: 0, longestStreak: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
     shield: 0, shieldSaves: 0, shieldUntilTick: 0,
-    weight: 0, heists: 0, presents: 0, presentsLanded: 0, escapePending: false, wanted: 0, heat: 0,
+    weight: 0, heists: 0, trayReturns: 0, escapePending: false, wanted: 0, heat: 0,
     wantedUntilTick: 0, wantedDuration: 0, nextThrow: null, throwsLeft: 0,
-    slippers: [], blobs: [], thrower: null, throws: 0,
+    slippers: [], thrower: null, throws: 0,
   };
 }
 
@@ -499,15 +500,6 @@ function fatalHit(run, cause, tick) {
   return true;
 }
 
-export function drop(run) {
-  if (run.phase !== 'playing' || run.weight < 1) return false;
-  const points = Math.round(40 * foodMultiplier(run));
-  run.weight -= 1;
-  run.presents++;
-  run.blobs.push({ x: run.distance + PIGEON_X, y: run.y + hitRadius(run), vx: speedAt(run.time) * .35, vy: 0, points });
-  return true;
-}
-
 function removeAt(list, index) {
   for (let i = index + 1; i < list.length; i++) list[i - 1] = list[i];
   list.length--;
@@ -563,75 +555,19 @@ function award(run, event) {
   run.pickups.push(event);
 }
 
-function presentHitsUncle(x, y, uncle) {
-  return ((x - uncle.x) / (13 + PRESENT_RADIUS)) ** 2 +
-    ((y - uncle.y) / (15 + PRESENT_RADIUS)) ** 2 <= 1;
-}
-
-export function canPrankUncle(run, uncle) {
-  if (run.weight < 1) return false;
-  const x = run.distance + PIGEON_X;
-  const y = run.y + RADIUS + .6 * (run.weight - 1);
-  const vx = speedAt(run.time) * .35;
-  if (uncle.x < x - 18 || uncle.x > x + vx + 18) return false;
-  for (let tick = 1; ; tick++) {
-    const at = y + GRAVITY * TICK ** 2 * tick * (tick + 1) / 2;
-    if (presentHitsUncle(x + vx * tick * TICK, at, uncle)) return true;
-    if (at >= FLOOR - PRESENT_RADIUS) return false;
-  }
-}
-
-function advancePresents(run) {
-  for (let i = run.blobs.length - 1; i >= 0; i--) {
-    const blob = run.blobs[i];
-    blob.vy += GRAVITY * TICK;
-    blob.y += blob.vy * TICK;
-    blob.x += blob.vx * TICK;
-    for (let j = run.slippers.length - 1; j >= 0; j--) {
-      const shoe = run.slippers[j];
-      if (shoe.y >= FLOOR ||
-          (blob.x - shoe.x) ** 2 + (blob.y - shoe.y) ** 2 > (PRESENT_RADIUS + SLIPPER_RADIUS) ** 2) continue;
-      award(run, { type: 'splatBlock', x: blob.x, y: blob.y, points: 20 });
-      removeAt(run.slippers, j);
-      removeAt(run.blobs, i);
-      break;
-    }
-  }
-}
-
-function updatePresents(run, gateAt) {
-  for (let i = run.blobs.length - 1; i >= 0; i--) {
-    const blob = run.blobs[i];
-    let target;
-    let targetX;
-    for (let j = Math.max(0, run.gateIndex - 2); j <= run.gateIndex + 1; j++) {
-      const gate = gateAt(run.seed, j);
-      if (Math.abs(blob.x - gate.x) > GATE_REACH) continue;
-      const uncle = gate.uncle;
-      if (uncle && presentHitsUncle(blob.x, blob.y, uncle)) {
-        target = 'uncle';
-        targetX = uncle.x;
-        break;
-      }
-      if (gate.bottom?.kind === 'aunty') {
-        const pose = obstaclePose(gate.bottom, run.time, collisionPose);
-        const head = pose.parts[0];
-        const x = blob.x - gate.x - pose.x;
-        const dx = x - clamp(x, head.x, head.x + head.w);
-        const dy = blob.y - clamp(blob.y, head.y, head.y + head.h);
-        if (dx * dx + dy * dy <= PRESENT_RADIUS ** 2) {
-          target = 'aunty';
-          targetX = gate.x;
-          break;
-        }
-      }
-    }
-    if (target || blob.y >= FLOOR - PRESENT_RADIUS) {
-      if (target) run.presentsLanded++;
-      award(run, { type: 'splat', x: blob.x, y: Math.min(blob.y, FLOOR), target, targetX, points: target ? blob.points : 0 });
-      removeAt(run.blobs, i);
-    }
-  }
+function returnTray(run, gate, index, worldX) {
+  const stand = gate.bottom;
+  if (run.weight < 1 || stand?.kind !== 'tray') return;
+  const left = gate.x + stand.x;
+  if (worldX < left || worldX > left + stand.width) return;
+  const clearance = stand.edge - (run.y + hitRadius(run));
+  if (clearance <= 0 || clearance > TRAY_RETURN_REACH) return;
+  const key = `tray-${index}`;
+  if (run.collected.has(key)) return;
+  run.collected.add(key);
+  run.weight -= 1;
+  run.trayReturns++;
+  award(run, { type: 'trayReturn', x: worldX, y: stand.edge, points: TRAY_RETURN_POINTS });
 }
 
 function allCrumbsCollected(run, items) {
@@ -729,10 +665,10 @@ export function step(run, gateAt = obstacleAt) {
 
   const worldX = run.distance + PIGEON_X;
   advanceSlippers(run, worldX);
-  if (run.blobs.length) advancePresents(run);
   if (checkSlippers(run, radius, tick)) return;
   let gate = gateAt(run.seed, run.gateIndex);
   if (gate.x < worldX - GATE_REACH) {
+    if (gate.bottom?.kind === 'tray') run.collected.delete(`tray-${run.gateIndex}`);
     let foundFries = false;
     let crumbCount = 0;
     for (const item of gate.items) {
@@ -794,7 +730,9 @@ export function step(run, gateAt = obstacleAt) {
     run.pickups.push({ type: 'escape', x: worldX, y: run.y });
     run.escapePending = false;
   }
-  if (run.blobs.length) updatePresents(run, gateAt);
+  // Collect food first so a heist keeps its existing multiplier and can fill the belly for this skim.
+  returnTray(run, gate, run.gateIndex, worldX);
+  returnTray(run, next, run.gateIndex + 1, worldX);
 }
 
 // The debug pilot plans over the visible corridor in 50 ms increments and avoids heists by default.
@@ -960,22 +898,19 @@ function validTicks(actions) {
 
 // Both the leaderboard replay and the daily ghost use this input order.
 export function createReplay(seed, taps, drops = []) {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !validTicks(taps) || !validTicks(drops)) return null;
+  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !validTicks(taps) ||
+      !Array.isArray(drops) || drops.length !== 0) return null;
   const run = createRun(seed);
   launch(run);
-  return { run, taps, drops, tick: 0, nextTap: 0, nextDrop: 0 };
+  return { run, taps, tick: 0, nextTap: 0 };
 }
 
 export function stepReplay(replay) {
-  const { run, tick, taps, drops } = replay;
+  const { run, tick, taps } = replay;
   if (run.phase !== 'playing' || tick >= MAX_REPLAY_TICKS) return false;
   while (taps[replay.nextTap] === tick) {
     tap(run);
     replay.nextTap++;
-  }
-  while (drops[replay.nextDrop] === tick) {
-    drop(run);
-    replay.nextDrop++;
   }
   step(run);
   replay.tick++;
