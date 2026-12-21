@@ -1182,6 +1182,153 @@ test('reward captions share one slot, with two starts per second and slipper war
   assert.equal(renderer.hasActiveEffects(run), false);
 });
 
+test('visible tray lips glow only with enough weight and until returned', t => {
+  const { canvas, context } = mockRenderer(t);
+  const renderer = createRenderer(canvas);
+  renderer.resize();
+  const run = createRun(37);
+  run.phase = 'playing';
+  while (obstacleAt(run.seed, run.gateIndex).bottom?.kind !== 'tray') run.gateIndex++;
+  const index = run.gateIndex;
+  run.distance = obstacleAt(run.seed, index).x - WIDTH / 2;
+  const alphas = [];
+  context.stroke = () => {
+    if (context.strokeStyle === '#ffe3a1' && context.lineWidth === 2) alphas.push(context.globalAlpha);
+  };
+  const draw = (weight, time) => {
+    alphas.length = 0;
+    run.weight = weight;
+    renderer.draw(run, run.distance, START_Y, time);
+    return alphas[0];
+  };
+  assert.equal(draw(.5, 0), undefined);
+  const high = draw(1, 0);
+  assert.ok(high > draw(1, .6));
+  assert.equal(draw(1, 1.2), high);
+  renderer.setReducedMotion(true);
+  const steady = draw(1, 0);
+  assert.ok(steady > 0);
+  assert.equal(draw(1, .6), steady);
+  run.collected.add(`tray-${index}`);
+  assert.equal(draw(1, 0), undefined);
+  run.collected.clear();
+  run.gateIndex++;
+  assert.equal(draw(1, 0), undefined, 'a returned stand does not light up again when its key expires');
+});
+
+test('Shoo HUD tracks Today rivals, the daily gate record, and the current chase', async t => {
+  const { canvas, labels } = mockRenderer(t);
+  const { getElementById: get } = mockAppDocument(canvas);
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true');
+  let clock = 0;
+  let frame;
+  mockGlobals(t, {
+    location: { search: '' }, navigator: { onLine: true },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    fetch: async () => { throw new TypeError('offline'); },
+  });
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+
+  const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
+  const engineStub = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${engineURL}';
+    export const state = {};
+    export function step(run) { Object.assign(run, state); }
+  `);
+  const lbURL = new URL('../games/shoo/public/leaderboard.mjs', import.meta.url);
+  const lbStub = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${lbURL}';
+    export const fixture = { day: '2026-12-21', calls: 0 };
+    export const singaporeDay = () => fixture.day;
+    export const available = () => true;
+    export const ticket = async mode => ({ mode, day: fixture.day, seed: 37, ticket: 'fixture' });
+    export const top = async () => {
+      fixture.calls++;
+      return { day: fixture.day, week: [], all: [], daily: [
+        { place: 1, name: 'Ace', score: 30 },
+        { place: 2, name: '<Kopi>', score: 10 },
+        { place: 3, name: 'Mine', score: 3, you: true },
+      ] };
+    };
+  `);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.endsWith('/app.mjs?calm-hud')) {
+        if (specifier === './engine.mjs') return nextResolve(engineStub, context);
+        if (specifier === './leaderboard.mjs') return nextResolve(lbStub, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { state } = await import(engineStub);
+  const { fixture } = await import(lbStub);
+  let shoes = [];
+  get('wantedShoes').replaceChildren = (...icons) => { shoes = icons; };
+  await import('../games/shoo/public/app.mjs?calm-hud');
+  await new Promise(resolve => setImmediate(resolve));
+  const advance = patch => {
+    Object.assign(state, patch);
+    labels.clear();
+    clock += TICK * 1000 + .001;
+    frame(clock);
+  };
+  const start = () => {
+    get('play').dispatchEvent(new Event('click'));
+    advance({});
+  };
+  const finish = gateIndex => {
+    advance({ phase: 'dead', cause: 'floor', gateIndex, deadFor: RESTART_DELAY });
+    assert.equal(get('result').hidden, false);
+    state.phase = 'playing';
+  };
+
+  start();
+  assert.equal(get('target').textContent, 'Next: <Kopi> 10');
+  advance({ score: 11, time: .02 });
+  assert.equal(get('target').textContent, 'Next: Ace 30');
+  assert.ok(labels.has('Passed <Kopi>!'));
+  navigator.onLine = false;
+  advance({});
+  assert.equal(get('target').textContent, '');
+  navigator.onLine = true;
+  advance({ wanted: 2, wantedDuration: 2, heat: 2, throwsLeft: 3 });
+  assert.equal(shoes.length, 3);
+  assert.equal(shoes.filter(shoe => shoe.className === 'spent').length, 0);
+  advance({ score: 31, throws: 2, throwsLeft: 1,
+    slippers: [{ x: PIGEON_X, y: START_Y, born: 0, arrives: 1, vy: 0, number: 2 }] });
+  assert.equal(get('target').textContent, 'Top of today!');
+  assert.equal(labels.has('Passed Ace!'), false);
+  assert.equal(shoes.filter(shoe => shoe.className === 'spent').length, 1);
+  advance({ time: 1, slippers: [] });
+  assert.equal(shoes.filter(shoe => shoe.className === 'spent').length, 2);
+  advance({ time: 2, wanted: 0, heat: 0 });
+  assert.equal(get('target').textContent, '');
+  assert.equal(shoes.length, 0);
+  assert.equal(fixture.calls, 1);
+
+  finish(4);
+  assert.equal(get('resultGate').textContent, 'Gate 5 · your furthest today!');
+  assert.deepEqual(JSON.parse(localStorage.getItem('shoo-best-gate')), { day: fixture.day, gate: 5 });
+  start();
+  finish(2);
+  assert.equal(get('resultGate').textContent, 'Gate 3 · your best today: gate 5');
+  fixture.day = '2026-12-22';
+  localStorage.setItem('shoo-course', JSON.stringify({ day: fixture.day, seed: 37 }));
+  start();
+  finish(1);
+  assert.equal(get('resultGate').textContent, 'Gate 2 · your furthest today!');
+  assert.deepEqual(JSON.parse(localStorage.getItem('shoo-best-gate')), { day: fixture.day, gate: 2 });
+});
+
 test('music cancels queued sources and resumes on the original bar grid', async t => {
   const scheduled = [];
   const timers = new Map();
