@@ -1,6 +1,7 @@
 import { autopilot, createRun, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
+import './update.mjs'; // (offers a refresh when a newer release is live)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
