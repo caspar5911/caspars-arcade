@@ -3,7 +3,7 @@ import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRA
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
 const CLOSE_POPS = ['', `+${CLOSE_POINTS} CLOSE!`,
-  `+${2 * CLOSE_POINTS} CLOSE!`, `+${3 * CLOSE_POINTS} CLOSE!`];
+  `+${2 * CLOSE_POINTS} CLOSE! ×2`, `+${3 * CLOSE_POINTS} CLOSE! ×3`];
 const SHAKE_TIME = .25;
 const WHIZZ_SHAKE_TIME = .1;
 const CLOSE_FLASH_TIME = .08;
@@ -37,7 +37,8 @@ for (const food of Object.keys(FOOD_POINTS)) {
     }));
 }
 // Maximum: 15 base × 3 combo × 2 Rush × 2.25 belly, rounded up.
-const friesPops = Array.from({ length: 204 }, (_, points) => `+${points}`);
+const friesPops = Array.from({ length: 4 }, (_, multiplier) => // (owner: the combo multiplier shows on each pop)
+  Array.from({ length: 204 }, (_, points) => `+${points}${multiplier > 1 ? `  ×${multiplier}` : ''}`));
 const EFFECT_LABELS = {
   rushSurvived: 'RUSH SURVIVED! +25', trayReturn: `+${TRAY_RETURN_POINTS}`, oi: 'OI!',
   shieldSaved: 'SAVED!', shieldBonus: '+25',
@@ -763,7 +764,7 @@ export function createRenderer(board) {
         event === 'oi' ? pickup ?? EFFECT_LABELS.oi :
         event === 'close' ? CLOSE_POPS[pickup.multiplier] :
         event === 'heist' ? heistPops[pickup.points] :
-        event === 'fries' ? friesPops[pickup.points] :
+        event === 'fries' ? friesPops[pickup.multiplier ?? 1][pickup.points] :
         event === 'escape' ? pickup ? `ESCAPED +${pickup}` : 'ESCAPED!' :
         event === 'trickShot' ? pickup.points ? '+5 TRICK SHOT' : '' : EFFECT_LABELS[event];
       if (event === 'trickShot') p.target = pickup.target;
