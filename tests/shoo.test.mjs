@@ -1444,7 +1444,7 @@ test('a live DROP freeze accepts only DROP and records exactly the replayed inpu
   for (const [kind, freeze, hit, action] of [
     ['slipper', 698, 715, 'KeyS'], ['uncle', 536, 576, 'button'],
     ['slipper', 698, 715, 'right-click'], ['uncle', 536, 576, 'ArrowDown'],
-    ['no freeze', 707, null, 'Daily ghost'], ['no freeze', 707, null, 'completed lessons'],
+    ['no freeze', 707, null, 'completed lessons'],
   ]) {
     await t.test(kind + ' via ' + action, async t => {
       const { canvas, labels } = mockRenderer(t);
@@ -1474,13 +1474,13 @@ test('a live DROP freeze accepts only DROP and records exactly the replayed inpu
         cancelAnimationFrame: () => { frame = undefined; },
         fetch: async url => {
           const mode = url.endsWith('/daily') ? 'daily' : 'endless';
-          let body = { engine: ENGINE_VERSION, seed: DEMO.seed, ticket: 'fixture', mode, day: mode === 'daily' ? day : undefined };
+          let body = { engine: ENGINE_VERSION, seed: DEMO.seed, ticket: 'fixture', mode, day }; // (every ticket is today's course)
           if (url.endsWith('arcade-config.json')) body = { server: 'https://shoo.test' };
           if (url.endsWith('/top')) body = { week: [], all: [], daily: [], day, week_from: day };
           return { ok: true, json: async () => body };
         },
       });
-      const daily = action === 'Daily ghost';
+      const daily = action === 'KeyS'; // (a ghost of today's best does not stop the lesson)
       if (daily) localStorage.setItem('shoo-daily-ghost', JSON.stringify({
         engine: ENGINE_VERSION, seed: DEMO.seed, day, taps: DEMO.taps, drops: DEMO.drops,
       }));
@@ -1500,7 +1500,7 @@ test('a live DROP freeze accepts only DROP and records exactly the replayed inpu
         now += ms;
         callback(now);
       }
-      get(daily ? 'daily' : 'play').dispatchEvent(new Event('click'));
+      get('play').dispatchEvent(new Event('click'));
       assert.equal(get('overlay').hidden, true);
       advance(0);
       const taps = DEMO.taps.filter(tick => tick < freeze);
@@ -1786,7 +1786,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
         cancelAnimationFrame: () => { frame = undefined; },
         fetch: async url => {
           const mode = url.endsWith('/daily') ? 'daily' : 'endless';
-          if (mode === 'daily') dailyTickets++;
+          if (url.endsWith('/ticket')) dailyTickets++; // (Play flies today's course on Endless tickets)
           const emptyBoard = { week: [], all: [], daily: [], day, week_from: day };
           let body = { engine: ENGINE_VERSION, seed: 37, ticket: 'fixture', mode, day };
           if (url.endsWith('arcade-config.json')) body = { server: 'https://shoo.test' };
@@ -1800,8 +1800,8 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
         '🥷1 heists 💩2 ✨3 CLOSE');
       assert.match(shareStats({ heists: 1, presentsLanded: 2, longestStreak: 4, nearMisses: 3 }), /^🍟x3 /);
       await new Promise(resolve => setImmediate(resolve));
-      assert.equal(dailyTickets, 2);
-      getElementById('daily').dispatchEvent(new Event('click'));
+      assert.equal(dailyTickets, 1); // (one ticket ahead for the next flight)
+      getElementById('play').dispatchEvent(new Event('click'));
       assert.equal(getElementById('overlay').hidden, true);
       assert.equal(getElementById('localOnly').hidden, true);
       assert.equal(replays.length, 1, 'the stored ghost is checked once on start');
@@ -1868,7 +1868,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       getElementById('name').value = 'Shoo';
       getElementById('save').dispatchEvent(new Event('submit'));
       await new Promise(resolve => setImmediate(resolve));
-      assert.equal(getElementById('saveNote').textContent, "You're #4 in the Daily.");
+      assert.equal(getElementById('saveNote').textContent, "You're #4 today.");
     });
   }
 });

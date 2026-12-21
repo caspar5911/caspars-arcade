@@ -87,7 +87,7 @@ export async function ticket(mode = 'endless') {
     const t = await call(mode === 'daily' ? 'daily' : 'ticket', { device: device() }, 5000);
     return t && Number.isInteger(t.seed) && t.seed >= 0 && t.seed <= 0xffffffff &&
       typeof t.ticket === 'string' && t.ticket.length > 0 && t.engine === ENGINE_VERSION && t.mode === mode &&
-      (mode !== 'daily' || t.day === singaporeDay()) ? t : null;
+      (t.day === undefined ? mode !== 'daily' : t.day === singaporeDay()) ? t : null; // (a dated ticket is today's course)
   } catch {
     return null;
   }

@@ -102,10 +102,9 @@
       <p id="status" role="status">Tap to flap. Follow the crumbs!</p>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>
-        <button id="daily" type="button" aria-describedby="dailyStatus">Daily</button>
       </div>
-      <p id="dailyStatus" class="note" role="status">Daily loading…</p>
-      <button id="share" class="link" type="button" hidden>Share daily result</button>
+      <p id="dailyStatus" class="note" role="status"></p>
+      <button id="share" class="link" type="button" hidden>Share today's result</button>
       <p id="shareNote" class="note" role="status"></p>
       <details id="howto">
         <summary>How to play</summary>
@@ -122,6 +121,7 @@
           <li><b>Swoop low over a table</b> to steal the food: big points, but you get heavier and you’re <b>WANTED</b>.</li>
           <li>While wanted, Uncle throws <b>slippers</b>. Watch for the red <b>!</b> and the orange arrows, and change height to dodge. Outlast the chase for a bonus.</li>
           <li><b>DROP a present</b> (pigeon poop!) to fly lighter. Hit a slipper to splat it out of the air. Land one on Aunty or Uncle for bonus points.</li>
+          <li><b>One course a day:</b> everyone flies the same course, and a new one starts at midnight (Singapore time).</li>
           <li>Tap the <b>DROP</b> button. On a computer press S, ↓ or right-click. Pause with the ❚❚ button (or P / Esc).</li>
           <li>A fuller belly makes food worth more (up to ×2.25) but makes you heavier to fly.</li>
           <li>Grab a <b>kopi-cup helmet</b>: it saves you from one crash.</li>
@@ -145,7 +145,7 @@
         <label><input name="music" type="checkbox"> Music</label>
         <label><input name="vibration" type="checkbox"> Vibration</label>
         <label><input name="largeText" type="checkbox"> Large text</label>
-        <label><input name="ghost" type="checkbox"> Show ghost (your Daily best)</label>
+        <label><input name="ghost" type="checkbox"> Show ghost (your best today)</label>
       </details>
       <button id="showBoard" class="link" type="button" hidden>🏆 Leaderboard</button>
       <form id="save" hidden>
@@ -160,7 +160,7 @@
         <div class="tabs" role="group" aria-label="Which leaderboard">
           <button type="button" data-tab="week" aria-pressed="true">This week</button>
           <button type="button" data-tab="all" aria-pressed="false">All time</button>
-          <button type="button" data-tab="daily" aria-pressed="false">Daily</button>
+          <button type="button" data-tab="daily" aria-pressed="false">Today</button>
         </div>
         <ol id="boardList"></ol>
         <p id="boardNote" class="note" data-bad="true" role="status"></p>

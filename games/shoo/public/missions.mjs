@@ -12,7 +12,7 @@ const missions = [
   ['Pull off 2 heists in one run', run => run.heists, 'colour', 'brown', 2, 'heists'],
   ['Hit Aunty with a present', (_, stats) => Number(stats.hitAunty), 'hat', 'flower', 1, 'presents landed on Aunty'],
   ['Score 500', run => run.score, 'trail', 'sparkles', 500, 'points'],
-  ['Play the Daily', (_, stats) => Number(stats.daily), 'hat', 'chef', 1, 'Daily flights'],
+  ['Fly today\'s course', (_, stats) => Number(stats.daily), 'hat', 'chef', 1, 'Daily flights'],
   ['Score 2,000', run => run.score, 'colour', 'gold', 2000, 'points'],
 ];
 const rewardType = { colour: 'pigeon', hat: '', trail: 'trail' };

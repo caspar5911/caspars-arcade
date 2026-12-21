@@ -24,6 +24,7 @@ const stealLessonKey = 'shoo-steal-lesson';
 const shieldLessonKey = 'shoo-shield-lesson';
 const tipsKey = 'shoo-tips-seen';
 const flightsKey = 'shoo-flights';
+const courseKey = 'shoo-course'; // (today's course seed from the last ticket, so offline flights fly it too)
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
 const flightStatus = belly.parentElement;
@@ -38,7 +39,6 @@ const resultBest = $('resultBest');
 const resultStats = $('resultStats');
 const status = $('status');
 const play = $('play');
-const daily = $('daily');
 const dailyStatus = $('dailyStatus');
 const localOnly = $('localOnly');
 const flightNote = $('flightNote');
@@ -405,7 +405,6 @@ function showResults() {
   const short = bestAtStart + 1 - run.score;
   $('shortNote').textContent = short > 0 && run.score >= bestAtStart * .85 ? `Just ${formatScore.format(short)} short!` : '';
   share.hidden = !dailyDay;
-  daily.textContent = mode === 'daily' ? 'Daily again' : 'Daily';
   $('shareNote').textContent = '';
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
@@ -422,7 +421,7 @@ function showResults() {
   } else if (run.cause === 'slipper' || flights <= CAUSE_TIP_FLIGHTS) tip = causeTip(run.cause);
   $('resultTip').textContent = tip;
   play.setAttribute('aria-describedby', 'quip');
-  play.textContent = mode === 'daily' ? 'Endless' : 'Again';
+  play.textContent = 'Again';
   overlay.hidden = false;
   offerSave();
 }
@@ -461,12 +460,20 @@ function takeInput(requestedMode = mode) {
     warnedSlipper = 0;
     if (!fastForward) save(flightsKey, ++flights);
     ghost = dailyDay && settings.ghost ? dailyGhost(dailyDay, currentTicket.seed) : null; // (Settings → Show ghost)
-    interactiveLessons = !frozen && !debugSeed && !frameTimes && !query.has('debug') && !ghost;
+    // (Lessons freeze even with a ghost: every flight is on today's course, so a ghost is there from the second flight.)
+    interactiveLessons = !frozen && !debugSeed && !frameTimes && !query.has('debug');
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
     countdown = 0;
-    flightStats = { rewards: [], survivedRush: false, hitAunty: false, daily: mode === 'daily' };
+    flightStats = { rewards: [], survivedRush: false, hitAunty: false, daily: Boolean(dailyDay) }; // (today's course)
     if (currentTicket) run.seed = currentTicket.seed;
+    else if (!debugSeed) {
+      let course = null;
+      try { course = JSON.parse(read(courseKey)); } catch { /* No saved course. */ }
+      if (course?.day === lb.singaporeDay() && Number.isInteger(course.seed) && course.seed >= 0 && course.seed <= 0xffffffff) {
+        run.seed = course.seed;
+      }
+    }
     ticks = 0;
     taps = [];
     drops = [];
@@ -801,40 +808,48 @@ function resize() {
   draw();
 }
 
+// One course a day: every flight flies today's course (the server's Endless tickets carry today's seed and day), so
+// a ticket from before midnight is for yesterday's course.
 function discardOldDailyTickets() {
   const day = lb.singaporeDay();
-  tickets.daily = tickets.daily.filter(ticket => ticket.day === day);
+  // (An undated Endless ticket is from an older server: it keeps its own random course.)
+  for (const kind of ['endless', 'daily']) {
+    tickets[kind] = tickets[kind].filter(ticket => ticket.day === day || (kind === 'endless' && ticket.day === undefined));
+  }
 }
 
 function updateDailyStatus() {
-  const loading = connecting || fetchingTickets.has('daily');
-  setHUDText(dailyStatus, tickets.daily.length ? '' : loading ? 'Daily loading…' : 'Daily unavailable');
-  dailyStatus.dataset.bad = String(!loading && !tickets.daily.length);
+  const loading = connecting || fetchingTickets.has('endless');
+  setHUDText(dailyStatus, loading && !tickets.endless.length ? "Loading today's course…" : 'Same course for everyone today');
+  dailyStatus.dataset.bad = 'false';
 }
 
 async function refillTickets(forMode) {
-  if (forMode === 'daily') discardOldDailyTickets();
+  discardOldDailyTickets();
   if (!lb.available() || fetchingTickets.has(forMode)) return;
   const capacity = forMode === 'daily' ? 2 : 1;
   if (tickets[forMode].length >= capacity) return;
   clearTimeout(ticketRetries[forMode]);
   fetchingTickets.add(forMode);
-  if (forMode === 'daily') updateDailyStatus();
+  updateDailyStatus();
   const ticket = await lb.ticket(forMode);
   fetchingTickets.delete(forMode);
-  if (ticket) {
+  // A ticket for another day (this device's clock disagrees with the server's) counts as a failure, so the retry
+  // backs off instead of fetching again at once.
+  if (ticket && (ticket.day === undefined || ticket.day === lb.singaporeDay())) {
     ticketFailures[forMode] = 0;
     tickets[forMode].push(ticket);
+    if (ticket.day) save(courseKey, JSON.stringify({ day: ticket.day, seed: ticket.seed })); // (for offline flights)
     refillTickets(forMode);
   } else {
     const failures = ticketFailures[forMode] = (ticketFailures[forMode] ?? 0) + 1;
     ticketRetries[forMode] = setTimeout(() => refillTickets(forMode), Math.min(8000 * 2 ** (failures - 1), 300000));
   }
-  if (forMode === 'daily') updateDailyStatus();
+  updateDailyStatus();
 }
 
 function refreshDailyTickets() {
-  refillTickets('daily');
+  refillTickets('endless');
   clearTimeout(dailyRollover);
   const day = lb.singaporeDay();
   refreshCachedBoard();
@@ -899,7 +914,7 @@ async function saveNow(retry) {
     }
     lb.clearPending(entry);
     if (lb.savedName() === name) lb.rememberName(data.name ?? name);
-    const dailySave = entry.mode === 'daily';
+    const dailySave = entry.mode === 'daily' || Boolean(entry.day); // (a run on today's course: show today's rank)
     const mine = data.rank?.[dailySave ? 'daily' : 'week'];
     const week = data.week_from ?? boardData?.week_from;
     const previous = weeklyRank?.week === week ? weeklyRank?.place : null;
@@ -912,7 +927,7 @@ async function saveNow(retry) {
     resetBoardRequest();
     toSave = null;
     saveForm.hidden = true;
-    showNote(mine ? `You're #${mine} ${dailySave ? 'in the Daily' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
+    showNote(mine ? `You're #${mine} ${dailySave ? 'today' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
     if (cached) showBoard(boardData, dailySave ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
@@ -1042,7 +1057,6 @@ async function connectLeaderboard() {
     if (!lb.available() && !await lb.connect()) return;
     showBoardButton.hidden = false;
     if (!overlay.hidden && !toSave) offerSave();
-    refillTickets('endless');
     refreshDailyTickets();
   } catch { /* The game and cached board can still be used. */ }
   finally {
@@ -1211,10 +1225,6 @@ $('cosmetics').addEventListener('change', event => {
   saveProgress(progress);
   draw();
 });
-daily.addEventListener('click', () => {
-  takeInput('daily');
-  scheduleFrame();
-});
 
 export function shareStats(run) {
   const fries = run.longestStreak > 0 ? `🍟x${Math.min(3, run.longestStreak)} ` : '';
@@ -1225,7 +1235,7 @@ share.addEventListener('click', async () => {
   const url = new URL(location.href);
   url.search = '';
   url.hash = '';
-  const text = `Shoo! Daily ${dailyDay} 🐦 ${formatScore.format(run.score)}
+  const text = `Shoo! ${dailyDay} 🐦 ${formatScore.format(run.score)}
 ${shareStats(run)}
 ${url.href}`;
   const status = $('shareNote');
@@ -1235,9 +1245,9 @@ ${url.href}`;
       catch (error) { if (error.name === 'AbortError') return; }
     }
     await navigator.clipboard.writeText(text);
-    status.textContent = 'Copied daily result.';
+    status.textContent = "Copied today's result."
   } catch {
-    status.textContent = 'Could not share the daily result.';
+    status.textContent = "Could not share today's result."
   }
 });
 play.addEventListener('click', () => {
