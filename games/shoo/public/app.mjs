@@ -974,16 +974,10 @@ function showBoard(data, tab = boardTab) {
     if (row.you) li.dataset.you = 'true';
     // (gate: how far the run got on that day's course; older scores have none)
     const gate = Number.isSafeInteger(row.gate) && row.gate > 0 ? 'gate ' + row.gate : '';
-    for (const [className, value] of [['place', row.place + '.'], ['who', row.name], ['points', row.score]]) {
+    for (const [className, value] of [['place', row.place + '.'], ['who', row.name], ['gate', gate], ['points', row.score]]) {
       const span = document.createElement('span');
       span.className = className;
       span.textContent = value;
-      if (className === 'who' && gate) { // (under the name, so long names still fit)
-        const small = document.createElement('small');
-        small.className = 'gate';
-        small.textContent = gate;
-        span.append(small);
-      }
       li.append(span);
     }
     boardList.append(li);

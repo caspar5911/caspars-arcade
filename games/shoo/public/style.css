@@ -263,10 +263,10 @@ h1 {
 }
 #boardList li:nth-child(odd) { background: #26313d0a; }
 #boardList li[data-you="true"] { background: #ffb84e2e; outline: 2px solid #ffb84e66; }
-#boardList .place { width: 1.8em; color: #54515a; }
+#boardList .place { width: 1.45em; color: #54515a; }
 #boardList .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #boardList .points { color: #874326; font-weight: 850; }
-#boardList .gate { display: block; margin-top: -2px; color: #7a7480; font-size: .68em; font-weight: 650; line-height: 1.1; }
+#boardList .gate { min-width: 3.4em; margin: 0 2px 0 4px; color: #7a7480; font-size: .72em; font-weight: 650; text-align: right; white-space: nowrap; }
 #boardList .points { min-width: 3.3em; text-align: right; font-variant-numeric: tabular-nums; } /* (right-aligned, so the gates line up) */
 #boardList .empty { color: #54515a; justify-content: center; }
 .link {
