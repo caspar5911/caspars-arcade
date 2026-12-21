@@ -71,7 +71,7 @@ html, body {
   stroke-linecap: round;
 }
 #sound[aria-pressed="true"] .mute, #sound[aria-pressed="false"] .waves { display: none; }
-.scores, .result-scores {
+.scores {
   display: flex;
   justify-content: center;
   align-items: center;
@@ -98,7 +98,7 @@ html, body {
 @keyframes bump-b {
   25% { transform: scale(var(--pop-scale)); }
 }
-#resultGate, #resultStats { margin: 8px 0 0; font-size: .75rem; font-weight: 750; }
+#resultStats { margin: 8px 0 0; font-size: .75rem; font-weight: 750; }
 #overlay {
   z-index: 1;
   display: grid;
@@ -162,8 +162,11 @@ h1 {
   cursor: pointer;
 }
 :focus-visible { outline: 3px solid #235a84; outline-offset: 3px; }
-.result-scores { margin-top: 6px; }
-.result-scores strong { display: block; font-size: 1.55rem; line-height: 1.1; }
+.result-score { margin: 6px 0 0; font-size: 1.55rem; font-weight: 850; line-height: 1.1; }
+#resultTarget { font-weight: 750; }
+#resultGateBest { font-size: .75rem; }
+#more { margin-top: 6px; }
+#more > summary { min-height: 28px; cursor: pointer; font-weight: 750; }
 #resultBadge {
   display: inline-block;
   margin: 5px 0 0;
@@ -193,11 +196,7 @@ h1 {
   #overlay[data-result] .card > :is(h1, #result) { grid-column: 1; }
   #overlay[data-result] .card > #result { grid-row: 1 / span 40; }
   /* (Again first, then the name form for the leaderboard, then the rest.) */
-  #overlay[data-result] .card > #status { order: -4; }
-  #overlay[data-result] .card > .play-buttons { order: -3; }
-  #overlay[data-result] .card > #save { order: -2; margin-top: 10px; }
-  #overlay[data-result] .card > #saveNote { order: -1; }
-  #overlay[data-result] .card > #status { margin-top: 0; }
+  #overlay[data-result] .play-buttons { margin-top: 0; }
   #overlay[data-result] #quip { font-size: 1.3rem; }
   #overlay[data-result] .note { margin: 4px 0 0; }
 }

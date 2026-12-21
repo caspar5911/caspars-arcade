@@ -83,24 +83,18 @@
       <h1 id="title">Shoo!</h1>
       <div id="result" hidden>
         <h2 id="quip" role="status"></h2>
-        <p id="resultTip" class="note"></p>
-        <p id="resultBadge" hidden>NEW BEST!</p>
-        <div class="result-scores">
-          <span>Score <strong id="resultScore">0</strong></span>
-          <span>Best <strong id="resultBest">0</strong></span>
-        </div>
-        <p id="resultGate"></p>
-        <p id="resultStats"></p>
-        <p id="shortNote" class="note"></p>
+        <p class="result-score"><strong id="resultScore">0</strong> · <span id="resultGate"></span></p>
+        <p id="resultGateBest" class="note"></p>
+        <p id="resultTarget" class="note"></p>
         <p id="unlocks" class="note"></p>
-        <p id="missionProgress" class="note"></p>
       </div>
       <p id="status" role="status">Tap to flap. Follow the crumbs!</p>
+      <p id="friendNote" class="note" role="status"></p>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>
       </div>
       <p id="dailyStatus" class="note" role="status"></p>
-      <button id="share" class="link" type="button" hidden>Share today's result</button>
+      <button id="share" class="link" type="button" hidden>Challenge a friend</button>
       <button id="install" class="link" type="button" hidden>📲 Install as an app</button>
       <p id="installNote" class="note" role="status"></p>
       <p id="shareNote" class="note" role="status"></p>
@@ -163,6 +157,15 @@
         <p id="boardNote" class="note" data-bad="true" role="status"></p>
         <button id="refreshBoard" class="link" type="button">🔄 Refresh</button>
       </section>
+      <details id="more" hidden>
+        <summary>More</summary>
+        <p id="resultBadge" hidden>NEW BEST!</p>
+        <p id="resultBest" class="note"></p>
+        <p id="resultStats"></p>
+        <p id="shortNote" class="note"></p>
+        <p id="resultTip" class="note"></p>
+        <p id="missionProgress" class="note"></p>
+      </details>
     </div>
   </section>
   <script type="module" src="./app.mjs"></script>
