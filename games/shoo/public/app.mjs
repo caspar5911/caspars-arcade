@@ -3,6 +3,7 @@ import { SLIPPER_COUNTS } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
 import './update.mjs'; // (offers a refresh when a newer release is live)
+import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
