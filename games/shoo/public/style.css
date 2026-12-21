@@ -266,7 +266,8 @@ h1 {
 #boardList .place { width: 1.8em; color: #54515a; }
 #boardList .who { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #boardList .points { color: #874326; font-weight: 850; }
-#boardList .gate { margin-right: 8px; color: #7a7480; font-size: .78em; font-weight: 650; white-space: nowrap; }
+#boardList .gate { display: block; margin-top: -2px; color: #7a7480; font-size: .68em; font-weight: 650; line-height: 1.1; }
+#boardList .points { min-width: 3.3em; text-align: right; font-variant-numeric: tabular-nums; } /* (right-aligned, so the gates line up) */
 #boardList .empty { color: #54515a; justify-content: center; }
 .link {
   margin: 4px auto 0;
