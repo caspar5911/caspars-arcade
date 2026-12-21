@@ -67,7 +67,6 @@ const settingsPanel = $('settings');
 $('howto').open = Math.max(0, Math.trunc(Number(read('shoo-flights'))) || 0) < 3;
 const settingsKey = 'shoo-settings';
 const COMBO_LABELS = ['', '', 'Combo x2', 'Combo x3'];
-const UNCLE_SHOUTS = ['OI! My satay!', 'Wah lau, the pigeon!', 'Catch that bird!', 'Siao ah, come back!'];
 const SLOW_MOTION_HOLD = 220;
 const SLOW_MOTION_RECOVERY = 120;
 const SLOW_MOTION_COOLDOWN = 1500;
@@ -76,7 +75,7 @@ const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10
 const RUSH_LABELS = ['', 'LUNCH RUSH IN 1', 'LUNCH RUSH IN 2', 'LUNCH RUSH IN 3'];
 const renderer = createRenderer(board);
 
-const MILESTONE_STEP = 100;
+const MILESTONE_STEP = 500;
 const MILESTONES = ['Steady lah!', 'Power!', 'Wah, not bad!', 'Siao liao!', 'Pigeon king!'];
 const QUIPS = {
   broom: ['Aunty says this table is reserved.', 'Aunty swept the floor with you.', 'Broom service!'],
@@ -181,6 +180,8 @@ let dailyDay;
 let ghost;
 let ghostY;
 let ghostScore;
+let ghostBeaten = false;
+let escapePoints = 0;
 let flightStats;
 let countdown = 0;
 let weeklyRank;
@@ -337,7 +338,9 @@ function showProgress() {
 function showResults() {
   overlay.dataset.result = '';
   result.hidden = false;
-  badge.hidden = run.score <= bestAtStart;
+  const newBest = run.score > bestAtStart;
+  badge.hidden = !newBest;
+  if (ghostBeaten || (newBest && bestAtStart > 0)) sound.play('best');
   resultScore.textContent = run.score;
   resultBest.textContent = best;
   const short = bestAtStart + 1 - run.score;
@@ -347,7 +350,7 @@ function showResults() {
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   $('missionProgress').textContent = missionProgress(progress, run, flightStats);
-  resultStats.textContent = `Best combo ${run.bestCombo} · ${run.nearMisses} close calls · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
+  resultStats.textContent = `Best combo ${run.bestCombo} · ${run.nearMisses} close calls · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}${ghostBeaten ? " · Ghost beaten!" : ""}`;
   title.hidden = true;
   status.hidden = true;
   const quips = QUIPS[run.cause];
@@ -396,6 +399,8 @@ function takeInput(requestedMode = mode) {
     ghost = dailyDay && settings.ghost ? dailyGhost(dailyDay, currentTicket.seed) : null; // (Settings → Show ghost)
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
+    ghostBeaten = false;
+    escapePoints = 0;
     countdown = 0;
     flightStats = { rewards: [], survivedRush: false, daily: Boolean(dailyDay) }; // (today's course)
     if (currentTicket) run.seed = currentTicket.seed;
@@ -485,13 +490,13 @@ function tick() {
   const slipperHitRange = hitRadius(run) + SLIPPER_RADIUS;
   let comboMultiplier = Math.min(3, run.combo);
   step(run);
+  renderer.updateSlipperWarning(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
     if (!stepReplay(ghost) || ghost.run.phase === 'dead') ghost = null;
   }
-  const beatGhost = wasPlaying && ghostScore !== undefined && run.score > ghostScore;
-  if (beatGhost) {
-    renderer.emit('ghostBeaten', run.distance + PIGEON_X, run.y, run.time);
+  if (wasPlaying && ghostScore !== undefined && run.score > ghostScore) {
+    ghostBeaten = true;
     ghostScore = undefined;
   }
   if (run.phase === 'playing') {
@@ -540,25 +545,29 @@ function tick() {
   if (wasPlaying) ticks++;
   if (run.rush && !wasRush) sound.play('rush');
   const milestone = Math.floor(run.score / MILESTONE_STEP);
-  if (milestone > Math.floor(previousScore / MILESTONE_STEP)) {
-    renderer.celebrate(MILESTONES[(milestone - 1) % MILESTONES.length], run.time);
+  const reachedMilestone = milestone > Math.floor(previousScore / MILESTONE_STEP);
+  const wallTime = previousFrame / 1000;
+  if (reachedMilestone) {
+    renderer.emit('milestone', WIDTH / 2, 145, run.time, MILESTONES[(milestone - 1) % MILESTONES.length], wallTime);
     sound.play('milestone');
   }
-  const newBest = bestAtStart > 0 && previousScore <= bestAtStart && run.score > bestAtStart;
-  if (newBest) renderer.newBest(run.time);
   if (run.score > best) best = run.score;
-  let bumpScore = false;
+  let bumpScore = reachedMilestone;
   let heistPop = false;
   let vibration = 0;
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
-    if (item.points > 0) bumpScore = true;
-    renderer.emit(item.type, item.x, item.y, run.time, item);
+    if (item.type === 'heist' || item.type === 'trayReturn') bumpScore = true;
+    if (item.type === 'escapeBonus') escapePoints += item.points;
+    else if (item.type === 'escape') {
+      renderer.emit('escape', item.x, item.y, run.time, escapePoints, wallTime);
+      escapePoints = 0;
+    } else renderer.emit(item.type, item.x, item.y, run.time, item, wallTime);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
     if (item.type === 'comboBroken') comboMultiplier = 0;
     if (item.type === 'close' || item.type === 'fries') {
       if (item.multiplier > comboMultiplier && item.multiplier > 1) {
-        renderer.emit('combo', item.x, item.y - 24, run.time, item.multiplier);
+        if (item.multiplier === 3) bumpScore = true;
         sound.play('combo', item.multiplier);
       }
       comboMultiplier = item.multiplier;
@@ -569,12 +578,13 @@ function tick() {
     }
     if (item.type === 'heist') {
       heistPop = true;
-      renderer.shake(run.time, .74);
       vibration = 25;
-      const uncle = obstacleAt(run.seed, Number(item.key.slice(6))).uncle;
-      const throwerX = run.distance + PIGEON_X + distanceAt(run.nextThrow) - distanceAt(run.time) + SLIPPER_ORIGIN_X;
-      renderer.emit('oi', uncle?.x ?? throwerX, (uncle?.y ?? SLIPPER_ORIGIN_Y) - 26,
-        run.time, UNCLE_SHOUTS[(run.heists - 1) % UNCLE_SHOUTS.length]);
+      if (run.heists === 1) {
+        const uncle = obstacleAt(run.seed, Number(item.key.slice(6))).uncle;
+        const throwerX = run.distance + PIGEON_X + distanceAt(run.nextThrow) - distanceAt(run.time) + SLIPPER_ORIGIN_X;
+        renderer.emit('oi', (uncle?.x ?? throwerX) + 30, (uncle?.y ?? SLIPPER_ORIGIN_Y) - 76,
+          run.time, 'OI! My satay!', wallTime);
+      }
     }
     if (item.type === 'shieldSaved') vibration = 25;
     if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
@@ -596,7 +606,7 @@ function tick() {
         const clearance = Math.abs(shoe.y - run.y) - slipperHitRange;
         if (clearance > 0 && clearance <= 14) {
           startSlowMotion();
-          renderer.shake(run.time, .74);
+          renderer.whizz(wallTime);
           sound.play('slipperWhizz');
         }
       }
@@ -633,7 +643,6 @@ function tick() {
   if (vibration && settings.vibration) navigator.vibrate?.(vibration);
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
-  return beatGhost || newBest;
 }
 
 function draw() {
@@ -649,7 +658,8 @@ function draw() {
   }
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
-    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0);
+    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0,
+    performance.now() / 1000);
 }
 
 function startResume() {
@@ -689,12 +699,10 @@ function frame(now) {
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000) * flightTimeScale(now);
   previousFrame = now;
-  let playBest = false;
   while (availableTime >= TICK) {
-    playBest = tick() || playBest;
+    tick();
     availableTime -= TICK;
   }
-  if (playBest) sound.play('best');
   updateHUD();
   updateFlightNote();
   draw();
