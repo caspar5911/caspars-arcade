@@ -37,8 +37,7 @@ html, body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  max-width: 440px;
-  margin: auto;
+  margin: auto; /* (full width: on a wide screen the buttons sit in the corners, clear of the course) */
   padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
   pointer-events: none;
 }
@@ -179,6 +178,24 @@ h1 {
   #overlay { justify-items: end; padding-bottom: 14px; }
   .card { width: min(32vw, 250px); padding: 8px; }
   h1 { font-size: 2.35rem; }
+  /* After a flight on a short, wide screen: the result on the left, the buttons and the rest on the right, so
+     Again is in view without scrolling. */
+  #overlay[data-result] { justify-items: center; }
+  #overlay[data-result] .card {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-content: start;
+    align-items: start;
+    column-gap: 14px;
+    width: min(70vw, 560px);
+    padding: 10px 12px;
+  }
+  #overlay[data-result] .card > * { grid-column: 2; }
+  #overlay[data-result] .card > :is(h1, #result) { grid-column: 1; }
+  #overlay[data-result] .card > #result { grid-row: 2 / span 40; }
+  #overlay[data-result] .card > #status { margin-top: 0; }
+  #overlay[data-result] #quip { font-size: 1.3rem; }
+  #overlay[data-result] .note { margin: 4px 0 0; }
 }
 .reduce-motion :is(.card, #score.bump-a, #score.bump-b) { animation: none; }
 
