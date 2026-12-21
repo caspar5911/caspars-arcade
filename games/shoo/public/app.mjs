@@ -144,6 +144,19 @@ const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
+// One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
+// furthest gate, today's ghost and any unsaved run go once; settings, name, missions and cosmetics stay.
+const BEST_RESET = '2026-12-21';
+if (read('shoo-best-reset') !== BEST_RESET) {
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key === 'shoo-best' || key === 'shoo-best-gate' || key === 'shoo-daily-ghost' || key.startsWith('shoo-pending-')) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch { /* No storage: nothing kept to reset. */ }
+  save('shoo-best-reset', BEST_RESET);
+}
 let best = storedBest();
 let savedBest = best;
 let bestAtStart = best;
