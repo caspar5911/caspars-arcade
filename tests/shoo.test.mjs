@@ -1036,7 +1036,7 @@ function mockRenderer(t) {
     DOMMatrix: class {},
   };
   mockGlobals(t, globals);
-  return { canvas, labels };
+  return { canvas, labels, context };
 }
 
 function mockGlobals(t, globals) {
@@ -1105,10 +1105,10 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   assert.match(caption.textContent, /Eat/);
   frame(4200);
   assert.match(caption.textContent, /Skim the tray stand · Belly 2/);
-  assert.ok(!labels.has('RETURNED! +40'));
+  assert.equal(labels.has('+40'), false);
   frame(4600);
   assert.match(caption.textContent, /RETURNED! \+40 · Belly 1/);
-  assert.ok(labels.has('RETURNED! +40'));
+  assert.equal(labels.has('+40'), false, 'the slipper in flight suppresses the canvas reward');
   frame(6100);
   assert.match(caption.textContent, /Eat/);
   toggle.dispatchEvent(new Event('click'));
@@ -1123,37 +1123,62 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
   }
 });
 
-test('simultaneous captions stack and dead runs draw until their effects expire', t => {
-  const { canvas, labels } = mockRenderer(t);
+test('reward captions share one slot, with two starts per second and slipper warnings on top', t => {
+  const { canvas, labels, context } = mockRenderer(t);
   const renderer = createRenderer(canvas);
   renderer.resize();
   renderer.setReducedMotion(true);
   const run = createRun();
-  Object.assign(run, { phase: 'dead', cause: 'floor', time: 1, deadFor: .65 });
-  renderer.emit('escape', PIGEON_X, START_Y, run.time);
-  renderer.emit('rushSurvived', PIGEON_X, START_Y, run.time);
-  const draw = () => renderer.draw(run, 0, START_Y, run.time + run.deadFor);
-  draw();
-  const escape = labels.get('CANNOT CATCH ME!');
-  const rush = labels.get('RUSH SURVIVED! +25');
-  assert.equal(escape.x, rush.x);
-  assert.ok(Math.abs(escape.y - rush.y) > 23);
-  assert.equal(renderer.hasActiveEffects(run), true);
+  run.phase = 'playing';
+  const draw = time => {
+    run.time = time;
+    labels.clear();
+    renderer.draw(run, 0, START_Y, time);
+  };
+  const emit = (type, time, pickup) => renderer.emit(type, PIGEON_X, START_Y, time, pickup);
+  emit('crumb', 0);
+  emit('comboBroken', 0);
+  emit('rushSurvived', 0);
+  emit('escape', 0, 45);
+  draw(.1);
+  assert.ok(labels.has('ESCAPED +45'));
+  for (const label of ['RUSH SURVIVED! +25', '+5', 'COMBO BROKEN']) assert.equal(labels.has(label), false);
 
-  labels.clear();
-  run.deadFor = 1;
-  assert.equal(renderer.hasActiveEffects(run), false);
-  renderer.newBest(run.time);
-  draw();
-  assert.equal(labels.has('CANNOT CATCH ME!'), false);
-  assert.equal(labels.has('RUSH SURVIVED! +25'), false);
-  assert.equal(labels.has('NEW BEST!'), true);
-  assert.equal(renderer.hasActiveEffects(run), true);
+  emit('close', .2, { multiplier: 1 });
+  draw(.2);
+  assert.ok(labels.has('ESCAPED +45'), 'a smaller reward cannot replace an active escape');
+  emit('escape', .3, 30);
+  draw(.4);
+  assert.ok(labels.has('ESCAPED +30'), 'the newer reward wins a tie');
+  assert.equal(labels.has('ESCAPED +45'), false);
+  emit('milestone', .5, 'Power!');
+  draw(.6);
+  assert.equal(labels.has('Power!'), false);
+  emit('trayReturn', 1.26);
+  draw(1.27);
+  assert.ok(labels.has('+40'));
 
-  labels.clear();
-  run.deadFor = 1.11;
-  draw();
-  assert.equal(labels.has('NEW BEST!'), false);
+  run.thrower = { x: 235, release: 1.65 };
+  emit('lesson', 1.29, 'Helmets save you once');
+  draw(1.3);
+  assert.equal(labels.has('+40'), false);
+  assert.ok(labels.has('Helmets save you once'));
+  assert.equal([...labels.keys()].at(-1), '!');
+  emit('milestone', 1.35, 'Steady lah!');
+  const strokes = [];
+  context.stroke = () => strokes.push(context.lineWidth);
+  run.slippers.push({ x: 240, y: 275, born: 1.4, arrives: 1.6, vx: -150, vy: 0 });
+  draw(1.55);
+  assert.equal(labels.has('Steady lah!'), false);
+  assert.equal(strokes.at(-1), 2.5);
+  run.thrower = null;
+  run.slippers.length = 0;
+  draw(1.66);
+  assert.equal(labels.has('Steady lah!'), false, 'suppressed rewards do not return after a warning');
+
+  Object.assign(run, { phase: 'dead', cause: 'floor', deadFor: .65 });
+  assert.equal(renderer.hasActiveEffects(run), true);
+  run.deadFor = 1.3;
   assert.equal(renderer.hasActiveEffects(run), false);
 });
 
@@ -1242,7 +1267,7 @@ test('music cancels queued sources and resumes on the original bar grid', async 
   allStopped();
 });
 
-test('Daily coalesces the best cue, validates once after impact, and reports its own rank', async t => {
+test('Daily shows best and ghost celebrations on the result card, validates once, and reports its own rank', async t => {
   const soundURL = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
   const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
   const countedEngine = 'data:text/javascript,' + encodeURIComponent(`
@@ -1357,7 +1382,6 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       }
       drawFrame();
       let deathTick;
-      let bestAfterReaction = false;
       for (let i = 0; i < 450 && frame; i++) {
         if (taps.includes(i)) {
           window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
@@ -1370,21 +1394,22 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
           deferred.shift()();
           assert.equal(replays.length, 2, 'the new ghost and pending score share a replay');
         }
-        if (deathTick !== undefined && i - deathTick > 72 && labels.has('NEW BEST!')) bestAfterReaction = true;
-        if (i === 177) {
-          assert.equal(ghostShown, false);
+        if (getElementById('overlay').hidden) {
+          assert.equal(getElementById('resultStats').textContent, undefined);
           assert.equal(cues.includes('best'), false);
         }
       }
       assert.equal(getElementById('resultScore').textContent, expectedScore);
-      assert.equal(ghostShown, !!expectedCues);
-      assert.equal(bestShown, !!expectedCues);
-      if (finalScore === 38) assert.equal(bestAfterReaction, true);
+      assert.equal(ghostShown, false);
+      assert.equal(bestShown, false);
+      assert.equal(getElementById('resultBadge').hidden, !expectedCues);
+      assert.equal(getElementById('resultStats').textContent.includes('Ghost beaten!'), !!expectedCues);
       assert.equal(cues.filter(cue => cue === 'best').length, expectedCues);
       assert.equal(labels.has('GHOST BEATEN!') || labels.has('NEW BEST!'), false);
       assert.equal(frame, undefined);
       assert.equal(replays.length, 2, 'results reuse the validated pending score');
       const html = readFileSync(new URL('../games/shoo/public/index.html', import.meta.url), 'utf8');
+      assert.match(html, /id="resultBadge" hidden>NEW BEST!<\/p>/);
       assert.doesNotMatch(html, /id="(?:dropButton|moveDrop|dropLesson|dropPlacement|watchHow)"|>DROP<\//);
       const pending = JSON.parse(localStorage.getItem(`shoo-pending-v${ENGINE_VERSION}-endless`));
       assert.deepEqual(pending.drops, []);
@@ -1394,6 +1419,69 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       assert.equal(getElementById('saveNote').textContent, "You're #4 today.");
     });
   }
+});
+
+test('the live score celebrates at 500, skips 100, and expires after 550 ms', async t => {
+  const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
+  const scriptedEngine = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${engineURL}';
+    import { TICK } from '${engineURL}';
+    export function step(run) {
+      run.time += TICK;
+      const tick = Math.round(run.time / TICK);
+      if (tick === 1) run.score = 100;
+      if (tick === 2) run.score = 499;
+      if (tick === 3) run.score = 500;
+    }
+  `);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.endsWith('/app.mjs?milestones') && specifier === './engine.mjs') {
+        return nextResolve(scriptedEngine, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { canvas, labels } = mockRenderer(t);
+  const { getElementById: get } = mockAppDocument(canvas);
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true');
+  let frame;
+  let clock = 0;
+  mockGlobals(t, {
+    location: { search: '?seed=9' },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    fetch: async () => { throw new TypeError('offline'); },
+  });
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  t.mock.method(globalThis, 'setInterval', () => 1);
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  await import('../games/shoo/public/app.mjs?milestones');
+  get('play').dispatchEvent(new Event('click'));
+  const advance = () => {
+    labels.clear();
+    frame(clock);
+    clock += TICK * 1000 + .001;
+  };
+  advance();
+  for (const score of [100, 499]) {
+    advance();
+    assert.equal(get('score').textContent, score);
+    assert.equal(labels.has('Steady lah!'), false);
+  }
+  advance();
+  assert.equal(get('score').textContent, 500);
+  advance();
+  assert.ok(labels.has('Steady lah!'));
+  for (let i = 0; i < 64; i++) advance();
+  assert.ok(labels.has('Steady lah!'));
+  advance();
+  assert.equal(labels.has('Steady lah!'), false);
 });
 
 test('a flight starts at once, and the pause button stops it until another 3-2-1', async t => {
