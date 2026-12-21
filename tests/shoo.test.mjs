@@ -1388,7 +1388,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
       assert.doesNotMatch(html, /id="(?:dropButton|moveDrop|dropLesson|dropPlacement|watchHow)"|>DROP<\//);
       const pending = JSON.parse(localStorage.getItem(`shoo-pending-v${ENGINE_VERSION}-endless`));
       assert.deepEqual(pending.drops, []);
-      getElementById('name').value = 'Shoo';
+      getElementById('pigeonTag').value = 'Shoo';
       getElementById('save').dispatchEvent(new Event('submit'));
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(getElementById('saveNote').textContent, "You're #4 today.");

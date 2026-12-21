@@ -208,7 +208,7 @@ h1 {
 #save { margin: 14px 0 0; text-align: left; }
 #save label { display: block; margin-bottom: 6px; color: #54515a; font-size: .85rem; font-weight: 700; }
 #save .row { display: flex; gap: 8px; }
-#name {
+#pigeonTag {
   flex: 1;
   min-width: 0;
   min-height: 48px;
@@ -222,7 +222,7 @@ h1 {
   -webkit-user-select: text;
   user-select: text;
 }
-#name:focus-visible { outline: 3px solid #216349; outline-offset: 1px; }
+#pigeonTag:focus-visible { outline: 3px solid #216349; outline-offset: 1px; }
 #saveButton {
   min-height: 48px;
   padding: 0 16px;
