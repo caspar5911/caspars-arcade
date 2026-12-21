@@ -175,12 +175,11 @@ h1 {
   font-weight: 900;
 }
 @media (max-height: 450px) and (orientation: landscape) {
-  #overlay { justify-items: end; padding-bottom: 14px; }
+  #overlay { padding-bottom: 14px; } /* (centred, like the result card: not pushed against the right edge) */
   .card { width: min(32vw, 250px); padding: 8px; }
   h1 { font-size: 2.35rem; }
   /* After a flight on a short, wide screen: the result on the left, the buttons and the rest on the right, so
      Again is in view without scrolling. */
-  #overlay[data-result] { justify-items: center; }
   #overlay[data-result] .card {
     display: grid;
     grid-template-columns: 1fr 1fr;
