@@ -1305,7 +1305,7 @@ test('only the first three visible belly lessons offer the demo at game over', a
       click('play');
       frame(0);
       for (let tick = 0; tick < 533; tick++) {
-        if (DEMO.taps.includes(tick)) window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
+        if (tick > 0 && DEMO.taps.includes(tick)) window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Space' }));
         frame((tick + 1) * (TICK * 1000 + .001));
       }
       assert.equal(get('dropLesson').dataset.kind, 'belly');
@@ -1503,9 +1503,10 @@ test('a live DROP freeze accepts only DROP and records exactly the replayed inpu
       get('play').dispatchEvent(new Event('click'));
       assert.equal(get('overlay').hidden, true);
       advance(0);
+      // (The click on Play is the tap at tick 0.)
       const taps = DEMO.taps.filter(tick => tick < freeze);
       for (let tick = 0; tick < freeze; tick++) {
-        if (taps.includes(tick)) key('Space');
+        if (tick > 0 && taps.includes(tick)) key('Space');
         // A long frame must stop at the first opportunity, even with ticks left.
         advance(tick === freeze - 1 ? 49 : undefined);
       }
@@ -1873,7 +1874,7 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
   }
 });
 
-test('a flight starts after a 3-2-1, and the pause button stops it until another 3-2-1', async t => {
+test('a flight starts at once, and the pause button stops it until another 3-2-1', async t => {
   // (Only this page's own events: earlier tests' apps still listen on the shared window.)
   const { canvas } = mockRenderer(t);
   const { getElementById: get, events } = mockAppDocument(canvas);
@@ -1917,7 +1918,10 @@ test('a flight starts after a 3-2-1, and the pause button stops it until another
   };
   click('play');
   assert.equal(get('overlay').hidden, true);
-  count();
+  // A new flight starts at once (no 3-2-1), and its starting tap is the first flap.
+  assert.equal(countdown, undefined);
+  assert.equal(get('flightNote').hidden, true);
+  assert.equal(typeof frame, 'function');
   let now = 0;
   for (let i = 0; i < 30; i++) { const f = frame; frame = undefined; f(now); now += TICK * 1000 + .001; }
   assert.equal(get('pause').hidden, false);
