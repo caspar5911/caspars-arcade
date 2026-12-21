@@ -182,7 +182,7 @@ h1 {
      Again is in view without scrolling. */
   #overlay[data-result] .card {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); /* (minmax: a wide form never pushes past the card) */
     align-content: start;
     align-items: start;
     column-gap: 14px;
@@ -191,7 +191,12 @@ h1 {
   }
   #overlay[data-result] .card > * { grid-column: 2; }
   #overlay[data-result] .card > :is(h1, #result) { grid-column: 1; }
-  #overlay[data-result] .card > #result { grid-row: 2 / span 40; }
+  #overlay[data-result] .card > #result { grid-row: 1 / span 40; }
+  /* (Again first, then the name form for the leaderboard, then the rest.) */
+  #overlay[data-result] .card > #status { order: -4; }
+  #overlay[data-result] .card > .play-buttons { order: -3; }
+  #overlay[data-result] .card > #save { order: -2; margin-top: 10px; }
+  #overlay[data-result] .card > #saveNote { order: -1; }
   #overlay[data-result] .card > #status { margin-top: 0; }
   #overlay[data-result] #quip { font-size: 1.3rem; }
   #overlay[data-result] .note { margin: 4px 0 0; }
