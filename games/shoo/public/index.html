@@ -24,6 +24,7 @@
         <span>Score <strong id="score">0</strong> <b id="combo" hidden></b></span>
         <span>Best <strong id="best">0</strong></span>
       </div>
+      <div class="targets"><span id="target"></span></div>
       <div class="flight-status">
         <div id="belly" role="meter" aria-label="Belly fullness" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
           <svg viewBox="0 0 52 30" aria-hidden="true">
@@ -52,9 +53,10 @@
         <div id="wanted" hidden>
           <b id="wantedLabel">WANTED</b>
           <progress id="wantedBar" aria-label="Wanted time remaining" max="1" value="0"></progress>
+          <div id="wantedShoes" aria-hidden="true"></div>
         </div>
       </div>
-      <div class="targets"><span id="chase"></span><span id="target"></span></div>
+      <div class="targets"><span id="chase"></span></div>
       <div id="rushBanner" hidden><b id="rushLabel"></b><progress id="rushBar" max="1" aria-label="Lunch Rush time remaining"></progress></div>
       <p id="localOnly" hidden>Local only</p>
     </div>
@@ -82,6 +84,7 @@
           <span>Score <strong id="resultScore">0</strong></span>
           <span>Best <strong id="resultBest">0</strong></span>
         </div>
+        <p id="resultGate"></p>
         <p id="resultStats"></p>
         <p id="shortNote" class="note"></p>
         <p id="unlocks" class="note"></p>

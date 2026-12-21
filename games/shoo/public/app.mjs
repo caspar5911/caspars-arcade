@@ -1,4 +1,5 @@
 import { autopilot, createRun, distanceAt, FLOOR, heistPoints, hitRadius, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
+import { SLIPPER_COUNTS } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
 import './update.mjs'; // (offers a refresh when a newer release is live)
@@ -14,6 +15,7 @@ const combo = $('combo');
 const wanted = $('wanted');
 const wantedLabel = $('wantedLabel');
 const wantedBar = $('wantedBar');
+const wantedShoes = $('wantedShoes');
 const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
 const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
@@ -21,6 +23,7 @@ const shieldLessonKey = 'shoo-shield-lesson';
 const tipsKey = 'shoo-tips-seen';
 const flightsKey = 'shoo-flights';
 const courseKey = 'shoo-course'; // (today's course seed from the last ticket, so offline flights fly it too)
+const bestGateKey = 'shoo-best-gate';
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
 const flightStatus = belly.parentElement;
@@ -32,6 +35,7 @@ const result = $('result');
 const badge = $('resultBadge');
 const resultScore = $('resultScore');
 const resultBest = $('resultBest');
+const resultGate = $('resultGate');
 const resultStats = $('resultStats');
 const status = $('status');
 const play = $('play');
@@ -177,6 +181,7 @@ let connecting = false;
 let dailyRollover;
 let mode = 'endless';
 let dailyDay;
+let courseDay;
 let ghost;
 let ghostY;
 let ghostScore;
@@ -198,13 +203,75 @@ let boardRequest = 0;
 let boardSequence = 0;
 let cachedSequence = 0;
 let hudBoard;
-let hudTab;
 let hudFlight;
 let hudWarning = -1;
 let hudRemaining = -1;
 let hudShort = 0;
-let hudCutoff = 0;
-let hudNext;
+let topTodayUntil;
+let aboveEveryone = false;
+let targetText = '';
+let shownShoeCount = 0;
+let shownShoesSpent = 0;
+
+function updateTarget(flying, previousScore, scoreChanged) {
+  const rows = flying && navigator.onLine !== false && boardData?.day === lb.singaporeDay()
+    ? boardData.daily : null;
+  if (scoreChanged || rows !== hudBoard) {
+    let next;
+    let passed;
+    let highest = -1;
+    for (const row of rows ?? []) {
+      if (row.you) continue;
+      highest = Math.max(highest, row.score);
+      if (row.score > run.score && (!next || row.score < next.score)) next = row;
+      if (rows === hudBoard && scoreChanged && row.score >= previousScore && row.score < run.score &&
+          (!passed || row.score < passed.score)) passed = row;
+    }
+    aboveEveryone = highest >= 0 && run.score > highest;
+    if (passed) renderer.emit('passedName', WIDTH / 2, 145, run.time, `Passed ${passed.name}!`, previousFrame / 1000);
+    if (aboveEveryone && topTodayUntil === undefined) topTodayUntil = run.time + 1.5;
+    targetText = next ? `Next: ${next.name} ${formatScore.format(next.score)}` : '';
+    hudBoard = rows;
+  }
+  setHUDText(target, targetText || (aboveEveryone && run.time < topTodayUntil ? 'Top of today!' : ''));
+}
+
+function updateWantedShoes() {
+  const count = run.phase === 'playing' && run.wanted ? SLIPPER_COUNTS[run.heat] : 0;
+  const thrown = count ? count - run.throwsLeft : 0;
+  const firstThrow = run.throws - thrown;
+  let spent = thrown;
+  if (thrown) {
+    for (const shoe of run.slippers) {
+      if (shoe.number > firstThrow && shoe.arrives > run.time) spent--;
+    }
+  }
+  if (count === shownShoeCount && spent === shownShoesSpent) return;
+  shownShoeCount = count;
+  shownShoesSpent = spent;
+  wantedShoes.replaceChildren(...Array.from({ length: count }, (_, i) => {
+    const icon = document.createElement('span');
+    icon.textContent = '🩴';
+    icon.className = i < spent ? 'spent' : '';
+    return icon;
+  }));
+}
+
+function recordResultGate() {
+  const gate = run.gateIndex + 1;
+  const day = lb.singaporeDay();
+  let message = `Gate ${gate}`;
+  if (courseDay === day) {
+    let best;
+    try { best = JSON.parse(read(bestGateKey)); } catch { /* Ignore invalid storage. */ }
+    const previous = best?.day === day && Number.isSafeInteger(best.gate) && best.gate > 0 ? best.gate : 0;
+    if (gate > previous) {
+      save(bestGateKey, JSON.stringify({ day, gate }));
+      message += ' · your furthest today!';
+    } else message += ` · your best today: gate ${previous}`;
+  }
+  resultGate.textContent = message;
+}
 
 function storedBest() {
   const value = Number(read('shoo-best'));
@@ -234,6 +301,7 @@ function updateHUD() {
     shownWanted = run.wanted;
     wantedBar.value = shownWanted ? shownWanted / run.wantedDuration : 0;
   }
+  updateWantedShoes();
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
     belly.classList.toggle('tray-ready', shownWeight >= 1);
@@ -242,7 +310,8 @@ function updateHUD() {
     bellyMultiplier.hidden = shownWeight === 0;
     bellyMultiplier.textContent = `×${+(1 + .25 * shownWeight).toFixed(2)}`;
   }
-  const scoreChanged = run.score !== shownScore;
+  const previousScore = shownScore;
+  const scoreChanged = run.score !== previousScore;
   if (scoreChanged) {
     shownScore = run.score;
     score.textContent = shownScore;
@@ -258,34 +327,14 @@ function updateHUD() {
     combo.dataset.level = shownCombo;
     combo.textContent = COMBO_LABELS[shownCombo];
   }
-  const tab = mode === 'daily' ? 'daily' : boardTab === 'all' ? 'all' : 'week';
-  const board = tab === 'daily' && boardData?.day !== dailyDay ? null : boardData;
-  if (scoreChanged || board !== hudBoard || tab !== hudTab || flying !== hudFlight) {
+  updateTarget(flying, previousScore, scoreChanged);
+  if (scoreChanged || flying !== hudFlight) {
     const remainingBest = bestAtStart + 1 - run.score;
     const short = flying && bestAtStart > 0 && remainingBest > 0 && run.score >= bestAtStart * .75 ? remainingBest : 0;
     if (short !== hudShort) {
       setHUDText(chase, short ? `${formatScore.format(short)} to beat BEST` : '');
       hudShort = short;
     }
-    const threshold = board?.cutoff?.[tab] ?? 0;
-    const cutoff = flying && threshold > run.score ? threshold : 0;
-    const rows = board?.[tab];
-    let next;
-    if (flying && !cutoff && rows) {
-      for (let i = rows.length - 1; i >= 0; i--) {
-        if (rows[i].score <= run.score) continue;
-        next = rows[i];
-        break;
-      }
-    }
-    if (cutoff !== hudCutoff || next !== hudNext) {
-      setHUDText(target, cutoff ? `Top 10: ${formatScore.format(cutoff)}` :
-        next ? `Next: ${next.name} ${formatScore.format(next.score)}` : '');
-      hudCutoff = cutoff;
-      hudNext = next;
-    }
-    hudBoard = board;
-    hudTab = tab;
     hudFlight = flying;
   }
   const remaining = flying ? rushRemaining(run.time) : 0;
@@ -391,6 +440,8 @@ function takeInput(requestedMode = mode) {
     mode = requestedMode;
     currentTicket = tickets[mode].shift() ?? null;
     dailyDay = currentTicket?.day;
+    courseDay = dailyDay;
+    topTodayUntil = undefined;
     localOnly.hidden = Boolean(currentTicket);
     fullBellyUntil = 0;
     fullBellyShown = false;
@@ -409,6 +460,7 @@ function takeInput(requestedMode = mode) {
       try { course = JSON.parse(read(courseKey)); } catch { /* No saved course. */ }
       if (course?.day === lb.singaporeDay() && Number.isInteger(course.seed) && course.seed >= 0 && course.seed <= 0xffffffff) {
         run.seed = course.seed;
+        courseDay = course.day;
       }
     }
     ticks = 0;
@@ -558,6 +610,7 @@ function tick() {
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
     if (item.type === 'heist' || item.type === 'trayReturn') bumpScore = true;
+    if (item.type === 'trayReturn') renderer.rememberTrayReturns(run);
     if (item.type === 'escapeBonus') escapePoints += item.points;
     else if (item.type === 'escape') {
       renderer.emit('escape', item.x, item.y, run.time, escapePoints, wallTime);
@@ -625,6 +678,7 @@ function tick() {
     score.classList.toggle('heist-pop', heistPop);
   }
   if (wasPlaying && run.phase === 'dead') {
+    recordResultGate();
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
     vibration = 40;
     impact();
@@ -891,12 +945,7 @@ function cacheBoard(data, sequence) {
   const currentDay = lb.singaporeDay();
   // Keep current Daily data if an older or undated save response arrives after rollover.
   const currentDaily = data.day !== currentDay && boardData?.day === currentDay;
-  const cutoff = Object.fromEntries(BOARD_TABS.map(tab => {
-    const value = data.cutoff?.[tab];
-    return [tab, Number.isSafeInteger(value) && value >= 0 ? value : data[tab][9]?.score ?? 0];
-  }));
-  if (currentDaily) cutoff.daily = boardData.cutoff.daily;
-  boardData = { ...data, cutoff, day: currentDaily ? boardData.day : data.day,
+  boardData = { ...data, day: currentDaily ? boardData.day : data.day,
     daily: currentDaily ? boardData.daily : data.daily };
   cachedSequence = sequence;
   const place = data.week?.find(row => row.you)?.place;

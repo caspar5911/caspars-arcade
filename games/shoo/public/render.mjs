@@ -45,10 +45,10 @@ const EFFECT_LABELS = {
 };
 // Favor standout rewards over routine points. Newer rewards win ties.
 const REWARD_PRIORITY = {
-  fries: 1, trickShot: 1, shieldBonus: 1, rushSurvived: 2, trayReturn: 2,
+  fries: 1, trickShot: 1, shieldBonus: 1, passedName: 1, rushSurvived: 2, trayReturn: 2,
   close: 3, heist: 4, escape: 4, milestone: 5,
 };
-const EFFECT_LIFE = { close: .35, heist: .45, trayReturn: .45, milestone: .55, shout: .7, escape: .95 };
+const EFFECT_LIFE = { close: .35, heist: .45, trayReturn: .45, milestone: .55, passedName: .7, shout: .7, escape: .95 };
 export const SLIPPER_WARNING_TIME = SLIPPER_FLIGHT;
 const EFFECT_LABEL_TIME = .95;
 const REACTIONS = {
@@ -659,6 +659,7 @@ function star(ctx, x, y, radius, color = '#ffd260') {
 export const REACTION_TIME = .6;
 
 export function createRenderer(board) {
+  const returnedTrays = new Set();
   const ctx = board.getContext('2d', { alpha: false });
   const tile = document.createElement('canvas');
   const backdrop = tile.getContext('2d', { alpha: false });
@@ -760,7 +761,7 @@ export function createRenderer(board) {
       p.wallBorn = wallTime;
       p.type = event === 'heist' && i > 0 ? 'heistSpark' : event;
       if (event === 'heist') p.radius = pickup.radius;
-      p.label = event === 'lesson' || event === 'milestone' ? pickup :
+      p.label = event === 'lesson' || event === 'milestone' || event === 'passedName' ? pickup :
         event === 'oi' ? pickup ?? EFFECT_LABELS.oi :
         event === 'close' ? CLOSE_POPS[pickup.multiplier] :
         event === 'heist' ? heistPops[pickup.points] :
@@ -793,11 +794,22 @@ export function createRenderer(board) {
   }
 
   function clear() {
+    returnedTrays.clear();
     for (const p of particles) p.life = 0;
     closeAt = closeFlashAt = shieldSavedAt = chompAt = grinAt = shakeAt = -Infinity;
     lastRewardAt = previousRewardAt = -Infinity;
     reward = undefined;
     slipperWarning = false;
+  }
+
+  function rememberTrayReturns(run) {
+    // The engine drops old collection keys while those stands can still be on screen.
+    for (let i = run.gateIndex; i <= run.gateIndex + 1; i++) {
+      if (run.collected.has(`tray-${i}`)) returnedTrays.add(i);
+    }
+    for (const i of returnedTrays) {
+      if (i < run.gateIndex - 4) returnedTrays.delete(i);
+    }
   }
 
   function hasActiveEffects(run) {
@@ -847,6 +859,7 @@ export function createRenderer(board) {
   function draw(run, distance, y, time, cosmetic, ghost, ghostY, wallTime = time) {
     captionCount = 0;
     updateSlipperWarning(run);
+    rememberTrayReturns(run);
     const deviceScale = scale * ratio;
     const viewLeft = -left / scale;
     const scroll = distance * .29 % TILE_WIDTH;
@@ -922,6 +935,16 @@ export function createRenderer(board) {
           hanging(ctx, object, reduced ? 0 : time, lampLit);
         } else {
           standing(ctx, object, reduced ? 0 : time);
+          if (object.kind === 'tray' && run.weight >= 1 && !returnedTrays.has(i)) {
+            const lip = object.parts[0];
+            ctx.globalAlpha = reduced ? .25 : .25 + .09 * Math.cos(time * 2 * Math.PI / 1.2);
+            ctx.shadowColor = '#ffe3a1';
+            ctx.shadowBlur = 7 * scale * ratio;
+            ctx.strokeStyle = '#ffe3a1';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            line(ctx, 5, lip.y, lip.w - 5, lip.y);
+          }
         }
         ctx.restore();
       }
@@ -991,7 +1014,7 @@ export function createRenderer(board) {
       } else if (p.label) {
         if (p.priority && p !== reward) continue;
         const compact = p.type === 'close' || p.type === 'heist';
-        const pop = reduced || compact ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
+        const pop = reduced || compact || p.type === 'passedName' ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         const saved = p.type === 'shieldSaved';
         const milestone = p.type === 'milestone';
         const centered = saved || milestone || p.type === 'escape' || p.type === 'rushSurvived';
@@ -1177,5 +1200,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { clear, draw, emit, hasActiveEffects, resize, setReducedMotion, updateSlipperWarning, whizz, screenY: y => top + y * scale };
+  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, updateSlipperWarning, whizz, screenY: y => top + y * scale };
 }
