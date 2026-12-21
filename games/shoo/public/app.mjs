@@ -972,7 +972,9 @@ function showBoard(data, tab = boardTab) {
   for (const row of rows) {
     const li = document.createElement('li');
     if (row.you) li.dataset.you = 'true';
-    for (const [className, value] of [['place', row.place + '.'], ['who', row.name], ['points', row.score]]) {
+    // (gate: how far the run got on that day's course; older scores have none)
+    const gate = Number.isSafeInteger(row.gate) && row.gate > 0 ? 'gate ' + row.gate : '';
+    for (const [className, value] of [['place', row.place + '.'], ['who', row.name], ['gate', gate], ['points', row.score]]) {
       const span = document.createElement('span');
       span.className = className;
       span.textContent = value;
