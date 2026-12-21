@@ -6,7 +6,7 @@
   --ink: #26313d;
   --red: #ab312c;
   --text-scale: 1;
-  --play-edge: calc((100vw - min(100vw, 56.25dvh)) / 2 + 10px);
+  --play-edge: calc((100vw - min(100vw, 56.25dvh)) * .2 + 10px); /* (the world's left edge: WORLD_LEFT in render.mjs) */
   --play-bottom: max(18px, env(safe-area-inset-bottom), calc((100dvh - min(100dvh, 177.78vw)) / 2 + 14px));
 }
 :root.large-text { font-size: 20px; --text-scale: 1.25; }

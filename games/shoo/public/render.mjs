@@ -19,6 +19,7 @@ const STALLS = [
   ['Ah Huat Prawn Mee', 'PRAWN NOODLES', '#9a641e'],
 ];
 const TILE_WIDTH = TILE_BAY * STALLS.length;
+export const WORLD_LEFT = .2; // (keep in step with --play-edge in style.css)
 const fonts = [];
 for (const size of [14, 16, 23, 25, 34, 44]) {
   fonts[size] = `${size >= 24 ? 'italic 950' : '900'} ${size}px system-ui, sans-serif`;
@@ -725,7 +726,8 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
     const { clientWidth: width, clientHeight: height } = board;
     ratio = Math.min(window.devicePixelRatio || 1, 2);
     scale = Math.min(width / WIDTH, height / HEIGHT);
-    left = (width - WIDTH * scale) / 2;
+    // (On a screen wider than the world, most of the extra width goes ahead of the pigeon: a fifth stays behind.)
+    left = (width - WIDTH * scale) * WORLD_LEFT;
     top = (height - HEIGHT * scale) / 2;
     board.width = Math.round(width * ratio);
     board.height = Math.round(height * ratio);
@@ -913,10 +915,12 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
     ctx.setTransform(deviceScale, 0, 0, deviceScale, left * ratio, top * ratio);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, WIDTH, HEIGHT);
+    // A screen wider than the 360-unit world shows the world further ahead (and behind), not empty hawker centre.
+    const viewWidth = board.clientWidth / scale; // (the whole screen, in world units)
+    ctx.rect(viewLeft, 0, viewWidth, HEIGHT);
     ctx.clip();
     if (run.rush) {
-      box(ctx, 0, 0, WIDTH, HEIGHT, 'rgba(238, 106, 33, .16)');
+      box(ctx, viewLeft, 0, viewWidth, HEIGHT, 'rgba(238, 106, 33, .16)');
       if (!reduced && run.phase === 'playing') {
         ctx.strokeStyle = 'rgba(255, 236, 175, .48)';
         ctx.lineWidth = 2;
@@ -960,10 +964,11 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       }
     }
 
-    for (let i = Math.max(0, run.gateIndex - 1); ; i++) {
+    for (let i = Math.max(0, run.gateIndex - 4); ; i++) {
       const gate = obstacleAt(run.seed, i);
       const x = gate.x - distance;
-      if (x - 110 > WIDTH + left / scale) break; // (past the right edge of the screen, sway included)
+      if (x - 110 > viewLeft + viewWidth) break; // (past the right edge of the screen, sway included)
+      if (i < run.gateIndex - 1 && x + 220 < viewLeft) continue; // (long gone past the left edge)
       ctx.strokeStyle = PROP_INK;
       ctx.lineWidth = 3;
       for (let side = 0; side < 2; side++) {
@@ -1017,7 +1022,7 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
         const headY = FLOOR - 15 + rise;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(0, 0, WIDTH, FLOOR);
+        ctx.rect(viewLeft, 0, viewWidth, FLOOR);
         ctx.clip();
         uncleHead(ctx, x - 15, headY);
         oval(ctx, x, SLIPPER_ORIGIN_Y + rise + 5, 7, 7, '#edaa77', true);
