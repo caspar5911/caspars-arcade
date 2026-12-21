@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
-  autopilot, CEILING, createPose, createReplay, createRun, launch, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
+  autopilot, CEILING, CLOSE_POINTS, createPose, createReplay, createRun, launch, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GATE_REACH, GRAVITY, hitRadius,
   LOOKAHEAD, nextDishWithin, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
   replay, step, stepReplay, tap, TICK, TRAY_RETURN_POINTS, TRAY_RETURN_REACH,
 } from '../games/shoo/public/engine.mjs';
@@ -72,7 +72,7 @@ test('engine 7 preserves engine 6 obstacles and items across 50 seeds', () => {
 });
 
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
-  assert.equal(ENGINE_VERSION, 9);
+  assert.equal(ENGINE_VERSION, 10);
   const seed = 8675309;
   const snapshots = Array.from({ length: 180 }, (_, i) => obstacleAt(seed, i));
   assert.ok(snapshots.some(gate => gate.items.some(item => item.type === 'shield')));
@@ -217,6 +217,58 @@ function stepAtHeight(run, y, gateAt = noObstacles, vy = 0) {
   step(run, gateAt);
 }
 
+test('close calls and fries share a capped multiplier and either protects the combo at a gate', () => {
+  const run = createRun(9);
+  launch(run);
+  const gates = [200, 550, 900, 1250, 1600, 1950, 2300].map(x => ({ x, items: [] }));
+  for (const gate of [gates[0], gates[2], gates[3], gates[4]]) {
+    gate.top = obstacle('lamp', -15, 50, 220, true);
+  }
+  const fries = { type: 'fries', x: gates[1].x, y: 325, key: 'test-fries' };
+  gates[1].items.push(fries);
+  const gateAt = (_, index) => gates[index];
+  const move = (x, y) => {
+    run.distance = x - PIGEON_X - (distanceAt(run.time + TICK) - distanceAt(run.time));
+    stepAtHeight(run, y, gateAt);
+  };
+  const skim = (index, multiplier) => {
+    const { x } = gates[index];
+    move(x, 220 + hitRadius(run) + 8);
+    assert.equal(run.pickups.length, 0);
+    move(x + 100, 325);
+    assert.deepEqual(run.pickups.map(({ type, points, multiplier }) => [type, points, multiplier]),
+      [['close', CLOSE_POINTS * multiplier, multiplier]]);
+    move(x + GATE_REACH + 1, 325);
+    assert.equal(run.gateIndex, index + 1);
+    assert.equal(run.pickups.length, 0, 'a close call protects the combo at this gate');
+  };
+
+  skim(0, 1);
+  move(fries.x, fries.y);
+  assert.deepEqual(run.pickups, [{ ...fries, points: 30, multiplier: 2 }]);
+  move(gates[1].x + GATE_REACH + 1, 325);
+  assert.equal(run.combo, 2, 'fries also protect the combo');
+  skim(2, 3);
+  skim(3, 3);
+  assert.equal(run.combo, 4);
+  assert.equal(run.bestCombo, 4);
+  assert.equal(run.nearMisses, 3);
+  move(gates[4].x + GATE_REACH + 1, 325);
+  assert.deepEqual(run.pickups.map(({ type }) => type), ['comboBroken']);
+  assert.equal(run.combo, 0);
+  assert.equal(run.bestCombo, 4);
+});
+
+test('the second close call scores 16 points', () => {
+  const run = createRun(9);
+  launch(run);
+  run.closePending = 3;
+  stepAtHeight(run, 325);
+  assert.deepEqual(run.pickups.map(({ points, multiplier }) => [points, multiplier]), [[8, 1], [16, 2]]);
+  assert.equal(run.nearMisses, 2);
+  assert.equal(run.bestCombo, 2);
+});
+
 function steal(run) {
   const x = PIGEON_X + distanceAt(run.time + TICK);
   const item = { x, y: 380, type: 'wing', key: run.heists };
@@ -359,8 +411,8 @@ test('the same skim can steal food from a tray and return it', () => {
   assert.equal(run.weight, 0);
 });
 
-test('engine 9 rejects every nonempty drop stream and malformed drop fields', () => {
-  assert.equal(ENGINE_VERSION, 9);
+test('engine 10 rejects every nonempty drop stream and malformed drop fields', () => {
+  assert.equal(ENGINE_VERSION, 10);
   for (const drops of [[0], [611], [5, 3], [1.5], [-1], [Infinity], null, '']) {
     assert.equal(createReplay(1, [], drops), null);
   }

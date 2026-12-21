@@ -111,7 +111,7 @@ function swish(duration, from, to, volume, q = .8, delay = 0) {
   startVoice(slot, source, t, t + duration);
 }
 
-export function play(event, streak = 1) {
+export function play(event, level = 1) {
   if (muted || audio?.state !== 'running') return;
   switch (event) {
     case 'flap': {
@@ -120,7 +120,7 @@ export function play(event, streak = 1) {
       break;
     }
     case 'crumb': {
-      const note = CRUMB_NOTES[(streak - 1) % CRUMB_NOTES.length] * 2 ** Math.min(2, Math.floor((streak - 1) / CRUMB_NOTES.length));
+      const note = CRUMB_NOTES[(level - 1) % CRUMB_NOTES.length] * 2 ** Math.min(2, Math.floor((level - 1) / CRUMB_NOTES.length));
       tone('triangle', note, note, .085, .19);
       break;
     }
@@ -130,7 +130,7 @@ export function play(event, streak = 1) {
       tone('triangle', 1047, 1047, .15, .19, .22);
       break;
     case 'fries': {
-      const pitch = 1 + (streak - 1) * .17;
+      const pitch = 1 + (level - 1) * .17;
       tone('sine', 660 * pitch, 660 * pitch, .085, .22);
       tone('sine', 880 * pitch, 880 * pitch, .095, .2, .065);
       tone('triangle', 1108 * pitch, 1108 * pitch, .14, .15, .13);
@@ -142,6 +142,10 @@ export function play(event, streak = 1) {
       tone('triangle', 260, 170, .055, .22);
       tone('sine', 1320, 1320, .21, .29, .045);
       tone('sine', 2030, 2020, .13, .14, .049);
+      swish(.2, 430, 1250, .25, 1.2, .07);
+      tone('triangle', 185, 247, .24, .16, .075);
+      tone('triangle', 221, 297, .24, .14, .09);
+      tone('sawtooth', 246, 330, .2, .075, .11);
       break;
     case 'shield':
       tone('triangle', 1047, 1047, .16, .25);
@@ -159,6 +163,7 @@ export function play(event, streak = 1) {
       duckMusic();
       tone('square', 190, 65, .14, .3);
       break;
+    case 'slipperWhizz': swish(.12, 3600, 420, .27, 1.8); break;
     case 'slipperWarning':
       tone('square', 880, 1480, .07, .09);
       tone('square', 880, 1480, .07, .09, .1);
@@ -170,7 +175,7 @@ export function play(event, streak = 1) {
     case 'oi': tone('triangle', 390, 268, .11, .2); break;
     case 'fanFeathers': swish(.12, 1300, 730, .16); break;
     case 'lampStep': {
-      const note = CRUMB_NOTES[streak];
+      const note = CRUMB_NOTES[level];
       tone('sine', note, note, .18, .17);
       break;
     }
@@ -191,7 +196,15 @@ export function play(event, streak = 1) {
       swish(.09, 2900, 810, .34, 2.4);
       swish(.042, 2100, 960, .16, 3, .029);
       break;
-    case 'streakBroken': tone('triangle', 520, 190, .19, .22); break;
+    case 'combo': {
+      const note = level === 2 ? 784 : 1047;
+      tone('triangle', note, note * 1.33, .15, .22);
+      break;
+    }
+    case 'comboBroken':
+      tone('triangle', 300, 135, .18, .16);
+      tone('sine', 95, 50, .1, .17);
+      break;
     case 'bell':
       tone('sine', 784, 784, .28, .3);
       tone('sine', 1640, 1640, .17, .16);

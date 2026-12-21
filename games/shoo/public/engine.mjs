@@ -1,5 +1,5 @@
 // The simulation has no browser dependencies. Input and collisions use fixed ticks.
-export const ENGINE_VERSION = 9;
+export const ENGINE_VERSION = 10;
 export const WIDTH = 360;
 export const HEIGHT = 640;
 export const CEILING = 40;
@@ -421,8 +421,8 @@ export function nextDishWithin(run, seconds, gateAt = obstacleAt) {
 export function createRun(seed = 1) {
   return {
     seed: seed >>> 0, phase: 'ready', y: START_Y, vy: 0, time: 0, readyFor: 0, deadFor: 0,
-    distance: 0, gateIndex: 0, streak: 1, consecutiveFries: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
-    collected: new Set(), pickups: [], crumbChain: 0, nextCrumbOrder: 0, rush: false, nearMisses: 0, longestStreak: 0,
+    distance: 0, gateIndex: 0, combo: 0, itemPoints: 0, score: 0, cause: null, flapAge: 1,
+    collected: new Set(), pickups: [], crumbChain: 0, nextCrumbOrder: 0, rush: false, nearMisses: 0, bestCombo: 0,
     closeSeen: 0, closeAwarded: 0, closePending: 0,
     shield: 0, shieldSaves: 0, shieldUntilTick: 0,
     weight: 0, heists: 0, trayReturns: 0, escapePending: false, wanted: 0, heat: 0,
@@ -555,6 +555,12 @@ function award(run, event) {
   run.pickups.push(event);
 }
 
+function advanceCombo(run) {
+  run.combo++;
+  run.bestCombo = Math.max(run.bestCombo, run.combo);
+  return Math.min(3, run.combo);
+}
+
 function returnTray(run, gate, index, worldX) {
   const stand = gate.bottom;
   if (run.weight < 1 || stand?.kind !== 'tray') return;
@@ -611,11 +617,9 @@ function collect(run, items, worldX, radius, tick, heistsOnly = false) {
       if (run.shield) award(run, { ...item, type: 'shieldBonus', points: SHIELD_BONUS });
       run.shield = 1;
     } else if (item.type === 'fries') {
-      run.consecutiveFries++;
-      run.longestStreak = Math.max(run.longestStreak, run.consecutiveFries);
-      run.streak = Math.min(3, run.consecutiveFries);
-      const points = Math.round(15 * run.streak * (run.rush ? RUSH_FRIES : 1) * foodMultiplier(run));
-      award(run, { ...item, points, multiplier: run.streak });
+      const multiplier = advanceCombo(run);
+      const points = Math.round(15 * multiplier * (run.rush ? RUSH_FRIES : 1) * foodMultiplier(run));
+      award(run, { ...item, points, multiplier });
       run.weight = Math.min(5, run.weight + .5);
     } else {
       run.crumbChain = (crumbOrder === run.nextCrumbOrder ? run.crumbChain : 0) + 1;
@@ -672,16 +676,16 @@ export function step(run, gateAt = obstacleAt) {
     let foundFries = false;
     let crumbCount = 0;
     for (const item of gate.items) {
-      if (item.type === 'fries' && run.collected.has(item.x)) foundFries = true;
+      if (item.type === 'fries' && run.collected.has(item.key ?? item.x)) foundFries = true;
       if (item.type === 'crumb') crumbCount++;
       run.collected.delete(item.key ?? item.x);
     }
     if (run.nextCrumbOrder !== crumbCount) run.crumbChain = 0;
     run.nextCrumbOrder = 0;
-    if (!foundFries) {
-      if (run.consecutiveFries > 1) run.pickups.push({ type: 'streakBroken', x: worldX, y: run.y });
-      run.consecutiveFries = 0;
-      run.streak = 1;
+    // The low two bits belong to this gate. The next gate may already have an award.
+    if (!foundFries && !(run.closeAwarded & 3)) {
+      if (run.combo > 1) run.pickups.push({ type: 'comboBroken', x: worldX, y: run.y });
+      run.combo = 0;
     }
     run.closeSeen >>= 2;
     run.closeAwarded >>= 2;
@@ -700,9 +704,8 @@ export function step(run, gateAt = obstacleAt) {
       if (!(run.closePending & side)) continue;
       run.closeAwarded |= side;
       run.nearMisses++;
-      run.itemPoints += CLOSE_POINTS;
-      run.score += CLOSE_POINTS;
-      run.pickups.push({ type: 'close', x: worldX, y: run.y, points: CLOSE_POINTS });
+      const multiplier = advanceCombo(run);
+      award(run, { type: 'close', x: worldX, y: run.y, points: CLOSE_POINTS * multiplier, multiplier });
     }
     run.closePending = 0;
   }

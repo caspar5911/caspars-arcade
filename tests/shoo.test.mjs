@@ -374,10 +374,10 @@ test('the critical tap has a continuous 90 ms survival window on 200 late gates'
   assert.equal(checked, 200);
 });
 
-test('distance, crumbs and consecutive fries score once per pickup and reset on a miss', () => {
+test('distance, crumbs and fries combos score once per pickup and reset on a miss', () => {
   const run = createRun(4);
   tap(run);
-  for (const [index, type, points, streak] of [
+  for (const [index, type, points, multiplier] of [
     [0, 'crumb', 5, 1], [3, 'fries', 15, 1], [4, 'fries', 34, 2], [5, 'fries', 56, 3],
     [6, 'fries', 62, 3], [8, 'fries', 23, 1],
   ]) {
@@ -388,8 +388,8 @@ test('distance, crumbs and consecutive fries score once per pickup and reset on 
       run.y = missed.gapY;
       run.vy = 0;
       step(run);
-      assert.equal(run.streak, 1);
-      assert.equal(run.pickups.filter(item => item.type === 'streakBroken').length, 1);
+      assert.equal(run.combo, 0);
+      assert.equal(run.pickups.filter(item => item.type === 'comboBroken').length, 1);
     }
     const item = obstacleAt(run.seed, index).items.find(item => item.type === type);
     run.gateIndex = index;
@@ -398,11 +398,11 @@ test('distance, crumbs and consecutive fries score once per pickup and reset on 
     run.vy = 0;
     const before = run.itemPoints;
     step(run);
-    const pickup = { ...item, multiplier: streak, points };
+    const pickup = { ...item, multiplier, points };
     if (type === 'crumb') pickup.crumbChain = 1;
     assert.deepEqual(run.pickups, [pickup]);
-    assert.equal(run.streak, streak);
-    assert.equal(run.longestStreak, Math.min(4, Math.max(0, index - 2)));
+    assert.equal(Math.max(1, Math.min(3, run.combo)), multiplier);
+    assert.equal(run.bestCombo, Math.min(4, Math.max(0, index - 2)));
     assert.equal(run.score, Math.floor(run.distance / 30) + before + points);
     step(run);
     assert.equal(run.itemPoints, before + points);
@@ -499,10 +499,10 @@ test('rush boundaries, distance, bonus fries and the stacked multiplier agree', 
   run.distance = safe.x - PIGEON_X - speedAt(run.time) * TICK;
   run.y = safe.y;
   run.vy = 0;
-  run.consecutiveFries = 2;
+  run.combo = 2;
   step(run);
   assert.deepEqual(run.pickups, [{ ...safe, multiplier: 3, points: 90 }]);
-  assert.equal(run.longestStreak, 3);
+  assert.equal(run.bestCombo, 3);
 });
 
 test('the same moving geometry bounds the gap, drawing and collision', () => {
@@ -554,6 +554,7 @@ test('close passes score once per obstacle, and touches never award them', () =>
       for (const pickup of run.pickups) {
         assert.equal(pickup.type, 'close');
         assert.equal(pickup.points, CLOSE_POINTS);
+        assert.equal(pickup.multiplier, 1);
         pops++;
       }
     }
@@ -565,8 +566,8 @@ test('close passes score once per obstacle, and touches never award them', () =>
 });
 
 function recordedRun() {
-  // On these taps engine 8 scored 271. The tray adds 40 and the lighter flight lasts long enough for one more distance point.
-  return { ...DEMO, drops: [], score: 312 };
+  // Engine 9 scored 312. Engine 10 doubles the second close call to 16, adding 8.
+  return { ...DEMO, drops: [], score: 320 };
 }
 
 test('replays keep the recorded tray return score and validate taps', () => {
@@ -668,7 +669,7 @@ test('a forged pending score cannot block a valid run', t => {
   leaderboard.clearPending(run);
 });
 
-test('the daily ghost keeps the better flight and matches the engine 9 tray return', t => {
+test('the daily ghost keeps the better flight and matches the recorded tray return', t => {
   mockStorage(t);
   const day = '2026-12-20';
   const flight = recordedRun();
@@ -715,7 +716,7 @@ test('missions replace completed goals and only allow earned cosmetics from stor
   assert.deepEqual(progress.completed, [0]);
   assert.deepEqual(progress.selected, { colour: 'white', hat: 'default', trail: 'default' });
   assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 1, 2]);
-  assert.deepEqual(completeMissions(progress, { longestStreak: 3, heists: 0 }, { survivedRush: true }), ['Kopi cup', 'Crumbs']);
+  assert.deepEqual(completeMissions(progress, { bestCombo: 3, heists: 0 }, { survivedRush: true }), ['Kopi cup', 'Crumbs']);
   assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 4, 5]);
   assert.deepEqual(unlocked(loadProgress(), 'hat'), ['default', 'kopi']);
   localStorage.setItem('shoo-progress', JSON.stringify({ completed: [4], selected: { hat: 'flower' } }));
@@ -727,7 +728,7 @@ test('every unfinished mission counts on every run, and the heist mission is fea
   mockStorage(t);
   const progress = loadProgress();
   assert.deepEqual(activeMissions(progress).map(mission => mission.id), [3, 0, 1]);
-  const run = { nearMisses: 0, longestStreak: 1, heists: 2, trayReturns: 3, score: 520 };
+  const run = { nearMisses: 0, bestCombo: 1, heists: 2, trayReturns: 3, score: 520 };
   const stats = { survivedRush: false, daily: true };
   assert.deepEqual(completeMissions(progress, run, stats), ['Brown', 'Flower', 'Sparkles', 'Chef hat']);
   assert.deepEqual(activeMissions(progress).map(mission => mission.id), [0, 1, 2]);
@@ -735,7 +736,7 @@ test('every unfinished mission counts on every run, and the heist mission is fea
 });
 
 test('results describe the closest unfinished active mission', () => {
-  const run = { nearMisses: 2, longestStreak: 1, heists: 1, score: 440 };
+  const run = { nearMisses: 2, bestCombo: 1, heists: 1, score: 440 };
   const stats = { survivedRush: false, daily: false };
   assert.equal(missionProgress({ completed: [] }, run, stats), '2/3 CLOSEs: unlock White pigeon');
   assert.equal(missionProgress({ completed: [0] }, run, stats), '1/2 heists: unlock Brown pigeon');
@@ -1314,9 +1315,9 @@ test('Daily coalesces the best cue, validates once after impact, and reports its
         },
       });
       const { shareStats } = await import(`../games/shoo/public/app.mjs?daily-check=${finalScore}-${expectedScore}`);
-      assert.equal(shareStats({ heists: 1, trayReturns: 2, longestStreak: 0, nearMisses: 3 }),
+      assert.equal(shareStats({ heists: 1, trayReturns: 2, bestCombo: 0, nearMisses: 3 }),
         '🥷1 heists 2 trays returned ✨3 CLOSE');
-      assert.match(shareStats({ heists: 1, trayReturns: 2, longestStreak: 4, nearMisses: 3 }), /^🍟x3 /);
+      assert.match(shareStats({ heists: 1, trayReturns: 2, bestCombo: 4, nearMisses: 3 }), /^Best combo 4 · /);
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(dailyTickets, 1); // (one ticket ahead for the next flight)
       getElementById('play').dispatchEvent(new Event('click'));
@@ -1456,4 +1457,66 @@ test('a flight starts at once, and the pause button stops it until another 3-2-1
   count();
   click('pause'); // (leave this app paused, so it cannot run on after the test)
   assert.equal(get('flightNote').textContent, 'Tap to continue');
+});
+
+
+test('a close call slows the live frame accumulator unless Reduce motion is enabled', async t => {
+  const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
+  const countedEngine = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${engineURL}';
+    import { step as original } from '${engineURL}';
+    export let flightTicks = 0;
+    export function step(run) {
+      if (run.phase === 'playing') {
+        flightTicks++;
+        if (run.time === 0) run.closePending = 1;
+      }
+      original(run);
+    }
+  `);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.includes('/app.mjs?slow-motion=') && specifier === './engine.mjs') {
+        return nextResolve(countedEngine, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const engine = await import(countedEngine);
+  for (const reduced of [false, true]) {
+    await t.test(`Reduce motion ${reduced ? 'on' : 'off'}`, async t => {
+      const { canvas } = mockRenderer(t);
+      const { getElementById: get } = mockAppDocument(canvas);
+      mockStorage(t);
+      localStorage.setItem('shoo-muted', 'true');
+      localStorage.setItem('shoo-settings', JSON.stringify({ reduceMotion: reduced }));
+      let frame;
+      let clock = 0;
+      mockGlobals(t, {
+        location: { search: '?seed=9' },
+        matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+        ResizeObserver: class { observe() {} },
+        requestAnimationFrame: callback => { frame = callback; return 1; },
+        fetch: async () => { throw new TypeError('offline'); },
+      });
+      t.mock.method(performance, 'now', () => clock);
+      t.mock.method(globalThis, 'setTimeout', () => 0);
+      t.mock.method(globalThis, 'clearTimeout', () => {});
+      t.mock.method(globalThis, 'setInterval', () => 1);
+      t.mock.method(globalThis, 'clearInterval', () => {});
+      await import(`../games/shoo/public/app.mjs?slow-motion=${reduced}`);
+      get('play').dispatchEvent(new Event('click'));
+      frame(clock);
+      frame(clock += 9);
+      assert.equal(get('score').textContent, CLOSE_POINTS);
+      const afterClose = engine.flightTicks;
+      for (let i = 0; i < 5; i++) frame(clock += 20);
+      assert.equal(engine.flightTicks - afterClose, reduced ? 12 : 4);
+      for (let i = 0; i < 13; i++) frame(clock += 20);
+      const afterRecovery = engine.flightTicks;
+      for (let i = 0; i < 5; i++) frame(clock += 20);
+      assert.equal(engine.flightTicks - afterRecovery, 12, 'the clock returns to full speed');
+    });
+  }
 });
