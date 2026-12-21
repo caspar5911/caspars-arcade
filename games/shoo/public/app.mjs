@@ -1,4 +1,4 @@
-import { autopilot, createRun, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
+import { autopilot, createRun, distanceAt, FLOOR, heistPoints, hitRadius, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
 import * as sound from './sound.mjs';
@@ -9,7 +9,7 @@ import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgr
 const $ = id => document.getElementById(id);
 const board = $('board');
 const score = $('score');
-const streak = $('streak');
+const combo = $('combo');
 const wanted = $('wanted');
 const wantedLabel = $('wantedLabel');
 const wantedBar = $('wantedBar');
@@ -65,7 +65,12 @@ const settingsPanel = $('settings');
 // New players see how to play until they have flown a few times; it stays one tap away after that.
 $('howto').open = Math.max(0, Math.trunc(Number(read('shoo-flights'))) || 0) < 3;
 const settingsKey = 'shoo-settings';
-const STREAK_LABELS = ['', '', 'x2', 'x3'];
+const COMBO_LABELS = ['', '', 'Combo x2', 'Combo x3'];
+const UNCLE_SHOUTS = ['OI! My satay!', 'Wah lau, the pigeon!', 'Catch that bird!', 'Siao ah, come back!'];
+const SLOW_MOTION_HOLD = 220;
+const SLOW_MOTION_RECOVERY = 120;
+const SLOW_MOTION_COOLDOWN = 1500;
+const SLOW_MOTION_SCALE = .35;
 const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10}%`);
 const RUSH_LABELS = ['', 'LUNCH RUSH IN 1', 'LUNCH RUSH IN 2', 'LUNCH RUSH IN 3'];
 const renderer = createRenderer(board);
@@ -141,7 +146,7 @@ let bestAtStart = best;
 let muted = read('shoo-muted') === 'true';
 let shownScore = -1;
 let shownBest = -1;
-let shownStreak = -1;
+let shownCombo = -1;
 let shownHeat = -1;
 let shownWanted = -1;
 let taughtTable = read(tableLessonKey) === 'true';
@@ -161,6 +166,8 @@ let previousY = run.y;
 let previousDistance = run.distance;
 let previousFrame;
 let availableTime = 0;
+let lastSlowMotion = -Infinity;
+let slowMotion = false;
 let raf = 0;
 const tickets = { endless: [], daily: [] };
 const fetchingTickets = new Set();
@@ -241,12 +248,13 @@ function updateHUD() {
   const flying = run.phase === 'playing';
   const hideShield = !flying || !run.shield;
   if (shieldIcon.hidden !== hideShield) shieldIcon.hidden = hideShield;
-  const hideStreak = run.streak === 1;
-  if (streak.hidden !== hideStreak) streak.hidden = hideStreak;
-  if (run.streak !== shownStreak) {
-    shownStreak = run.streak;
-    streak.dataset.level = shownStreak;
-    streak.textContent = STREAK_LABELS[shownStreak];
+  const multiplier = Math.min(3, run.combo);
+  const hideCombo = multiplier < 2;
+  if (combo.hidden !== hideCombo) combo.hidden = hideCombo;
+  if (multiplier !== shownCombo) {
+    shownCombo = multiplier;
+    combo.dataset.level = shownCombo;
+    combo.textContent = COMBO_LABELS[shownCombo];
   }
   const tab = mode === 'daily' ? 'daily' : boardTab === 'all' ? 'all' : 'week';
   const board = tab === 'daily' && boardData?.day !== dailyDay ? null : boardData;
@@ -338,7 +346,7 @@ function showResults() {
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   $('missionProgress').textContent = missionProgress(progress, run, flightStats);
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
+  resultStats.textContent = `Best combo ${run.bestCombo} · ${run.nearMisses} close calls · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
   title.hidden = true;
   status.hidden = true;
   const quips = QUIPS[run.cause];
@@ -409,12 +417,13 @@ function takeInput(requestedMode = mode) {
     refillTickets(mode);
     bestAtStart = best;
     renderer.clear();
-    score.classList.remove('bump-a', 'bump-b');
-    shownStreak = -1;
+    score.classList.remove('bump-a', 'bump-b', 'heist-pop');
+    shownCombo = -1;
     previousY = run.y;
     previousDistance = run.distance;
     previousFrame = undefined;
     availableTime = 0;
+    slowMotion = false;
     overlay.hidden = true;
     updateHUD();
     // A new flight starts at once: the tap that starts it is also its first flap (a tap at tick 0).
@@ -447,6 +456,23 @@ function settleCrash(flight, stats) {
   if (!overlay.hidden && !saving.has(toSave?.ticket)) offerSave();
 }
 
+function startSlowMotion() {
+  if (reducedMotion || paused || resumeTimer || frozen || run.phase !== 'playing' ||
+      previousFrame - lastSlowMotion < SLOW_MOTION_COOLDOWN) return;
+  lastSlowMotion = previousFrame;
+  slowMotion = true;
+}
+
+function flightTimeScale(now) {
+  if (!slowMotion || run.phase !== 'playing') return 1;
+  const recovery = Math.max(0, (now - lastSlowMotion - SLOW_MOTION_HOLD) / SLOW_MOTION_RECOVERY);
+  if (recovery >= 1) {
+    slowMotion = false;
+    return 1;
+  }
+  return SLOW_MOTION_SCALE + (1 - SLOW_MOTION_SCALE) * recovery * (2 - recovery);
+}
+
 function tick() {
   previousY = run.y;
   previousDistance = run.distance;
@@ -455,6 +481,8 @@ function tick() {
   const previousScore = run.score;
   const previousThrower = run.thrower;
   const previousThrows = run.throws;
+  const slipperHitRange = hitRadius(run) + SLIPPER_RADIUS;
+  let comboMultiplier = Math.min(3, run.combo);
   step(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
@@ -519,12 +547,35 @@ function tick() {
   if (newBest) renderer.newBest(run.time);
   if (run.score > best) best = run.score;
   let bumpScore = false;
+  let heistPop = false;
+  let vibration = 0;
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
     if (item.points > 0) bumpScore = true;
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
-    if (item.type === 'shieldSaved' && settings.vibration) navigator.vibrate?.(25);
+    if (item.type === 'comboBroken') comboMultiplier = 0;
+    if (item.type === 'close' || item.type === 'fries') {
+      if (item.multiplier > comboMultiplier && item.multiplier > 1) {
+        renderer.emit('combo', item.x, item.y - 24, run.time, item.multiplier);
+        sound.play('combo', item.multiplier);
+      }
+      comboMultiplier = item.multiplier;
+    }
+    if (item.type === 'close') {
+      startSlowMotion();
+      vibration = Math.max(vibration, 12);
+    }
+    if (item.type === 'heist') {
+      heistPop = true;
+      renderer.shake(run.time, .74);
+      vibration = 25;
+      const uncle = obstacleAt(run.seed, Number(item.key.slice(6))).uncle;
+      const throwerX = run.distance + PIGEON_X + distanceAt(run.nextThrow) - distanceAt(run.time) + SLIPPER_ORIGIN_X;
+      renderer.emit('oi', uncle?.x ?? throwerX, (uncle?.y ?? SLIPPER_ORIGIN_Y) - 26,
+        run.time, UNCLE_SHOUTS[(run.heists - 1) % UNCLE_SHOUTS.length]);
+    }
+    if (item.type === 'shieldSaved') vibration = 25;
     if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
       taughtSteal = true;
@@ -539,6 +590,15 @@ function tick() {
     }
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
+      // Use the same crossing tick as the engine, after it has resolved contact.
+      if (Math.abs(shoe.arrives - run.time) < TICK / 2) {
+        const clearance = Math.abs(shoe.y - run.y) - slipperHitRange;
+        if (clearance > 0 && clearance <= 14) {
+          startSlowMotion();
+          renderer.shake(run.time, .74);
+          sound.play('slipperWhizz');
+        }
+      }
       if (shoe.number <= warnedSlipper) continue;
       const threat = slipperThreat(shoe, run.time);
       if (threat && threat.time <= SLIPPER_CHIRP_TIME && Math.abs(threat.y - (run.y + run.vy * Math.min(.12, threat.time))) <= 40) {
@@ -551,10 +611,11 @@ function tick() {
     const alternate = score.classList.contains('bump-a');
     score.classList.toggle('bump-a', !alternate);
     score.classList.toggle('bump-b', alternate);
+    score.classList.toggle('heist-pop', heistPop);
   }
   if (wasPlaying && run.phase === 'dead') {
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
-    if (settings.vibration) navigator.vibrate?.(35);
+    vibration = 40;
     impact();
     localOnly.hidden = true;
     flightStats.rewards = completeMissions(progress, run, flightStats);
@@ -568,6 +629,7 @@ function tick() {
       if (flight) settleCrash(flight, stats);
     }, 0);
   }
+  if (vibration && settings.vibration) navigator.vibrate?.(vibration);
   if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
   return beatGhost || newBest;
@@ -606,6 +668,7 @@ function startResume() {
 function pauseFlight() {
   if (run.phase !== 'playing' || paused || frozen) return;
   paused = true;
+  slowMotion = false;
   stopResume();
   rememberBest();
   cancelAnimationFrame(raf);
@@ -623,7 +686,7 @@ function frame(now) {
   raf = 0;
   if (document.hidden || paused) return;
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
-  availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
+  availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000) * flightTimeScale(now);
   previousFrame = now;
   let playBest = false;
   while (availableTime >= TICK) {
@@ -944,8 +1007,8 @@ $('cosmetics').addEventListener('change', event => {
 });
 
 export function shareStats(run) {
-  const fries = run.longestStreak > 0 ? `🍟x${Math.min(3, run.longestStreak)} ` : '';
-  return `${fries}🥷${run.heists} heists ${run.trayReturns} trays returned ✨${run.nearMisses} CLOSE`;
+  const combo = run.bestCombo > 0 ? `Best combo ${run.bestCombo} · ` : '';
+  return `${combo}🥷${run.heists} heists ${run.trayReturns} trays returned ✨${run.nearMisses} CLOSE`;
 }
 
 share.addEventListener('click', async () => {
@@ -1028,6 +1091,7 @@ window.addEventListener('pagehide', rememberBest);
 window.addEventListener('resize', resize);
 function applySettings() {
   reducedMotion = settings.reduceMotion ?? motion.matches;
+  if (reducedMotion) slowMotion = false;
   settingsPanel.querySelector('[name="reduceMotion"]').checked = reducedMotion;
   settingsPanel.querySelector('[name="vibration"]').checked = settings.vibration;
   settingsPanel.querySelector('[name="largeText"]').checked = settings.largeText;

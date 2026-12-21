@@ -2,7 +2,9 @@ import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRA
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
-const CLOSE_POP = `+${CLOSE_POINTS} CLOSE!`;
+const CLOSE_POPS = ['', `+${CLOSE_POINTS} CLOSE!`,
+  `+${2 * CLOSE_POINTS} CLOSE! ×2`, `+${3 * CLOSE_POINTS} CLOSE! ×3`];
+const COMBO_POPS = ['', '', 'COMBO x2!', 'COMBO x3!'];
 const SHAKE_TIME = .25;
 const CLOSE_FLASH_TIME = .16;
 const SHIELD_FLASH_TIME = .1;
@@ -34,7 +36,7 @@ for (const food of Object.keys(FOOD_POINTS)) {
       return `+${points}`;
     }));
 }
-// Maximum: 15 base × 3 streak × 2 Rush × 2.25 belly, rounded up.
+// Maximum: 15 base × 3 combo × 2 Rush × 2.25 belly, rounded up.
 const friesPops = Array.from({ length: 4 }, (_, multiplier) =>
   Array.from({ length: 204 }, (_, points) => `+${points}${multiplier > 1 ? `  ×${multiplier}` : ''}`));
 const EFFECT_LABELS = {
@@ -638,7 +640,7 @@ function popLettering(ctx, value, x, y, size, color, scale) {
   ctx.restore();
 }
 
-function star(ctx, x, y, radius) {
+function star(ctx, x, y, radius, color = '#ffd260') {
   ctx.beginPath();
   for (let n = 0; n < 8; n++) {
     const angle = n * Math.PI / 4;
@@ -646,7 +648,7 @@ function star(ctx, x, y, radius) {
     ctx.lineTo(x + r * Math.cos(angle), y + r * Math.sin(angle));
   }
   ctx.closePath();
-  ctx.fillStyle = '#ffd260';
+  ctx.fillStyle = color;
   ctx.fill();
   ctx.stroke();
 }
@@ -674,12 +676,15 @@ export function createRenderer(board) {
   let chompAt = -Infinity;
   let grinAt = -Infinity;
   let reduced = false;
+  let shakeAt = -Infinity;
+  let shakeStrength = 0;
   let backdropPattern;
   let left, top, scale, ratio, bleed;
 
   function setReducedMotion(value) {
     if (value && !reduced) {
       for (let i = 0; i < particles.length; i++) particles[i].life = 0;
+      shakeAt = -Infinity;
     }
     reduced = value;
   }
@@ -704,6 +709,13 @@ export function createRenderer(board) {
     backdropPattern.setTransform(new DOMMatrix([TILE_WIDTH / tile.width, 0, 0, tileHeight / tile.height, 0, -bleed]));
   }
 
+  function shake(time, strength) {
+    if (reduced) return;
+    const remaining = shakeStrength * Math.max(0, 1 - (time - shakeAt) / SHAKE_TIME);
+    shakeStrength = Math.min(.74, remaining + strength);
+    shakeAt = time;
+  }
+
   function emit(event, x, y, time, pickup) {
     if (event === 'crumbJingle') return;
     if (event === 'crumb' || event === 'fries' || event === 'heist') chompAt = time;
@@ -712,17 +724,19 @@ export function createRenderer(board) {
     if (event === 'shieldSaved') shieldSavedAt = time;
     const count = event === 'shieldSaved' ? 9 : event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' || event === 'slipper' ? 8 :
-      event === 'bonk' ? 6 : event === 'fanFeathers' ? 4 : 1;
+      event === 'heist' ? 11 : event === 'bonk' ? 6 : event === 'fanFeathers' ? 4 : 1;
     for (let i = 0; i < (reduced ? 1 : count); i++) {
       const p = particles[cursor];
       cursor = (cursor + 1) % particles.length;
       p.x = x;
       p.y = y;
       p.born = time;
-      p.type = event;
+      p.type = event === 'heist' && i > 0 ? 'heistSpark' : event;
       if (event === 'heist') p.radius = pickup.radius;
       p.label = event === 'lesson' ? pickup :
-        event === 'close' ? CLOSE_POP : event === 'streakBroken' ? 'STREAK BROKEN' :
+        event === 'oi' ? pickup ?? EFFECT_LABELS.oi :
+        event === 'close' ? CLOSE_POPS[pickup.multiplier] : event === 'comboBroken' ? 'COMBO BROKEN' :
+        event === 'combo' ? COMBO_POPS[pickup] :
         event === 'heist' ? heistPops[pickup.points] :
         event === 'fries' ? friesPops[pickup.multiplier][pickup.points] : event === 'crumb' ? '+5' :
         event === 'escapeBonus' ? ESCAPE_LABELS[pickup.points] :
@@ -733,6 +747,14 @@ export function createRenderer(board) {
       p.life = event === 'flap' ? .26 : event === 'lesson' ? 1.25 : EFFECT_LABELS[event] ? EFFECT_LABEL_TIME : .55;
       p.vx = count === 1 ? 0 : event === 'flap' || event === 'fanFeathers' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' || event === 'fanFeathers' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
+      if (event === 'heist') {
+        if (i === 0) { p.vx = 0; p.vy = -58; }
+        else { p.label = ''; p.life = .4; }
+      }
+      if (event === 'oi' && pickup) {
+        p.type = 'shout';
+        p.vy = 0;
+      }
       if (event === 'shieldSaved' && i > 0) {
         p.label = '';
         p.y -= 16;
@@ -743,7 +765,7 @@ export function createRenderer(board) {
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = shieldSavedAt = bestAt = milestoneAt = chompAt = grinAt = -Infinity;
+    closeAt = shieldSavedAt = bestAt = milestoneAt = chompAt = grinAt = shakeAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -829,13 +851,14 @@ export function createRenderer(board) {
         ctx.stroke();
       }
     }
-    const shaking = !reduced && run.phase === 'dead' && run.deadFor < SHAKE_TIME;
+    const shakeAge = run.phase === 'dead' ? run.deadFor : time - shakeAt;
+    const shaking = !reduced && shakeAge >= 0 && shakeAge < SHAKE_TIME;
     if (shaking) {
       ctx.save();
-      const trauma = Math.max(0, 1 - run.deadFor / SHAKE_TIME);
-      const t = run.deadFor * 80;
-      const shake = trauma ** 2;
-      ctx.translate(9 * shake * Math.sin(t * 1.7), 6 * shake * Math.sin(t * 2.3));
+      const trauma = (run.phase === 'dead' ? 1 : shakeStrength) * (1 - shakeAge / SHAKE_TIME);
+      const amplitude = 9 * trauma ** 2 / scale;
+      const t = shakeAge * 80;
+      ctx.translate(.8 * amplitude * Math.sin(t * 1.7), .6 * amplitude * Math.sin(t * 2.3));
     }
     const propTime = run.phase === 'dead' ? run.time : time;
     let nearestFood;
@@ -952,13 +975,34 @@ export function createRenderer(board) {
         oval(ctx, p.x - distance, p.y, 11 * spread, 4, '#fff9eb');
         oval(ctx, p.x - distance - 7 * spread, p.y - 4, 3, 2, '#fff9eb');
       }
-      if (p.label) {
-        const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
+      if (p.type === 'shout') {
+        const half = Math.min(WIDTH / 2 - 10, captionWidth(p.label, 14) / 2 + 9);
+        const center = Math.max(half + 5, Math.min(WIDTH - half - 5, x));
+        const tail = Math.max(center - half + 8, Math.min(center + half - 8, x));
+        ctx.globalAlpha = Math.min(1, (p.life - age) * 6);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tail - 5, py - 3);
+        ctx.lineTo(tail, py + 7);
+        ctx.lineTo(tail + 7, py - 3);
+        ctx.closePath();
+        ctx.fillStyle = '#fff9eb';
+        ctx.fill();
+        ctx.stroke();
+        round(ctx, center - half, py - 25, 2 * half, 25, 8, '#fff9eb', true);
+        ctx.font = fonts[14];
+        ctx.textAlign = 'center';
+        ctx.fillStyle = INK;
+        ctx.fillText(p.label, center, py - 8);
+      } else if (p.label) {
+        const bigPop = p.type === 'combo' || p.type === 'heist';
+        const pop = reduced ? 1 : 1 - (bigPop ? .52 : .28) * Math.exp(-age * 19) * Math.cos(age * 34);
         const saved = p.type === 'shieldSaved';
         const large = saved || p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
         const labelX = large ? WIDTH / 2 : p.type === 'lesson' ? p.x : x;
         drawCaption(p.label, labelX, saved ? 205 : Math.max(76, py - 13),
-          saved ? 44 : large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
+          saved ? 44 : large ? 23 : p.type === 'combo' ? 34 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
       } else if (p.type === 'shieldSaved') {
         ctx.save();
         ctx.translate(x, py + 135 * age ** 2);
@@ -974,6 +1018,10 @@ export function createRenderer(board) {
         ctx.lineWidth = 1.2;
         ctx.stroke();
         ctx.restore();
+      } else if (p.type === 'heistSpark') {
+        ctx.strokeStyle = '#a7563b';
+        ctx.lineWidth = 1;
+        star(ctx, x, py + 125 * age ** 2, 5, i % 2 ? '#ffe478' : '#ffac54');
       } else if (p.type === 'bonk') {
         ctx.strokeStyle = INK;
         ctx.lineWidth = 1.5;
@@ -995,14 +1043,14 @@ export function createRenderer(board) {
     let tilt = run.phase === 'playing' ? Math.max(-.48, Math.min(.78, run.vy / 940)) : 0;
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
-    if (run.phase === 'playing' && (run.streak === 3 || cosmetic?.trail !== 'default' && cosmetic?.trail)) {
+    if (run.phase === 'playing' && (run.combo >= 3 || cosmetic?.trail !== 'default' && cosmetic?.trail)) {
       const count = reduced ? 2 : 5;
       for (let i = 0; i < count; i++) {
         const age = (i + (reduced ? 0 : time * 13 % 1)) / count;
         const px = PIGEON_X - 20 - age * 52;
         const py = y + 5 + Math.sin(i * 2.4) * 9 * age;
         ctx.globalAlpha = .9 * (1 - age);
-        if (run.streak === 3) {
+        if (run.combo >= 3) {
           ctx.strokeStyle = '#ad681f';
           ctx.lineWidth = 1.2;
           oval(ctx, px, py, 6 - age * 2, 2.7 - age, '#ffd76b', true);
@@ -1104,5 +1152,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { celebrate, clear, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
+  return { celebrate, clear, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, shake, screenY: y => top + y * scale };
 }

@@ -7,7 +7,7 @@ export const cosmetics = {
 
 const missions = [
   ['Get 3 CLOSEs in one run', run => run.nearMisses, 'colour', 'white', 3, 'CLOSEs'],
-  ['Reach a ×3 fries streak', run => run.longestStreak, 'hat', 'kopi', 3, 'fries streak'],
+  ['Reach a ×3 combo', run => run.bestCombo, 'hat', 'kopi', 3, 'combo'],
   ['Survive a Lunch Rush', (_, stats) => Number(stats.survivedRush), 'trail', 'crumbs', 1, 'Lunch Rushes survived'],
   ['Pull off 2 heists in one run', run => run.heists, 'colour', 'brown', 2, 'heists'],
   ['Return 3 trays in one flight', run => run.trayReturns, 'hat', 'flower', 3, 'trays returned'],

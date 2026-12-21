@@ -88,14 +88,15 @@ html, body {
   background: var(--paper);
 }
 .scores strong { margin-inline-start: 2px; font-size: 1.15rem; }
-#score { display: inline-block; }
+#score { display: inline-block; --pop-scale: 1.23; }
 #score.bump-a { animation: bump-a .19s ease-out; }
 #score.bump-b { animation: bump-b .19s ease-out; }
+#score.heist-pop { --pop-scale: 1.48; animation-duration: .28s; }
 @keyframes bump-a {
-  25% { transform: scale(1.23); }
+  25% { transform: scale(var(--pop-scale)); }
 }
 @keyframes bump-b {
-  25% { transform: scale(1.23); }
+  25% { transform: scale(var(--pop-scale)); }
 }
 #resultStats { margin: 8px 0 0; font-size: .75rem; font-weight: 750; }
 #overlay {
@@ -134,7 +135,7 @@ h1 {
   line-height: 1;
   text-shadow: 2px 2px #f8bc58;
 }
-#streak {
+#combo {
   color: #a82c24;
   font-weight: 950;
 }
@@ -290,15 +291,15 @@ h1 {
   font-size: .72rem;
   font-weight: 800;
 }
-#streak {
+#combo {
   display: inline-block;
   min-width: 24px;
   text-align: center;
   border-radius: 10px;
   background: #ffebc4;
 }
-#streak[data-level="2"] { box-shadow: 0 0 5px #f8ae3d; }
-#streak[data-level="3"] { background: #ffd76b; box-shadow: 0 0 9px 3px #ffb744; }
+#combo[data-level="2"] { box-shadow: 0 0 5px #f8ae3d; }
+#combo[data-level="3"] { background: #ffd76b; box-shadow: 0 0 9px 3px #ffb744; }
 #wanted {
   border-radius: .3rem;
   padding: .18rem .3rem;
