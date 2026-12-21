@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import {
   autopilot, CEILING, createPose, createReplay, createRun, launch, distanceAt, ENGINE_VERSION, FLAP_VY, FLOOR, GRAVITY, hitRadius,
   LOOKAHEAD, nextDishWithin, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
-  replay, step, stepReplay, tap, TICK,
+  replay, step, stepReplay, tap, TICK, TRAY_RETURN_POINTS, TRAY_RETURN_REACH,
 } from '../games/shoo/public/engine.mjs';
 import { slipperThreat, SLIPPER_WARNING_TIME } from '../games/shoo/public/render.mjs';
 
@@ -72,7 +72,7 @@ test('engine 7 preserves engine 6 obstacles and items across 50 seeds', () => {
 });
 
 test('shield gates are deterministic even after cache eviction and out-of-order reads', () => {
-  assert.equal(ENGINE_VERSION, 8);
+  assert.equal(ENGINE_VERSION, 9);
   const seed = 8675309;
   const snapshots = Array.from({ length: 180 }, (_, i) => obstacleAt(seed, i));
   assert.ok(snapshots.some(gate => gate.items.some(item => item.type === 'shield')));
@@ -307,32 +307,78 @@ test('slippers aim at the current height, cross in 1.1 s, and miss 40 units abov
   }
 });
 
-test('a present can still block a slipper before it crosses', () => {
+test('a charged pigeon skimming within 45 px returns a tray once and flies one unit lighter', () => {
+  assert.equal(TRAY_RETURN_REACH, 45);
+  assert.equal(TRAY_RETURN_POINTS, 40);
   const run = createRun();
-  tap(run);
-  steal(run);
-  for (let tick = 0; tick < Math.round(.8 / TICK); tick++) stepAtHeight(run, 350);
-  assert.equal(run.throws, 1);
-  const [shoe] = run.slippers;
-  run.blobs.push({ x: shoe.x, y: shoe.y - 8, vx: 0, vy: 0, points: 40 });
-  stepAtHeight(run, 350);
-  assert.equal(run.slippers.length, 0);
-  assert.equal(run.blobs.length, 0);
-  assert.deepEqual(run.pickups.map(item => item.type), ['splatBlock']);
+  launch(run);
+  run.weight = 2;
+  const x = PIGEON_X + distanceAt(TICK);
+  const bottom = obstacle('tray', 0, 70, 420, false);
+  const gateAt = (_, i) => i === 0 ? { x, bottom, items: [] } : emptyGate;
+  stepAtHeight(run, bottom.edge - hitRadius(run) - TRAY_RETURN_REACH, gateAt);
+  assert.deepEqual(run.pickups, [{ type: 'trayReturn', x, y: bottom.edge, points: 40 }]);
+  assert.equal(run.weight, 1);
+  assert.equal(run.score, 40);
+  assert.equal(run.trayReturns, 1);
+  stepAtHeight(run, bottom.edge - hitRadius(run) - 20, gateAt);
+  assert.deepEqual(run.pickups, []);
+  assert.equal(run.weight, 1);
+  assert.equal(run.score, 40);
+  assert.equal(run.trayReturns, 1);
 });
 
-test('a recorded steal, slipper throw, and present replay deterministically', () => {
+test('empty bellies, high passes, passes outside the stand, and collisions cannot return a tray', () => {
+  for (const [weight, clearance, offset, cause] of [[.5, 20, 0, null], [1, 46, 0, null], [1, 20, 1, null], [1, -.1, 0, 'tray']]) {
+    const run = createRun();
+    launch(run);
+    run.weight = weight;
+    const x = PIGEON_X + distanceAt(TICK);
+    const bottom = obstacle('tray', offset, 70, 420, false);
+    stepAtHeight(run, bottom.edge - hitRadius(run) - clearance,
+      (_, i) => i === 0 ? { x, bottom, items: [] } : emptyGate);
+    assert.equal(run.cause, cause);
+    assert.equal(run.weight, weight);
+    assert.equal(run.itemPoints, 0);
+    assert.equal(run.trayReturns, 0);
+    assert.deepEqual(run.pickups, []);
+  }
+});
+
+test('the same skim can steal food from a tray and return it', () => {
+  const run = createRun();
+  launch(run);
+  const x = PIGEON_X + distanceAt(TICK);
+  const bottom = obstacle('tray', -30, 60, 420, false);
+  const wing = { x, type: 'wing', y: bottom.edge, key: 'heist-0' };
+  stepAtHeight(run, bottom.edge - hitRadius(run) - 20,
+    (_, i) => i === 0 ? { x, bottom, items: [wing] } : emptyGate);
+  assert.deepEqual(run.pickups.map(item => item.type), ['heist', 'trayReturn']);
+  assert.equal(run.heists, 1);
+  assert.equal(run.trayReturns, 1);
+  assert.equal(run.weight, 0);
+});
+
+test('engine 9 rejects every nonempty drop stream and malformed drop fields', () => {
+  assert.equal(ENGINE_VERSION, 9);
+  for (const drops of [[0], [611], [5, 3], [1.5], [-1], [Infinity], null, '']) {
+    assert.equal(createReplay(1, [], drops), null);
+  }
+  assert.ok(createReplay(1, [], []));
+});
+
+test('a recorded steal and slipper throw replay deterministically with taps alone', () => {
   const seed = 1;
   const taps = [0, 72, 138, 198, 264, 330, 396, 426, 516, 528, 582, 660, 690];
-  const drops = [611];
-  const flight = createReplay(seed, taps, drops);
+  const flight = createReplay(seed, taps, []);
   while (stepReplay(flight)) { /* Play the recorded inputs through the chase. */ }
   assert.equal(flight.run.heists, 1);
   assert.equal(flight.run.throws, 1);
-  assert.equal(flight.run.presents, 1);
+  assert.equal(flight.run.trayReturns, 0);
   assert.equal(flight.run.phase, 'dead');
-  assert.equal(replay(seed, taps, drops), flight.run.score);
-  assert.equal(replay(seed, taps, drops), flight.run.score);
+  // The engine 8 drop missed and the taps do not reach a tray, so the score stays 125.
+  assert.equal(flight.run.score, 125);
+  assert.equal(replay(seed, taps), flight.run.score);
 });
 
 // Use the same visibility and decision interval as the live game's traversal test.
@@ -375,7 +421,7 @@ test('a recorded flight that collects and spends a shield replays to the same sc
   assert.equal(replay(seed, taps, []), run.score);
 });
 
-test('engine 8 launches without a flap: the first tap is the first flap, and tap 0 matches the old start', () => {
+test('the replay launches without a flap: the first tap is the first flap, and tap 0 matches the old start', () => {
   const run = createRun(5);
   assert.equal(launch(run), true);
   assert.equal(run.phase, 'playing');

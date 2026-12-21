@@ -1,4 +1,4 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, PRESENT_RADIUS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -37,18 +37,14 @@ for (const food of Object.keys(FOOD_POINTS)) {
 // Maximum: 15 base × 3 streak × 2 Rush × 2.25 belly, rounded up.
 const friesPops = Array.from({ length: 4 }, (_, multiplier) =>
   Array.from({ length: 204 }, (_, points) => `+${points}${multiplier > 1 ? `  ×${multiplier}` : ''}`));
-const VICTIM_LINES = {
-  uncle: ['Aiyoh my kopi!', 'WAH LAO EH!', 'Siao ah this bird!', 'Oi! Come back here!', 'My paper leh!', 'Kopi also cannot drink ah?'],
-  aunty: ['EEYER!', 'My new blouse leh!', 'Come down here!', 'Aiyo, dirty bird!', 'Wah piang!', 'You wait, ah!'],
-};
 const EFFECT_LABELS = {
-  emptyBelly: 'Belly empty!', escape: 'CANNOT CATCH ME!', rushSurvived: 'RUSH SURVIVED! +25',
-  splatBlock: 'SPLAT! Blocked +20', ghostBeaten: 'GHOST BEATEN!', oi: 'OI!',
+  escape: 'CANNOT CATCH ME!', rushSurvived: 'RUSH SURVIVED! +25',
+  trayReturn: `RETURNED! +${TRAY_RETURN_POINTS}`, ghostBeaten: 'GHOST BEATEN!', oi: 'OI!',
   shieldSaved: 'SAVED!', shieldBonus: '+25',
 };
 const ESCAPE_LABELS = { 15: '+15 HEAT BONUS', 30: '+30 HEAT BONUS', 45: '+45 HEAT BONUS' };
 export const SLIPPER_WARNING_TIME = SLIPPER_FLIGHT;
-const VICTIM_TIME = .95;
+const EFFECT_LABEL_TIME = .95;
 const BEST_TIME = 1.1;
 const REACTIONS = {
   broom: 'SHOO!', fan: 'WHIRR!', lamp: 'BONK!', sign: 'BONK!',
@@ -315,7 +311,7 @@ function hanging(ctx, object, time, lampLit) {
   }
 }
 
-function aunty(ctx, parts, time, reaction, reduced) {
+function aunty(ctx, parts, time) {
   const head = parts[0], blouse = parts[1], broom = parts[2];
   const handle = parts[3], trousers = parts[4], stool = parts[5];
   const unit = head.h / 30;
@@ -347,20 +343,12 @@ function aunty(ctx, parts, time, reaction, reduced) {
       4, 4 * unit, curl % 2 ? '#734757' : '#553647');
   }
   const faceY = head.y + 18 * unit;
-  oval(ctx, cx, faceY, head.w * .38, 10 * unit, reaction >= 0 ? '#f36453' : '#f9ad78');
-  if (reaction >= 0) {
-    for (let i = 0; i < (reduced ? 1 : 3); i++) {
-      const rise = reduced ? 0 : (reaction * 2 + i / 3) % 1;
-      oval(ctx, cx - 12 + i * 10, head.y - 6 - rise * 26, 4 + rise * 4, 3 + rise * 4, '#fff3db');
-    }
-  }
+  oval(ctx, cx, faceY, head.w * .38, 10 * unit, '#f9ad78');
   oval(ctx, cx - 4, faceY - unit, 1.4, 1.7 * unit, PROP_INK);
   oval(ctx, cx + 4, faceY - unit, 1.4, 1.7 * unit, PROP_INK);
   ctx.lineWidth = 1.3;
   line(ctx, cx - 3, faceY + 5 * unit, cx + 3, faceY + 4 * unit);
 
-  ctx.save();
-  ctx.translate(reaction >= 0 && !reduced ? Math.sin(reaction * 65) * 6 * (1 - reaction / VICTIM_TIME) : 0, 0);
   outlinedPart(ctx, handle, '#d58a41');
   oval(ctx, head.x + 2, handle.y + handle.h / 2, 2, 2.6 * unit, '#f9ad78');
   oval(ctx, blouse.x + 5, blouse.y + 9 * unit, 3, 6 * unit, '#f9ad78');
@@ -371,15 +359,14 @@ function aunty(ctx, parts, time, reaction, reduced) {
   for (let n = 5; n < broom.w - 3; n += 4) {
     line(ctx, n, broom.y + 5 * unit, n - 1, broom.y + 10 * unit + wobble);
   }
-  ctx.restore();
 }
 
-function standing(ctx, object, time, reaction, reduced) {
+function standing(ctx, object, time) {
   const top = object.parts[0], pole = object.parts[1], base = object.parts[2];
   contactShade(ctx, object.kind === 'aunty' ? object.width * .69 : object.width / 2,
     FLOOR, object.kind === 'tray' ? object.width : object.width * .63);
   if (object.kind === 'aunty') {
-    aunty(ctx, object.parts, time, reaction, reduced);
+    aunty(ctx, object.parts, time);
   } else if (object.kind === 'table') {
     outlinedPart(ctx, pole, '#398d93');
     outlinedPart(ctx, base, '#398d93');
@@ -505,50 +492,31 @@ function glasses(ctx, x, y) {
   round(ctx, x + 2, y - 4, 8, 6, 2, '#fff4da', true);
 }
 
-function uncleHead(ctx, x, y, startled = false) {
+function uncleHead(ctx, x, y) {
   ctx.strokeStyle = PROP_INK;
   ctx.lineWidth = 2;
   oval(ctx, x, y, 13, 15, '#edaa77', true);
-  if (startled) {
-    oval(ctx, x - 4, y - 4, 2, 2, PROP_INK);
-    oval(ctx, x + 4, y - 4, 2, 2, PROP_INK);
-  } else {
-    glasses(ctx, x, y - 3);
-  }
-  oval(ctx, x, y + 6, 4, startled ? 4 : 2, PROP_INK);
+  glasses(ctx, x, y - 3);
+  oval(ctx, x, y + 6, 4, 2, PROP_INK);
 }
 
-function drawUncle(ctx, x, y, reaction, reduced) {
+function drawUncle(ctx, x, y) {
   box(ctx, x - 12, FLOOR - 19, 4, 19, PROP_INK);
   box(ctx, x + 8, FLOOR - 19, 4, 19, PROP_INK);
   round(ctx, x - 16, FLOOR - 23, 32, 6, 2, '#9d5c3a');
   round(ctx, x - 13, y + 9, 26, 30, 8, '#408784');
   round(ctx, x - 10, y + 35, 8, 20, 3, '#324558');
   round(ctx, x + 3, y + 35, 8, 20, 3, '#324558');
-  const startled = reaction >= 0;
-  uncleHead(ctx, x, y, startled);
-  const shake = startled && !reduced ? Math.sin(reaction * 58) * .28 * (1 - reaction / VICTIM_TIME) : 0;
+  uncleHead(ctx, x, y);
   ctx.save();
   ctx.translate(x - 5, y + 23);
-  ctx.rotate(-.16 + shake);
+  ctx.rotate(-.16);
   round(ctx, -10, -7, 20, 15, 2, '#eee4cb', true);
   box(ctx, -7, -4, 13, 2, '#74685f');
   box(ctx, -7, 0, 12, 1, '#74685f');
   box(ctx, -7, 3, 9, 1, '#74685f');
   ctx.restore();
   kopiCup(ctx, x + 19, y + 17);
-  if (!startled) return;
-  const age = reduced ? .17 : reaction;
-  ctx.save();
-  ctx.translate(x + 18 + age * 57, y - 9 - age * 91 + age * age * 142);
-  ctx.rotate(age * 17);
-  glasses(ctx, 0, 0);
-  ctx.restore();
-  for (let i = 0; i < (reduced ? 2 : 5); i++) {
-    const dx = age * (40 + i * 15);
-    const dy = -age * (124 + i * 18) + age * age * 193;
-    oval(ctx, x + 18 + dx, y + 11 + dy, 2.5, 3.1, '#9b5a37');
-  }
 }
 
 function kopiCup(ctx, x, y) {
@@ -685,7 +653,7 @@ function star(ctx, x, y, radius) {
 
 export const REACTION_TIME = .6;
 
-export function createRenderer(board, { highlightBlock = false } = {}) {
+export function createRenderer(board) {
   const ctx = board.getContext('2d', { alpha: false });
   const tile = document.createElement('canvas');
   const backdrop = tile.getContext('2d', { alpha: false });
@@ -703,12 +671,6 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
   let bestAt = -Infinity;
   let milestoneAt = -Infinity;
   let milestone = '';
-  let uncleHitX = 0;
-  let uncleHitAt = -Infinity;
-  let auntyHitX = 0;
-  let auntyHitAt = -Infinity;
-  let reactionLabel = '';
-  let reactionAt = -Infinity;
   let chompAt = -Infinity;
   let grinAt = -Infinity;
   let reduced = false;
@@ -748,18 +710,6 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
     if (event === 'escape') grinAt = time;
     if (event === 'close') closeAt = time;
     if (event === 'shieldSaved') shieldSavedAt = time;
-    if (event === 'splat' && pickup.target === 'uncle') {
-      uncleHitX = pickup.targetX;
-      uncleHitAt = time;
-    } else if (event === 'splat' && pickup.target === 'aunty') {
-      auntyHitX = pickup.targetX;
-      auntyHitAt = time;
-    }
-    const lines = event === 'splat' && VICTIM_LINES[pickup.target];
-    if (lines) {
-      reactionLabel = `${lines[Math.floor(Math.random() * lines.length)]} +${pickup.points}`;
-      reactionAt = time;
-    }
     const count = event === 'shieldSaved' ? 9 : event === 'flap' ? 3 : event === 'fan' ? 12 :
       event === 'broom' || event === 'floor' || event === 'slipper' ? 8 :
       event === 'bonk' ? 6 : event === 'fanFeathers' ? 4 : 1;
@@ -780,7 +730,7 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       if (event === 'trickShot') p.target = pickup.target;
       if (event === 'escapeBonus') p.y += 38;
       if (event === 'escape' || event === 'rushSurvived' || event === 'ghostBeaten') p.y -= 28;
-      p.life = event === 'flap' ? .26 : event === 'lesson' ? 1.25 : EFFECT_LABELS[event] ? VICTIM_TIME : .55;
+      p.life = event === 'flap' ? .26 : event === 'lesson' ? 1.25 : EFFECT_LABELS[event] ? EFFECT_LABEL_TIME : .55;
       p.vx = count === 1 ? 0 : event === 'flap' || event === 'fanFeathers' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
       p.vy = count === 1 ? -38 : event === 'flap' || event === 'fanFeathers' ? 15 - 18 * i : -35 + Math.sin(i * 2.4) * 67;
       if (event === 'shieldSaved' && i > 0) {
@@ -793,7 +743,7 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
 
   function clear() {
     for (const p of particles) p.life = 0;
-    closeAt = shieldSavedAt = bestAt = milestoneAt = uncleHitAt = auntyHitAt = reactionAt = chompAt = grinAt = -Infinity;
+    closeAt = shieldSavedAt = bestAt = milestoneAt = chompAt = grinAt = -Infinity;
   }
 
   function celebrate(message, time) {
@@ -808,7 +758,6 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
   function hasActiveEffects(run) {
     const time = run.time + run.deadFor;
     return run.deadFor < REACTION_TIME || time - bestAt < BEST_TIME ||
-      time - uncleHitAt < VICTIM_TIME || time - auntyHitAt < VICTIM_TIME ||
       particles.some(p => p.life > 0 && time - p.born < p.life);
   }
 
@@ -850,61 +799,7 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
     popLettering(ctx, label, x, y, size, color, pop);
   }
 
-  function coversTarget(button, target, distance, y) {
-    const x = (button.left + button.width / 2 - left) / scale;
-    const by = (button.top + button.height / 2 - top) / scale;
-    const reach = button.width / (2 * scale) + 44;
-    return Math.hypot(x - PIGEON_X, by - y) < reach ||
-      Math.hypot(x - (target.x - distance), by - target.y) < reach;
-  }
-
-  function spotlight(button, target, distance, y) {
-    const x = target.x - distance;
-    const dx = (button.left + button.width / 2 - left) / scale - x;
-    const dy = (button.top + button.height / 2 - top) / scale - target.y;
-    const width = board.clientWidth / scale;
-    const height = board.clientHeight / scale;
-    ctx.save();
-    // Separate clips keep overlapping circles bright, including in the overlap.
-    for (const [cx, cy, r] of [[PIGEON_X, y, 34], [x, target.y, 22]]) {
-      ctx.beginPath();
-      ctx.rect(-width, -height, width * 2, height * 2);
-      ctx.moveTo(cx + r, cy);
-      ctx.arc(cx, cy, r, 0, 2 * Math.PI);
-      ctx.clip('evenodd');
-    }
-    box(ctx, -width, -height, width * 2, height * 2, 'rgba(18, 23, 37, .48)');
-    ctx.restore();
-
-    ctx.save();
-    ctx.translate(x, target.y);
-    ctx.lineCap = ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, 2 * Math.PI);
-    ctx.moveTo(dx, dy);
-    // Approach a slipper from below or above when a straight shaft from
-    // right-handed DROP would cross the bird on the way to its left.
-    if (dx > 0 && x < PIGEON_X) {
-      const side = target.y >= y ? 1 : -1;
-      ctx.quadraticCurveTo(0, side * 110, 0, side * 28);
-      ctx.rotate(side * Math.PI / 2);
-    } else {
-      ctx.rotate(Math.atan2(dy, dx));
-      ctx.lineTo(28, 0);
-    }
-    ctx.moveTo(39, -8);
-    ctx.lineTo(28, 0);
-    ctx.lineTo(39, 8);
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = INK;
-    ctx.stroke();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#ffcf47';
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  function draw(run, distance, y, time, cosmetic, ghost, ghostY, lesson, button) {
+  function draw(run, distance, y, time, cosmetic, ghost, ghostY) {
     captionCount = 0;
     const deviceScale = scale * ratio;
     const viewLeft = -left / scale;
@@ -942,7 +837,6 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       const shake = trauma ** 2;
       ctx.translate(9 * shake * Math.sin(t * 1.7), 6 * shake * Math.sin(t * 2.3));
     }
-    let lessonLimit = Math.min(120, y - 30);
     const propTime = run.phase === 'dead' ? run.time : time;
     let nearestFood;
     let foodDistance = Infinity;
@@ -981,25 +875,16 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
           const lampLit = gate.pattern === 'lamp staircase' ? worldX >= gate.x : undefined;
           hanging(ctx, object, reduced ? 0 : time, lampLit);
         } else {
-          const age = time - auntyHitAt;
-          const reaction = gate.x === auntyHitX && age >= 0 && age < VICTIM_TIME ? age : -1;
-          standing(ctx, object, reduced ? 0 : time, reaction, reduced);
+          standing(ctx, object, reduced ? 0 : time);
         }
         ctx.restore();
       }
-      if (gate.uncle) {
-        const age = time - uncleHitAt;
-        const reaction = gate.uncle.x === uncleHitX && age >= 0 && age < VICTIM_TIME ? age : -1;
-        drawUncle(ctx, gate.uncle.x - distance, gate.uncle.y, reaction, reduced);
-      }
+      if (gate.uncle) drawUncle(ctx, gate.uncle.x - distance, gate.uncle.y);
       if (i < run.gateIndex) continue;
       for (let j = 0; j < gate.items.length; j++) {
         const item = gate.items[j];
         if (run.collected.has(item.key ?? item.x)) continue;
         const itemX = item.x - distance;
-        if (item.type === 'fries' && itemX >= -12 && itemX <= WIDTH + 12) {
-          lessonLimit = Math.min(lessonLimit, item.y - 18);
-        }
         if ((FOOD_POINTS[item.type] || item.type === 'fries') && itemX >= PIGEON_X && itemX <= WIDTH) {
           const range = (itemX - PIGEON_X) ** 2 + (item.y - y) ** 2;
           if (range < foodDistance) {
@@ -1045,14 +930,10 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted);
     }
-    for (let i = 0; i < run.blobs.length; i++) {
-      const blob = run.blobs[i];
-      oval(ctx, blob.x - distance, blob.y, PRESENT_RADIUS, 6, '#fff9eb');
-    }
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       const age = time - p.born;
-      if (age < 0 || age >= p.life || (lesson && p.type === 'lesson')) continue;
+      if (age < 0 || age >= p.life) continue;
       if (p.type === 'heist' && age < SNATCH_FADE_TIME) {
         snatchColumn(ctx, snatchGlow, p.x - distance, p.y, p.radius, reduced ? 0 : time, 1 - age / SNATCH_FADE_TIME);
       }
@@ -1066,28 +947,17 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
         star(ctx, p.x - distance, p.y - 10, 7);
         if (p.target === 1) oval(ctx, p.x - distance + 8, p.y - 8, 5, 2, '#9a5835');
       }
-      if (p.type === 'splat' || p.type === 'splatBlock') {
+      if (p.type === 'trayReturn') {
         const spread = reduced ? 1 : 1 + .4 * (1 - Math.exp(-age * 24));
         oval(ctx, p.x - distance, p.y, 11 * spread, 4, '#fff9eb');
         oval(ctx, p.x - distance - 7 * spread, p.y - 4, 3, 2, '#fff9eb');
-      }
-      const block = highlightBlock && p.type === 'splatBlock';
-      if (block && age < .21) {
-        ctx.beginPath();
-        ctx.arc(x, p.y, 22, 0, 2 * Math.PI);
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 6;
-        ctx.stroke();
-        ctx.strokeStyle = '#ffcf47';
-        ctx.lineWidth = 3;
-        ctx.stroke();
       }
       if (p.label) {
         const pop = reduced ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         const saved = p.type === 'shieldSaved';
         const large = saved || p.type === 'escape' || p.type === 'rushSurvived' || p.type === 'ghostBeaten';
         const labelX = large ? WIDTH / 2 : p.type === 'lesson' ? p.x : x;
-        drawCaption(p.label, labelX, saved ? 205 : block ? py - 32 : Math.max(76, py - 13),
+        drawCaption(p.label, labelX, saved ? 205 : Math.max(76, py - 13),
           saved ? 44 : large ? 23 : p.type === 'close' ? 25 : 16, '#fff1ad', pop);
       } else if (p.type === 'shieldSaved') {
         ctx.save();
@@ -1110,7 +980,7 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
         star(ctx, x, py, 7);
       } else if (p.type === 'fanFeathers') {
         oval(ctx, x, py, 4.2, 1.8, '#9694a9');
-      } else if (p.type !== 'splat' && p.type !== 'trickShot') {
+      } else if (p.type !== 'trickShot') {
         oval(ctx, x, py, p.type === 'flap' ? 3.8 : 6, 2, '#fff3da');
       }
     }
@@ -1206,28 +1076,6 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
     }
     if (shaking) ctx.restore();
 
-    const reactionAge = time - reactionAt;
-    if (reactionAge >= 0 && reactionAge < VICTIM_TIME) {
-      const width = Math.min(WIDTH - 24, captionWidth(reactionLabel, 16) + 24);
-      const x = WIDTH - width - 12;
-      const y = 183;
-      ctx.globalAlpha = Math.min(1, (VICTIM_TIME - reactionAge) * 7);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      round(ctx, x, y, width, 32, 10, '#fff6e1', true);
-      ctx.beginPath();
-      ctx.moveTo(x + 10, y + 31);
-      ctx.lineTo(x + 3, y + 40);
-      ctx.lineTo(x + 22, y + 31);
-      ctx.fill();
-      ctx.stroke();
-      ctx.font = fonts[16];
-      ctx.textAlign = 'center';
-      ctx.fillStyle = INK;
-      ctx.fillText(reactionLabel, x + width / 2, y + 21, width - 14);
-      ctx.globalAlpha = 1;
-    }
-
     const closeAge = time - closeAt;
     if (!reduced && closeAge >= 0 && closeAge < CLOSE_FLASH_TIME) {
       ctx.globalAlpha = .72 * (1 - closeAge / CLOSE_FLASH_TIME) ** 2;
@@ -1254,9 +1102,7 @@ export function createRenderer(board, { highlightBlock = false } = {}) {
       }
     }
     ctx.restore();
-    if (button) spotlight(button, lesson.target, distance, y);
-    return top + lessonLimit * scale;
   }
 
-  return { celebrate, clear, coversTarget, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
+  return { celebrate, clear, draw, emit, hasActiveEffects, newBest, resize, setReducedMotion, screenY: y => top + y * scale };
 }

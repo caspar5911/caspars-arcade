@@ -68,19 +68,8 @@
         <path class="mute" d="m16 9 5 6m0-6-5 6"/>
       </svg>
     </button>
-    <section id="dropPlacement" aria-label="Move DROP button" hidden>
-      <p id="dropPlacementHint">Drag the DROP button where your thumb likes it</p>
-      <div>
-        <button id="dropDone" type="button">Done</button>
-        <button id="dropReset" type="button">Reset</button>
-      </div>
-    </section>
-    <div id="dropLesson" hidden>
-      <span id="dropCaption" role="status"></span><small id="dropKeys" hidden> · ↓ / S</small>
-    </div>
   </div>
   <p id="flightNote" role="status" hidden></p>
-  <button id="dropButton" type="button" hidden aria-label="Drop a present"><span aria-hidden="true">⬇</span><small aria-hidden="true">DROP</small><b id="dropCount"></b></button>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
@@ -88,7 +77,6 @@
       <div id="result" hidden>
         <h2 id="quip" role="status"></h2>
         <p id="resultTip" class="note"></p>
-        <button id="watchHow" type="button" hidden>Watch how to drop</button>
         <p id="resultBadge" hidden>NEW BEST!</p>
         <div class="result-scores">
           <span>Score <strong id="resultScore">0</strong></span>
@@ -110,7 +98,7 @@
         <summary>How to play</summary>
         <div id="dropDemo">
           <div class="demo-view">
-            <canvas id="demoCanvas" aria-label="A pigeon eats, blocks a slipper and drops a present on Uncle"></canvas>
+            <canvas id="demoCanvas" aria-label="A pigeon eats, then skims a tray return stand"></canvas>
             <strong id="demoCaption"></strong>
           </div>
           <button id="demoToggle" type="button" aria-label="Pause tutorial">Pause</button>
@@ -120,9 +108,9 @@
           <li><b>Fries</b> give points. Grab them gap after gap for a ×2 and ×3 streak.</li>
           <li><b>Swoop low over a table</b> to steal the food: big points, but you get heavier and you’re <b>WANTED</b>.</li>
           <li>While wanted, Uncle throws <b>slippers</b>. Watch for the red <b>!</b> and the orange arrows, and change height to dodge. Outlast the chase for a bonus.</li>
-          <li><b>DROP a present</b> (pigeon poop!) to fly lighter. Hit a slipper to splat it out of the air. Land one on Aunty or Uncle for bonus points.</li>
+          <li><b>Tray return:</b> skim just over a TRAY RETURN stand with a full belly and the pigeon drops a present on it: +40 and you fly lighter.</li>
           <li><b>One course a day:</b> everyone flies the same course, and a new one starts at midnight (Singapore time).</li>
-          <li>Tap the <b>DROP</b> button. On a computer press S, ↓ or right-click. Pause with the ❚❚ button (or P / Esc).</li>
+          <li>Pause with the ❚❚ button (or P / Esc).</li>
           <li>A fuller belly makes food worth more (up to ×2.25) but makes you heavier to fly.</li>
           <li>Grab a <b>kopi-cup helmet</b>: it saves you from one crash.</li>
           <li><b>Lunch Rush</b>: everything speeds up and fries count double.</li>
@@ -140,7 +128,6 @@
       </section>
       <details id="settings">
         <summary>Settings</summary>
-        <button id="moveDrop" type="button">Move DROP button</button>
         <label><input name="reduceMotion" type="checkbox"> Reduce motion</label>
         <label><input name="music" type="checkbox"> Music</label>
         <label><input name="vibration" type="checkbox"> Vibration</label>

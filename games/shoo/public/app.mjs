@@ -1,6 +1,6 @@
-import { autopilot, createRun, drop, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
+import { autopilot, createRun, FLOOR, heistPoints, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
 import { createRenderer, slipperThreat } from './render.mjs';
-import { createDemo, dropLesson } from './tutorial.mjs';
+import { createDemo } from './tutorial.mjs';
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -14,11 +14,6 @@ const wanted = $('wanted');
 const wantedLabel = $('wantedLabel');
 const wantedBar = $('wantedBar');
 const WANTED_LABELS = ['', '', 'WANTED ×2', 'WANTED ×3'];
-const prankKey = 'shoo-drop-head-done';
-// The old shoo-drop-lesson only recorded seeing the tip.
-const dropLessonKey = 'shoo-dropped-present';
-const demoOffersKey = 'shoo-drop-demo-offers';
-const blockLessonKey = 'shoo-drop-slipper-done';
 const tableLessonKey = 'shoo-table-lesson';
 const stealLessonKey = 'shoo-steal-lesson';
 const shieldLessonKey = 'shoo-shield-lesson';
@@ -42,14 +37,6 @@ const play = $('play');
 const dailyStatus = $('dailyStatus');
 const localOnly = $('localOnly');
 const flightNote = $('flightNote');
-const dropButton = $('dropButton');
-const dropCount = $('dropCount');
-const hud = $('hud');
-const dropPlacement = $('dropPlacement');
-const moveDrop = $('moveDrop');
-const dropDone = $('dropDone');
-const lessonPanel = $('dropLesson');
-const watchHow = $('watchHow');
 const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'));
 const bellyMultiplier = $('bellyMultiplier');
 const shieldIcon = $('shieldIcon');
@@ -97,20 +84,20 @@ const QUIPS = {
 };
 const TIPS = [
   'Swoop just above the first plate to steal the wing.',
-  'Food makes you heavier but worth more. Drop presents to fly lighter.',
+  'Food makes you heavier but worth more. Skim a tray return stand to fly lighter.',
 ];
 // Advice for the first few crashes, by what the pigeon hit.
 const HIGH_CAUSES = new Set(['lamp', 'fan', 'sign']);
 const CAUSE_TIPS = {
   high: 'Let the pigeon fall a little between flaps. Don’t flap too fast!',
   low: 'Flap a bit sooner. Keep the pigeon off the floor!',
-  slipper: 'Slipper coming? Watch the orange arrows. Flap over it, or drop a present on it to block it!',
+  slipper: 'Slipper coming? Watch the orange arrows. Change height to dodge!',
 };
 const causeTip = cause => CAUSE_TIPS[cause === 'slipper' ? 'slipper' : HIGH_CAUSES.has(cause) ? 'high' : 'low'];
 const CAUSE_TIP_FLIGHTS = 10;
 const OPENING_TIP_FLIGHTS = 3;
 const OPENING_TIP = 'Let it fall between flaps';
-const FULL_BELLY_TIP = 'FULL BELLY ×2.25! Drop a present to fly lighter';
+const FULL_BELLY_TIP = 'FULL BELLY ×2.25! Skim a tray return stand to fly lighter';
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
@@ -129,26 +116,12 @@ let lastFpsUpdate = -Infinity;
 if (frameTimes) fps.hidden = false;
 
 const settings = { reduceMotion: null, vibration: true, largeText: false, music: true, ghost: true };
-const fraction = value => Math.max(0, Math.min(1, value));
-let legacyDrop;
 try {
   const stored = JSON.parse(read(settingsKey));
   for (const name of Object.keys(settings)) {
     if (typeof stored?.[name] === 'boolean') settings[name] = stored[name];
   }
-  if (stored && Object.hasOwn(stored, 'dropPos')) {
-    const { x, y } = stored.dropPos ?? {};
-    if (Number.isFinite(x) && Number.isFinite(y)) settings.dropPos = { x: fraction(x), y: fraction(y) };
-  } else if (stored && (Object.hasOwn(stored, 'dropSide') || Object.hasOwn(stored, 'dropHeight'))) {
-    legacyDrop = {
-      side: stored.dropSide === 'right' ? 'right' : 'left',
-      height: ['middle', 'high'].includes(stored.dropHeight) ? stored.dropHeight : 'low',
-    };
-  }
 } catch { /* Use defaults if the saved settings are invalid. */ }
-let placingDrop = false;
-let draftDrop;
-let dropDrag;
 let reducedMotion;
 let statusTop = 0;
 let statusBottom = 0;
@@ -171,20 +144,6 @@ let shownBest = -1;
 let shownStreak = -1;
 let shownHeat = -1;
 let shownWanted = -1;
-const learned = {
-  dropped: read(dropLessonKey) === 'true',
-  // Honour successful hits from before the interactive lessons, too.
-  blocked: read(blockLessonKey) === 'true' || read('shoo-blocked-slipper') === 'true',
-  landed: read(prankKey) === 'true' || read('shoo-landed-present') === 'true',
-};
-let lesson = null;
-let interactiveLessons = false;
-const waitingForDrop = () => Boolean(lesson?.target);
-let bellyTime = 0;
-let sawBelly = false;
-let lessonBottom = 0;
-let lessonLimit = 0;
-let demoOffers = Math.max(0, Math.trunc(Number(read(demoOffersKey))) || 0);
 let taughtTable = read(tableLessonKey) === 'true';
 let taughtSteal = read(stealLessonKey) === 'true';
 let taughtShield = read(shieldLessonKey) === 'true';
@@ -192,9 +151,7 @@ let tipsSeen = Math.min(TIPS.length, Math.max(0, Math.trunc(Number(read(tipsKey)
 let fullBellyUntil = 0;
 let fullBellyShown = false;
 let warnedSlipper = 0;
-let shownDropCharges = -1;
 let flights = Math.max(0, Math.trunc(Number(read(flightsKey))) || 0);
-let touchFlight = matchMedia('(pointer: coarse)').matches;
 let paused = false;
 let resumeTimer = 0; // (after a pause: a 3-2-1 countdown, then the flight continues)
 let resumeAt = 0;
@@ -222,8 +179,6 @@ let weeklyRank;
 let currentTicket = null;
 let ticks = 0;
 let taps = [];
-let drops = [];
-let queuedDrops = 0;
 let finishedRun = null;
 let toSave = null;
 let retryTimer;
@@ -272,7 +227,7 @@ function updateHUD() {
   }
   if (run.weight !== shownWeight) {
     shownWeight = run.weight;
-    belly.classList.toggle('present-ready', shownWeight >= 1);
+    belly.classList.toggle('tray-ready', shownWeight >= 1);
     for (let i = 0; i < bellyStops.length; i++) bellyStops[i].setAttribute('offset', BELLY_OFFSETS[shownWeight * 2]);
     belly.setAttribute('aria-valuenow', String(shownWeight));
     bellyMultiplier.hidden = shownWeight === 0;
@@ -286,16 +241,6 @@ function updateHUD() {
   const flying = run.phase === 'playing';
   const hideShield = !flying || !run.shield;
   if (shieldIcon.hidden !== hideShield) shieldIcon.hidden = hideShield;
-  const showDrop = flying && (touchFlight || waitingForDrop());
-  const dropCharges = showDrop ? Math.floor(run.weight) : -1; // (fries add half a present; -1: no button)
-  if (dropCharges !== shownDropCharges) {
-    shownDropCharges = dropCharges;
-    // With nothing to drop the button stays put, greyed out, so its spot never turns into a flap.
-    dropButton.hidden = !showDrop;
-    dropButton.classList.toggle('empty', dropCharges === 0);
-    dropButton.setAttribute('aria-disabled', String(dropCharges === 0));
-    dropCount.textContent = Math.max(0, dropCharges);
-  }
   const hideStreak = run.streak === 1;
   if (streak.hidden !== hideStreak) streak.hidden = hideStreak;
   if (run.streak !== shownStreak) {
@@ -355,27 +300,13 @@ function setHUDText(element, value) {
 
 function updateFlightNote() {
   const playing = run.phase === 'playing';
-  const active = paused ? null : lesson;
-  const kind = active?.kind ?? '';
-  if (lessonPanel.dataset.kind !== kind) {
-    lessonPanel.dataset.kind = kind;
-    lessonPanel.hidden = !active;
-    setHUDText($('dropCaption'), active?.caption ?? '');
-    dropButton.classList.toggle('teaching', !!active);
-    dropButton.classList.remove('clear-target');
-    lessonPanel.classList.toggle('interactive', waitingForDrop());
-    lessonPanel.classList.toggle('below', waitingForDrop() && Math.min(run.y, lesson.target.y) < 155);
-    if (waitingForDrop()) dropButton.focus({ preventScroll: true });
-    else if (document.activeElement === dropButton) dropButton.blur();
-  }
-  if (active && $('dropKeys').hidden !== touchFlight) $('dropKeys').hidden = touchFlight;
-  const message = active ? '' : paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
+  const message = paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);
-  const hidePause = !playing || paused || waitingForDrop();
+  const hidePause = !playing || paused;
   if (pauseButton.hidden !== hidePause) pauseButton.hidden = hidePause;
 }
 
@@ -397,8 +328,6 @@ function showProgress() {
 function showResults() {
   overlay.dataset.result = '';
   result.hidden = false;
-  watchHow.hidden = !sawBelly || demoOffers >= 3;
-  if (!watchHow.hidden) save(demoOffersKey, ++demoOffers);
   badge.hidden = run.score <= bestAtStart;
   resultScore.textContent = run.score;
   resultBest.textContent = best;
@@ -409,7 +338,7 @@ function showResults() {
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
   $('missionProgress').textContent = missionProgress(progress, run, flightStats);
-  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.presentsLanded} presents landed${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
+  resultStats.textContent = `${run.nearMisses} close calls · Best fries streak ${run.longestStreak} · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}`;
   title.hidden = true;
   status.hidden = true;
   const quips = QUIPS[run.cause];
@@ -427,7 +356,7 @@ function showResults() {
 }
 
 function takeInput(requestedMode = mode) {
-  if (placingDrop || frozen || waitingForDrop() || document.hidden) return;
+  if (frozen || document.hidden) return;
   sound.unlock();
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
@@ -451,21 +380,15 @@ function takeInput(requestedMode = mode) {
     currentTicket = tickets[mode].shift() ?? null;
     dailyDay = currentTicket?.day;
     localOnly.hidden = Boolean(currentTicket);
-    lesson = null;
-    bellyTime = 0;
-    sawBelly = false;
-    watchHow.hidden = true;
     fullBellyUntil = 0;
     fullBellyShown = false;
     warnedSlipper = 0;
     if (!fastForward) save(flightsKey, ++flights);
     ghost = dailyDay && settings.ghost ? dailyGhost(dailyDay, currentTicket.seed) : null; // (Settings → Show ghost)
-    // (Lessons freeze even with a ghost: every flight is on today's course, so a ghost is there from the second flight.)
-    interactiveLessons = !frozen && !debugSeed && !frameTimes && !query.has('debug');
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
     countdown = 0;
-    flightStats = { rewards: [], survivedRush: false, hitAunty: false, daily: Boolean(dailyDay) }; // (today's course)
+    flightStats = { rewards: [], survivedRush: false, daily: Boolean(dailyDay) }; // (today's course)
     if (currentTicket) run.seed = currentTicket.seed;
     else if (!debugSeed) {
       let course = null;
@@ -476,8 +399,6 @@ function takeInput(requestedMode = mode) {
     }
     ticks = 0;
     taps = [];
-    drops = [];
-    queuedDrops = 0;
     finishedRun = null;
     toSave = null;
     clearTimeout(retryTimer);
@@ -534,28 +455,6 @@ function tick() {
   const previousScore = run.score;
   const previousThrower = run.thrower;
   const previousThrows = run.throws;
-  // Flaps stay immediate. Defer presents to the tick so any flaps at that tick apply first.
-  for (; queuedDrops > 0; queuedDrops--) {
-    if (!drop(run)) {
-      if (wasPlaying) {
-        renderer.emit('emptyBelly', run.distance + PIGEON_X, run.y, run.time);
-        sound.play('emptyBelly');
-      }
-      break;
-    }
-    if (waitingForDrop()) {
-      // Don't ask for a second present while the guided one is still falling.
-      if (lesson.kind === 'slipper') learned.blocking = run.blobs.at(-1);
-      else learned.landing = run.blobs.at(-1);
-    }
-    if (!learned.dropped) {
-      learned.dropped = true;
-      save(dropLessonKey, 'true');
-    }
-    if (currentTicket) drops.push(ticks);
-    sound.play('drop');
-  }
-  queuedDrops = 0;
   step(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
@@ -579,7 +478,7 @@ function tick() {
         save(tableLessonKey, 'true');
       }
     }
-    if (!lesson && !taughtShield) {
+    if (!taughtShield) {
       for (let i = run.gateIndex; ; i++) {
         const visible = i === run.gateIndex ? gate : obstacleAt(run.seed, i);
         if (visible.x - run.distance > WIDTH + 12) break;
@@ -626,27 +525,13 @@ function tick() {
     renderer.emit(item.type, item.x, item.y, run.time, item);
     sound.play(item.type, item.crumbChain ?? item.multiplier);
     if (item.type === 'shieldSaved' && settings.vibration) navigator.vibrate?.(25);
-    if (!lesson && item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
+    if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
       taughtSteal = true;
       save(stealLessonKey, 'true');
     }
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
-    if (item.type === 'splatBlock' && !learned.blocked) {
-      learned.blocked = true;
-      save(blockLessonKey, 'true');
-    }
-    if (item.type === 'splat' && item.target) {
-      if (item.target === 'aunty') flightStats.hitAunty = true;
-      if (!learned.landed) {
-        learned.landed = true;
-        save(prankKey, 'true');
-      }
-    }
   }
-  // The state after step is the input boundary for the next replay tick.
-  lesson = dropLesson(run, learned, bellyTime, interactiveLessons);
-  if (lesson?.kind === 'belly') bellyTime += TICK;
   if (run.phase === 'playing') {
     if (run.weight >= 5 && !fullBellyShown) {
       fullBellyShown = true;
@@ -674,7 +559,7 @@ function tick() {
     localOnly.hidden = true;
     flightStats.rewards = completeMissions(progress, run, flightStats);
     const flight = currentTicket && (dailyDay || run.score > 0) && ticks <= MAX_REPLAY_TICKS
-      ? { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops, score: run.score }
+      ? { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops: [], score: run.score }
       : null;
     const stats = flightStats;
     currentTicket = null;
@@ -689,7 +574,7 @@ function tick() {
 }
 
 function draw() {
-  const alpha = frozen || waitingForDrop() ? 1 : availableTime / TICK;
+  const alpha = frozen ? 1 : availableTime / TICK;
   const time = run.phase === 'ready' ? run.readyFor :
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   const y = previousY + (run.y - previousY) * alpha;
@@ -699,28 +584,9 @@ function draw() {
     nearPigeon = near;
     flightStatus.classList.toggle('near-pigeon', near);
   }
-  let button;
-  if (waitingForDrop()) {
-    dropButton.classList.remove('clear-target');
-    button = dropButton.getBoundingClientRect();
-    if (renderer.coversTarget(button, lesson.target, run.distance, y)) {
-      dropButton.dataset.clearSide = settings.dropPos && (button.left + button.right) / 2 > board.clientWidth / 2
-        ? 'left' : 'right';
-      dropButton.classList.add('clear-target');
-      button = dropButton.getBoundingClientRect();
-    }
-  }
-  lessonLimit = renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
+  renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
-    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0, paused ? null : lesson, button);
-  updateLessonVisibility();
-}
-
-function updateLessonVisibility() {
-  if (lessonPanel.hidden) return;
-  const fits = waitingForDrop() || (lessonBottom > 0 && lessonBottom <= lessonLimit);
-  lessonPanel.classList.toggle('obstructed', !fits);
-  if (fits && lesson?.kind === 'belly') sawBelly = true;
+    run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0);
 }
 
 function startResume() {
@@ -738,9 +604,8 @@ function startResume() {
 }
 
 function pauseFlight() {
-  if (run.phase !== 'playing' || paused || placingDrop || frozen || waitingForDrop()) return;
+  if (run.phase !== 'playing' || paused || frozen) return;
   paused = true;
-  queuedDrops = 0;
   stopResume();
   rememberBest();
   cancelAnimationFrame(raf);
@@ -756,12 +621,12 @@ function stopResume() {
 
 function frame(now) {
   raf = 0;
-  if (placingDrop || document.hidden || paused) return;
+  if (document.hidden || paused) return;
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000);
   previousFrame = now;
   let playBest = false;
-  while (availableTime >= TICK && !waitingForDrop()) {
+  while (availableTime >= TICK) {
     playBest = tick() || playBest;
     availableTime -= TICK;
   }
@@ -785,7 +650,7 @@ function recordFrameTime(now, elapsed) {
 }
 
 function scheduleFrame() {
-  if (!raf && !placingDrop && !frozen && !waitingForDrop() && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+  if (!raf && !frozen && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -794,14 +659,11 @@ function measureFlightStatus() {
   const rect = flightStatus.getBoundingClientRect();
   statusTop = rect.top;
   statusBottom = rect.bottom;
-  lessonBottom = lessonPanel.getBoundingClientRect().bottom;
-  updateLessonVisibility();
 }
 
 function resize() {
   renderer.resize();
   measureFlightStatus();
-  measureDropClearance();
   draw();
 }
 
@@ -1062,155 +924,13 @@ async function connectLeaderboard() {
   }
 }
 
-watchHow.addEventListener('click', () => {
-  if (overlay.hidden || watchHow.hidden) return;
-  $('howto').open = true;
-  demo.restart();
-  $('demoToggle').focus({ preventScroll: true });
-  $('dropDemo').scrollIntoView({ block: 'center' });
-});
-
-function positionDrop(position) {
-  if (position) {
-    dropButton.style.setProperty('--drop-x', `${position.x * 100}vw`);
-    dropButton.style.setProperty('--saved-drop-y', `${position.y * 100}dvh`);
-  } else {
-    dropButton.style.removeProperty('--drop-x');
-    dropButton.style.removeProperty('--saved-drop-y');
-  }
-}
-
-function dropCoordinates(x, y) {
-  return { x: fraction(x / board.clientWidth), y: fraction(y / board.clientHeight) };
-}
-
-function measuredDropPosition() {
-  const { left, right, top, bottom } = dropButton.getBoundingClientRect();
-  return dropCoordinates((left + right) / 2, (top + bottom) / 2);
-}
-
-function migrateDropPosition() {
-  if (!legacyDrop) return;
-  // Measure the original CSS anchors at the current viewport, including safe areas.
-  dropButton.dataset.legacySide = legacyDrop.side;
-  dropButton.dataset.legacyHeight = legacyDrop.height;
-  dropButton.hidden = false;
-  settings.dropPos = measuredDropPosition();
-  dropButton.hidden = true;
-  delete dropButton.dataset.legacySide;
-  delete dropButton.dataset.legacyHeight;
-  save(settingsKey, JSON.stringify(settings));
-}
-
-function measureDropClearance() {
-  const { bottom } = (placingDrop ? dropPlacement : hud).getBoundingClientRect();
-  dropButton.style.setProperty('--drop-hud-bottom', `${bottom}px`);
-}
-
-moveDrop.addEventListener('click', () => {
-  if (placingDrop || overlay.hidden || run.phase === 'playing') return;
-  placingDrop = true;
-  draftDrop = settings.dropPos;
-  cancelAnimationFrame(raf);
-  raf = 0;
-  overlay.inert = true;
-  dropPlacement.hidden = false;
-  dropButton.hidden = false;
-  dropButton.classList.toggle('placing', true);
-  dropButton.setAttribute('aria-label', 'Move DROP button');
-  measureDropClearance();
-  dropDone.focus();
-});
-$('dropReset').addEventListener('click', () => {
-  if (!placingDrop) return;
-  draftDrop = undefined;
-  dropDrag = undefined;
-  positionDrop(draftDrop);
-});
-dropDone.addEventListener('click', () => {
-  if (!placingDrop) return;
-  if (draftDrop) settings.dropPos = draftDrop;
-  else delete settings.dropPos;
-  save(settingsKey, JSON.stringify(settings));
-  placingDrop = false;
-  dropDrag = undefined;
-  dropButton.hidden = true;
-  dropButton.classList.toggle('placing', false);
-  dropButton.setAttribute('aria-label', 'Drop a present');
-  dropPlacement.hidden = true;
-  overlay.inert = false;
-  measureDropClearance();
-  moveDrop.focus();
-  previousFrame = undefined;
-  availableTime = 0;
-  scheduleFrame();
-});
-
-const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto, #dropButton';
-function queueDrop() {
-  if (placingDrop || frozen || paused || document.hidden || run.phase !== 'playing') return;
-  sound.unlock();
-  queuedDrops++;
-  if (waitingForDrop()) {
-    // Consume this input now, before another flap or visibility change can
-    // intervene. Discard both the interrupted frame's backlog and the wait.
-    previousFrame = undefined;
-    availableTime = 0;
-    if (tick()) sound.play('best');
-    updateHUD();
-    updateFlightNote();
-    draw();
-  }
-  scheduleFrame();
-}
-
-// Keyboard and assistive activation arrive as a click with no pointer press.
-dropButton.addEventListener('click', event => {
-  if (event.detail === 0) queueDrop();
-});
-dropButton.addEventListener('pointerdown', event => {
-  event.stopPropagation();
-  if (!event.isPrimary) return;
-  event.preventDefault();
-  if (!placingDrop) {
-    if (!dropButton.classList.contains('empty')) queueDrop();
-    return;
-  }
-  if (event.button !== 0) return;
-  const { left, right, top, bottom } = dropButton.getBoundingClientRect();
-  dropDrag = {
-    id: event.pointerId,
-    offsetX: event.clientX - (left + right) / 2,
-    offsetY: event.clientY - (top + bottom) / 2,
-  };
-  dropButton.setPointerCapture(event.pointerId);
-});
-dropButton.addEventListener('pointermove', event => {
-  if (!dropDrag || dropDrag.id !== event.pointerId) return;
-  positionDrop(dropCoordinates(event.clientX - dropDrag.offsetX, event.clientY - dropDrag.offsetY));
-  draftDrop = measuredDropPosition();
-  positionDrop(draftDrop);
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  dropButton.addEventListener(type, event => {
-    if (dropDrag?.id === event.pointerId) dropDrag = undefined;
-  });
-}
+const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto';
 document.addEventListener('pointerdown', event => {
-  if (placingDrop || !event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
-  if (event.pointerType === 'mouse' && event.button === 2) {
-    event.preventDefault();
-    queueDrop();
-    return;
-  }
-  if (event.button !== 0 || waitingForDrop()) return;
+  if (!event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
+  if (event.button !== 0) return;
   event.preventDefault();
-  touchFlight = event.pointerType === 'touch';
   takeInput();
   scheduleFrame();
-});
-document.addEventListener('contextmenu', event => {
-  if (!event.target.closest(controls)) event.preventDefault();
 });
 for (const type of ['pointerup', 'touchend', 'click', 'keydown']) {
   window.addEventListener(type, () => { if (!frozen) sound.unlock(); }, { capture: true, passive: true });
@@ -1225,7 +945,7 @@ $('cosmetics').addEventListener('change', event => {
 
 export function shareStats(run) {
   const fries = run.longestStreak > 0 ? `🍟x${Math.min(3, run.longestStreak)} ` : '';
-  return `${fries}🥷${run.heists} heists 💩${run.presentsLanded} ✨${run.nearMisses} CLOSE`;
+  return `${fries}🥷${run.heists} heists ${run.trayReturns} trays returned ✨${run.nearMisses} CLOSE`;
 }
 
 share.addEventListener('click', async () => {
@@ -1258,13 +978,11 @@ window.addEventListener('keydown', event => {
     pauseFlight();
     return;
   }
-  const present = event.code === 'ArrowDown' || event.code === 'KeyS';
-  if (placingDrop || (!present && event.code !== 'Space' && event.code !== 'ArrowUp') ||
-      (!waitingForDrop() && event.target.closest(controls)) || event.altKey || event.ctrlKey || event.metaKey) return;
+  if ((event.code !== 'Space' && event.code !== 'ArrowUp') ||
+      event.target.closest(controls) || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat) return;
-  if (present) queueDrop();
-  else takeInput();
+  takeInput();
   scheduleFrame();
 });
 pauseButton.addEventListener('click', () => pauseFlight());
@@ -1292,8 +1010,7 @@ soundButton.addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    queuedDrops = 0;
-    if (!frozen && !waitingForDrop() && run.phase === 'playing') paused = true;
+    if (!frozen && run.phase === 'playing') paused = true;
     stopResume();
     rememberBest();
   }
@@ -1325,7 +1042,7 @@ function applySettings() {
 
 settingsPanel.addEventListener('change', event => {
   const { name, checked } = event.target;
-  if (name === 'dropPos' || !Object.hasOwn(settings, name) || typeof checked !== 'boolean') return;
+  if (!Object.hasOwn(settings, name) || typeof checked !== 'boolean') return;
   settings[name] = checked;
   if (name === 'ghost' && !checked) { ghost = null; ghostScore = undefined; }
   save(settingsKey, JSON.stringify(settings));
@@ -1338,17 +1055,9 @@ motion.addEventListener('change', () => {
   applySettings();
   draw();
 });
-const hudObserver = new ResizeObserver(() => {
-  measureFlightStatus();
-  measureDropClearance();
-});
+const hudObserver = new ResizeObserver(measureFlightStatus);
 hudObserver.observe(flightStatus);
-hudObserver.observe(hud);
-hudObserver.observe(lessonPanel);
-hudObserver.observe(dropPlacement);
 applySettings();
-migrateDropPosition();
-if (settings.dropPos) positionDrop(settings.dropPos);
 
 function stageCrash(cause) {
   const kind = cause === 'broom' ? 'aunty' : cause;

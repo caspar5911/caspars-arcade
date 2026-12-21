@@ -163,8 +163,6 @@ export function play(event, streak = 1) {
       tone('square', 880, 1480, .07, .09);
       tone('square', 880, 1480, .07, .09, .1);
       break;
-    case 'drop': tone('sine', 510, 180, .13, .17); break;
-    case 'emptyBelly': tone('triangle', 148, 74, .085, .14); break;
     case 'escape':
       tone('sine', 320, 425, .13, .27);
       tone('sine', 390, 270, .22, .29, .11);
@@ -185,8 +183,7 @@ export function play(event, streak = 1) {
       tone('triangle', 880, 880, .14, .23, .1);
       tone('sine', 1175, 1175, .23, .25, .2);
       break;
-    case 'splatBlock':
-    case 'splat':
+    case 'trayReturn':
       swish(.092, 540, 260, .32, 1.1);
       tone('sine', 165, 59, .11, .28);
       break;
