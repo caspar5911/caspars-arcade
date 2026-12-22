@@ -1153,7 +1153,10 @@ export function createRenderer(board) {
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
       if (run.time < shieldTime) {
-        ctx.globalAlpha = reduced ? .82 : .72 + .28 * Math.cos((shieldTime - time) * 4 * Math.PI);
+        // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
+        const left = shieldTime - time;
+        const rate = left < .35 ? 14 : 7; // (blinks a second)
+        ctx.globalAlpha = reduced ? .55 : Math.floor(left * rate * 2) % 2 ? .22 : 1;
       }
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
