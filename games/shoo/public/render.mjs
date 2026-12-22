@@ -41,12 +41,12 @@ const friesPops = Array.from({ length: 4 }, (_, multiplier) => // (owner: the co
   Array.from({ length: 204 }, (_, points) => `+${points}${multiplier > 1 ? `  ×${multiplier}` : ''}`));
 const EFFECT_LABELS = {
   rushSurvived: 'RUSH SURVIVED! +25', trayReturn: `+${TRAY_RETURN_POINTS}`, oi: 'OI!',
-  shieldSaved: 'SAVED!', shieldBonus: '+25',
+  shieldSaved: 'SAVED!', shieldBonus: '+25', challengeBeaten: 'Challenge beaten!',
 };
 // Favor standout rewards over routine points. Newer rewards win ties.
 const REWARD_PRIORITY = {
   fries: 1, trickShot: 1, shieldBonus: 1, passedName: 1, rushSurvived: 2, trayReturn: 2,
-  close: 3, heist: 4, escape: 4, milestone: 5,
+  close: 3, heist: 4, escape: 4, milestone: 5, challengeBeaten: 6,
 };
 const EFFECT_LIFE = { close: .35, heist: .45, trayReturn: .45, milestone: .55, passedName: .7, shout: .7, escape: .95 };
 export const SLIPPER_WARNING_TIME = SLIPPER_FLIGHT;
@@ -856,7 +856,7 @@ export function createRenderer(board) {
     popLettering(ctx, label, x, y, size, color, pop);
   }
 
-  function draw(run, distance, y, time, cosmetic, ghost, ghostY, wallTime = time) {
+  function draw(run, distance, y, time, cosmetic, ghost, ghostY, wallTime = time, feather, featherPassedAt) {
     captionCount = 0;
     updateSlipperWarning(run);
     rememberTrayReturns(run);
@@ -1014,7 +1014,8 @@ export function createRenderer(board) {
       } else if (p.label) {
         if (p.priority && p !== reward) continue;
         const compact = p.type === 'close' || p.type === 'heist';
-        const pop = reduced || compact || p.type === 'passedName' ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
+        const quiet = p.type === 'passedName' || p.type === 'challengeBeaten';
+        const pop = reduced || compact || quiet ? 1 : 1 - .28 * Math.exp(-age * 19) * Math.cos(age * 34);
         const saved = p.type === 'shieldSaved';
         const milestone = p.type === 'milestone';
         const centered = saved || milestone || p.type === 'escape' || p.type === 'rushSurvived';
@@ -1052,6 +1053,24 @@ export function createRenderer(board) {
     }
     ctx.globalAlpha = 1;
 
+    if (feather) {
+      const x = feather.distance + PIGEON_X - distance;
+      const fade = featherPassedAt === undefined ? 1 : reduced ? 0 : Math.max(0, 1 - (time - featherPassedAt) / .45);
+      if (fade > 0 && x >= viewLeft - 10 && x <= viewLeft + viewWidth + 10) {
+        ctx.save();
+        ctx.translate(x, feather.y);
+        ctx.rotate(-.65);
+        ctx.globalAlpha = .65 * Math.min(1, fade);
+        oval(ctx, 0, 0, 8, 3, '#fff6df', true);
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(-10, 1);
+        ctx.lineTo(5, -1);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     if (ghost) {
       ctx.globalAlpha = .32;
       pigeon(ctx, PIGEON_X - 9, ghostY, Math.max(-.48, Math.min(.78, ghost.vy / 940)), 0, 0, hitRadius(ghost));
@@ -1134,7 +1153,10 @@ export function createRenderer(board) {
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
       if (run.time < shieldTime) {
-        ctx.globalAlpha = reduced ? .82 : .72 + .28 * Math.cos((shieldTime - time) * 4 * Math.PI);
+        // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
+        const left = shieldTime - time;
+        const rate = left < .35 ? 14 : 7; // (blinks a second)
+        ctx.globalAlpha = reduced ? .55 : Math.floor(left * rate * 2) % 2 ? .22 : 1;
       }
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);

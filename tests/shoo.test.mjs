@@ -1058,13 +1058,15 @@ function mockAppDocument(canvas) {
     },
     focus() {}, classList: { toggle() {}, remove() {}, contains: () => false },
     setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
-    replaceChildren() {}, append() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
+    replaceChildren() {}, append() {}, after() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
   });
   const nodes = new Map([['board', canvas], ['belly', Object.assign(element(), { parentElement: element() })]]);
   const getElementById = name => {
     if (!nodes.has(name)) nodes.set(name, element());
     return nodes.get(name);
   };
+  getElementById('more').hidden = true;
+  getElementById('play').parentElement = element();
   const events = new EventTarget();
   Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
   return { getElementById, events };
@@ -1217,8 +1219,16 @@ test('visible tray lips glow only with enough weight and until returned', t => {
 });
 
 test('Shoo HUD tracks Today rivals, the daily gate record, and the current chase', async t => {
-  const { canvas, labels } = mockRenderer(t);
-  const { getElementById: get } = mockAppDocument(canvas);
+  const { canvas, labels, context } = mockRenderer(t);
+  const { getElementById: get, events } = mockAppDocument(canvas);
+  const tapsCard = (...matches) => {
+    events.closest = selector => matches.some(match => selector.split(', ').includes(match)) ? events : null;
+    events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
+  };
+  const feathers = [];
+  context.ellipse = (x, y, rx, ry) => {
+    if (x === 0 && y === 0 && rx === 8 && ry === 3) feathers.push(context.globalAlpha);
+  };
   mockStorage(t);
   localStorage.setItem('shoo-muted', 'true');
   let clock = 0;
@@ -1259,9 +1269,11 @@ test('Shoo HUD tracks Today rivals, the daily gate record, and the current chase
       ] };
     };
   `);
+  const soundStub = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (context.parentURL?.endsWith('/app.mjs?calm-hud')) {
+        if (specifier === './sound.mjs') return nextResolve(soundStub, context);
         if (specifier === './engine.mjs') return nextResolve(engineStub, context);
         if (specifier === './leaderboard.mjs') return nextResolve(lbStub, context);
       }
@@ -1269,6 +1281,7 @@ test('Shoo HUD tracks Today rivals, the daily gate record, and the current chase
     },
   });
   t.after(() => hooks.deregister());
+  const { cues } = await import(soundStub);
   const { state } = await import(engineStub);
   const { fixture } = await import(lbStub);
   let shoes = [];
@@ -1315,17 +1328,41 @@ test('Shoo HUD tracks Today rivals, the daily gate record, and the current chase
   assert.equal(shoes.length, 0);
   assert.equal(fixture.calls, 1);
 
+  advance({ distance: 50, y: 250, score: 8 });
   finish(4);
-  assert.equal(get('resultGate').textContent, 'Gate 5 · your furthest today!');
+  assert.equal(get('resultTarget').textContent, 'Just 2 behind <Kopi>!');
+  assert.equal(get('more').open, false);
+  assert.deepEqual(JSON.parse(localStorage.getItem('shoo-last-death')),
+    { day: fixture.day, seed: 37, distance: 50, y: 250 });
+  assert.equal(get('resultGate').textContent, 'Gate 5');
+  assert.equal(get('resultGateBest').textContent, 'your furthest today!');
   assert.deepEqual(JSON.parse(localStorage.getItem('shoo-best-gate')), { day: fixture.day, gate: 5 });
-  start();
+  get('more').open = true;
+  tapsCard('.card', 'details', 'button');
+  assert.equal(get('overlay').hidden, false);
+  tapsCard('.card', 'details');
+  assert.equal(get('overlay').hidden, false);
+  tapsCard('.card');
+  assert.equal(get('overlay').hidden, true);
+  advance({ distance: 49, time: TICK });
+  advance({});
+  assert.ok(feathers.length > 0, 'the previous crash is marked on screen');
+  assert.equal(cues.filter(cue => cue === 'feather').length, 0);
+  advance({ distance: 51, time: 2 * TICK });
+  advance({ distance: 52, time: 3 * TICK });
+  assert.equal(cues.filter(cue => cue === 'feather').length, 1);
   finish(2);
-  assert.equal(get('resultGate').textContent, 'Gate 3 · your best today: gate 5');
+  assert.equal(get('more').open, false);
+  assert.equal(get('resultGate').textContent, 'Gate 3');
+  assert.equal(get('resultGateBest').textContent, 'your best today: gate 5');
   fixture.day = '2026-12-22';
   localStorage.setItem('shoo-course', JSON.stringify({ day: fixture.day, seed: 37 }));
   start();
+  assert.equal(localStorage.getItem('shoo-last-death'), null);
   finish(1);
-  assert.equal(get('resultGate').textContent, 'Gate 2 · your furthest today!');
+  assert.equal(JSON.parse(localStorage.getItem('shoo-last-death')).day, fixture.day);
+  assert.equal(get('resultGate').textContent, 'Gate 2');
+  assert.equal(get('resultGateBest').textContent, 'your furthest today!');
   assert.deepEqual(JSON.parse(localStorage.getItem('shoo-best-gate')), { day: fixture.day, gate: 2 });
 });
 
@@ -1487,10 +1524,7 @@ test('Daily shows best and ghost celebrations on the result card, validates once
           return { ok: true, json: async () => body };
         },
       });
-      const { shareStats } = await import(`../games/shoo/public/app.mjs?daily-check=${finalScore}-${expectedScore}`);
-      assert.equal(shareStats({ heists: 1, trayReturns: 2, bestCombo: 0, nearMisses: 3 }),
-        '🥷1 heists 2 trays returned ✨3 CLOSE');
-      assert.match(shareStats({ heists: 1, trayReturns: 2, bestCombo: 4, nearMisses: 3 }), /^Best combo 4 · /);
+      await import(`../games/shoo/public/app.mjs?daily-check=${finalScore}-${expectedScore}`);
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(dailyTickets, 1); // (one ticket ahead for the next flight)
       getElementById('play').dispatchEvent(new Event('click'));
@@ -1547,7 +1581,7 @@ test('Daily shows best and ghost celebrations on the result card, validates once
           assert.equal(cues.includes('best'), false);
         }
       }
-      assert.equal(getElementById('resultScore').textContent, expectedScore);
+      assert.equal(getElementById('resultScore').textContent, String(expectedScore));
       assert.equal(ghostShown, false);
       assert.equal(bestShown, false);
       assert.equal(getElementById('resultBadge').hidden, !expectedCues);
@@ -1696,11 +1730,13 @@ test('a flight starts at once, and the pause button stops it until another 3-2-1
 });
 
 
-test('a close call slows the live frame accumulator unless Reduce motion is enabled', async t => {
+test('only slipper near-misses slow the live frame accumulator, subject to Reduce motion', async t => {
   const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
   const countedEngine = 'data:text/javascript,' + encodeURIComponent(`
     export * from '${engineURL}';
-    import { step as original } from '${engineURL}';
+    import { step as original, hitRadius, SLIPPER_RADIUS, PIGEON_X } from '${engineURL}';
+    export let slipper = false;
+    export function useSlipper(value) { slipper = value; flightTicks = 0; }
     export let flightTicks = 0;
     export function step(run) {
       if (run.phase === 'playing') {
@@ -1708,6 +1744,10 @@ test('a close call slows the live frame accumulator unless Reduce motion is enab
         if (run.time === 0) run.closePending = 1;
       }
       original(run);
+      if (slipper && flightTicks === 1 && run.phase === 'playing') {
+        run.slippers.push({ x: run.distance + PIGEON_X, y: run.y + hitRadius(run) + SLIPPER_RADIUS + 8,
+          number: 1, born: 0, arrives: run.time, vx: 0, vy: 0 });
+      }
     }
   `);
   const hooks = registerHooks({
@@ -1720,8 +1760,8 @@ test('a close call slows the live frame accumulator unless Reduce motion is enab
   });
   t.after(() => hooks.deregister());
   const engine = await import(countedEngine);
-  for (const reduced of [false, true]) {
-    await t.test(`Reduce motion ${reduced ? 'on' : 'off'}`, async t => {
+  for (const [slipper, reduced] of [[false, false], [true, false], [true, true]]) {
+    await t.test(`${slipper ? 'Slipper' : 'Close call'}, Reduce motion ${reduced ? 'on' : 'off'}`, async t => {
       const { canvas } = mockRenderer(t);
       const { getElementById: get } = mockAppDocument(canvas);
       mockStorage(t);
@@ -1741,18 +1781,114 @@ test('a close call slows the live frame accumulator unless Reduce motion is enab
       t.mock.method(globalThis, 'clearTimeout', () => {});
       t.mock.method(globalThis, 'setInterval', () => 1);
       t.mock.method(globalThis, 'clearInterval', () => {});
-      await import(`../games/shoo/public/app.mjs?slow-motion=${reduced}`);
+      engine.useSlipper(slipper);
+      await import(`../games/shoo/public/app.mjs?slow-motion=${slipper}-${reduced}`);
       get('play').dispatchEvent(new Event('click'));
       frame(clock);
       frame(clock += 9);
       assert.equal(get('score').textContent, CLOSE_POINTS);
       const afterClose = engine.flightTicks;
       for (let i = 0; i < 5; i++) frame(clock += 20);
-      assert.equal(engine.flightTicks - afterClose, reduced ? 12 : 4);
+      assert.equal(engine.flightTicks - afterClose, slipper && !reduced ? 4 : 12);
       for (let i = 0; i < 13; i++) frame(clock += 20);
       const afterRecovery = engine.flightTicks;
       for (let i = 0; i < 5; i++) frame(clock += 20);
       assert.equal(engine.flightTicks - afterRecovery, 12, 'the clock returns to full speed');
+    });
+  }
+});
+
+test('friend challenges are private, dated targets that take priority over Today rivals', async t => {
+  const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
+  const engineStub = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${engineURL}';
+    import { step as original } from '${engineURL}';
+    export const fixture = { patch: {} };
+    export function step(run) { original(run); Object.assign(run, fixture.patch); }
+  `);
+  const lbURL = new URL('../games/shoo/public/leaderboard.mjs', import.meta.url);
+  const lbStub = 'data:text/javascript,' + encodeURIComponent(`
+    export * from '${lbURL}';
+    export const singaporeDay = () => '2026-12-21';
+    export const available = () => true;
+    export const ticket = async mode => ({ mode, day: singaporeDay(), seed: 37, ticket: 'fixture' });
+    export const top = async () => ({ day: singaporeDay(), week: [], all: [],
+      daily: [{ place: 1, name: 'Rival', score: 100 }] });
+  `);
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.includes('/app.mjs?friend=')) {
+        if (specifier === './engine.mjs') return nextResolve(engineStub, context);
+        if (specifier === './leaderboard.mjs') return nextResolve(lbStub, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const { fixture } = await import(engineStub);
+  const session = new Map();
+
+  for (const [hash, message] of [
+    ['#c=20261221.25.3', 'A friend scored 25 (gate 3) today. Beat it!'],
+    ['', 'A friend scored 25 (gate 3) today. Beat it!'],
+    ['#c=20261220.25.3', "That challenge was yesterday's course. Set a new score today!"],
+    ['#c=20261221.1e2.-3', ''],
+    ['#c=20260230.25.3', ''],
+    ['#c=20261221.100000000.3', ''],
+  ]) {
+    await t.test(hash || 'session reload', async t => {
+      const { canvas, labels } = mockRenderer(t);
+      const { getElementById: get } = mockAppDocument(canvas);
+      mockStorage(t);
+      localStorage.setItem('shoo-muted', 'true');
+      localStorage.setItem('shoo-name', 'PrivateName');
+      localStorage.setItem('shoo-device', 'PrivateDevice');
+      const page = new URL('https://arcade.test/games/shoo/?probe=private' + hash);
+      const replaced = [];
+      let copied;
+      let frame;
+      let clock = 0;
+      mockGlobals(t, {
+        location: page,
+        history: { replaceState: (_, __, path) => replaced.push(path) },
+        sessionStorage: { getItem: key => session.get(key), setItem: (key, value) => session.set(key, value),
+          removeItem: key => session.delete(key) },
+        navigator: { onLine: true, clipboard: { writeText: async text => { copied = text; } } },
+        matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+        ResizeObserver: class { observe() {} },
+        requestAnimationFrame: callback => { frame = callback; return 1; },
+        fetch: async () => { throw new TypeError('offline'); },
+      });
+      t.mock.method(performance, 'now', () => clock);
+      t.mock.method(globalThis, 'setInterval', () => 0);
+      t.mock.method(globalThis, 'clearInterval', () => {});
+      t.mock.method(globalThis, 'setTimeout', () => 0);
+      t.mock.method(globalThis, 'clearTimeout', () => {});
+      await import(`../games/shoo/public/app.mjs?friend=${encodeURIComponent(hash)}`);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(get('friendNote').textContent ?? '', message);
+      assert.deepEqual(replaced, hash ? ['/games/shoo/?probe=private'] : []);
+      if (!hash.startsWith('#c=20261221.25.')) return;
+
+      get('play').dispatchEvent(new Event('click'));
+      assert.equal(get('target').textContent, 'Friend: 25');
+      frame(clock);
+      fixture.patch = { score: 25 };
+      frame(clock += 9);
+      assert.equal(get('target').textContent, 'Friend: 25');
+      fixture.patch = { score: 26, gateIndex: 2, heists: 3 };
+      frame(clock += 9);
+      assert.equal(get('target').textContent, 'Next: Rival 100');
+      assert.ok(labels.has('Challenge beaten!'));
+      fixture.patch = { ...fixture.patch, phase: 'dead', cause: 'slipper', deadFor: RESTART_DELAY };
+      frame(clock += 9);
+      assert.equal(get('resultTarget').textContent, "You beat your friend's 25! Send it back");
+      assert.equal(get('share').hidden, false);
+      get('share').dispatchEvent(new Event('click'));
+      await Promise.resolve();
+      assert.equal(get('shareNote').textContent, 'Copied!');
+      assert.equal(copied, '🐦 Shoo! 26 · Gate 3\nStole 3 meals. Taken out by a slipper.\nCan you beat me?\nhttps://arcade.test/games/shoo/#c=20261221.26.3');
+      fixture.patch = {};
     });
   }
 });

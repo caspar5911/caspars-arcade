@@ -25,6 +25,10 @@ const tipsKey = 'shoo-tips-seen';
 const flightsKey = 'shoo-flights';
 const courseKey = 'shoo-course'; // (today's course seed from the last ticket, so offline flights fly it too)
 const bestGateKey = 'shoo-best-gate';
+const lastDeathKey = 'shoo-last-death';
+const challengeKey = 'shoo-friend-challenge';
+const more = $('more');
+const friendNote = $('friendNote');
 const belly = $('belly');
 const bellyStops = belly.querySelectorAll('stop');
 const flightStatus = belly.parentElement;
@@ -115,6 +119,55 @@ function read(key) {
 function save(key, value) {
   try { localStorage.setItem(key, value); } catch { /* Storage can be unavailable. */ }
 }
+
+function parseChallenge(hash) {
+  const match = /^#c=(\d{4})(\d{2})(\d{2})\.(0|[1-9]\d{0,7})\.([1-9]\d{0,4})$/.exec(hash);
+  if (!match || match[0] !== hash) return null;
+  const [, year, month, date, score, gate] = match;
+  const day = `${year}-${month}-${date}`;
+  const midnight = new Date(`${day}T00:00:00Z`);
+  if (!Number.isFinite(+midnight) || midnight.toISOString().slice(0, 10) !== day) return null;
+  return { day, score: Number(score), gate: Number(gate) };
+}
+
+function loadChallenge() {
+  const hash = location.hash;
+  if (hash) history.replaceState(history.state, '', location.pathname + location.search);
+  let stored;
+  try { stored = sessionStorage.getItem(challengeKey); } catch { /* Keep the challenge in memory. */ }
+  const challenge = parseChallenge(hash?.startsWith('#c=') ? hash : stored);
+  const active = challenge?.day === lb.singaporeDay();
+  try {
+    if (active && hash?.startsWith('#c=')) sessionStorage.setItem(challengeKey, hash);
+    if (!active) sessionStorage.removeItem(challengeKey);
+  } catch { /* Keep the challenge in memory. */ }
+  if (active) {
+    friendNote.textContent = `A friend scored ${formatScore.format(challenge.score)} (gate ${challenge.gate}) today. Beat it!`;
+    return challenge;
+  }
+  if (challenge && hash?.startsWith('#c=')) {
+    friendNote.textContent = "That challenge was yesterday's course. Set a new score today!";
+  }
+  return null;
+}
+
+function loadLastDeath() {
+  let marker;
+  try { marker = JSON.parse(read(lastDeathKey)); } catch { /* Ignore invalid storage. */ }
+  if (marker?.day === lb.singaporeDay() &&
+      Number.isInteger(marker.seed) && marker.seed >= 0 && marker.seed <= 0xffffffff &&
+      Number.isFinite(marker.distance) && marker.distance >= 0 &&
+      Number.isFinite(marker.y) && marker.y >= 0 && marker.y <= FLOOR) return marker;
+  try { localStorage.removeItem(lastDeathKey); } catch { /* Storage can be unavailable. */ }
+  return null;
+}
+
+const challenge = loadChallenge();
+let challengeBeaten = false;
+let lastDeath = loadLastDeath();
+let feather;
+let featherPassedAt;
+const todaysChallenge = () => challenge?.day === lb.singaporeDay() ? challenge : null;
 
 const query = new URLSearchParams(location.search);
 const fps = $('fps');
@@ -228,27 +281,40 @@ let targetText = '';
 let shownShoeCount = 0;
 let shownShoesSpent = 0;
 
+function todaysRows() {
+  return navigator.onLine !== false && boardData?.day === lb.singaporeDay() ? boardData.daily : null;
+}
+
+function nextRival(rows, score) {
+  let next;
+  for (const row of rows ?? []) {
+    if (!row.you && row.score > score && (!next || row.score < next.score)) next = row;
+  }
+  return next;
+}
+
 function updateTarget(flying, previousScore, scoreChanged) {
-  const rows = flying && navigator.onLine !== false && boardData?.day === lb.singaporeDay()
-    ? boardData.daily : null;
+  const friend = flying && todaysChallenge();
+  const chasingFriend = friend && !challengeBeaten;
+  const rows = flying ? todaysRows() : null;
   if (scoreChanged || rows !== hudBoard) {
-    let next;
+    const next = nextRival(rows, run.score);
     let passed;
     let highest = -1;
     for (const row of rows ?? []) {
       if (row.you) continue;
       highest = Math.max(highest, row.score);
-      if (row.score > run.score && (!next || row.score < next.score)) next = row;
       if (rows === hudBoard && scoreChanged && row.score >= previousScore && row.score < run.score &&
           (!passed || row.score < passed.score)) passed = row;
     }
     aboveEveryone = highest >= 0 && run.score > highest;
-    if (passed) renderer.emit('passedName', WIDTH / 2, 145, run.time, `Passed ${passed.name}!`, previousFrame / 1000);
+    if (passed && !chasingFriend) renderer.emit('passedName', WIDTH / 2, 145, run.time, `Passed ${passed.name}!`, previousFrame / 1000);
     if (aboveEveryone && topTodayUntil === undefined) topTodayUntil = run.time + 1.5;
     targetText = next ? `Next: ${next.name} ${formatScore.format(next.score)}` : '';
     hudBoard = rows;
   }
-  setHUDText(target, targetText || (aboveEveryone && run.time < topTodayUntil ? 'Top of today!' : ''));
+  setHUDText(target, chasingFriend ? `Friend: ${formatScore.format(friend.score)}` :
+    targetText || (aboveEveryone && run.time < topTodayUntil ? 'Top of today!' : ''));
 }
 
 function updateWantedShoes() {
@@ -275,17 +341,18 @@ function updateWantedShoes() {
 function recordResultGate() {
   const gate = run.gateIndex + 1;
   const day = lb.singaporeDay();
-  let message = `Gate ${gate}`;
+  let message = '';
   if (courseDay === day) {
     let best;
     try { best = JSON.parse(read(bestGateKey)); } catch { /* Ignore invalid storage. */ }
     const previous = best?.day === day && Number.isSafeInteger(best.gate) && best.gate > 0 ? best.gate : 0;
     if (gate > previous) {
       save(bestGateKey, JSON.stringify({ day, gate }));
-      message += ' · your furthest today!';
-    } else message += ` · your best today: gate ${previous}`;
+      message = 'your furthest today!';
+    } else message = `your best today: gate ${previous}`;
   }
-  resultGate.textContent = message;
+  resultGate.textContent = `Gate ${gate}`;
+  $('resultGateBest').textContent = message;
 }
 
 function storedBest() {
@@ -400,16 +467,30 @@ function showProgress() {
 }
 
 function showResults() {
+  if (more.hidden) {
+    play.parentElement.after(saveForm, saveNote);
+    more.append(dailyStatus, $('install'), $('installNote'), $('howto'), $('missions'),
+      settingsPanel, showBoardButton, boardPanel);
+    more.hidden = false;
+  }
+  more.open = false;
   overlay.dataset.result = '';
   result.hidden = false;
   const newBest = run.score > bestAtStart;
   badge.hidden = !newBest;
   if (ghostBeaten || (newBest && bestAtStart > 0)) sound.play('best');
-  resultScore.textContent = run.score;
-  resultBest.textContent = best;
+  resultScore.textContent = formatScore.format(run.score);
+  resultBest.textContent = `Best ${formatScore.format(best)}`;
   const short = bestAtStart + 1 - run.score;
   $('shortNote').textContent = short > 0 && run.score >= bestAtStart * .85 ? `Just ${formatScore.format(short)} short!` : '';
-  share.hidden = !dailyDay;
+  const friend = todaysChallenge();
+  const next = nextRival(todaysRows(), run.score);
+  $('resultTarget').textContent = friend
+    ? challengeBeaten
+      ? `You beat your friend's ${formatScore.format(friend.score)}! Send it back`
+      : `Beat ${formatScore.format(friend.score)} to win the challenge!`
+    : next ? `Just ${formatScore.format(next.score - run.score)} behind ${next.name}!` : '';
+  share.hidden = courseDay !== lb.singaporeDay();
   $('shareNote').textContent = '';
   showProgress();
   $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
@@ -417,6 +498,7 @@ function showResults() {
   resultStats.textContent = `Best combo ${run.bestCombo} · ${run.nearMisses} close calls · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}${ghostBeaten ? " · Ghost beaten!" : ""}`;
   title.hidden = true;
   status.hidden = true;
+  friendNote.hidden = true;
   const quips = QUIPS[run.cause];
   quip.textContent = quips[Math.floor(Math.random() * quips.length)];
   let tip = '';
@@ -436,8 +518,8 @@ function takeInput(requestedMode = mode) {
   sound.unlock();
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
+  if (starting) discardOldDailyTickets();
   if (starting && requestedMode === 'daily') {
-    discardOldDailyTickets();
     if (!tickets.daily.length) {
       if (lb.available()) refillTickets('daily');
       else connectLeaderboard();
@@ -466,6 +548,7 @@ function takeInput(requestedMode = mode) {
     ghostY = ghost?.run.y;
     ghostScore = ghost?.finalScore;
     ghostBeaten = false;
+    challengeBeaten = false;
     escapePoints = 0;
     countdown = 0;
     flightStats = { rewards: [], survivedRush: false, daily: Boolean(dailyDay) }; // (today's course)
@@ -478,6 +561,9 @@ function takeInput(requestedMode = mode) {
         courseDay = course.day;
       }
     }
+    discardOldFeather();
+    feather = lastDeath?.day === courseDay && lastDeath?.seed === run.seed ? lastDeath : null;
+    featherPassedAt = undefined;
     ticks = 0;
     taps = [];
     finishedRun = null;
@@ -569,6 +655,11 @@ function tick() {
   if (run.phase === 'playing') {
     const worldX = run.distance + PIGEON_X;
     const before = previousDistance + PIGEON_X;
+    if (feather) discardOldFeather();
+    if (feather && featherPassedAt === undefined && run.distance > feather.distance) {
+      featherPassedAt = run.time;
+      sound.play('feather');
+    }
     const gate = obstacleAt(run.seed, run.gateIndex);
     if (!taughtTable && run.gateIndex <= 2) {
       const table = obstacleAt(run.seed, 2);
@@ -640,10 +731,7 @@ function tick() {
       }
       comboMultiplier = item.multiplier;
     }
-    if (item.type === 'close') {
-      startSlowMotion();
-      vibration = Math.max(vibration, 12);
-    }
+    if (item.type === 'close') vibration = Math.max(vibration, 12);
     if (item.type === 'heist') {
       heistPop = true;
       vibration = 25;
@@ -661,6 +749,13 @@ function tick() {
       save(stealLessonKey, 'true');
     }
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
+  }
+  const friend = wasPlaying && todaysChallenge();
+  if (friend && !challengeBeaten && run.score > friend.score) {
+    challengeBeaten = true;
+    if (run.phase === 'playing') {
+      renderer.emit('challengeBeaten', WIDTH / 2, 145, run.time, undefined, wallTime);
+    }
   }
   if (run.phase === 'playing') {
     if (run.weight >= 5 && !fullBellyShown) {
@@ -694,6 +789,10 @@ function tick() {
   }
   if (wasPlaying && run.phase === 'dead') {
     recordResultGate();
+    if (courseDay === lb.singaporeDay()) {
+      lastDeath = { day: courseDay, seed: run.seed, distance: run.distance, y: run.y };
+      save(lastDeathKey, JSON.stringify(lastDeath));
+    }
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
     vibration = 40;
     impact();
@@ -728,7 +827,7 @@ function draw() {
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0,
-    performance.now() / 1000);
+    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt);
 }
 
 function startResume() {
@@ -808,6 +907,14 @@ function resize() {
   draw();
 }
 
+function discardOldFeather() {
+  const day = lb.singaporeDay();
+  if (feather && feather.day !== day) feather = null;
+  if (lastDeath && lastDeath.day !== day) {
+    lastDeath = loadLastDeath();
+  }
+}
+
 // One course a day: every flight flies today's course (the server's Endless tickets carry today's seed and day), so
 // a ticket from before midnight is for yesterday's course.
 function discardOldDailyTickets() {
@@ -849,6 +956,8 @@ async function refillTickets(forMode) {
 }
 
 function refreshDailyTickets() {
+  discardOldFeather();
+  if (challenge && !todaysChallenge()) friendNote.textContent = '';
   refillTickets('endless');
   clearTimeout(dailyRollover);
   const day = lb.singaporeDay();
@@ -1062,9 +1171,10 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, #save, #leaderboard, #missions, #settings, #howto';
+const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions';
 document.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.target.closest(controls) || event.target.closest('.card')) return;
+  if (!event.isPrimary || event.target.closest(controls)) return;
+  if (event.target.closest('.card') && run.phase !== 'dead') return;
   if (event.button !== 0) return;
   event.preventDefault();
   takeInput();
@@ -1081,17 +1191,23 @@ $('cosmetics').addEventListener('change', event => {
   draw();
 });
 
-export function shareStats(run) {
-  const combo = run.bestCombo > 0 ? `Best combo ${run.bestCombo} · ` : '';
-  return `${combo}🥷${run.heists} heists ${run.trayReturns} trays returned ✨${run.nearMisses} CLOSE`;
-}
+const crashLines = {
+  broom: 'Swept away by a broom.', fan: 'Caught in a fan.', lamp: 'Bonked a lamp.',
+  sign: 'Flew into a sign.', table: 'Face-planted on a table.', tray: 'Crashed into tray return.',
+  slipper: 'Taken out by a slipper.', floor: 'Met the floor.',
+};
 
 share.addEventListener('click', async () => {
+  const day = lb.singaporeDay();
+  if (run.phase !== 'dead' || courseDay !== day) return;
+  const gate = run.gateIndex + 1;
   const url = new URL(location.href);
   url.search = '';
-  url.hash = '';
-  const text = `Shoo! ${dailyDay} 🐦 ${formatScore.format(run.score)}
-${shareStats(run)}
+  url.hash = `c=${day.replaceAll('-', '')}.${run.score}.${gate}`;
+  const meals = run.heists === 1 ? 'meal' : 'meals';
+  const text = `🐦 Shoo! ${formatScore.format(run.score)} · Gate ${gate}
+Stole ${run.heists} ${meals}. ${crashLines[run.cause]}
+Can you beat me?
 ${url.href}`;
   const status = $('shareNote');
   try {
@@ -1100,9 +1216,9 @@ ${url.href}`;
       catch (error) { if (error.name === 'AbortError') return; }
     }
     await navigator.clipboard.writeText(text);
-    status.textContent = "Copied today's result."
+    status.textContent = 'Copied!';
   } catch {
-    status.textContent = "Could not share today's result."
+    status.textContent = 'Could not share the challenge.';
   }
 });
 play.addEventListener('click', () => {
@@ -1116,7 +1232,7 @@ window.addEventListener('keydown', event => {
     pauseFlight();
     return;
   }
-  if ((event.code !== 'Space' && event.code !== 'ArrowUp') ||
+  if ((event.code !== 'Space' && event.code !== 'ArrowUp' && !(event.code === 'Enter' && run.phase === 'dead')) ||
       event.target.closest(controls) || event.altKey || event.ctrlKey || event.metaKey) return;
   event.preventDefault();
   if (event.repeat) return;

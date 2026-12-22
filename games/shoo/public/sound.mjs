@@ -205,6 +205,10 @@ export function play(event, level = 1) {
       tone('triangle', 300, 135, .18, .16);
       tone('sine', 95, 50, .1, .17);
       break;
+    case 'feather':
+      tone('sine', 1568, 1568, .16, .22);
+      tone('sine', 2349, 2349, .085, .11);
+      break;
     case 'bell':
       tone('sine', 784, 784, .28, .3);
       tone('sine', 1640, 1640, .17, .16);
