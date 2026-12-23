@@ -13,6 +13,7 @@ export const RACE_VERSION = 5; // raise it when these rules change: everyone in 
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
 const SHORTEST = 5900;          // flying ticks to the finish line, at least (the server takes no finish before that)
+export const POWER_GATES = Object.freeze([6, 14, 22, 30, 38]); // where the power-ups are (see chaos.mjs), as players count them
 const SPRINT_GATES = 3;         // the last ones, without food
 export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
@@ -52,10 +53,11 @@ function slippersOf(seed, startTick) {
 }
 
 /** The course as the engine reads it: the solo gates up to the finish line (the last few, and in a pure race
- *  all of them, without the food; a chaos race also has no helmets, and its slippers come from chaos.mjs), then open air. */
-export function raceCourse(seed, mode = 'score') {
+ *  all of them, without the food; a chaos race also has no helmets, and its slippers come from chaos.mjs), then open air. `powers`:
+ *  with power-ups, and nothing else in the gaps they wait in. */
+export function raceCourse(seed, mode = 'score', { powers = mode === 'chaos' } = {}) {
   seed >>>= 0;
-  const key = mode + seed;
+  const key = [mode, seed, powers].join();
   let course = courses.get(key);
   if (course) return course;
   const last = obstacleAt(seed, FINISH_GATE - 1);
@@ -64,10 +66,11 @@ export function raceCourse(seed, mode = 'score') {
   const air = n => Object.freeze({
     x: last.x + SPACING * n, gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null, items: Object.freeze([]),
   });
+  const powered = new Set(powers ? POWER_GATES.map(number => number - 1) : []);
   const withoutFood = index => bare[index] ??= (gate =>
-    Object.freeze({ ...gate, items: Object.freeze(mode === 'chaos' ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
+    Object.freeze({ ...gate, items: Object.freeze(mode === 'chaos' || powered.has(index) ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
   const gateAt = (gateSeed, index) => index >= FINISH_GATE ? open[index] ??= air(index - FINISH_GATE + 1) :
-    mode !== 'score' || index >= FINISH_GATE - SPRINT_GATES ? withoutFood(index) : obstacleAt(gateSeed, index);
+    mode !== 'score' || index >= FINISH_GATE - SPRINT_GATES || powered.has(index) ? withoutFood(index) : obstacleAt(gateSeed, index);
   // (the line is where the engine counts the last gate as passed)
   const finishX = last.x + GATE_REACH;
   const length = finishX - PIGEON_X;

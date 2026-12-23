@@ -1,13 +1,12 @@
-// 🌪️ Chaos Race: a race with power-ups instead of food. Flying into one sets it off at once: Uncle throws a slipper at
-// everyone else, a crow goes after someone ahead, or you fly through everything for a while. Solo for now.
+// 🌪️ Power-ups in a race. Flying into one sets it off at once: Uncle throws a big slipper at everyone else, a crow goes
+// after someone ahead, or you fly through everything for a while. Solo for now.
 import {
   autopilot, createPose, distanceAt, FLOOR, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
-import { knock, sharedLuck } from './race.mjs';
+import { knock, POWER_GATES, sharedLuck } from './race.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
-export const POWER_GATES = Object.freeze([6, 14, 22, 30, 38]); // as players count them
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
 export const SHOE_SIZE = 15;    // Uncle's big slipper (an ordinary one is 9)
 export const CROW_SIZE = 12;
@@ -19,6 +18,8 @@ export const CROW_LOCK = ticks(.6);         // the crow stops following this lon
 export const CROW_CHASE = ticks(1.2) + CROW_LOCK; // and is there this long before
 const FOLLOW = .06;             // how quickly it follows your height, each tick
 const THROW = ticks(SLIPPER_WINDUP + SLIPPER_FLIGHT);
+const APART = ticks(1.5);        // between an attack and one of the course's own slippers, which everyone meets
+const HELMET = ticks(1);        // safe for so long once it has saved you (as in the engine)
 const LEVEL_GATES = 110;        // (between two gates further apart in height there's no room to dodge a slipper)
 const NOTICED = .3;             // of the attacks on a computer's pigeon, how many it sees coming
 const ORDER = { uncle: 0, crow: 1, ghost: 2 };
@@ -52,8 +53,8 @@ export function createChaos(course, racers) {
     return { x, y: gapY, kinds: racers.map((_, who) => who === turns[i % turns.length] ? 'uncle' : luck() < .8 ? 'crow' : 'ghost') };
   });
   const states = new Map(racers.map(racer => [racer, { box: 0, attack: null, gone: null, safeUntil: 0, ghostUntil: 0, down: false }]));
-  for (const racer of racers) racer.slippers = []; // (thrown by race.mjs, like the course's own in the other races)
-  const events = []; // what happened in the last tick: { type: 'launch'|'hit'|'dodge'|'through', kind, by, to }
+  for (const racer of racers) racer.slippers = [...course.slippers]; // (thrown by race.mjs: the course's own, and Uncle's big ones)
+  const events = []; // what happened in the last tick: { type: 'launch'|'hit'|'dodge'|'through'|'saved', kind, by, to }
 
   const flying = racer => racer.finished === null && racer.run.phase === 'playing';
   const ahead = racer => racers.filter(other => other !== racer && other.finished === null && other.run.distance > racer.run.distance - 1);
@@ -63,13 +64,17 @@ export function createChaos(course, racers) {
     const state = states.get(racer);
     const at = now(racer);
     if (!flying(racer) || state.attack || at < state.safeUntil || at < state.ghostUntil) return undefined;
-    return spots.find(spot => spot.tick >= at + lead && (spot.level || !level));
+    return spots.find(({ tick, level: even }) => tick >= at + lead && (even || !level) &&
+      racer.slippers.every(({ arrives }) => Math.abs(arrives - tick) >= APART));
   }
 
   function attack(kind, by, to, spot) {
     const y = kind === 'uncle' ? spot.y : to.run.y;
     states.get(to).attack = { kind, by, y, lands: spot.tick, noticed: luck() < NOTICED };
-    if (kind === 'uncle') to.slippers.push({ release: spot.tick - ticks(SLIPPER_FLIGHT), arrives: spot.tick, y, size: SHOE_SIZE });
+    if (kind === 'uncle') {
+      to.slippers.push({ release: spot.tick - ticks(SLIPPER_FLIGHT), arrives: spot.tick, y, size: SHOE_SIZE });
+      to.slippers.sort((a, b) => a.arrives - b.arrives);
+    }
     events.push({ type: 'launch', kind, by, to });
   }
 
@@ -104,8 +109,8 @@ export function createChaos(course, racers) {
     if (run.phase === 'dead') {
       if (state.down) return;
       // (whatever else was on its way is called off)
-      if (state.attack) settle(racer, state.attack.kind === 'uncle' && run.cause === 'slipper' ? 'hit' : null);
-      racer.slippers.length = Math.min(racer.slippers.length, racer.thrown);
+      if (state.attack) settle(racer, state.attack.kind === 'uncle' && run.cause === 'slipper' && at === state.attack.lands ? 'hit' : null);
+      racer.slippers = racer.slippers.filter(({ size }, i) => i < racer.thrown || !size);
       state.ghostUntil = 0;
       state.down = true;
       return;
@@ -130,8 +135,13 @@ export function createChaos(course, racers) {
     if (at < coming.lands) return;
     const touching = Math.abs(coming.y - run.y) <= hitRadius(run) + (coming.kind === 'uncle' ? SHOE_SIZE : CROW_SIZE);
     const solid = at >= run.shieldUntilTick;
-    settle(racer, !touching ? 'dodge' : solid ? 'hit' : 'through');
-    if (!touching || !solid) return;
+    const saved = touching && !state.ghostUntil && (run.shield || !solid); // (by a helmet, here or in the engine's own step)
+    settle(racer, !touching ? 'dodge' : saved ? 'saved' : solid ? 'hit' : 'through');
+    if (saved && solid) {
+      Object.assign(run, { shield: 0, shieldSaves: run.shieldSaves + 1, shieldUntilTick: at + HELMET });
+      run.pickups.push({ type: 'shieldSaved', x: run.distance + PIGEON_X, y: run.y });
+    }
+    if (!touching || saved || !solid) return;
     knock(racer, coming.kind === 'uncle' ? 'slipper' : 'crow');
     update(racer);
   }
@@ -169,8 +179,8 @@ export function createChaos(course, racers) {
       const { attack: coming } = states.get(racer);
       const { run } = racer;
       const shoes = run.slippers;
-      if (!coming?.noticed) run.slippers = [];
-      else if (coming.kind === 'crow') run.slippers = now(racer) >= coming.lands - CROW_LOCK ? [crowAsShoe(run, coming)] : [];
+      run.slippers = shoes.filter(({ size }) => !size || coming?.noticed);
+      if (coming?.kind === 'crow' && coming.noticed && now(racer) >= coming.lands - CROW_LOCK) run.slippers.push(crowAsShoe(run, coming));
       const flap = autopilot(run, course.gateAt);
       run.slippers = shoes;
       return flap;

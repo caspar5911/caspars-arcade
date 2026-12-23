@@ -210,6 +210,7 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
+const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -332,13 +333,16 @@ let rivalShown = savedRivalShown();
 const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
-// Chaos Race: solo for now, so it's kept apart from the modes a party can have.
+// Power-ups: solo for now. On the test link they're in both modes; elsewhere in a mode of their own, Chaos, kept apart from
+// the modes a party can have.
 const chaosKey = 'shoo-race-chaos';
-const soloMode = () => read(chaosKey) === 'true' ? 'chaos' : savedMode();
+const soloMode = () => !staging && read(chaosKey) === 'true' ? 'chaos' : savedMode();
 function showRaceMode() {
   showMode('race', soloMode());
   $('raceMulti').disabled = soloMode() === 'chaos';
-  $('raceMulti').querySelector('small').textContent = soloMode() === 'chaos' ? 'Not in Chaos yet' : 'Live with your friends';
+  $('raceMulti').querySelector('small').textContent = soloMode() === 'chaos' ? 'Not in Chaos yet' : staging ? 'With friends, no power-ups yet' : 'Live with your friends';
+  $('raceSolo').querySelector('small').textContent = staging ? 'Power-ups! Against 3 bots' : 'Against 3 bots';
+  $('raceModeChaos').hidden = staging;
 }
 let race = null;
 let lobby = null;
@@ -753,7 +757,8 @@ function showFlap() {
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), soloMode());
+  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), soloMode(),
+    { powers: staging || soloMode() === 'chaos' });
   beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, soloMode());
 }
 
@@ -854,7 +859,7 @@ function beginRace(course, rivals, startAt, mode, news) {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, chaos: null, say: null };
-  if (mode === 'chaos') race.chaos = createChaos(course, race.racers);
+  if (!news && (staging || mode === 'chaos')) race.chaos = createChaos(course, race.racers);
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -1098,8 +1103,8 @@ function stepChaos() {
       const hits = [...race.say?.hits ?? [], name(to)];
       say(`YOU GOT ${hits.join(' & ')}!`, '#7dff2a', hits);
       sound.play('milestone');
-    } else if (to === me && (type === 'dodge' || type === 'through')) {
-      say(type === 'dodge' ? 'DODGED!' : 'RIGHT THROUGH!', '#7dff2a');
+    } else if (to === me && type !== 'launch' && type !== 'hit') {
+      say({ dodge: 'DODGED!', through: 'RIGHT THROUGH!', saved: 'HELMET SAVED YOU!' }[type], '#7dff2a');
       if (kind === 'crow') sound.play('slipperWhizz');
     } else if (type === 'dodge' && by === me && !race.say?.hits) say(`${name(to)} DODGED!`, '#fff6df');
   }

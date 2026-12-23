@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLOOR, hitRadius, obstacleAt, PIGEON_X, TICK } from '../games/shoo/public/engine.mjs';
-import { BOTS, createBot, FINISH_GATE, flying, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
-import { createChaos, POWER_GATES } from '../games/shoo/public/chaos.mjs';
+import { BOTS, createBot, FINISH_GATE, flying, POWER_GATES, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
+import { createChaos } from '../games/shoo/public/chaos.mjs';
 
 const STUN = STUN_TIME / TICK;
 
-function race(seed, count, look) {
-  const course = raceCourse(seed, 'chaos');
+function race(seed, count, mode, look) {
+  const course = raceCourse(seed, mode, { powers: true });
   const racers = BOTS.slice(0, count).map((config, i) => createBot(course, config, i, sharedLuck(seed, i)));
   const chaos = createChaos(course, racers);
   racers.forEach(startRacer);
@@ -27,14 +27,14 @@ test('a chaos course is the same obstacles with nothing to eat, wear or dodge un
   }
 });
 
-test('chaos races keep their promises', () => {
+for (const mode of ['chaos', 'pure', 'score']) test(`${mode}: races with power-ups keep their promises`, () => {
   const seen = {};
-  for (let seed = 1; seed <= 40; seed++) {
+  for (let seed = 1; seed <= 14; seed++) {
     const count = seed % 2 ? 4 : 2;
     const uncles = new Map();
     const pending = new Map();
     const downUntil = new Map();
-    const racers = race(seed, count, (chaos, all, course) => {
+    const racers = race(seed, count, mode, (chaos, all, course) => {
       const lastGate = course.gateAt(seed, 44).x - PIGEON_X;
       for (const { type, kind, by, to } of chaos.events) {
         seen[`${type} ${kind}`] = (seen[`${type} ${kind}`] ?? 0) + 1;
@@ -44,6 +44,10 @@ test('chaos races keep their promises', () => {
           assert.ok(to.run.time >= (downUntil.get(to) ?? 0) - TICK / 2, 'safe after a knockout');
           if (kind === 'crow') assert.ok(to.run.distance > by.run.distance - 1, 'ahead or level');
           pending.set(to, kind);
+          if (kind === 'uncle') {
+            const big = to.slippers.findIndex(({ size }) => size);
+            for (const other of [to.slippers[big - 1], to.slippers[big + 1]]) if (other && !other.size) assert.ok(Math.abs(other.arrives - to.slippers[big].arrives) * TICK >= 1.5, 'room between it and the course’s own');
+          }
         } else if (type !== 'launch') {
           assert.equal(pending.get(to), kind);
           pending.delete(to);
@@ -67,4 +71,17 @@ test('chaos races keep their promises', () => {
     }
   }
   for (const what of ['hit uncle', 'dodge uncle', 'through uncle', 'hit crow', 'dodge crow', 'launch ghost']) assert.ok(seen[what] > 0, what);
+});
+
+test('a helmet saves you from an attack, as it does from anything else', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 6; seed++) race(seed, 4, 'pure', (chaos, racers) => {
+    for (const { type, kind, to } of chaos.events) {
+      seen[`${type} ${kind}`] = true;
+      if (type === 'saved') assert.equal(to.run.phase, 'playing');
+    }
+    for (const { run } of racers) if (run.phase === 'playing') run.shield = 1; // (everyone always has one)
+  });
+  assert.ok(seen['saved uncle'] && seen['saved crow']);
+  assert.ok(!seen['hit uncle'] && !seen['hit crow']);
 });
