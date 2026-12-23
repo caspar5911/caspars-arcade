@@ -664,7 +664,7 @@ function partyRace(news) {
   if (!news || party.now() === null) return; // (told again once the clocks agree)
   const mine = news.racers.find(({ id }) => id === party.seat.you);
   if (race?.party !== news.id) {
-    if (news.over || mine?.status !== 'flying' || party.declined(news.id)) return;
+    if (news.over || mine?.status !== 'flying' || party.declined(news.id) || !party.synced) return;
     if (document.hidden || busy() || party.now() - news.at > RACE_LATE) {
       party.quit(news.id);
       return;
@@ -802,11 +802,6 @@ function showTab(tab) {
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
   lobby?.show(tab === 'race', !$('raceResult').hidden);
-  if (tab === 'race' && invitePending) { // (a friend's link that came during a flight)
-    invitePending = false;
-    delete tabs.race.dataset.invited;
-    lobby.open(invitedTo);
-  }
 }
 
 /** The top-left button and the tabs: stop whatever is going on and show a tab's start screen (by default the one you
@@ -1637,7 +1632,13 @@ if (raceOffered) {
 }
 $('tabs').hidden = !raceOffered;
 document.documentElement.classList.toggle('with-tabs', raceOffered);
-for (const [name, button] of Object.entries(tabs)) button.addEventListener('click', () => goHome(name));
+for (const [name, button] of Object.entries(tabs)) button.addEventListener('click', () => {
+  goHome(name);
+  if (name !== 'race' || !invitePending) return; // (a friend's link that came during a flight or race)
+  invitePending = false;
+  delete tabs.race.dataset.invited;
+  lobby.open(invitedTo);
+});
 $('raceSolo').addEventListener('click', startRace);
 $('raceAgain').addEventListener('click', startRace);
 function openInvite() {

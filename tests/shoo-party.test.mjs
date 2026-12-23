@@ -248,7 +248,7 @@ test('joining tells the server’s reason, in words a player understands', async
 });
 
 test('a race given up while the line is down stays given up, and the server is told until it knows', async t => {
-  const { party, sockets, pass, settle } = phone(t);
+  const { party, sockets, kept, pass, settle } = phone(t);
   await party.create('Mei');
   await settle();
   sockets[0].open();
@@ -267,10 +267,20 @@ test('a race given up while the line is down stays given up, and the server is t
   assert.equal(sockets[1].take('quit').length, 0);
   sockets[1].say(lobbyState(race(4, 'flying')));
   assert.equal(party.declined(4), false, 'the next one is on offer again');
+  sockets[1].onclose();
+  party.quit(4);
+  assert.deepEqual(JSON.parse(kept.get('shoo-party')).declined, [4]);
+  assert.equal(party.resume(), true); // (a reload)
+  await settle();
+  sockets.at(-1).open();
+  sockets.at(-1).say(lobbyState(race(4, 'flying')));
+  assert.equal(party.declined(4), true);
+  await pass(1100);
+  assert.ok(sockets.at(-1).take('quit').some(({ r }) => r === 4));
 });
 
 test('a phone whose clock stood still finds the right time again', async t => {
-  const { party, sockets, page, pass, settle } = phone(t);
+  const { party, sockets, heard, page, pass, settle } = phone(t);
   await party.create('Mei');
   await settle();
   sockets[0].open();
@@ -283,8 +293,13 @@ test('a phone whose clock stood still finds the right time again', async t => {
   assert.equal(party.now() - performance.now(), steady);
   page.hidden = true;
   page.hidden = false; // (five seconds asleep, which its own clock doesn't know about)
+  assert.equal(party.synced, true);
   page.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(party.synced, false, 'no joining a race by the old time');
+  const told = heard('state').length;
   answer(6000);
+  assert.equal(party.synced, true);
+  assert.equal(heard('state').length, told + 1, 'and then the state is looked at again');
   assert.ok(Math.abs(party.now() - performance.now() - 6000) < 60);
 });
 

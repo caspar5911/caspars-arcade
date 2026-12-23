@@ -15,6 +15,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
   let shown = false;   // (the Race tab is open)
   let working = 0;     // (the attempt to get in that's going on, if any)
   let attempts = 0;
+  let wantedAI = null; // { n, at }: chosen here, not confirmed by the server yet
   let said = [];
 
   const party = createParty({
@@ -71,6 +72,20 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
   /** How many would race now, the computer's included. */
   const ready = () => (party.state?.players.filter(player => player.ready).length ?? 0) + (party.state?.ai ?? 0);
 
+  /** The number of AI racers: as chosen a moment ago, or as the server has it. */
+  function countAI() {
+    const told = party.state?.ai ?? 0;
+    if (wantedAI && (wantedAI.n === told || !party.leading || performance.now() - wantedAI.at > 2500)) wantedAI = null;
+    return wantedAI?.n ?? told;
+  }
+
+  function changeAI(by) {
+    const n = Math.max(0, Math.min(MAX_AI, countAI() + by));
+    if (!party.ai(n)) return;
+    wantedAI = { n, at: performance.now() };
+    render();
+  }
+
   function waitingFor() {
     const { state, live } = party;
     if (!live || !state) return 'Connecting…';
@@ -96,7 +111,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     go.hidden = !party.leading || Boolean(state?.race && !state.race.over);
     go.disabled = !party.live || ready() < 2;
     go.textContent = after ? 'Race again' : 'Start the race';
-    const ai = state?.ai ?? 0;
+    const ai = countAI();
     $('partyAiCount').textContent = String(ai);
     $('partyAiLess').hidden = $('partyAiMore').hidden = !party.leading;
     $('partyAiLess').disabled = !party.live || ai <= 0;
@@ -148,8 +163,8 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     enter((name, wanted) => party.join(code, name, wanted));
   });
   $('partyGo').addEventListener('click', () => { $('partyNote').textContent = ''; party.start(); });
-  $('partyAiLess').addEventListener('click', () => party.ai(Math.max(0, (party.state?.ai ?? 0) - 1)));
-  $('partyAiMore').addEventListener('click', () => party.ai(Math.min(MAX_AI, (party.state?.ai ?? 0) + 1)));
+  $('partyAiLess').addEventListener('click', () => changeAI(-1));
+  $('partyAiMore').addEventListener('click', () => changeAI(1));
   function leave() {
     party.leave();
     hush();

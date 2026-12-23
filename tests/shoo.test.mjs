@@ -2105,6 +2105,18 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   window.dispatchEvent(new Event('hashchange'));
   assert.equal(get('overlay').hidden, true);
   assert.equal(get('tabRace').dataset.invited, 'true');
+  run(6000); // (it crashes)
+  assert.equal(get('result').hidden, false);
+  say({ t: 'state', rev: 13, code: 'ABC23', host: 2, ai: 0, players, race: { ...race, id: 9, at: clock + 54000, racers: [racer(1), racer(2)] } });
+  assert.equal(get('overlay').hidden, true, 'this party’s race starts, with the invitation still waiting');
+  run(5000);
+  assert.equal(of('pos').at(-1).r, 9);
+  get('back').dispatchEvent(new Event('click', { cancelable: true }));
+  assert.equal(get('partyRoom').hidden, false);
+  say({ t: 'state', rev: 14, code: 'ABC23', host: 2, ai: 2, players, race: null });
+  for (let i = 0; i < 3; i++) get('partyAiMore').dispatchEvent(new Event('click'));
+  assert.deepEqual(of('ai').map(({ n }) => n), [3, 4, 5], 'quick taps add up');
+  assert.equal(get('partyAiCount').textContent, '5');
   get('tabRace').dispatchEvent(new Event('click'));
   assert.equal(get('partyEntry').hidden, false);
   assert.equal(get('partyCode').value, 'XYZ99');

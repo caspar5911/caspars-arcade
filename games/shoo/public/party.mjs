@@ -32,6 +32,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
   let pingedAt = 0;
   let samples = [];
   let offset = null;         // (the server's clock, less ours)
+  let synced = false;        // (checked on this connection, and since the phone last slept)
   let finish = null;         // { message, sentAt }: sent until the state shows it
   let quitting = null;       // (likewise, a race given up)
   const declined = new Set(); // races of this party this phone doesn't fly (any more)
@@ -43,7 +44,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
 
   function keep() {
     try {
-      if (seat) storage.setItem(seatKey, JSON.stringify(seat));
+      if (seat) storage.setItem(seatKey, JSON.stringify({ ...seat, declined: [...declined].slice(-1) }));
       else storage.removeItem(seatKey);
     } catch { /* Without storage a reload simply leaves the party. */ }
   }
@@ -122,6 +123,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     ws.onopen = () => {
       ws.send(JSON.stringify({ t: 'hello', code: seat.code, token: seat.token, v: PARTY_VERSION }));
       samples = [];
+      synced = false;
       ping();
     };
     ws.onmessage = event => {
@@ -147,7 +149,9 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     const first = offset === null;
     const best = samples.reduce((quickest, sample) => sample.trip <= quickest.trip ? sample : quickest).offset;
     if (first || samples.length < 5 || Math.abs(best - offset) > DRIFT) offset = best;
-    if (first && state) on.state(state); // (a race can only be joined once the clocks agree)
+    if (synced) return;
+    synced = true;
+    if (live && state) on.state(state); // (a race can only be joined once the clocks agree)
   }
 
   function hear(message) {
@@ -180,6 +184,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     clearInterval(timer);
     timer = 0;
     seat = state = finish = quitting = offset = null;
+    synced = false;
     declined.clear();
     samples = [];
     tries = 0;
@@ -207,6 +212,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     if (hidden() || !seat) return;
     // (a phone's clock may stand still while it sleeps, and its connection may be gone without a word)
     samples = [];
+    synced = false;
     tries = 0;
     if (socket) {
       heardAt = now() - SILENCE + 2500;
@@ -221,6 +227,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     get leading() { return Boolean(seat && state && state.host === seat.you); },
     /** The server's clock now (ms), or null until it's known. */
     now: () => offset === null ? null : now() + offset,
+    /** Whether that can be trusted to join a race by. */
+    get synced() { return synced; },
     /** One of the server's times on our own clock (performance.now). */
     local: time => time - offset,
     /** `wanted()`: still, by the time the server answers? (If not, the seat is given back: resolves to null.) */
@@ -232,6 +240,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
         const kept = JSON.parse(storage.getItem(seatKey));
         if (!CODE.test(kept?.code) || typeof kept.token !== 'string' || !Number.isInteger(kept.you)) return false;
         sit(kept);
+        for (const r of Array.isArray(kept.declined) ? kept.declined : []) if (Number.isInteger(r)) declined.add(r);
+        keep();
         return true;
       } catch { return false; }
     },
@@ -249,7 +259,9 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     emote: e => send({ t: 'emote', e }),
     /** Give up a race, for good: it isn't offered again, whatever the server still says before it hears of this. */
     quit(r) {
+      if (!seat) return;
       declined.add(r);
+      keep(); // (a reload doesn't bring it back either)
       quitting = { message: { t: 'quit', r }, sentAt: now() };
       send(quitting.message);
     },
