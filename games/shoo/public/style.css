@@ -507,9 +507,11 @@ h1 {
 #raceList li[data-you="true"] { background: #ffb84e2e; outline: 2px solid #ffb84e66; }
 #raceList .who { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 #raceList .time { color: #874326; font-weight: 850; font-variant-numeric: tabular-nums; }
-#raceList .points { min-width: 3.2em; color: #54515a; font-size: .8em; text-align: right; font-variant-numeric: tabular-nums; }
-#raceNote { margin: 0 0 10px; }
-#raceNote:empty { display: none; }
+#raceList .time:not(:last-child) { color: #54515a; font-size: .8em; font-weight: 700; } /* (the total decides) */
+#raceList .points { min-width: 3.2em; color: #874326; font-weight: 850; text-align: right; font-variant-numeric: tabular-nums; }
+#raceNote, #raceSum { margin: 0 0 10px; }
+#raceSum { font-weight: 750; }
+:is(#raceNote, #raceSum):empty { display: none; }
 /* 👫 a race party */
 #partyEntry { text-align: left; }
 #partyEntry h2, #partyEntry > .link { text-align: center; }
@@ -567,6 +569,11 @@ h1 {
   cursor: pointer;
 }
 #partyAi button:disabled { border-style: dashed; background: transparent; color: #6b6570; cursor: default; }
+.modes { display: flex; gap: 4px; margin: 0; padding: 3px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
+.modes button { flex: 1; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 750 .9rem/1.1 system-ui, sans-serif; cursor: pointer; }
+.modes button[aria-pressed="true"] { background: #f8bb56; font-weight: 850; }
+.modes button:disabled { cursor: default; opacity: .55; }
+#raceModeNote, #partyModeNote { margin: 6px 0 10px; }
 #partySaid { min-height: 1.5em; margin: 0 0 6px; padding: 0; list-style: none; font-size: .9rem; font-weight: 700; }
 #partySaid li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #partyEmotes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -626,3 +633,4 @@ h1 {
 }
 .racing .scores span:last-child { display: none; } /* (your solo best has nothing to do with a race) */
 .racing .scores { width: max-content; margin-inline: auto; }
+.pure-race .scores { visibility: hidden; } /* (points don’t count there) */

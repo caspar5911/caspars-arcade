@@ -18,7 +18,7 @@ export function createRival(course, { id, name }, colour) {
   return {
     id, name, colour, course, remote: true, finished: null, out: false, settled: false,
     news: [id, 0, 0, start.run.y, start.run.vy, 0, 0, 0], offX: 0, offY: 0, seen: 0,
-    run: { distance: 0, score: 0, gateIndex: 0 },
+    run: { distance: 0, score: 0, gateIndex: 0, time: 0 },
     view: { name, colour, distance: 0, y: start.run.y, vy: 0, radius: hitRadius({ weight: 0 }), crashed: 0, stale: false },
   };
 }
@@ -68,8 +68,8 @@ export function settleRival(rival, { status, k, f, score }, tick) {
 /** For the places and the track: exactly level with you when neither has lost time. */
 export function countRival(rival, tick) {
   const { run, course, news } = rival;
-  run.distance = rival.finished !== null ? course.length :
-    Math.min(course.length, distanceAt((rival.settled ? news[2] : Math.floor(flown(news, tick))) * TICK));
+  run.time = (rival.settled ? news[2] : Math.floor(flown(news, tick))) * TICK;
+  run.distance = rival.finished !== null ? course.length : Math.min(course.length, distanceAt(run.time));
   run.score = news[7];
   run.gateIndex = gateAfter(course, run.distance, run.gateIndex);
 }

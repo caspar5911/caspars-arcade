@@ -4,18 +4,40 @@ import { CODE, createParty, EMOTES, tidyCode } from './party.mjs';
 
 const $ = id => document.getElementById(id);
 const MAX_AI = 10;      // (as the server allows)
+const HOPE = 2500;     // ms a choice is shown before the server has confirmed it
 const SAID = 3;         // lines of chat shown
 const SAID_FOR = 6000;  // ms
 
-/** `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
+const HOW = {
+  score: 'Points count. First home gets +1000, less 100 per second behind.',
+  pure: 'First over the line wins. Points don’t count.',
+};
+
+/** Shows a mode in one of the two places it can be chosen ('race', the menu; 'party'). */
+export function showMode(place, mode, { choice = true, disabled = false } = {}) {
+  $(`${place}Mode`).hidden = !choice;
+  for (const [button, value] of [[$(`${place}ModeScore`), 'score'], [$(`${place}ModePure`), 'pure']]) {
+    button.setAttribute('aria-pressed', String(value === mode));
+    button.disabled = disabled;
+  }
+  $(`${place}ModeNote`).textContent = (choice ? '' : mode === 'pure' ? 'Pure Race: ' : 'Race + Score: ') + HOW[mode];
+}
+
+export function onMode(place, pick) {
+  $(`${place}ModeScore`).addEventListener('click', () => pick('score'));
+  $(`${place}ModePure`).addEventListener('click', () => pick('pure'));
+}
+
+/** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
  *  positions; `onEnd()`: no longer in a party. */
-export function createLobby({ address, savedName, rememberName, colour, onRace, onSnap, onEnd }) {
+export function createLobby({ address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onEnd }) {
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
   let working = 0;     // (the attempt to get in that's going on, if any)
   let attempts = 0;
   let wantedAI = null; // { n, at }: chosen here, not confirmed by the server yet
+  let wantedMode = null; // (likewise { mode, at })
   let said = [];
 
   const party = createParty({
@@ -75,7 +97,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
   /** The number of AI racers: as chosen a moment ago, or as the server has it. */
   function countAI() {
     const told = party.state?.ai ?? 0;
-    if (wantedAI && (wantedAI.n === told || !party.leading || performance.now() - wantedAI.at > 2500)) wantedAI = null;
+    if (wantedAI && (wantedAI.n === told || !party.leading || performance.now() - wantedAI.at > HOPE)) wantedAI = null;
     return wantedAI?.n ?? told;
   }
 
@@ -84,6 +106,12 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     if (!party.ai(n)) return;
     wantedAI = { n, at: performance.now() };
     render();
+  }
+
+  function modeNow() {
+    const told = party.state?.mode ?? savedMode();
+    if (wantedMode && (wantedMode.mode === told || !party.leading || performance.now() - wantedMode.at > HOPE)) wantedMode = null;
+    return wantedMode?.mode ?? told;
   }
 
   function waitingFor() {
@@ -117,6 +145,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     $('partyAiLess').disabled = !party.live || ai <= 0;
     $('partyAiMore').disabled = !party.live || ai >= MAX_AI;
     $('partyAi').hidden = !party.leading && ai === 0;
+    showMode('party', modeNow(), { choice: party.leading, disabled: !party.live });
     $('partyNote').textContent = waitingFor();
   }
 
@@ -151,7 +180,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
 
   $('raceMulti').addEventListener('click', () => open());
   $('partyBack').addEventListener('click', () => { stopWaiting(); entry = false; render(); });
-  $('partyCreate').addEventListener('click', () => enter((name, wanted) => party.create(name, wanted)));
+  $('partyCreate').addEventListener('click', () => enter((name, wanted) => party.create(name, savedMode(), wanted)));
   $('partyEntry').addEventListener('submit', event => {
     event.preventDefault();
     const code = tidyCode($('partyCode').value);
@@ -165,6 +194,12 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
   $('partyGo').addEventListener('click', () => { $('partyNote').textContent = ''; party.start(); });
   $('partyAiLess').addEventListener('click', () => changeAI(-1));
   $('partyAiMore').addEventListener('click', () => changeAI(1));
+  onMode('party', mode => {
+    if (!party.mode(mode)) return;
+    rememberMode(mode);
+    wantedMode = { mode, at: performance.now() };
+    render();
+  });
   function leave() {
     party.leave();
     hush();

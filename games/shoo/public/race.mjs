@@ -5,11 +5,15 @@ import {
   autopilot, createRun, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK,
 } from './engine.mjs';
 
-export const RACE_VERSION = 1; // raise it when these rules change: everyone in a party must have the same
+export const RACE_VERSION = 2; // raise it when these rules change: everyone in a party must have the same (and see
+                               // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;
 export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
 export const GRACE_TIME = 15;  // seconds the others have once someone finishes
+export const MODES = Object.freeze(['score', 'pure']); // points and a finish bonus, or first over the line
+export const FINISH_BONUS = 1000; // for the first over the line, in 'score'
+export const BONUS_LOST = 100;    // of that, for each second behind the first; never below nothing
 export const RACE_LIMIT = 150; // seconds, whatever happens
 const REVIVE_HOP = -250;       // a small hop, so there is a moment to find the rhythm again
 const REVIVE_PAST = 70;        // (this far past a gate's middle, the next gate is the one to aim for)
@@ -86,20 +90,39 @@ export function stepRacer(racer) {
 export const progress = racer => racer.finished !== null ? 1 :
   Math.max(0, Math.min(1, racer.run.distance / racer.course.length));
 
-/** Finishers by time, then everyone else by how far they got; level pigeons by score. */
-export function compareRacers(a, b) {
-  if ((a.finished === null) !== (b.finished === null)) return a.finished === null ? 1 : -1;
-  return (a.finished === null ? b.run.distance - a.run.distance : a.finished - b.finished) || b.run.score - a.run.score;
+/** What finishing this many ticks behind the first is worth. A crash costs exactly a second, so it's whole seconds. */
+export const finishBonus = behind => Math.max(0, FINISH_BONUS - BONUS_LOST * Math.floor(behind * TICK + .5));
+
+/** Ticks lost to crashes so far. (The course takes everyone equally long, so that's also how far behind they'll be.) */
+const lost = ({ run, finished }, ticks) => (finished ?? ticks) - Math.round(run.time / TICK);
+
+function table(racers, bonusOf, order) {
+  const entries = racers.map(racer => ({ racer, bonus: bonusOf(racer) })).sort(order);
+  entries.forEach((entry, i) => { entry.place = i && order(entries[i - 1], entry) === 0 ? entries[i - 1].place : i + 1; });
+  return entries;
 }
 
-/** [{ racer, place }], level on everything sharing a place. */
-export function standings(racers) {
-  const order = [...racers].sort(compareRacers);
-  let place = 0;
-  return order.map((racer, i) => {
-    if (i === 0 || compareRacers(order[i - 1], racer) !== 0) place = i + 1;
-    return { racer, place };
+/** The result: [{ racer, place, bonus }], level on everything sharing a place. 'pure': finishers by time, then the others
+ *  by how far they got. 'score': finishers by points and bonus (then time), the others by how far they got (then points). */
+export function standings(racers, mode = 'pure') {
+  const scored = mode === 'score';
+  const first = Math.min(...racers.map(racer => racer.finished ?? Infinity));
+  return table(racers, racer => scored && racer.finished !== null ? finishBonus(racer.finished - first) : 0, (a, b) => {
+    const [one, two] = [a.racer, b.racer];
+    if ((one.finished === null) !== (two.finished === null)) return one.finished === null ? 1 : -1;
+    if (one.finished === null) return two.run.distance - one.run.distance || (scored ? two.run.score - one.run.score : 0);
+    return (scored ? two.run.score + b.bonus - one.run.score - a.bonus : 0) || one.finished - two.finished;
   });
+}
+
+/** The same during the race, `ticks` in, as if everyone got home without another crash. */
+export function standingsNow(racers, mode, ticks) {
+  if (mode !== 'score') return standings(racers, mode);
+  const flying = racers.filter(racer => !racer.out);
+  const least = Math.min(...flying.map(racer => lost(racer, ticks)));
+  return table(racers, racer => racer.out ? 0 : finishBonus(lost(racer, ticks) - least), (a, b) =>
+    Boolean(a.racer.out) - Boolean(b.racer.out) || b.racer.run.score + b.bonus - a.racer.run.score - a.bonus ||
+    lost(a.racer, ticks) - lost(b.racer, ticks));
 }
 
 /** Whether the race has ended for everyone after this many ticks. */

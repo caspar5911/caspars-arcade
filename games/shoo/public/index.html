@@ -94,13 +94,19 @@
       <p id="friendNote" class="note" role="status"></p>
       <div id="raceResult" hidden>
         <h2 id="raceTitle" role="status"></h2>
+        <p id="raceSum" class="note"></p>
         <ol id="raceList"></ol>
         <p id="raceNote" class="note"></p>
         <button id="raceAgain" class="choice" type="button"><b>Race again</b></button>
       </div>
       <div id="raceMenu" hidden>
         <h2>Race</h2>
-        <p>First past gate 50 wins. A crash costs you a second, and everyone can eat all the food.</p>
+        <p>Fly to gate 50. A crash costs you a second, and everyone can eat all the food.</p>
+        <div id="raceMode" class="modes" role="group" aria-label="How to win">
+          <button id="raceModeScore" type="button">Race + Score</button>
+          <button id="raceModePure" type="button">Pure Race</button>
+        </div>
+        <p id="raceModeNote" class="note"></p>
         <button id="raceMulti" class="choice" type="button"><b>👫 Multiplayer</b><small>Live with your friends</small></button>
         <button id="raceSolo" class="choice" type="button"><b>🐦 Solo</b><small>Against 3 bots</small></button>
       </div>
@@ -131,6 +137,11 @@
           <output id="partyAiCount">0</output>
           <button id="partyAiMore" type="button" aria-label="One AI racer more">+</button>
         </div>
+        <div id="partyMode" class="modes" role="group" aria-label="How to win">
+          <button id="partyModeScore" type="button">Race + Score</button>
+          <button id="partyModePure" type="button">Pure Race</button>
+        </div>
+        <p id="partyModeNote" class="note"></p>
         <button id="partyGo" class="choice" type="button">Start the race</button>
         <p id="partyNote" class="note" role="status"></p>
         <ul id="partySaid" aria-live="polite" aria-label="Party chat"></ul>

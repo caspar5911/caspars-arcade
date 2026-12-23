@@ -232,7 +232,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     /** One of the server's times on our own clock (performance.now). */
     local: time => time - offset,
     /** `wanted()`: still, by the time the server answers? (If not, the seat is given back: resolves to null.) */
-    create: async (name, wanted) => enter('create', { name }, wanted),
+    create: async (name, mode, wanted) => enter('create', { name, mode }, wanted),
     join: async (code, name, wanted) => enter('join', { code: tidyCode(code), name }, wanted),
     /** Back to the seat from before a reload, if there was one. */
     resume() {
@@ -255,6 +255,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     start: () => send({ t: 'start' }),
     /** The leader: how many computer pigeons fly along. */
     ai: n => send({ t: 'ai', n }),
+    /** The leader: how the next race is won (see MODES in race.mjs). */
+    mode: m => send({ t: 'mode', m }),
     aiPositions: message => send({ t: 'aipos', ...message }),
     emote: e => send({ t: 'emote', e }),
     /** Give up a race, for good: it isn't offered again, whatever the server still says before it hears of this. */

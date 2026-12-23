@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autopilot, createRun, distanceAt, FLOOR, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK } from '../games/shoo/public/engine.mjs';
 import {
-  BOTS, compareRacers, createBot, createRacer, FINISH_GATE, flap, GRACE_TIME, progress, raceCourse, raceOver, SAFE_TIME,
-  PRACTICE_BOTS, sharedLuck, standings, startRacer, stepBot, stepRacer, STUN_TIME,
+  BOTS, createBot, createRacer, FINISH_GATE, flap, GRACE_TIME, progress, raceCourse, raceOver, SAFE_TIME,
+  PRACTICE_BOTS, sharedLuck, standings, standingsNow, startRacer, stepBot, stepRacer, STUN_TIME,
 } from '../games/shoo/public/race.mjs';
 
 function lcg(seed) {
@@ -109,13 +109,40 @@ test('the finish line is just past gate 50, with nothing after it', () => {
   assert.equal(flap(racer), false);
 });
 
-test('places: time first, then distance, with score deciding level pigeons', () => {
+const placed = table => table.map(({ racer, place, bonus }) => [racer.name, place, bonus]);
+
+test('a pure race: time, then distance; points decide nothing, and level pigeons share a place', () => {
   const racer = (name, finished, distance, score) => ({ name, finished, run: { distance, score } });
-  const list = [racer('far', null, 900, 1), racer('late', 6000, 0, 999), racer('level-low', 5000, 0, 10),
-    racer('level-high', 5000, 0, 20), racer('near', null, 100, 999), racer('far-rich', null, 900, 5), racer('twin', 5000, 0, 20)];
-  assert.deepEqual(standings(list).map(({ racer: r, place }) => [r.name, place]), [
-    ['level-high', 1], ['twin', 1], ['level-low', 3], ['late', 4], ['far-rich', 5], ['far', 6], ['near', 7]]);
-  assert.equal(compareRacers(list[3], list[6]), 0);
+  const list = [racer('far', null, 900, 1), racer('late', 6000, 0, 999), racer('level', 5000, 0, 10),
+    racer('level-rich', 5000, 0, 20), racer('near', null, 100, 999), racer('far-rich', null, 900, 5)];
+  assert.deepEqual(placed(standings(list, 'pure')), [
+    ['level', 1, 0], ['level-rich', 1, 0], ['late', 3, 0], ['far', 4, 0], ['far-rich', 4, 0], ['near', 6, 0]]);
+});
+
+test('race and score: points and a bonus for finishing close behind the first (the server counts the same)', () => {
+  const race = (...flights) => placed(standings(flights.map(([crashes, score], i) =>
+    ({ name: `P${i}`, finished: crashes === null ? null : 6400 + 120 * crashes, run: { distance: 9000 + i, score } })), 'score'));
+  // (these are the cases in the server's test_shoo_rooms.py)
+  assert.deepEqual(race([0, 70], [0, 90], [0, 90]), [['P1', 1, 1000], ['P2', 1, 1000], ['P0', 3, 1000]]);
+  assert.deepEqual(race([0, 1500], [1, 1601], [2, 1699]), [['P1', 1, 900], ['P0', 2, 1000], ['P2', 3, 800]]);
+  assert.deepEqual(race([2, 1700], [0, 1500]), [['P1', 1, 1000], ['P0', 2, 800]]);
+  assert.deepEqual(race([0, 100], [9, 100], [10, 1200], [12, 1150]), [['P2', 1, 0], ['P3', 2, 0], ['P0', 3, 1000], ['P1', 4, 100]]);
+  assert.deepEqual(race([null, 5000], [0, 50], [null, 10]), [['P1', 1, 1000], ['P2', 2, 0], ['P0', 3, 0]]);
+});
+
+test('the places shown during a race lead straight to the result', () => {
+  for (const seed of [3, 11, 42]) {
+    const course = raceCourse(seed);
+    const racers = BOTS.slice(0, 5).map((config, i) => createBot(course, config, i, sharedLuck(seed, i)));
+    racers.forEach(startRacer);
+    assert.deepEqual(standingsNow(racers, 'score', 0).map(({ place, bonus }) => [place, bonus]), racers.map(() => [1, 1000]));
+    let ticks = 0;
+    while (!raceOver(racers, ticks)) { racers.forEach(stepBot); ticks++; }
+    assert.ok(racers.every(({ finished }) => finished !== null));
+    assert.deepEqual(placed(standingsNow(racers, 'score', ticks)), placed(standings(racers, 'score')));
+  }
+  const [out, home] = [{ name: 'out', out: true, finished: null, run: { time: 9, score: 900 } }, { name: 'home', finished: null, run: { time: 5, score: 1 } }];
+  assert.deepEqual(placed(standingsNow([out, home], 'score', 1200)), [['home', 1, 1000], ['out', 2, 0]]);
 });
 
 test('the race ends when all are home, 15 s after the first, or at the limit', () => {

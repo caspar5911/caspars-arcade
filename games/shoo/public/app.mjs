@@ -7,9 +7,9 @@ import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
-import { BOTS, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, startRacer, stepBot, stepRacer } from './race.mjs';
+import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
-import { createLobby } from './lobby.mjs';
+import { createLobby, onMode, showMode } from './lobby.mjs';
 import { CODE, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
@@ -305,6 +305,9 @@ const AI_DOT = '#f7f5ee';
 // (in a party a player has the same colour on everyone else's phone)
 const partyColour = id => (id - 1) % RIVAL_COLOURS.length;
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+const raceModeKey = 'shoo-race-mode';
+const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
+const rememberMode = mode => save(raceModeKey, mode);
 let race = null;
 let lobby = null;
 let invitePending = false;
@@ -648,7 +651,7 @@ function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
   const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32));
-  beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN);
+  beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
 /** Flying on your own: the party's next race goes without you. */
@@ -677,7 +680,7 @@ function partyRace(news) {
       const i = -racer.id - 1;
       return Object.assign(createBot(course, BOTS[i], i, sharedLuck(news.seed, i)), { id: racer.id, name: `${BOTS[i].name} 🤖` });
     });
-    beginRace(course, rivals, party.local(news.at), news);
+    beginRace(course, rivals, party.local(news.at), news.mode, news);
     return;
   }
   race.cutoff = news.cutoff;
@@ -696,7 +699,7 @@ function partyRace(news) {
     race.over = true;
     if (mine.status !== 'finished') race.me.finished = null; // (over the line, but after time)
     race.table = news.racers.map(told =>
-      ({ place: told.place, told, racer: told.id === party.seat.you ? race.me : race.rivals.find(rival => rival.id === told.id) }));
+      ({ place: told.place, bonus: told.bonus, told, racer: told.id === party.seat.you ? race.me : race.rivals.find(rival => rival.id === told.id) }));
     if (!overlay.hidden) {
       fillRaceResults();
       if (won()) sound.play('best');
@@ -740,10 +743,10 @@ function sendAI() {
 }
 
 /** `news`: the party's race, or nothing for a practice race. */
-function beginRace(course, rivals, startAt, news) {
+function beginRace(course, rivals, startAt, mode, news) {
   Object.assign(run, createRun(course.seed));
   const me = createRacer(course, 'You', run);
-  race = { course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null, table: null,
+  race = { mode, course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null, table: null,
     startAt, at: news?.at, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
@@ -766,6 +769,7 @@ function beginRace(course, rivals, startAt, news) {
   overlay.hidden = true;
   delete hud.dataset.home;
   document.documentElement.classList.toggle('racing', true);
+  document.documentElement.classList.toggle('pure-race', mode === 'pure');
   document.documentElement.classList.toggle('race-done', false);
   race.dots = race.racers.map((racer, i) => {
     const dot = document.createElement('i');
@@ -794,6 +798,7 @@ function leaveRace() {
   raceTrack.hidden = raceCount.hidden = true;
   $('raceResult').hidden = true;
   document.documentElement.classList.toggle('racing', false);
+  document.documentElement.classList.toggle('pure-race', false);
   document.documentElement.classList.toggle('race-done', false);
 }
 
@@ -801,6 +806,7 @@ function showTab(tab) {
   overlay.dataset.tab = tab;
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
+  if (tab === 'race') showMode('race', savedMode());
   lobby?.show(tab === 'race', !$('raceResult').hidden);
 }
 
@@ -860,22 +866,23 @@ function updateRaceHUD() {
   race.hudTick = race.ticks;
   for (const rival of race.rivals) if (rival.remote) countRival(rival, race.ticks);
   race.racers.forEach((racer, i) => { race.dots[i].style.left = `${(raceProgress(racer) * 94).toFixed(1)}%`; });
-  const { place } = standings(race.racers).find(entry => entry.racer === race.me);
-  setHUDText(target, race.started ? `${ordinal(place)} of ${race.racers.length}` : '');
+  const { place, bonus } = standingsNow(race.racers, race.mode, race.ticks).find(entry => entry.racer === race.me);
+  setHUDText(target, race.started ? `${ordinal(place)} of ${race.racers.length}${race.mode === 'score' ? ` · bonus ${bonus}` : ''}` : '');
   if (!overlay.hidden) fillRaceResults();
 }
 
-// (in a party the server's word is final: until the race is over there, nobody has won)
-const raceTable = () => race.table ?? standings(race.racers);
-const won = () => race.me.finished !== null && (race.over || !race.party) && raceTable().some(({ racer, place }) => racer === race.me && place === 1);
+// (nobody has won while others can still have more points, or, in a party, before the server's final word)
+const raceTable = () => race.table ?? standings(race.racers, race.mode);
+const decided = () => race.over || !race.party && race.mode === 'pure';
+const won = () => race.me.finished !== null && decided() && raceTable().some(({ racer, place }) => racer === race.me && place === 1);
 
 function fillRaceResults() {
   const table = raceTable();
   const mine = table.find(entry => entry.racer === race.me);
   const waiting = !race.over && race.racers.some(racer => racer.finished === null);
   $('raceTitle').textContent = race.me.out ? 'You dropped out' : race.me.finished === null ? 'Time’s up!' :
-    race.party && !race.over ? 'You’re over the line!' : won() ? 'You won! 🏆' : `You came ${ordinal(mine.place)}`;
-  $('raceList').replaceChildren(...table.map(({ racer, place, told }) => {
+    !decided() ? 'You’re over the line!' : won() ? 'You won! 🏆' : `You came ${ordinal(mine.place)}`;
+  $('raceList').replaceChildren(...table.map(({ racer, place, bonus, told }) => {
     // (once it's decided, everyone's card says what the server says)
     const points = told ? told.score : racer.run.score;
     const gate = 1 + (told ? gateAfter(race.course, distanceAt(told.f * TICK)) : racer.run.gateIndex);
@@ -883,7 +890,8 @@ function fillRaceResults() {
     if (racer === race.me) li.dataset.you = 'true';
     const time = racer.finished !== null ? `${(racer.finished * TICK).toFixed(1)} s` : racer.out ? 'out' :
       waiting && !(racer === race.me && race.party) ? 'flying…' : `gate ${gate}`;
-    for (const [className, value] of [['place', `${place}.`], ['who', racer.name], ['time', time], ['points', points]]) {
+    for (const [className, value] of [['place', `${place}.`], ['who', racer.name], ['time', time],
+      ...race.mode === 'score' ? [['points', formatScore.format(points + bonus)]] : []]) {
       const span = document.createElement('span');
       span.className = className;
       span.textContent = value;
@@ -891,8 +899,11 @@ function fillRaceResults() {
     }
     return li;
   }));
-  $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : mine.racer.finished !== null &&
-    table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: the higher score wins.' : '';
+  const points = mine.told ? mine.told.score : run.score;
+  $('raceSum').textContent = race.mode === 'pure' || race.me.finished === null ? '' :
+    `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus = ${formatScore.format(points + mine.bonus)}`;
+  $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : race.mode === 'pure' && race.me.finished !== null &&
+    table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: you share the place.' : '';
 }
 
 function showRaceResults() {
@@ -959,7 +970,9 @@ function stepRace() {
       lobby.party.finish({ r: race.party, k, f, score: points });
     }
   }
-  if (!race.party) race.over = raceOver(race.racers, race.ticks); // (a party's race ends when the server says so)
+  if (race.party || !raceOver(race.racers, race.ticks)) return; // (a party's race ends when the server says so)
+  race.over = true;
+  if (race.mode === 'score' && !overlay.hidden && won()) sound.play('best');
 }
 
 function impact() {
@@ -1639,6 +1652,7 @@ for (const [name, button] of Object.entries(tabs)) button.addEventListener('clic
   delete tabs.race.dataset.invited;
   lobby.open(invitedTo);
 });
+onMode('race', mode => { rememberMode(mode); showMode('race', mode); });
 $('raceSolo').addEventListener('click', startRace);
 $('raceAgain').addEventListener('click', startRace);
 function openInvite() {
@@ -1650,6 +1664,8 @@ if (raceOffered) {
     address: async () => lb.address() ?? (await lb.connect(), lb.address()),
     savedName: lb.savedName,
     rememberName: lb.rememberName,
+    savedMode,
+    rememberMode,
     colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],
     onRace: state => partyRace(state.race),
     onSnap: partyPositions,
