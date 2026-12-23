@@ -941,3 +941,19 @@ h1 {
   .stall #partyMode:not([hidden]) ~ #partyModeNote { display: none; } /* (whoever chooses has read it in the menu) */
   .stall #partyRoom .modes button { min-height: 36px; }
 }
+
+/* The power-up in your hand, by the right thumb. */
+#skill {
+  position: fixed; z-index: 3; right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  display: grid; place-content: center; justify-items: center; width: 76px; height: 76px; padding: 0;
+  border: 3px solid var(--ink); border-radius: 50%; background: #ffe08a; box-shadow: 0 5px var(--ink); color: var(--ink);
+  font: inherit; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; animation: skill-in .25s ease-out;
+}
+#skill[hidden] { display: none; }
+#skill[data-kind="uncle"] { background: #ffb4a8; }
+#skill[data-kind="ghost"] { background: #bfe6ff; }
+#skill:active { transform: translateY(4px); box-shadow: 0 1px var(--ink); }
+#skill span { font-size: 1.9rem; line-height: 1; }
+#skill b { font-size: .8rem; font-weight: 850; line-height: 1.2; }
+@keyframes skill-in { from { transform: scale(.3); } 70% { transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { #skill { animation: none; } }

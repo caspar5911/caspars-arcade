@@ -35,7 +35,6 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
   const seen = {};
   for (let seed = 1; seed <= 14; seed++) {
     const count = seed % 2 ? 4 : 2;
-    const uncles = new Map();
     const pending = new Map();
     const down = new Map();
     const racers = race(seed, count, mode, (chaos, all, course) => {
@@ -45,7 +44,6 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
         if (type === 'launch' && kind !== 'ghost') {
           assert.notEqual(by, to, 'never at yourself');
           assert.ok(!pending.get(to), 'one attack at a time');
-          if (kind === 'crow') assert.ok(to.run.distance > by.run.distance - 1, 'ahead or level');
           pending.set(to, kind);
           if (kind === 'uncle') {
             const big = to.slippers.findIndex(({ size }) => size);
@@ -57,7 +55,6 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
           assert.ok(to.run.distance < lastGate, 'nothing lands after gate 45');
           assert.equal(to.run.phase, type === 'hit' ? 'dead' : 'playing');
         }
-        if (type === 'launch' && kind === 'uncle') uncles.set(by, (uncles.get(by) ?? new Set()).add(Math.round(by.run.distance)));
       }
       for (const racer of all) {
         if (racer.crashes > (down.get(racer) ?? 0)) {
@@ -69,7 +66,6 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
         }
       }
     });
-    for (const turns of uncles.values()) assert.ok(turns.size <= Math.ceil(POWER_GATES.length / count), 'Uncle goes round');
     for (const racer of racers) if (racer.finished !== null) {
       assert.equal(racer.finished - flying(racer), racer.crashes * STUN, 'a knockout costs what a crash does');
     }
@@ -92,7 +88,7 @@ test('a helmet saves you from an attack, as it does from anything else', () => {
 
 /** A party race on so many phones, each with only its own pigeon, over lines with the given delays (in ticks). The server
  *  here decides like shoo_rooms.py, only simpler. */
-function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0 } = {}) {
+function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0, hold = false } = {}) {
   const course = raceCourse(seed, mode, { powers: true });
   const post = []; // { at, to, message }
   let tick = 0;
@@ -109,6 +105,11 @@ function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () 
     one.boxes.set(n, [one.id, n, 'ghost', [], tick + AHEAD]);
     tell('l', one.boxes.get(n));
   };
+  const nobody = (one, n) => {
+    if (!one.keep) return ghost(one, n);
+    one.boxes.delete(n);
+    tell('l', [one.id, n, 'none', [], 0], one.id);
+  };
   function server(one, message) {
     const { n } = message;
     const from = one;
@@ -123,7 +124,7 @@ function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () 
       const by = known(message.by);
       if (message.how === 'off') {
         by.sent.set(n, by.sent.get(n) - 1);
-        if (!by.sent.get(n)) ghost(by, n);
+        if (!by.sent.get(n)) nobody(by, n);
       } else if (message.how !== 'gone' && !message.a) tell('h', [one.id, n, message.how], by.id);
       return;
     }
@@ -131,8 +132,12 @@ function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () 
     if (message.s === 'ghost') return ghost(one, n);
     const lost = ({ pos }) => pos.k - pos.f + pos.stun;
     let open = people.filter(other => other !== one && !other.coming && other.pos);
-    if (message.s === 'crow') open = open.filter(other => lost(other) <= lost(one)).sort((a, b) => lost(b) - lost(a)).slice(0, 1);
-    if (!open.length) return ghost(one, n);
+    if (message.s === 'crow') {
+      const [ahead, behind] = [open.filter(other => lost(other) <= lost(one)), open.filter(other => lost(other) > lost(one))];
+      open = [...ahead.sort((a, b) => lost(b) - lost(a)), ...behind.sort((a, b) => lost(a) - lost(b))].slice(0, 1);
+    }
+    one.keep = message.keep;
+    if (!open.length) return nobody(one, n);
     for (const other of open) other.coming = [one.id, n];
     one.sent.set(n, open.length);
     one.boxes.set(n, [one.id, n, message.s, open.map(({ id }) => id), tick + AHEAD]);
@@ -145,7 +150,7 @@ function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () 
     const bots = Array.from({ length: ai }, (_, n) => Object.assign(createBot(course, BOTS[n], n, sharedLuck(seed, 50 + n)), { id: -n - 1 }));
     const chaos = createChaos(course, [me, ...rivals, ...bots].sort((a, b) => a.id - b.id), {
       me, late: () => deaf(id), send: message => { later(delays[i], () => server(people[i], message)); },
-    });
+    }, { hold });
     [me, ...bots].forEach(startRacer);
     return { id, me, rivals, bots, chaos };
   });
@@ -209,9 +214,6 @@ test('with friends, on slow and uneven lines: the whole warning, one attack at a
     for (const { me } of phones) assert.equal(me.finished - flying(me), me.crashes * STUN);
     const answers = heard.filter(({ t, how }) => t === 'struck' && how !== 'off' && how !== 'gone').map(({ by, id, how }) => [by, id, how].join());
     assert.deepEqual(answers.sort(), reports.sort());
-    // (nobody has the same box as Uncle's as somebody else)
-    const uncles = heard.filter(({ s, t }) => t === 'skill' && s === 'uncle').map(({ id, n }) => [n, id].join());
-    assert.equal(new Set(uncles).size, new Set(uncles.map(one => one[0])).size);
   }
   for (const what of ['ask uncle', 'ask crow', 'launch ghost', 'launch uncle', 'launch crow', 'hit uncle', 'dodge uncle', 'hit crow', 'dodge crow', 'told']) assert.ok(seen[what] > 0, what);
 });
@@ -231,6 +233,16 @@ test('the computer’s pigeons use power-ups and are attacked, the same on every
   for (const what of ['launch uncle bot me', 'launch crow bot me', 'hit uncle me bot', 'hit crow me bot', 'dodge crow me bot', 'hit crow bot bot', 'hit uncle bot bot']) assert.ok(seen[what], what);
 });
 
+test('with friends, fired when you like: what could not be used comes back to your hand', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 6; seed++) partyRace(seed, [6, 25, 14], { hold: true, ai: 1, look({ me, chaos }, tick) {
+    if (tick % 200 === 0 && chaos.held) chaos.fire();
+    for (const { type, by, to, kind } of chaos.events) if (by === me) seen[type] = true;
+      else if (type === 'launch' && to === me) seen.attacked = true;
+  } });
+  for (const what of ['held', 'ask', 'launch', 'nobody', 'attacked', 'hit']) assert.ok(seen[what], what);
+});
+
 test('a phone that is behind or out of sight is not attacked, and whoever tried becomes a ghost instead', () => {
   let ghosts = 0;
   const { phones, heard } = partyRace(3, [6, 6], { deaf: id => id === 2, look({ me, chaos }) {
@@ -245,7 +257,7 @@ test('a phone that is behind or out of sight is not attacked, and whoever tried 
 });
 
 test('an unanswered power-up is asked for again for a while, then forgotten; a late answer does nothing', () => {
-  const course = raceCourse(1, 'pure', { powers: true });
+  const course = raceCourse(2, 'pure', { powers: true });
   const me = Object.assign(createBot(course, { name: 'Me', lapse: 0 }, 0, () => .5), { id: 1 });
   const rival = createRival(course, { id: 2, name: 'Bo' }, 'ai');
   const sent = [];
@@ -290,4 +302,51 @@ test('an attack goes off at once, also at a ghost (right through) and at someone
     assert.equal(me.run.phase, 'dead');
   });
   attack(me => { me.run.shieldUntilTick = 1e9; }); // (nothing can hurt them)
+});
+
+test('what is in a box is luck, the same chances for everyone, wherever they are', () => {
+  const got = [0, 1, 2, 3].map(() => ({ uncle: 0, crow: 0, ghost: 0 }));
+  for (let seed = 1; seed <= 400; seed++) {
+    const course = raceCourse(seed, 'pure', { powers: true });
+    const racers = BOTS.slice(0, 4).map((config, i) => createBot(course, config, i));
+    const chaos = createChaos(course, racers);
+    racers.forEach((racer, i) => { got[i][chaos.view(racer).box.kind]++; });
+  }
+  for (const counts of got) for (const count of Object.values(counts)) assert.ok(count > 100 && count < 170, JSON.stringify(got));
+});
+
+test('a power-up stays in your hand until you fire it, or reach the next one; with nobody to hit you keep it', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 10; seed++) {
+    const course = raceCourse(seed, 'pure', { powers: true });
+    const racers = BOTS.slice(0, 2).map((config, i) => createBot(course, config, i, sharedLuck(seed, i)));
+    const [me, other] = racers;
+    const chaos = createChaos(course, racers, null, { hold: true });
+    racers.forEach(startRacer);
+    let before = null;
+    let since = 0;
+    const [fires, late] = [seed % 3 > 0, seed % 3 === 1]; // (late: no room for an attack any more)
+    for (let ticks = 1; !raceOver(racers, ticks); ticks++) {
+      for (const racer of racers) stepBot(racer, () => chaos.pilot(racer));
+      const fire = fires && chaos.held && ticks - since > 60 && (!late || me.run.gateIndex >= 45);
+      if (fire) chaos.fire();
+      const down = me.run.phase !== 'playing';
+      chaos.step();
+      const mine = chaos.events.filter(({ by, type }) => by === me && type === 'launch');
+      const picked = chaos.events.some(({ type }) => type === 'held');
+      if (picked) since = ticks;
+      if (!fire && !picked) assert.equal(chaos.held, before, 'it stays');
+      if (mine.length) {
+        assert.ok(fire || picked && before, 'never by itself, but for the next box');
+        assert.ok(mine.every(({ kind, to }) => kind === 'ghost' || kind === before && to === other));
+        seen[fire ? 'fired' : 'pushed out'] = true;
+      } else if (fire && !down && !picked && me.finished === null) {
+        assert.equal(chaos.held, before, 'kept');
+        assert.ok(chaos.events.some(({ type }) => type === 'nobody'));
+        seen.kept = true;
+      }
+      before = chaos.held;
+    }
+  }
+  assert.deepEqual(Object.keys(seen).sort(), ['fired', 'kept', 'pushed out']);
 });

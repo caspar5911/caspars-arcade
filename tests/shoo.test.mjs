@@ -2162,7 +2162,7 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   const course = raceCourse(9, 'pure', { powers: true });
   const twin = createRacer(course);
   const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, n) => createBot(course, config, n));
-  const chaos = createChaos(course, [twin, ...bots]);
+  const chaos = createChaos(course, [twin, ...bots], null, { hold: true });
   [twin, ...bots].forEach(startRacer);
   let countdown = 0;
   while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);

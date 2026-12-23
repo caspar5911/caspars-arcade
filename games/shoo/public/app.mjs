@@ -334,6 +334,10 @@ const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : 
 const rememberMode = mode => save(raceModeKey, mode);
 let race = null;
 let lobby = null;
+const skill = $('skill');
+const SKILLS = { uncle: ['🩴', 'Uncle'], crow: ['🐦‍⬛', 'Crow'], ghost: ['👻', 'Ghost'] };
+let skillFinger = null;
+skill.dataset.kind = '';
 let invitePending = false;
 const gateAt = index => (race?.course.gateAt ?? obstacleAt)(run.seed, index);
 let shownShoeCount = 0;
@@ -820,7 +824,7 @@ function partyChaos() {
   race.me.id = party.seat.you;
   return createChaos(race.course, [...race.racers].sort((a, b) => a.id - b.id), {
     me: race.me, send: message => party.power({ ...message, r }), late: () => document.hidden || race.due - race.ticks > .5 / TICK,
-  });
+  }, { hold: true });
 }
 
 function sendPosition() {
@@ -857,7 +861,7 @@ function beginRace(course, rivals, startAt, mode, news) {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0, chaos: null, say: null };
-  race.chaos = !news ? createChaos(course, race.racers) : news.powers ? partyChaos() : null;
+  race.chaos = !news ? createChaos(course, race.racers, null, { hold: true }) : news.powers ? partyChaos() : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -899,6 +903,7 @@ function leaveRace() {
   settleRace();
   if (race.party && !race.over) lobby.party.quit(race.party);
   race = null;
+  showSkill();
   Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   renderer.clear();
   availableTime = 0;
@@ -1077,6 +1082,7 @@ function raceFrame(now) {
         (race.ticks - race.me.finished) * TICK >= RACE_CARD_DELAY)) showRaceResults();
     if (race.over && !overlay.hidden) settleRace();
   }
+  showSkill();
   updateHUD();
   updateFlightNote();
   draw();
@@ -1104,7 +1110,9 @@ function stepChaos() {
     } else if (to === me && type !== 'launch' && type !== 'hit') {
       say({ dodge: 'DODGED!', through: 'RIGHT THROUGH!', saved: 'HELMET SAVED YOU!' }[type], '#7dff2a');
       if (kind === 'crow') sound.play('slipperWhizz');
-    } else if ((type === 'dodge' || type === 'through') && by === me && !race.say?.hits) {
+    } else if (type === 'held' && by === me) sound.play('shield');
+    else if (type === 'nobody') say('NOBODY TO HIT YET!', '#fff6df');
+    else if ((type === 'dodge' || type === 'through') && by === me && !race.say?.hits) {
       say(type === 'dodge' ? `${name(to)} DODGED!` : `RIGHT THROUGH ${name(to)}!`, '#fff6df');
     }
   }
@@ -1856,9 +1864,30 @@ async function connectLeaderboard() {
   }
 }
 
+/** The power-up in your hand: a button of its own, so any other tap still flaps. */
+function showSkill() {
+  const kind = race?.started && !race.over && race.me.finished === null && !race.me.out && race.chaos?.held || null;
+  if (skill.dataset.kind === (kind ?? '')) return;
+  skill.dataset.kind = kind ?? '';
+  skill.hidden = !kind;
+  if (!kind) return;
+  const [icon, name] = SKILLS[kind];
+  skill.querySelector('span').textContent = icon;
+  skill.querySelector('b').textContent = name;
+  skill.setAttribute('aria-label', `Use ${name}`);
+}
+skill.addEventListener('pointerdown', event => {
+  event.preventDefault();
+  skillFinger = event.pointerId;
+  race?.chaos?.fire();
+});
+for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, event => {
+  if (event.pointerId === skillFinger) skillFinger = null;
+});
+
 const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions, dialog';
 document.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.target.closest(controls)) return;
+  if (!event.isPrimary && skillFinger === null || event.target.closest(controls)) return; // (the other thumb still flaps)
   if (event.target.closest('.card') && run.phase !== 'dead') return;
   if (event.button !== 0) return;
   event.preventDefault();
@@ -1986,6 +2015,10 @@ window.addEventListener('keydown', event => {
       !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     pauseFlight();
+    return;
+  }
+  if (event.code === 'KeyX' && race?.chaos?.held && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    race.chaos.fire();
     return;
   }
   if ((event.code !== 'Space' && event.code !== 'ArrowUp' && !(event.code === 'Enter' && run.phase === 'dead')) ||
