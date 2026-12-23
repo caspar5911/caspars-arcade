@@ -119,6 +119,10 @@ export function play(event, level = 1) {
       swish(.09, 1550 * pitch, 530 * pitch, .22);
       break;
     }
+    case 'coo': // (your pigeon says hello)
+      tone('sine', 350, 470, .11, .2);
+      tone('sine', 480, 390, .24, .24, .12);
+      break;
     case 'crumb': {
       const note = CRUMB_NOTES[(level - 1) % CRUMB_NOTES.length] * 2 ** Math.min(2, Math.floor((level - 1) / CRUMB_NOTES.length));
       tone('triangle', note, note, .085, .19);

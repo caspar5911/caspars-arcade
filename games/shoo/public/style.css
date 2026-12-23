@@ -768,3 +768,168 @@ h1 {
 #pigeonBring { min-height: 46px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 12px; background: #f8bb56; color: var(--ink); font: 850 .95rem system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
 #pigeonNote { flex: none; text-align: center; }
 @media (max-height: 450px) { #pigeonPreview { height: 74px; } #pigeonAbout { min-height: 0; } }
+
+/* 🏮 The hawker stall look (stall.mjs) */
+.stall {
+  --jade: #d7ede1;
+  --pandan: #216349;
+  --stripes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='16' stroke='%2326313d' stroke-width='1.500'%3E%3Cpath d='M0-2h24v8a12 8.500 0 0 1-24 0z' fill='%23c63d35'/%3E%3Cpath d='M24-2h24v8a12 8.500 0 0 1-24 0z' fill='%23fffaf0'/%3E%3C/svg%3E");
+}
+.stall .card { width: min(100%, 342px); padding-top: 0; }
+.awning { position: sticky; z-index: 2; top: 0; height: 16px; margin: 0 -16px 4px; background: var(--stripes) center top / 48px 16px repeat-x; pointer-events: none; }
+.stall #overlay[data-tab="race"] .card > .awning { display: block !important; }
+.stall .room { padding-top: 0; }
+.stall .room header button { white-space: nowrap; }
+/* (while a card is up, nothing of the flight peeks out from behind it) */
+.stall .hud:has(~ #overlay:not([hidden])) .flight-status { visibility: hidden; }
+.stall .hud:has(~ #overlay[data-result]:not([hidden])) #fullscreen { display: none; }
+.stall .room::before { content: ""; flex: none; height: 16px; margin: 0 -14px; border-radius: 17px 17px 0 0; background: var(--stripes) center top / 48px 16px repeat-x; }
+
+/* the sign, with your pigeon standing on its end */
+#sign { display: grid; grid-template-columns: 112px 1fr; align-items: center; min-height: 92px; }
+#perch { position: relative; z-index: 1; width: 112px; height: 104px; margin: -6px 0 -6px; padding: 0; border: 0; border-radius: 16px; background: none; cursor: pointer; }
+#perch canvas { display: block; width: 100%; height: 100%; animation: bob 2.4s ease-in-out infinite; }
+#perch canvas.hop { animation: hop .26s ease-out; }
+@keyframes bob { 50% { transform: translateY(2px); } }
+@keyframes hop { 40% { transform: translateY(-9px) rotate(-4deg); } }
+#signText { min-width: 0; margin-left: -6px; }
+.stall #title { padding: 7px 8px 10px 4px; border: 2px solid var(--ink); border-radius: 12px; background: var(--red); box-shadow: 0 4px var(--ink), inset 0 0 0 3px #f8bb56; color: #fff6e1; font-size: 2.7rem; text-shadow: 2px 3px var(--ink); transform: rotate(-2deg); }
+.stall #overlay:not([data-result]) #quip { display: none; }
+.stall #quip { font-size: 1.4rem; text-align: left; }
+.stall #status { margin: 6px 0 10px; }
+
+/* buttons with some depth */
+.stall :is(#play, .action, .card .choice, #share, #goalLine, #nameSave, #saveButton, #install, #demoToggle) { box-shadow: 0 4px var(--ink); transition: transform .11s, box-shadow .11s; }
+.stall :is(#play, .action, .card .choice, #share, #goalLine, #nameSave, #saveButton, #install, #demoToggle):active { transform: translateY(3px); box-shadow: 0 1px var(--ink); transition-duration: .07s; }
+.stall #play { min-height: 56px; border-radius: 16px; background: linear-gradient(#ffd27c, #f8bb56 55%); font-size: 1.35rem; font-weight: 900; }
+#rooms:has(.action) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; margin: 12px 0 5px; }
+.action { position: relative; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; color: var(--ink); font: 800 .86rem/1.15 system-ui, sans-serif; text-align: left; cursor: pointer; }
+#rooms:has(#showBoard[hidden]) #showPigeon { grid-column: 1 / -1; }
+.icon { flex: none; width: 32px; height: 32px; }
+.icon svg { display: block; width: 100%; height: 100%; }
+.stall .action[data-news="true"]::after { content: ""; position: absolute; top: -5px; right: -4px; width: 15px; height: 15px; border: 2px solid var(--ink); border-radius: 50%; background: #e0483f; }
+.stall #goalLine { display: grid; grid-template-columns: 78px 1fr; align-items: center; gap: 8px; margin-top: 14px; padding: 6px 12px 6px 6px; border: 2px solid var(--ink); border-radius: 14px; background: var(--jade); text-align: left; }
+.stall #goalLine[hidden] { display: none; }
+#goalLine canvas { width: 78px; height: 54px; }
+#goalLine :is(b, small) { display: block; }
+#goalLine b { font-size: .95rem; font-weight: 900; }
+#goalLine i { float: right; margin-left: 6px; font-size: .8rem; font-style: normal; font-weight: 800; }
+#goalLine small { font-size: .78rem; font-weight: 650; }
+.stall progress { appearance: none; display: block; width: 100%; height: 11px; margin-top: 4px; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 9px; background: #fffdf6; }
+.stall progress::-webkit-progress-bar { background: #fffdf6; }
+.stall progress::-webkit-progress-value { background: #f8bb56; }
+.stall progress::-moz-progress-bar { background: #f8bb56; }
+.stall #wantedBar { height: 5px; margin-top: 2px; border: 0; }
+.stall #wantedBar::-webkit-progress-value { background: #ffcf67; }
+.stall #rushBar { height: 7px; margin: 0; }
+.stall #rushBar::-webkit-progress-value { background: #b8422c; }
+
+/* the result */
+.stall .result-score { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 8px; margin-top: 2px; font-size: 1.05rem; }
+.stall #resultScore { font-size: 2.5rem; font-weight: 950; font-variant-numeric: tabular-nums; }
+.stall #resultBadge { margin: 0; padding: 4px 9px; border: 2.5px solid var(--red); border-radius: 8px; background: none; color: var(--red); font-size: .85rem; font-weight: 950; transform: rotate(-7deg); animation: stamp .22s ease-in both; }
+@keyframes stamp { from { transform: rotate(8deg) scale(2.2); opacity: 0; } }
+.stall #result .note { margin-top: 3px; font-size: .84rem; }
+.stall #unlocks:not(:empty) { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 8px; padding: 6px 8px; border-radius: 12px; background: var(--jade); }
+.stall #unlocks .wear { min-height: 44px; padding-inline: 16px; border-width: 2px; box-shadow: 0 3px var(--ink); white-space: nowrap; }
+.stall #unlocks .aim { width: 100%; min-height: 38px; border: 0; background: none; }
+.stall #saveNote:not(:empty) { margin-top: 12px; font-weight: 800; }
+.stall #save { margin-top: 12px; }
+.stall #share { display: block; width: 100%; min-height: 48px; margin-top: 10px; border: 2px solid var(--ink); border-radius: 14px; background: var(--jade); color: var(--ink); font-size: .88rem; text-decoration: none; }
+.stall #share::before { content: "📣 "; }
+.stall #share[hidden] { display: none; }
+.stall [data-result] #rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+.stall [data-result] #showHow { display: none; }
+.stall [data-result] #showPigeon { grid-column: auto; }
+.stall [data-result] .action { flex-direction: column; justify-content: center; gap: 2px; padding: 5px 2px; font-size: .76rem; text-align: center; }
+.stall [data-result] .icon { width: 26px; height: 26px; }
+.stall #more > summary { min-height: 34px; padding-top: 8px; font-size: .85rem; }
+
+/* Settings and How to play */
+.inside { flex: 1; min-height: 0; margin: 0 -14px -14px; padding: 4px 14px 16px; overflow-y: auto; touch-action: pan-y; text-align: center; }
+.inside > details > summary { display: none; }
+.inside > details { margin: 0; font-size: 1rem; }
+.stall #settings label.switch { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 4px 2px; border-bottom: 1.5px dashed #26313d33; }
+.stall #settings label.switch[hidden] { display: none; }
+.stall #settings label.switch:last-child { border-bottom: 0; }
+.switch > span:not(.icon) { flex: 1; }
+.switch :is(b, small) { display: block; }
+.switch b { font-weight: 800; }
+.switch small { color: #54515a; font-size: .8rem; font-weight: 600; }
+.switch input { appearance: none; flex: none; position: relative; width: 58px; height: 34px; margin: 0; border: 2px solid var(--ink); border-radius: 20px; background: #ded3c0; cursor: pointer; transition: background .14s; }
+.switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border: 2px solid var(--ink); border-radius: 50%; background: #fffdf6; transition: transform .14s; }
+.switch input:checked { background: #3f9a6f; }
+.switch input:checked::after { transform: translateX(24px); }
+.stall #nameSetting { position: relative; margin: 6px 0 8px; padding: 10px 12px 14px 104px; border: 2px solid var(--ink); border-radius: 14px; background: var(--jade); }
+.stall #nameSetting[hidden] { display: none; }
+#nameSetting canvas { position: absolute; left: 2px; bottom: 6px; width: 100px; height: 93px; }
+.stall #nameSetting label { display: block; min-height: 0; color: var(--ink); }
+.stall #nameSetting label small { display: block; }
+.stall #nameSetting #nameSave { padding: 0 12px; }
+.stall #install { display: block; width: 100%; min-height: 48px; margin-top: 10px; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; color: var(--ink); text-decoration: none; }
+.stall #install[hidden] { display: none; }
+#howRoom .demo-view { width: min(100%, 300px, (100dvh - 270px) * .7); }
+#howRoom #moreTips { max-width: none; font-size: .95rem; }
+#howRoom #moreTips summary { min-height: 44px; padding-top: 10px; }
+#howRoom #moreTips li { margin: 7px 0; }
+#howRoom #demoToggle { min-height: 44px; margin-top: 4px; }
+
+@media (max-width: 350px) {
+  .stall .card { padding-inline: 12px; }
+  .awning { margin-inline: -12px; }
+  #sign { grid-template-columns: 88px 1fr; min-height: 74px; }
+  #perch { width: 88px; height: 82px; }
+  .stall #title { font-size: 2.2rem; }
+  .stall #quip { font-size: 1.2rem; }
+  .stall #play { min-height: 52px; }
+  .stall #status { margin: 4px 0 8px; font-size: .86rem; }
+  .stall #goalLine { grid-template-columns: 62px 1fr; margin-top: 12px; padding-block: 4px; }
+  #goalLine canvas { width: 62px; height: 43px; }
+  #goalLine small { font-size: .74rem; }
+  #rooms:has(.action) { gap: 8px 6px; margin-top: 11px; }
+  .stall [data-result] .action { font-size: .68rem; }
+  .stall #unlocks { font-size: .78rem; }
+  .stall #share { font-size: .82rem; }
+  .action { flex-direction: column; justify-content: center; gap: 1px; min-height: 54px; padding: 4px; text-align: center; font-size: .8rem; }
+  .icon { width: 27px; height: 27px; }
+  .stall #settings label.switch { min-height: 50px; }
+  .stall #nameSetting { padding-left: 82px; }
+  .stall #nameSetting label small { display: none; }
+  .stall #nameSetting #playerName { padding-inline: 8px; font-size: .95rem; }
+  .stall #nameSetting #nameSave { padding: 0 8px; }
+  .stall .room h2 { font-size: 1.1rem; white-space: nowrap; }
+  #nameSetting canvas { width: 80px; height: 74px; }
+}
+.reduce-motion :is(#perch canvas, .stall #resultBadge), .stall.reduce-motion #resultBadge { animation: none; }
+.reduce-motion :is(.switch input, .switch input::after, #play, .action) { transition: none; }
+@media (max-height: 450px) and (orientation: landscape) {
+  /* the sign and the goal on the left, what you can tap on the right */
+  .stall #overlay .card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; align-content: start; column-gap: 18px; width: min(78vw, 640px); padding: 0 16px 14px; }
+  .stall #overlay .card > * { grid-column: 2; }
+  .stall #overlay .card > .awning { grid-column: 1 / -1; }
+  .stall #overlay .card > :is(#sign, #status, #friendNote, #goalLine, #result) { grid-column: 1; }
+  .stall #overlay .card > #sign { grid-row: 2; }
+  .stall #overlay .card > #status { grid-row: 3; }
+  .stall #overlay .card > #goalLine { grid-row: 5; }
+  .stall #overlay .card > #friendNote { grid-row: 4; }
+  .stall #overlay .card > .play-buttons { grid-row: 2; align-self: center; margin: 0; }
+  .stall #overlay:not([data-result]) .card > #rooms { grid-row: 3 / span 3; }
+  .stall #overlay[data-result] .card > #result { grid-row: 3 / span 40; }
+  .stall #overlay[data-tab="race"] .card { display: block; width: min(60vw, 380px); }
+  .stall #overlay .card #sign { grid-template-columns: 88px 1fr; min-height: 66px; }
+  #perch { width: 88px; height: 82px; margin-block: -10px; }
+  .stall #title { padding-block: 4px 7px; font-size: 2.1rem; }
+  .stall #quip { font-size: 1.1rem; }
+  .stall #overlay .card > #status { margin: 2px 0 0; font-size: .85rem; }
+  .stall #goalLine { margin-top: 8px; padding-block: 3px; }
+  .stall #play { min-height: 48px; }
+  #rooms:has(.action) { margin-top: 10px; }
+  .action { flex-direction: column; justify-content: center; gap: 0; min-height: 50px; padding: 2px 4px; text-align: center; font-size: .78rem; }
+  .icon { width: 26px; height: 26px; }
+  .switch .icon { width: 30px; height: 30px; }
+  .stall #settings .rows { display: grid; grid-template-columns: 1fr 1fr; gap: 0 22px; }
+  .stall #settings #nameSetting { grid-column: 1 / -1; }
+  .stall .room { width: min(100vw - 16px, 680px); }
+  #howRoom .demo-view { width: 150px; }
+}
+.stall.pure-race #belly { display: none; } /* (nothing to eat there) */

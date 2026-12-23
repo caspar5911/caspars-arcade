@@ -1,0 +1,166 @@
+// 🏮 The hawker stall look: the start and result cards under an awning, your own pigeon on the Shoo! sign, tiles
+// instead of links, and Settings and How to play on screens of their own. Only the look: nothing here flies or scores.
+import { drawLook } from './render.mjs';
+import { goalText } from './wardrobe.mjs';
+import { drawItem, progressText } from './mypigeon.mjs';
+
+const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+const ICONS = {
+  pigeon: svg('<path fill="#fff6e1" d="M8 20c-4-1-5-5-3-8s6-3 7-1c1-4 7-4 8 0 2-2 6-1 7 2s0 6-3 7z"/><path fill="#ab312c" d="M8 20h16v6H8z"/>'),
+  board: svg('<path d="M9 8H4c0 6 2 8 6 8M23 8h5c0 6-2 8-6 8"/><path fill="#f8bb56" d="M9 5h14c0 9-1 14-7 14S9 14 9 5z"/><path fill="#ab312c" d="M14 19h4v4h4v4H10v-4h4z"/>'),
+  how: svg('<path fill="#d7ede1" d="M3 7h26v18H3z"/><path fill="#216349" d="m13 11 8 5-8 5z"/>'),
+  settings: svg('<path d="M5 9h22M5 16h22M5 23h22"/><circle cx="12" cy="9" r="3.4" fill="#f8bb56"/><circle cx="21" cy="16" r="3.4" fill="#ab312c"/><circle cx="10" cy="23" r="3.4" fill="#216349"/>'),
+  sound: svg('<path fill="#f8bb56" d="M4 12h6l8-7v22l-8-7H4z"/><path d="M22 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>'),
+  music: svg('<path d="M12 23V7l14-3v16"/><ellipse cx="8.500" cy="23" rx="4" ry="3.200" fill="#ab312c"/><ellipse cx="22.500" cy="20" rx="4" ry="3.200" fill="#ab312c"/>'),
+  vibration: svg('<path fill="#d7ede1" d="M11 4h10v24H11z"/><path d="M6 10v12M26 10v12M2 13v6M30 13v6M15 24h2"/>'),
+  reduceMotion: svg('<path fill="#f8bb56" d="M10 4h13l-5 9h6L11 28l3-11H8z"/><path d="M4 4l24 24"/>'),
+  largeText: svg('<path stroke-width="3" d="m3 26 8-20 8 20M6 19h10"/><path d="m20 26 4.500-11L29 26M21.500 22h6"/>'),
+  ghost: svg('<path fill="#fffdf6" d="M6 27V14a10 10 0 0 1 20 0v13l-4-3-3 3-3-3-3 3-3-3z"/><path stroke-width="3.400" d="M12.500 14v.5M19.500 14v.5"/>'),
+};
+const ROWS = {
+  sound: ['Sound', ''],
+  music: ['Music', ''],
+  vibration: ['Vibration', 'A buzz on close calls and crashes'],
+  largeText: ['Large text', ''],
+  reduceMotion: ['Less motion', 'Calmer screen, no shaking'],
+  ghost: ['Ghost', 'Fly with your best of today'],
+};
+
+/** `wardrobe`: what the pigeon wears and works towards; `sound`: { on(), toggle(), play(event) }; `onSettings()`: the
+ *  Settings screen opens; `newHere`: hasn't flown much yet. */
+export function createStall($, { wardrobe, sound, onSettings, newHere }) {
+  const root = document.documentElement;
+  const make = (tag, props = {}, ...children) => {
+    const element = Object.assign(document.createElement(tag), props);
+    element.append(...children);
+    return element;
+  };
+  const icon = name => make('span', { className: 'icon', innerHTML: ICONS[name] });
+  root.classList.add('stall');
+
+  // ---- the card: an awning, and the sign with your pigeon on it
+  const card = $('title').parentElement;
+  const perch = make('button', { id: 'perch', type: 'button', ariaLabel: 'Your pigeon. Tap to say hello' });
+  const portrait = make('canvas', { width: 224, height: 208 });
+  perch.append(portrait);
+  const sign = make('div', { id: 'sign' }, perch, make('div', { id: 'signText' }, $('title'), $('quip')));
+  card.prepend(make('div', { className: 'awning', ariaHidden: 'true' }), sign);
+  let mood = '';
+
+  function hop() {
+    portrait.classList.remove('hop');
+    void portrait.offsetWidth; // (so it starts again)
+    portrait.classList.add('hop');
+  }
+  portrait.addEventListener('animationend', () => portrait.classList.remove('hop'));
+  perch.addEventListener('click', () => { hop(); sound.play('coo'); });
+
+  // ---- tiles instead of links
+  const tile = (button, name, text) => {
+    button.className = 'action';
+    button.replaceChildren(icon(name), make('span', { textContent: text }));
+    return button;
+  };
+  const showHow = make('button', { id: 'showHow', type: 'button' });
+  const showSettings = make('button', { id: 'showSettings', type: 'button' });
+  $('rooms').append(tile($('showPigeon'), 'pigeon', 'My pigeon'), tile($('showBoard'), 'board', 'Leaderboard'),
+    tile(showHow, 'how', 'How to play'), tile(showSettings, 'settings', 'Settings'));
+  $('showBoard').ariaLabel = 'Leaderboard';
+  showHow.dataset.news = String(newHere);
+
+  // ---- the goal: a picture of what you're working towards, and how far you are
+  const goalCard = $('goalLine');
+  const goalPicture = make('canvas', { width: 180, height: 124 });
+  const goalName = make('b'), goalFar = make('i'), goalAbout = make('small'), goalBar = make('progress', { max: 1 });
+  goalCard.replaceChildren(goalPicture, make('span', {}, goalFar, goalName, goalAbout, goalBar));
+  let pictured = '';
+
+  function showGoal(goal) {
+    if (!goal) return;
+    const progress = wardrobe.progress(goal);
+    goalName.textContent = `Next: ${goal.name}`;
+    goalAbout.textContent = goalText(goal);
+    goalFar.textContent = progressText(progress);
+    goalBar.value = progress.have / progress.need;
+    if (pictured !== goal.id) drawItem(goalPicture, goal.slot, goal.id);
+    pictured = goal.id;
+  }
+
+  // ---- screens of their own
+  function room(id, title, ...inside) {
+    const back = make('button', { type: 'button', textContent: '‹ Back' });
+    const dialog = make('dialog', { id, className: 'room', ariaLabel: title },
+      make('header', {}, back, make('h2', { textContent: title }), make('span')), make('div', { className: 'inside' }, ...inside));
+    back.addEventListener('click', () => dialog.close());
+    document.body.append(dialog);
+    return dialog;
+  }
+
+  const badge = make('canvas', { width: 224, height: 208 });
+  const settings = $('settings');
+  for (const label of settings.querySelectorAll('label:has(input[type="checkbox"])')) dress(label);
+  const soundRow = make('label', {}, make('input', { type: 'checkbox', name: 'sound' }));
+  dress(soundRow);
+  const soundSwitch = soundRow.querySelector('input');
+  settings.querySelector('[name="music"]').closest('label').before(soundRow);
+  for (const name of ['reduceMotion', 'largeText', 'ghost']) settings.append(settings.querySelector(`[name="${name}"]`).closest('label'));
+  if (!('vibrate' in navigator)) settings.querySelector('[name="vibration"]').closest('label').hidden = true; // (iPhone can't)
+  $('nameSetting').prepend(badge);
+  settings.append(make('div', { className: 'rows' }, ...[...settings.children].filter(({ tagName }) => tagName !== 'SUMMARY')));
+  const settingsRoom = room('settingsRoom', 'Settings', settings, $('install'), $('installNote'));
+  const howRoom = room('howRoom', 'How to play', $('howto'));
+  settings.open = $('howto').open = true;
+
+  function dress(label) {
+    const input = label.querySelector('input');
+    const [name, about] = ROWS[input.name];
+    label.className = 'switch';
+    label.replaceChildren(icon(input.name), make('span', {}, make('b', { textContent: name }), ...about ? [make('small', { textContent: about })] : []), input);
+    input.setAttribute('role', 'switch');
+  }
+
+  settings.addEventListener('change', event => {
+    const { name, checked } = event.target;
+    if (name === 'sound' && checked !== sound.on()) sound.toggle();
+    if (name === 'vibration' && checked) navigator.vibrate?.(30);
+    if (event.target.type === 'checkbox') sound.play(name === 'sound' ? 'coo' : 'crumb');
+  });
+  showSettings.addEventListener('click', () => {
+    soundSwitch.checked = sound.on();
+    onSettings();
+    settingsRoom.showModal();
+  });
+  showHow.addEventListener('click', () => {
+    showHow.dataset.news = 'false';
+    howRoom.showModal();
+  });
+
+  // ---- the result: the score with a stamp for a best
+  const stamp = $('resultBadge');
+  $('resultScore').parentElement.append(stamp);
+
+  $('more').addEventListener('toggle', () => { if ($('more').open) $('more').scrollIntoView({ block: 'nearest' }); });
+
+  function paint() {
+    const look = wardrobe.look();
+    for (const [canvas, how] of [[portrait, mood], [badge, '']]) {
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawLook(ctx, look, 112, 142, 3.5, null, how);
+    }
+  }
+  paint();
+
+  return {
+    paint, showGoal,
+    /** The pigeon on the card: '' at the start, after a flight 'happy' (a new best) or 'ouch'. */
+    feel(next) {
+      mood = next;
+      $('showBoard').lastChild.textContent = mood ? 'Scores' : 'Leaderboard'; // (three in a row: less room)
+      paint();
+      if (mood === 'happy') hop();
+    },
+    top() { card.scrollTop = 0; },
+    close() { for (const dialog of [settingsRoom, howRoom]) if (dialog.open) dialog.close(); },
+  };
+}

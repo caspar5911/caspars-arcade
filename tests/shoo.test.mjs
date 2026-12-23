@@ -20,6 +20,10 @@ const DEMO = {
   taps: [0, 63, 126, 189, 252, 315, 378, 441, 533, 547, 628, 659, 686, 707, 773, 803, 837, 875, 964, 984],
 };
 
+// (the test link's look needs a real page: here the game runs without it)
+registerHooks({ resolve: (specifier, context, nextResolve) =>
+  nextResolve(specifier === './stall.mjs' ? 'data:text/javascript,export const createStall=()=>null;' : specifier, context) });
+
 function mockStorage(t) {
   const data = new Map();
   const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -1661,6 +1665,62 @@ test('Daily shows best and ghost celebrations on the result card, validates once
       assert.equal(getElementById('saveNote').textContent, "You're #4 today.");
     });
   }
+});
+
+test('once you have a name, a new best of the day saves itself; a lower score does not, and nobody is asked twice', async t => {
+  const quiet = 'data:text/javascript,export const play=()=>{}; export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
+  const hooks = registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (context.parentURL?.includes('/app.mjs?autosave=')) {
+        if (specifier === './sound.mjs') return nextResolve(quiet, context);
+        if (specifier === './leaderboard.mjs') return nextResolve(specifier + new URL(context.parentURL).search, context);
+      }
+      return nextResolve(specifier, context);
+    },
+  });
+  t.after(() => hooks.deregister());
+  const day = leaderboard.singaporeDay();
+  const taps = [0, 52, 92, 176]; // (46 points)
+  for (const [what, name, savedToday, sent, form, note] of [
+    ['a new best', 'Mei', 20, true, true, "✓ Saved. You're #4 today."],
+    ['a lower score', 'Mei', 100, false, true, 'Your best today: 100'],
+    ['no name yet', '', 0, false, false, undefined],
+  ]) await t.test(what, async t => {
+    const { canvas } = mockRenderer(t);
+    mockStorage(t);
+    const setTimer = globalThis.setTimeout;
+    t.mock.method(globalThis, 'setTimeout', (callback, ms) => setTimer(callback, ms).unref());
+    if (name) localStorage.setItem('shoo-name', name);
+    localStorage.setItem('shoo-saved-today', JSON.stringify({ day, score: savedToday }));
+    localStorage.setItem(`shoo-pending-v${ENGINE_VERSION}-endless`, JSON.stringify(
+      { mode: 'endless', ticket: 'one', seed: 37, day, taps, drops: [], score: 46, engine: ENGINE_VERSION, device: 'a'.repeat(32) }));
+    localStorage.setItem('shoo-device', 'a'.repeat(32));
+    const { getElementById } = mockAppDocument(canvas);
+    const scores = [];
+    mockGlobals(t, {
+      location: { search: '?race=1' }, matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+      ResizeObserver: class { observe() {} }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+      fetch: async (url, options) => {
+        const board = { week: [], all: [], daily: [], day, week_from: day };
+        let body = { engine: ENGINE_VERSION, seed: 37, ticket: 'next', mode: 'endless', day };
+        if (url.endsWith('arcade-config.json')) body = { server: 'https://shoo.test' };
+        if (url.endsWith('/top')) body = board;
+        if (url.endsWith('/score')) {
+          scores.push(JSON.parse(options.body));
+          body = { ...board, saved: true, name, rank: { week: 9, daily: 4 } };
+        }
+        return { ok: true, json: async () => body };
+      },
+    });
+    await import(`../games/shoo/public/app.mjs?autosave=${encodeURIComponent(what)}`);
+    for (let i = 0; i < 50 && getElementById('save').hidden === undefined; i++) await new Promise(resolve => setImmediate(resolve));
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(scores.map(({ score, name }) => [score, name]), sent ? [[46, name]] : []);
+    assert.equal(getElementById('save').hidden, form);
+    if (note) assert.equal(getElementById('saveNote').textContent, note);
+    assert.equal(JSON.parse(localStorage.getItem('shoo-saved-today')).score, sent ? 46 : savedToday);
+    assert.equal(localStorage.getItem(`shoo-pending-v${ENGINE_VERSION}-endless`) === null, Boolean(name));
+  });
 });
 
 test('the live score celebrates at 500, skips 100, and expires after 550 ms', async t => {

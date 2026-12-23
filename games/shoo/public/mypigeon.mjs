@@ -8,6 +8,14 @@ const count = new Intl.NumberFormat('en-US');
 
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
+/** A small picture of one thing to wear (canvas 180 × 124). */
+export function drawItem(canvas, slot, id) {
+  const [x, y, size] = { colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot];
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawLook(ctx, { [slot]: id }, x, y, size, slot === 'trail' ? .4 : null);
+}
+
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
 export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, askOnce = false }) {
   const dialog = $('wardrobe');
@@ -85,8 +93,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     const picture = document.createElement('canvas');
     picture.width = 180;
     picture.height = 124;
-    const [x, y, size] = { colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot];
-    drawLook(picture.getContext('2d'), { [slot]: id }, x, y, size, slot === 'trail' ? .4 : null);
+    drawItem(picture, slot, id);
     const text = document.createElement('span');
     text.textContent = label;
     button.append(picture, text);

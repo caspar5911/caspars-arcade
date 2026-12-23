@@ -2,6 +2,7 @@ import { autopilot, createRun, distanceAt, FLOOR, heistPoints, hitRadius, MAX_RE
 import { SLIPPER_COUNTS } from './engine.mjs';
 import { createRenderer, drawRivalPreview, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
+import { createStall } from './stall.mjs';
 import './update.mjs'; // (offers a refresh when a newer release is live)
 import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
@@ -304,8 +305,10 @@ const standingsScreen = rooms ? createStandings($) : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName, askOnce: staging,
-  still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); },
+  still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); },
 }) : null;
+let stall = null; // (the test link's new look)
+const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
@@ -476,8 +479,9 @@ function updateHUD() {
     }
     hudFlight = flying;
   }
-  const remaining = flying ? rushRemaining(run.time) : 0;
-  const warning = flying ? rushCountdown(run.time) : 0;
+  const rushes = flying && !noRush();
+  const remaining = rushes ? rushRemaining(run.time) : 0;
+  const warning = rushes ? rushCountdown(run.time) : 0;
   if (warning !== hudWarning || Boolean(remaining) !== Boolean(hudRemaining)) {
     rushBanner.hidden = !remaining && !warning;
     rushLabel.textContent = remaining ? 'DOUBLE FRIES!' : RUSH_LABELS[warning];
@@ -521,7 +525,8 @@ function showGoal() {
   const goal = wardrobe?.goal();
   if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0 || wardrobe.hasNew());
   $('goalLine').hidden = !goal || !more.hidden;
-  if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
+  if (stall) stall.showGoal(goal);
+  else if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
 }
 
 /** On a result: what it unlocked, ready to wear, or else how far the goal is. */
@@ -529,6 +534,7 @@ function showUnlocked(line, items) {
   const goal = wardrobe.goal();
   const button = document.createElement('button');
   button.type = 'button';
+  button.className = items.length ? 'wear' : 'aim';
   if (items.length) {
     const [item] = items;
     line.textContent = items.length === 1 ? `🎁 ${item.name} unlocked! ` : `🎁 ${items.length} new things unlocked! `;
@@ -536,6 +542,7 @@ function showUnlocked(line, items) {
     button.addEventListener('click', () => {
       if (items.length > 1) { myPigeon.open(item); return; }
       wardrobe.wear(item.slot, item.id);
+      stall?.paint();
       line.textContent = `Wearing your ${item.name}.`;
       showGoal();
       draw();
@@ -585,8 +592,8 @@ function showProgress() {
 function showResults() {
   if (more.hidden) {
     play.parentElement.after(saveForm, saveNote);
-    more.append(dailyStatus, $('install'), $('installNote'), $('howto'), $('missions'),
-      settingsPanel, $('goalLine'), $('rooms'), boardPanel);
+    more.append(...onCard([dailyStatus, $('install'), $('installNote'), $('howto'), $('missions'),
+      settingsPanel, $('goalLine'), $('rooms'), boardPanel]));
     more.hidden = false;
     placeRooms(); // (one tap from the result too)
   }
@@ -595,6 +602,7 @@ function showResults() {
   result.hidden = false;
   const newBest = run.score > bestAtStart;
   badge.hidden = !newBest;
+  stall?.feel(newBest ? 'happy' : 'ouch');
   if (ghostBeaten || (newBest && bestAtStart > 0)) sound.play('best');
   resultScore.textContent = formatScore.format(run.score);
   resultBest.textContent = `Best ${formatScore.format(best)}`;
@@ -632,6 +640,7 @@ function showResults() {
   play.setAttribute('aria-describedby', 'quip');
   play.textContent = 'Again';
   overlay.hidden = false;
+  stall?.top();
   offerSave();
 }
 
@@ -913,6 +922,7 @@ function goHome(tab = race ? 'race' : 'endless') {
   if (frozen) return;
   standingsScreen?.close();
   myPigeon?.close();
+  stall?.close();
   if (race) leaveRace();
   else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   rememberBest();
@@ -929,11 +939,12 @@ function goHome(tab = race ? 'race' : 'endless') {
   score.classList.remove('bump-a', 'bump-b', 'heist-pop');
   sound.setMood('calm');
   if (!more.hidden) { // (the result card had tucked these away: back in the start card's order)
-    play.parentElement.after(dailyStatus, share, $('install'), $('installNote'), $('shareNote'), $('howto'), $('missions'),
-      settingsPanel, $('goalLine'), $('rooms'), saveForm, saveNote, boardPanel);
+    play.parentElement.after(...onCard([dailyStatus, share, $('install'), $('installNote'), $('shareNote'), $('howto'), $('missions'),
+      settingsPanel, $('goalLine'), $('rooms'), saveForm, saveNote, boardPanel]));
     more.hidden = true;
   }
   delete overlay.dataset.result;
+  stall?.feel('');
   hud.dataset.home = '';
   result.hidden = share.hidden = localOnly.hidden = saveForm.hidden = boardPanel.hidden = true;
   title.hidden = status.hidden = friendNote.hidden = false;
@@ -945,6 +956,7 @@ function goHome(tab = race ? 'race' : 'endless') {
   showNote('');
   showProgress();
   overlay.hidden = false;
+  stall?.top();
   offerSave(); // (a crash that wasn't saved yet can still be)
   updateHUD();
   updateFlightNote();
@@ -972,6 +984,8 @@ function updateRaceHUD() {
 
 // (nobody has won while others can still have more points, or, in a party, before the server's final word)
 const raceTable = () => race.table ?? standings(race.racers, race.mode);
+/** In a pure race points don't count, so there's no Lunch Rush: no banner, bell, orange air or fast music. */
+const noRush = () => staging && race?.mode === 'pure';
 const decided = () => race.over || !race.party && race.mode === 'pure';
 const won = () => race.me.finished !== null && decided() && raceTable().some(({ racer, place }) => racer === race.me && place === 1);
 
@@ -1061,6 +1075,7 @@ function raceFrame(now) {
 function stepRace() {
   race.ticks++;
   if (!race.me.out && race.ticks <= race.cutoff) stepRacer(race.me);
+  if (noRush()) run.rush = false;
   if (race.ticks <= race.cutoff) for (const rival of race.rivals) if (!rival.remote) stepBot(rival);
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
@@ -1182,7 +1197,7 @@ function tick() {
       }
     }
   }
-  const warning = run.phase === 'playing' ? rushCountdown(run.time) : 0;
+  const warning = run.phase === 'playing' && !noRush() ? rushCountdown(run.time) : 0;
   if (warning && warning !== countdown) sound.play('bell');
   countdown = warning;
   if (run.phase === 'playing' && run.thrower !== previousThrower && run.thrower?.release > run.time) {
@@ -1450,7 +1465,7 @@ function discardOldDailyTickets() {
 
 function updateDailyStatus() {
   const loading = connecting || fetchingTickets.has('endless');
-  setHUDText(dailyStatus, loading && !tickets.endless.length ? "Loading today's course…" : 'Same course for everyone today');
+  setHUDText(dailyStatus, loading && !tickets.endless.length ? "Loading today's course…" : stall ? '' : 'Same course for everyone today');
   dailyStatus.dataset.bad = 'false';
 }
 
@@ -1663,10 +1678,11 @@ nameSetting.addEventListener('submit', event => {
     myPigeon?.keep(true);
   });
 });
-settingsPanel.addEventListener('toggle', () => {
+function showName() {
   $('playerName').value = lb.savedName();
   nameNote('');
-});
+}
+settingsPanel.addEventListener('toggle', showName);
 
 const BOARD_TABS = ['week', 'all', 'daily'];
 
@@ -1786,7 +1802,7 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions, #standings, #wardrobe';
+const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions, dialog';
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.target.closest(controls)) return;
   if (event.target.closest('.card') && run.phase !== 'dead') return;
@@ -1939,12 +1955,13 @@ if (document.fullscreenEnabled && document.documentElement?.requestFullscreen) {
     fullscreenButton.blur();
   });
 }
-soundButton.addEventListener('click', () => {
+function toggleSound() {
   muted = !muted;
   save('shoo-muted', muted);
   syncSound();
   sound.unlock();
-});
+}
+soundButton.addEventListener('click', toggleSound);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (!frozen && !race && run.phase === 'playing') paused = true;
@@ -2040,6 +2057,12 @@ if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[na
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+if (staging && wardrobe) {
+  stall = createStall($, {
+    wardrobe, onSettings: showName, newHere: flights < 3,
+    sound: { on: () => !muted, toggle: toggleSound, play: sound.play },
+  });
+}
 showProgress();
 syncSound();
 updateHUD();

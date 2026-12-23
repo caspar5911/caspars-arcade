@@ -807,8 +807,8 @@ export function drawRivalPreview(canvas, shown) {
 }
 
 /** A pigeon on its own, for the My pigeon page: at (x, y) of the canvas, `size` pixels to a unit. `time` in seconds, or
- *  null to stand still. */
-export function drawLook(ctx, look, x, y, size, time = null) {
+ *  null to stand still. `mood`: 'happy' (a grin) or 'ouch' (a plaster on its head). */
+export function drawLook(ctx, look, x, y, size, time = null, mood = '') {
   const age = time === null ? 1 : time % .62;
   const wing = -.85 * Math.max(0, 1 - age * 4.5) * Math.cos(age * 20);
   const bob = time === null ? 0 : Math.sin(time * Math.PI * 2 / .62) * 1.6;
@@ -816,7 +816,17 @@ export function drawLook(ctx, look, x, y, size, time = null) {
   ctx.translate(x, y);
   ctx.scale(size, size);
   drawTrail(ctx, look.trail, 0, bob, time ?? 0, time === null);
-  pigeon(ctx, 0, bob, 0, wing, 0, RADIUS, look);
+  pigeon(ctx, 0, bob, 0, wing, 0, RADIUS, look, 0, 0, false, mood === 'ouch', mood === 'happy');
+  if (mood === 'ouch') {
+    ctx.translate(2, bob - 13);
+    ctx.rotate(-.7);
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = INK;
+    round(ctx, -7, -2.6, 14, 5.2, 2.4, '#f3b98f');
+    ctx.stroke();
+    ctx.fillStyle = '#fff1df';
+    ctx.fillRect(-2.6, -2, 5.2, 4);
+  }
   ctx.restore();
 }
 
