@@ -685,9 +685,9 @@ const EDGE = 3.2;      // how wide the gold edge is, in pigeon()'s units
 const EDGE_BOX = 150;   // the square it's worked out in
 
 /** The pigeon's shape in one colour, without its dark line (keep in step with pigeon()). */
-function pigeonShape(ctx, wing, cheek) {
+function pigeonShape(ctx, wing, cheek, color) {
   ctx.save();
-  ctx.fillStyle = OWN_GOLD;
+  ctx.fillStyle = color;
   ctx.beginPath();
   ctx.moveTo(-9, 7);
   ctx.lineTo(-32, 2);
@@ -699,13 +699,13 @@ function pigeonShape(ctx, wing, cheek) {
   ctx.lineTo(18, -5);
   ctx.closePath();
   ctx.fill();
-  oval(ctx, -4, 1, 21, 16, OWN_GOLD);
-  oval(ctx, 8, -5, 13, 15, OWN_GOLD);
-  oval(ctx, 12, -13, 12, 11, OWN_GOLD);
-  if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, OWN_GOLD);
+  oval(ctx, -4, 1, 21, 16, color);
+  oval(ctx, 8, -5, 13, 15, color);
+  oval(ctx, 12, -13, 12, 11, color);
+  if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, color);
   ctx.translate(-6, 3);
   ctx.rotate(wing);
-  oval(ctx, -6, 0, 14, 8, OWN_GOLD);
+  oval(ctx, -6, 0, 14, 8, color);
   ctx.restore();
 }
 
@@ -743,7 +743,7 @@ function ownEdge(ctx, density, x, y, tilt, wing, squash, radius, cosmetic, shiel
     layerCtx.scale(body * (1 + squash * .45), body * (1 - squash));
   };
   place(shape);
-  pigeonShape(shape, wing, (radius - RADIUS) / .6);
+  pigeonShape(shape, wing, (radius - RADIUS) / .6, cosmetic?.colour === 'gold' ? '#fffdf2' : OWN_GOLD); // (gold on gold wouldn't show)
   // What's left of the shape when it's moved a little each way is its inside; the rest of the shape is the edge.
   edge.drawImage(edgeLayers[0], 0, 0);
   edge.globalCompositeOperation = 'destination-in';
@@ -760,7 +760,8 @@ function ownEdge(ctx, density, x, y, tilt, wing, squash, radius, cosmetic, shiel
   ctx.drawImage(edgeLayers[1], x - width / 2, y - width / 2, width, width);
 }
 
-/** A small picture of your own pigeon among others, exactly as solid as they'd be in a race. */
+/** A small picture of your own pigeon among others, exactly as solid as they'd be in a race (none of them so close to
+ *  yours that it fades: here that would only look wrong). */
 export function drawRivalPreview(canvas, shown) {
   const { width, height } = canvas;
   const ctx = canvas.getContext('2d');
@@ -771,8 +772,8 @@ export function drawRivalPreview(canvas, shown) {
   ctx.fillStyle = '#d8cfc9';
   ctx.fillRect(0, height * .5, width, height * .5);
   ctx.scale(unit, unit);
-  const own = { x: width / unit * .36, y: 54 };
-  for (const [dx, dy, colour] of [[-82, 14, 'green'], [-16, -20, 'blue'], [72, -22, 'pink'], [138, 10, 'orange']]) {
+  const own = { x: width / unit / 2, y: 52 };
+  for (const [dx, dy, colour] of [[-130, -20, 'blue'], [-100, 24, 'green'], [100, -20, 'pink'], [130, 24, 'orange']]) {
     ctx.globalAlpha = rivalAlpha(shown, 4, Math.hypot(dx, dy));
     if (ctx.globalAlpha > 0) pigeon(ctx, own.x + dx, own.y + dy, 0, 0, 0, RADIUS, { colour });
   }
@@ -1195,7 +1196,7 @@ export function createRenderer(board) {
       inView.forEach((rival, i) => {
         const rivalX = PIGEON_X + rival.distance - distance;
         const alpha = rivalAlpha(shown, inView.length, Math.hypot(rivalX - PIGEON_X, rival.y - y)) * (rival.stale ? .4 : 1);
-        if (alpha === 0) return;
+        if (alpha < .03) return; // (nobody would see it, and at GO that's nearly everyone)
         ctx.globalAlpha = alpha;
         if (i >= 24) {
           oval(ctx, rivalX, rival.y, rival.radius, rival.radius * .8, plumage[rival.colour]?.[0] ?? grey[0]);
@@ -1317,8 +1318,8 @@ export function createRenderer(board) {
       }
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
+      ctx.globalAlpha = 1; // (the edge doesn't blink)
       if (race?.highlight) ownEdge(ctx, scale * ratio, x, y, tilt, wing, squash, hitRadius(run), cosmetic, run.shield);
-      ctx.globalAlpha = 1;
     }
     if (shaking) ctx.restore();
 
