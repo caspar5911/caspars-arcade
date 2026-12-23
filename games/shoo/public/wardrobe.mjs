@@ -2,7 +2,7 @@
 // nothing here changes how it flies. The record lives on the phone, with a copy on the server under a private code.
 import { TRIAL } from './trial.mjs';
 
-export const SLOTS = Object.freeze({ bird: 'Birds', colour: 'Colour', hat: 'Hats', neck: 'Neck', trail: 'Trails' });
+export const SLOTS = Object.freeze({ bird: 'Birds', buddy: 'Pals', face: 'Faces', hat: 'Hats', colour: 'Colour', neck: 'Neck', trail: 'Trails' });
 
 const TOTALS = ['flights', 'gates', 'meals', 'trays', 'closes', 'races', 'wins', 'coins'];
 const BESTS = ['score', 'gate', 'combo', 'meals', 'trays', 'closes', 'rush', 'daily'];
@@ -61,28 +61,83 @@ const POINTS_A_COIN = 10;
 export const RACE_COINS = 100;  // for finishing a Pure Race (it has no food),
 export const WIN_COINS = 10;    // and for winning any race
 const GIFT = 10, GIFT_MOST = 300; // (coins for each meal stolen before there was a shop)
-export const SHOP = Object.freeze([
-  ['chick', 'bird', 'Chick', 50],
-  ['mynah', 'bird', 'Mynah', 400],
-  ['duckling', 'bird', 'Duckling', 1000],
-  ['penguin', 'bird', 'Penguin', 2000],
-  ['owl', 'bird', 'Owl', 3500],
-  ['lovebird', 'bird', 'Lovebird', 6000],
-  ['kingfisher', 'bird', 'Kingfisher', 9000],
-  ['hornbill', 'bird', 'Hornbill', 15000],
-  ['bunny', 'hat', 'Bunny Ears', 100],
-  ['strawberry', 'hat', 'Strawberry', 300],
-  ['frog', 'hat', 'Froggy', 600],
-  ['friedegg', 'hat', 'Fried Egg', 900],
-].map(([id, slot, name, price]) => Object.freeze({ id, slot, name, price })));
-/** Not for sale. (`birds` counts the eight above, also when more are added.) */
+export const TIERS = Object.freeze(['Common', 'Rare', 'Epic', 'Legendary']);
+// [slot, [id, name, tier, price] …]
+export const SHOP = Object.freeze(Object.entries({
+  bird: [
+    ['chick', 'Chick', 0, 50], ['mynah', 'Mynah', 0, 400], ['sparrow', 'Little Sparrow', 0, 900], ['duckling', 'Duckling', 1, 1000],
+    ['penguin', 'Penguin', 1, 2000], ['sunbird', 'Sunbird', 1, 2500], ['owl', 'Owl', 1, 3500], ['rooster', 'Kampung Rooster', 2, 4000],
+    ['cockatoo', 'Cockatoo', 2, 5500], ['lovebird', 'Lovebird', 2, 6000], ['parakeet', 'Green Parakeet', 2, 7000],
+    ['kingfisher', 'Kingfisher', 2, 9000], ['robobird', 'Robo Pigeon', 2, 10000], ['dinobird', 'Baby Dino', 2, 14000],
+    ['hornbill', 'Hornbill', 2, 15000], ['peacock', 'Royal Peacock', 3, 25000],
+  ],
+  buddy: [
+    ['kayatoast', 'Baby Kaya Toast', 0, 600], ['currypuff', 'Curry Puff', 0, 800], ['eggtart', 'Egg Tart', 1, 1200],
+    ['angkukueh', 'Ang Ku Kueh', 1, 1800], ['kopikid', 'Little Kopi', 1, 2200], ['chicklet', 'Baby Chick', 1, 2800],
+    ['bagfish', 'Goldfish', 2, 4200], ['ondeh', 'Ondeh Ondeh', 2, 5000], ['otterpup', 'Otter Pup', 2, 9000],
+  ],
+  face: [
+    ['rosy', 'Rosy Cheeks', 0, 200], ['sleepy', 'Five More Minutes', 0, 400], ['specs', 'Round Glasses', 0, 600],
+    ['shades', 'Cool Lah', 1, 1000], ['hearteyes', 'Heart Eyes', 1, 1600], ['stareyes', 'Starry Eyes', 1, 2400],
+    ['eyepatch', 'Pirate Patch', 1, 3000], ['goldrim', 'Golden Monocle', 2, 5000],
+  ],
+  hat: [
+    ['bunny', 'Bunny Ears', 0, 100], ['strawberry', 'Strawberry', 0, 300], ['paperboat', 'Paper Boat', 0, 500], ['frog', 'Froggy', 0, 600],
+    ['pandanroll', 'Pandan Roll', 0, 800], ['friedegg', 'Fried Egg', 0, 900], ['satay', 'Satay Stick', 1, 1200],
+    ['icegem', 'Iced Gem', 1, 1600], ['ketupat', 'Ketupat', 1, 2200], ['icekachang', 'Ice Kachang', 1, 3000],
+    ['orchid', 'Orchid Crown', 2, 4000], ['otterhood', 'Otter Hood', 2, 6000], ['dragonhorns', 'Dragon Horns', 2, 9000],
+    ['liondance', 'Lion Dance', 3, 20000],
+  ],
+  colour: [
+    ['sesame', 'Black Sesame', 0, 200], ['calamansi', 'Calamansi', 0, 400], ['mango', 'Mango', 0, 600], ['taro', 'Taro', 0, 800],
+    ['butterflypea', 'Butterfly Pea', 1, 1200], ['gula', 'Gula Melaka', 1, 1800], ['lapis', 'Kueh Lapis', 1, 3000],
+    ['dragonfruit', 'Dragon Fruit', 2, 4200], ['batik', 'Batik', 2, 6000], ['nightglow', 'Starry Night', 2, 10000],
+  ],
+  neck: [
+    ['bib', 'Hungry Bib', 0, 300], ['gingham', 'Kopitiam Checks', 0, 600], ['bell', 'Lucky Bell', 1, 1200],
+    ['garland', 'Jasmine Garland', 1, 2400], ['tigerbow', 'Tiger Bow', 2, 4000], ['jade', 'Jade Pendant', 2, 6500],
+  ],
+  trail: [
+    ['boba', 'Boba Pearls', 1, 1000], ['petals', 'Orchid Petals', 1, 2000], ['snow', 'Snowflakes', 1, 3200],
+    ['embers', 'Little Flames', 2, 5000], ['prisms', 'Rainbow Stars', 2, 8000], ['fireworks', 'Fireworks', 3, 20000],
+  ],
+}).flatMap(([slot, things]) => things.map(([id, name, tier, price]) => Object.freeze({ id, slot, name, tier, price }))));
+/** Not for sale. (`birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
+ *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
-  ['phoenix', 'bird', 'Golden Phoenix', 'all', 'meals', 150],
-  ['merlionbird', 'bird', 'Merlion Bird', 'all', 'birds', 8],
-].map(([id, slot, name, count, what, need]) => Object.freeze({ id, slot, name, count, what, need, rare: true })));
+  ['phoenix', 'bird', 'Golden Phoenix', 3, 'meals', 150],
+  ['merlionbird', 'bird', 'Merlion Bird', 3, 'birds', 8],
+  ['moonbunny', 'buddy', 'Moon Bunny', 1, 'gates', 2500, 'Mystery Egg'],
+  ['lioncub', 'buddy', 'Merlion Cub', 2, 'gates', 9000, 'Big Mystery Egg'],
+  ['tinydragon', 'buddy', 'Little Dragon', 3, 'gates', 18000, 'Golden Mystery Egg'],
+].map(([id, slot, name, tier, what, need, egg]) => Object.freeze({ id, slot, name, tier, count: 'all', what, need, rare: true, ...egg ? { egg } : {} })));
+/** Things that go together: wear them all for the title. */
+export const SETS = Object.freeze([
+  ['Kopitiam Regular', { hat: 'kopi', neck: 'gingham', buddy: 'kayatoast' }],
+  ['Otterly Cute', { hat: 'otterhood', neck: 'bell', buddy: 'otterpup' }],
+  ['Garden City', { hat: 'orchid', neck: 'garland', trail: 'petals' }],
+  ['Huat Ah!', { hat: 'liondance', neck: 'jade', trail: 'fireworks' }],
+  ['Dragon Master', { hat: 'dragonhorns', buddy: 'tinydragon', trail: 'embers' }],
+].map(([title, wear]) => Object.freeze({ title, wear: Object.freeze(wear) })));
+const worn = (set, look) => Object.entries(set.wear).filter(([slot, id]) => look[slot] === id).length;
+export const titleOf = look => SETS.find(set => worn(set, look) === Object.keys(set.wear).length)?.title ?? '';
+/** The set it belongs to and how much of it `look` has: { title, have, need }. */
+export const setOf = ({ id, slot }, look) => {
+  const set = SETS.find(({ wear }) => wear[slot] === id);
+  return set ? { title: set.title, have: worn(set, look), need: Object.keys(set.wear).length } : null;
+};
+// With the shop, what you earn by playing takes real playing (a few for your first hour stay as they were). Whoever has
+// a thing already keeps it.
+const HARDER = {
+  white: 8, pandan: 100, bandung: 160, gold: 8000, tehtarik: 75, sky: 180, watermelon: 550, koi: 15000, rainbow: 38,
+  flower: 6, redcap: 15, tissue: 100, straw: 1800, bucket: 500, catears: 400, bubbletea: 420, racingcrown: 80, durian: 1250,
+  merlion: 24000, scarf: 3000, bowtie: 80, bandana: 20, medal: 140, pearls: 120, towel: 225, lanyard: 8000, cape: 160,
+  bubbles: 85, leaves: 135, confetti: 12, notes: 14, ribbon: 800,
+};
+const HARD_ITEMS = Object.freeze(ITEMS.map(item => Object.freeze({ ...item, need: HARDER[item.id] ?? item.need })));
 const FIRST_BIRDS = ['chick', 'mynah', 'duckling', 'penguin', 'owl', 'lovebird', 'kingfisher', 'hornbill'];
 
-const byId = new Map([...ITEMS, ...SHOP, ...RARES].map(item => [item.id, item]));
+const byId = new Map([...TRIAL ? HARD_ITEMS : ITEMS, ...SHOP, ...RARES].map(item => [item.id, item]));
 export const itemOf = id => byId.get(id) ?? null;
 // (what the first eight missions gave, in their old order: whoever has them keeps them)
 const OLD_MISSIONS = ['white', 'kopi', 'crumbs', 'brown', 'flower', 'sparkles', 'chef', 'gold'];
@@ -106,6 +161,8 @@ const GOALS = {
   rush: () => 'Survive a Lunch Rush',
   daily: () => 'Fly today’s course',
 };
+/** What to call it: an egg keeps its secret. */
+export const nameOf = (item, has = true) => item.egg && !has ? item.egg : item.name;
 export const goalText = ({ count, what, need, price }) => price ? 'Eat to earn coins' :
   GOALS[what](need) + (count === 'one' && ['meals', 'trays', 'closes', 'score'].includes(what) ? ' in one Endless flight' : count === 'one' ? ' in Endless' : '');
 
@@ -161,12 +218,13 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = TRIAL
     news: whole(stored.news),     // (how many things came from the server and haven't been seen yet)
     food: whole(stored.food) % POINTS_A_COIN, // (points eaten towards the next coin)
     gift: stored.gift === true,   // (the coins for what was eaten before there was a shop have been given)
-    fresh: list(stored.fresh).filter(id => itemOf(id) && (shop || ITEMS.includes(itemOf(id)))), // (what was unlocked and not looked at yet, on this phone)
+    fresh: list(stored.fresh).filter(id => itemOf(id) && (shop || ITEMS.some(item => item.id === id))), // (what was unlocked and not looked at yet, on this phone)
   };
   let data = tidy(stored.data);
   data.earned = unique([...data.earned, ...list(old.completed).map(id => OLD_MISSIONS[id])]);
   if (!stored.data) data.selected = { ...data.selected, ...tidy({ selected: old.selected }).selected };
-  const goals = shop ? [...ITEMS, ...RARES] : ITEMS;
+  const first = shop ? HARD_ITEMS : ITEMS;
+  const goals = shop ? [...first, ...RARES] : ITEMS;
   const items = shop ? [...goals, ...SHOP] : ITEMS;
   dress();
 
@@ -289,10 +347,10 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = TRIAL
     /** What to work towards: the one you picked, or else the one closest to done. */
     goal() {
       const picked = itemOf(data.target);
-      if (picked && !has(picked.id) && items.includes(picked)) return picked;
+      if (picked && !has(picked.id) && items.some(({ id }) => id === picked.id)) return items.find(({ id }) => id === picked.id);
       let next = null, best = -1;
       for (const item of [...goals].sort((a, b) => (a.what === 'items') - (b.what === 'items'))) {
-        if (has(item.id) || item.what === 'birds' || item.what === 'items' && next) continue; // (the one that counts the others comes last)
+        if (has(item.id) || item.rare || item.what === 'items' && next) continue; // (the one that counts the others comes last)
         const { have, need } = progress(item);
         if (have / need > best) [next, best] = [item, have / need];
       }
@@ -309,7 +367,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = TRIAL
       }
       unlock();
       const more = data.earned.length - before.length;
-      kept.fresh = unique([...kept.fresh, ...data.earned.filter(id => items.includes(itemOf(id)) && !before.includes(id))]);
+      kept.fresh = unique([...kept.fresh, ...data.earned.filter(id => items.some(item => item.id === id) && !before.includes(id))]);
       kept.news += more;
       dress();
       write();

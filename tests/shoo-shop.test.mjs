@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { birdOf, drawBird, drawEgg, drawWing } from '../games/shoo/public/birds.mjs';
-import { createWardrobe, itemOf, ITEMS, merge, RARES, SHOP, tidy } from '../games/shoo/public/wardrobe.mjs';
+import { drawBuddy, drawMystery, BUDDY_IDS } from '../games/shoo/public/buddies.mjs';
+import { FACE_IDS } from '../games/shoo/public/faces.mjs';
+import { drawLook } from '../games/shoo/public/render.mjs';
+import { createWardrobe, itemOf, ITEMS, merge, nameOf, RARES, SETS, setOf, SHOP, SLOTS, tidy, titleOf } from '../games/shoo/public/wardrobe.mjs';
 
 const storage = (start = {}) => {
   const kept = new Map(Object.entries(start).map(([key, value]) => [key, JSON.stringify(value)]));
@@ -16,7 +19,16 @@ test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
   assert.deepEqual(Object.fromEntries(SHOP.map(({ id, price }) => [id, price])), {
     chick: 50, mynah: 400, duckling: 1000, penguin: 2000, owl: 3500, lovebird: 6000, kingfisher: 9000, hornbill: 15000,
     bunny: 100, strawberry: 300, frog: 600, friedegg: 900,
+    sparrow: 900, sunbird: 2500, rooster: 4000, cockatoo: 5500, parakeet: 7000, robobird: 10000, dinobird: 14000, peacock: 25000,
+    kayatoast: 600, currypuff: 800, eggtart: 1200, angkukueh: 1800, kopikid: 2200, chicklet: 2800, bagfish: 4200, ondeh: 5000, otterpup: 9000,
+    rosy: 200, sleepy: 400, specs: 600, shades: 1000, hearteyes: 1600, stareyes: 2400, eyepatch: 3000, goldrim: 5000,
+    paperboat: 500, pandanroll: 800, satay: 1200, icegem: 1600, ketupat: 2200, icekachang: 3000, orchid: 4000, otterhood: 6000,
+    dragonhorns: 9000, liondance: 20000,
+    bib: 300, gingham: 600, bell: 1200, garland: 2400, tigerbow: 4000, jade: 6500,
+    boba: 1000, petals: 2000, snow: 3200, embers: 5000, prisms: 8000, fireworks: 20000,
+    sesame: 200, calamansi: 400, mango: 600, taro: 800, butterflypea: 1200, gula: 1800, lapis: 3000, dragonfruit: 4200, batik: 6000, nightglow: 10000,
   });
+  assert.ok(ids.length <= 200, 'the server keeps 200');
   const ctx = new Proxy({ globalAlpha: 1 }, { get: (target, key) => key in target ? target[key] : () => {}, set: (target, key, value) => { target[key] = value; return true; } });
   for (const { id, slot } of [...SHOP, ...RARES]) {
     assert.match(id, /^[a-z]{2,16}$/, 'the server keeps only such ids');
@@ -25,6 +37,27 @@ test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
     for (const more of [{}, { fear: true }, { sleepy: true, hat: true, chomp: 1, cheek: 5, puff: 1 }]) drawBird(ctx, { bird: id }, { sway: .1, look: 0, neck() {}, ...more });
     drawWing(ctx, { bird: id, colour: 'ghost' });
   }
+  // Everything draws something of its own: more, or other colours, than a bare pigeon.
+  const strokes = look => {
+    const seen = [];
+    const pen = new Proxy({}, { get: (_, key) => key.startsWith?.('create') ? () => ({ addColorStop: (...stop) => seen.push(stop) }) :
+      key === 'measureText' ? () => ({ width: 9 }) : (...args) => seen.push([key, ...args]),
+      set: (_, key, value) => { seen.push([key, typeof value === 'object' ? 'paint' : value]); return true; } });
+    drawLook(pen, look, 0, 0, 1, .4);
+    return JSON.stringify(seen);
+  };
+  const bare = strokes({});
+  const drawn = new Set([...SHOP, ...RARES].map(({ id, slot }) => {
+    const picture = strokes({ [slot]: id });
+    assert.notEqual(picture, bare, `${id} isn't drawn`);
+    return picture;
+  }));
+  assert.equal(drawn.size, SHOP.length + RARES.length);
+  const sold = slot => [...SHOP, ...RARES].filter(item => item.slot === slot).map(({ id }) => id).sort();
+  assert.deepEqual([sold('buddy'), sold('face')], [[...BUDDY_IDS].sort(), [...FACE_IDS].sort()]);
+  for (const slot of Object.keys(SLOTS)) strokes({ [slot]: 'constructor' });
+  drawBuddy(ctx, 'tinydragon', 0, 0, null, { bird: 'peacock' });
+  drawMystery(ctx, 0, 0, 1);
   drawEgg(ctx, 1, .5);
   assert.equal(birdOf({ bird: 'default' }), null);
   assert.equal(birdOf({ bird: 'constructor' }), null);
@@ -78,7 +111,7 @@ test('whoever played before gets coins for their meals, once; nothing they had i
 test('rares: 150 meals, and all eight birds; the Rainbow still counts the first forty', () => {
   const wardrobe = shop();
   assert.deepEqual(wardrobe.settle({ adds: { meals: 150 } }).map(({ id }) => id).filter(id => id === 'phoenix'), ['phoenix']);
-  wardrobe.earn(0, 100000);
+  wardrobe.earn(0, 300000);
   const rainbow = () => wardrobe.progress(itemOf('rainbow')).have;
   const before = rainbow();
   for (const { id } of SHOP) assert.ok(wardrobe.buy(id), id);
@@ -95,6 +128,7 @@ test('two phones: coins add up once, the same coins spent twice are let go, and 
   assert.equal(two.coins(), 100);
   assert.equal(two.buy('bunny'), true);
   one.buy('chick');
+  one.wear('bird', 'chick'); // (later than the other, also within one millisecond)
   one.learn(two.data);
   one.learn(two.data);
   assert.deepEqual([one.has('bunny'), one.has('chick'), one.coins()], [true, true, 0]);
@@ -108,4 +142,47 @@ test('two phones: coins add up once, the same coins spent twice are let go, and 
   delete stripped.selected.bird;
   one.learn(stripped);
   assert.deepEqual([one.coins(), one.look().bird], [7, 'chick']);
+});
+
+test('mystery eggs hatch by flying, the same for everyone, and keep their secret till then', () => {
+  const wardrobe = shop();
+  const eggs = RARES.filter(({ egg }) => egg);
+  assert.deepEqual(eggs.map(({ id, need }) => [id, need]), [['moonbunny', 2500], ['lioncub', 9000], ['tinydragon', 18000]]);
+  wardrobe.earn(0, 100000);
+  for (const { id } of eggs) assert.equal(wardrobe.buy(id), false, 'not for sale');
+  assert.equal(nameOf(eggs[0], false), 'Mystery Egg');
+  assert.equal(nameOf(eggs[0], true), 'Moon Bunny');
+  assert.ok(!wardrobe.settle({ adds: { gates: 2499 } }).some(({ egg }) => egg));
+  assert.deepEqual(wardrobe.settle({ adds: { gates: 1 } }).filter(({ egg }) => egg).map(({ id }) => id), ['moonbunny']);
+  assert.equal(wardrobe.isNew('moonbunny'), true);
+  assert.equal(wardrobe.wear('buddy', 'moonbunny'), true);
+  assert.equal(wardrobe.look().buddy, 'moonbunny');
+});
+
+test('sets: every piece exists, and the title comes with the last one', () => {
+  for (const { title, wear } of SETS) {
+    for (const [slot, id] of Object.entries(wear)) assert.equal(itemOf(id)?.slot, slot, id);
+    const [[slot, id], ...rest] = Object.entries(wear);
+    assert.equal(titleOf(Object.fromEntries(rest)), '');
+    assert.equal(titleOf(wear), title);
+    assert.deepEqual(setOf({ id, slot }, Object.fromEntries(rest)), { title, have: rest.length, need: rest.length + 1 });
+  }
+  assert.equal(setOf(itemOf('chick'), {}), null);
+  assert.equal(titleOf({}), '');
+});
+
+test('with the shop the goals take real playing, but whoever has a thing keeps it', () => {
+  const kept = storage();
+  const before = createWardrobe(kept, { shop: false });
+  before.settle({ adds: { meals: 40, gates: 700, trays: 30, closes: 20, races: 5, wins: 3, flights: 40 }, bests: { meals: 6, score: 900, gate: 60, combo: 9 }, day: '2026-12-23' });
+  const had = before.items.filter(({ id }) => before.has(id)).map(({ id }) => id);
+  assert.ok(had.length > 10);
+  const after = shop(kept);
+  for (const id of had) assert.ok(after.has(id), id);
+  const easier = after.items.filter(item => ITEMS.some(({ id, need }) => id === item.id && need > item.need)).map(({ id }) => id);
+  assert.deepEqual(easier, []);
+  const fresh = shop();
+  const first = fresh.settle({ adds: { gates: 700, meals: 40, flights: 40 }, bests: { meals: 6, score: 900, gate: 60, combo: 9 }, day: '2026-12-23' });
+  assert.ok(first.length < had.length);
+  assert.ok(first.length >= 3, 'the first hour still brings something');
 });

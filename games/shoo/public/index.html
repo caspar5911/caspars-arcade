@@ -271,19 +271,23 @@
     <div id="pigeonWear">
       <canvas id="pigeonPreview" width="760" height="340" aria-hidden="true"></canvas>
       <strong id="pigeonCoins" class="coins" hidden></strong>
+      <strong id="pigeonTitle" hidden></strong>
       <div id="pigeonAbout" aria-live="polite">
-        <strong id="pigeonItem"></strong><span id="pigeonState"></span>
+        <span><strong id="pigeonItem"></strong> <i id="pigeonTier" hidden></i></span><span id="pigeonState"></span>
         <small id="pigeonGoal"></small>
         <button id="pigeonAim" type="button" aria-pressed="false" hidden></button>
         <button id="pigeonBuy" type="button" hidden></button>
+        <small id="pigeonSet" hidden></small>
         <progress id="pigeonBar" max="1" value="0" hidden></progress>
       </div>
       <div class="modes" role="group" aria-label="What to change">
-        <button id="slot-bird" type="button" hidden>Birds</button>
-        <button id="slot-colour" type="button">Colour</button>
-        <button id="slot-hat" type="button">Hats</button>
-        <button id="slot-neck" type="button">Neck</button>
-        <button id="slot-trail" type="button">Trails</button>
+        <button id="slot-bird" data-icon="🐦" type="button" hidden>Birds</button>
+        <button id="slot-buddy" data-icon="🐣" type="button" hidden>Pals</button>
+        <button id="slot-face" data-icon="😎" type="button" hidden>Faces</button>
+        <button id="slot-colour" data-icon="🎨" type="button">Colour</button>
+        <button id="slot-hat" data-icon="🎩" type="button">Hats</button>
+        <button id="slot-neck" data-icon="🎀" type="button">Neck</button>
+        <button id="slot-trail" data-icon="✨" type="button">Trails</button>
       </div>
       <div id="pigeonTiles"></div>
     </div>

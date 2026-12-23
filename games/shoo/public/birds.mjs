@@ -1,25 +1,11 @@
 // 🐣 The other birds you can be. Looks only: each is drawn around the pigeon's own body and head (an oval around (-4, 1),
 // the head around (12, -13)), so every hat and scarf fits and the hit circle stays the same.
-const INK = '#2a3543';
+import { drawFace } from './faces.mjs';
+import { INK, oval, round, shape, stroke } from './pen.mjs';
+
 const ORANGE = '#f59a2f';
 const BLUSH = '#ff8f9c';
 
-function oval(ctx, x, y, rx, ry, color, stroke = false, turn = 0) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  if (stroke) ctx.stroke();
-}
-/** A closed shape from [x, y] corners and [cx, cy, x, y] curves. */
-function shape(ctx, points, color, stroke = true) {
-  ctx.beginPath();
-  points.forEach(([a, b, c, d], i) => i === 0 ? ctx.moveTo(a, b) : c === undefined ? ctx.lineTo(a, b) : ctx.quadraticCurveTo(a, b, c, d));
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  if (stroke) ctx.stroke();
-}
 function bill(ctx, chomp, color, { tip = 32, top = -14, low = -7, y = -10 } = {}) {
   shape(ctx, [[22, top], [tip, y], [22, low + chomp * 7]], color);
   if (!chomp) return;
@@ -201,6 +187,148 @@ const BIRDS = {
     },
     beak(ctx, chomp) { bill(ctx, chomp, '#ffc84a', { tip: 31 }); },
   },
+  sparrow: {
+    colours: ['#d8ac7d', '#9c5f38', '#a86f42'], body: [19, 16], head: [13.5, 12.5], feet: '#d08a5a', eye: 'bead', blush: true,
+    tail(ctx) { shape(ctx, [[-17, -3], [-31, 1], [-29, 8], [-14, 8]], '#8a5a38'); },
+    on(ctx) { oval(ctx, 4, 8, 16, 11, '#f8ead2'); },
+    face(ctx) {
+      oval(ctx, 13, -7, 11, 7, '#fff8ea');
+      oval(ctx, 6, -8, 2.6, 2.4, '#4a3428');
+      oval(ctx, 20, -1.5, 4, 3.4, '#4a3428');
+    },
+    beak(ctx, chomp) { bill(ctx, chomp, '#5a4a48', { tip: 30, top: -12.5, low: -7.5 }); },
+    feather(ctx) { for (const x of [-14, -8, -2]) stroke(ctx, [[x, -3], [x - 2, 3]], '#5f3b22', 1.8); },
+  },
+  sunbird: {
+    colours: ['#9fae4a', '#aebb55', '#7d8b36'], body: [19, 14.5], head: [12.5, 11.5], feet: '#5b5560', eye: 'bead',
+    tail(ctx) { shape(ctx, [[-17, -3], [-32, 0], [-30, 7], [-14, 7]], '#4d5626'); },
+    on(ctx) { oval(ctx, 5, 7, 17, 12, '#ffdd3f'); },
+    face(ctx) {
+      oval(ctx, 18, -4, 9.5, 7, '#2b4fc4');
+      stroke(ctx, [[14, -4], [18, -2.5], [22, -4]], '#6f9bff', 1.6);
+    },
+    beak(ctx, chomp) {
+      stroke(ctx, [[22, -11], [33, -13, 40, -4]], INK, 5);
+      if (chomp) stroke(ctx, [[22, -8], [31, -7 + chomp * 4, 36, 0 + chomp * 3]], INK, 3.4);
+      stroke(ctx, [[22, -11], [33, -13, 40, -4]], '#4b4552', 1.6);
+    },
+    feather(ctx) { stroke(ctx, [[-16, 1], [-6, 4, 2, 2]], '#ffdd3f', 1.8); },
+  },
+  rooster: {
+    colours: ['#c9572b', '#f3a53a', '#8f3a24'], body: [20, 16], head: [12.5, 12], feet: '#f0b13a', eye: 'white',
+    tail(ctx, sway) {
+      for (const [x, y, color] of [[-41, 4, '#1f6f63'], [-42, -12, '#2a9d83'], [-34, -25, '#1b4f5c']]) {
+        const up = y + sway * 14;
+        shape(ctx, [[-13, -6], [-28, -24 + (y + 12) * .5, x, up], [x + 5, up + 9, -14, 7]], color);
+      }
+    },
+    crest(ctx) { shape(ctx, [[3, -21], [-1, -30, 5, -32], [8, -30, 9, -27], [9, -37, 14, -36], [17, -33, 17, -27], [20, -32, 24, -29], [25, -24, 21, -20]], '#e5312f'); },
+    on(ctx) { shape(ctx, [[-2, -14], [20, -8], [16, 6, 10, 2], [6, 9, 2, 2], [-4, 6, -4, -3]], '#f3a53a', false); },
+    beak(ctx, chomp) {
+      shape(ctx, [[20, -7], [27, -5, 24, 2], [19, 4, 18, -5]], '#e5312f');
+      bill(ctx, chomp, '#ffd152', { tip: 31, top: -14, low: -8 });
+    },
+    feather(ctx) { oval(ctx, -14, 1, 4.4, 2.8, '#2a9d83'); },
+  },
+  cockatoo: {
+    colours: ['#fffdf6', '#fffefa', '#efe9d8'], body: [20, 16], head: [13.5, 12.5], feet: '#8d8896', eye: 'bead', blush: true,
+    tail(ctx) {
+      shape(ctx, [[-16, -3], [-34, 2], [-31, 10], [-14, 9]], '#fffdf6');
+      stroke(ctx, [[-20, 5], [-30, 6.5]], '#ffe06a', 2);
+    },
+    crest(ctx) {
+      for (const [x, y, w] of [[-9, -29, 4], [-5, -37, 5], [4, -42, 5]]) {
+        shape(ctx, [[17, -22], [x + 8, y - 1, x, y], [x - 1, y + w + 3, 4, -18]], '#ffd23c');
+      }
+    },
+    beak(ctx, chomp) {
+      if (chomp) shape(ctx, [[21, -8], [27, -6 + chomp * 4], [21, -3 + chomp * 3]], '#4b4552');
+      shape(ctx, [[21, -16], [32, -16, 30, -4], [27, -7, 21, -7]], '#6b6574');
+    },
+  },
+  parakeet: {
+    colours: ['#7ed957', '#93e36c', '#4fae3f'], body: [18, 15], head: [13, 12], feet: '#a7a3ad', eye: 'white',
+    tail(ctx, sway) {
+      shape(ctx, [[-15, -3], [-34, 2 + sway * 10, -49, 8 + sway * 20], [-34, 10 + sway * 10, -13, 8]], '#4aa8d8');
+      shape(ctx, [[-14, 0], [-28, 3 + sway * 8, -38, 6 + sway * 14], [-26, 9, -13, 8]], '#4fae3f');
+    },
+    face(ctx) {
+      stroke(ctx, [[-1, -9], [7, 1, 22, -3]], INK, 2.6);
+      stroke(ctx, [[-1, -12], [7, -3, 24, -6]], '#ff7fa8', 2.4);
+    },
+    beak(ctx, chomp) {
+      if (chomp) shape(ctx, [[21, -9], [27, -6 + chomp * 4], [21, -4 + chomp * 3]], '#b3263c');
+      shape(ctx, [[20.5, -17], [32, -17, 30.5, -5], [27, -8, 21, -8]], '#ee3f4f');
+    },
+  },
+  robobird: {
+    colours: ['#aebfd0', '#c9d7e4', '#7f93a8'], body: [20, 15.5], head: [13, 12], feet: '#66788c', eye: 'robot', light: true,
+    tail(ctx) {
+      for (const [y, color] of [[-4, '#66788c'], [1, '#8fa3b8'], [6, '#66788c']]) round(ctx, -34, y, 18, 4.6, 1.5, color);
+    },
+    crest(ctx) {
+      stroke(ctx, [[12, -24], [12, -34]], INK, 2.6);
+      oval(ctx, 12, -36, 3.4, 3.4, '#ff5a5f', true);
+      oval(ctx, 11, -37, 1.1, 1.1, '#fff');
+    },
+    on(ctx) {
+      round(ctx, -2, 3, 15, 9, 2, '#e8f0f7');
+      for (const [x, color] of [[2, '#ff5a5f'], [6, '#ffcf4a'], [10, '#5fd08a']]) oval(ctx, x, 7.5, 1.6, 1.6, color);
+      for (const [x, y] of [[-19, -5], [-8, -11], [-17, 9]]) oval(ctx, x, y, 1.3, 1.3, '#66788c');
+    },
+    beak(ctx, chomp) { bill(ctx, chomp, '#ffb93c', { tip: 33 }); },
+    wing(ctx, color) {
+      round(ctx, -19, -6, 26, 12, 5, color);
+      for (const x of [-13, -8, -3]) stroke(ctx, [[x, -3], [x, 3]], '#5b6d81', 1.8);
+    },
+  },
+  dinobird: {
+    colours: ['#6fcf8e', '#7fdc9c', '#4fb274'], body: [20, 16], head: [14, 12.5], feet: '#4fb274', eye: 'bead', blush: true,
+    tail(ctx, sway) {
+      shape(ctx, [[-12, -7], [-30, -4, -44, -9 + sway * 26], [-36, 9 + sway * 10, -12, 11]], '#6fcf8e');
+      for (const [x, y] of [[-34, -7], [-26, -6]]) shape(ctx, [[x - 4, y + 1], [x - 2, y - 7], [x + 4, y + 1]], '#ffb347');
+    },
+    crest(ctx) { for (const [x, y] of [[-5, -13], [-2, -22], [6, -28]]) shape(ctx, [[x - 4, y + 5], [x - 6, y - 5], [x + 6, y + 1]], '#ffb347'); },
+    mane: true,
+    on(ctx) {
+      oval(ctx, 5, 8, 14, 11, '#fff3c9');
+      for (const y of [5, 9, 13]) stroke(ctx, [[1, y], [8, y + 1.6, 15, y - .6]], '#e8d49a', 1.5);
+      for (const [x, y] of [[-19, -3], [-13, -9]]) oval(ctx, x, y, 2, 1.6, '#4fb274');
+    },
+    beak(ctx, chomp) {
+      if (chomp) shape(ctx, [[17, -7], [30, -5 + chomp * 5, 31, -4 + chomp * 6], [24, 1 + chomp * 5, 16, -3]], '#e8637c');
+      shape(ctx, [[19, -16], [35, -17, 35, -9], [34, -4, 17, -5]], '#7fdc9c');
+      oval(ctx, 31, -12.6, 1.1, 1.1, INK);
+      for (const x of [25, 30]) shape(ctx, [[x - 1.6, -5.6], [x + 1.6, -5.8], [x, -2.4]], '#fff', false);
+    },
+    wing(ctx, color) { shape(ctx, [[-14, -4], [4, -7, 6, 2], [2, 7, -4, 4], [-8, 9, -11, 4], [-18, 5, -14, -4]], color); },
+  },
+  peacock: {
+    colours: ['#1f6fd0', '#2680e0', '#1a9c8a'], body: [18, 15], head: [11.5, 11], feet: '#8d8896', eye: 'bead', light: true,
+    tail(ctx, sway) {
+      ctx.save();
+      ctx.translate(-9, 6);
+      ctx.rotate(sway * .25);
+      for (const [far, wide, color] of [[41, 7.4, '#1c8f6e'], [30, 6, '#2fb488']]) for (let i = 0; i < 7; i++) {
+        const angle = Math.PI * (.98 + i * .092);
+        const [x, y] = [far * Math.cos(angle), far * Math.sin(angle)];
+        shape(ctx, [[0, 0], [x * .7 + y * .16, y * .7 - x * .16, x, y], [x * .7 - y * .16, y * .7 + x * .16, 0, 0]], color);
+        oval(ctx, x * .93, y * .93, wide * .8, wide * .66, '#ffd152', true, angle);
+        oval(ctx, x * .93, y * .93, wide * .42, wide * .36, '#2450c8', false, angle);
+      }
+      ctx.restore();
+    },
+    crest(ctx) {
+      for (const [x, y] of [[4, -34], [12, -38], [20, -34]]) {
+        stroke(ctx, [[12, -23], [x, y]], INK, 1.8);
+        oval(ctx, x, y, 2.9, 2.9, '#2fd0b0', true);
+      }
+    },
+    on(ctx) { oval(ctx, -14, 2, 9, 13, '#1a9c8a'); },
+    face(ctx) { oval(ctx, 16, -8, 7, 3, '#fffdf6'); },
+    beak(ctx, chomp) { bill(ctx, chomp, '#f0c05a', { tip: 30, top: -12.5 }); },
+    feather(ctx) { for (const x of [-14, -7, 0]) oval(ctx, x, 0, 2, 2, '#ffd152'); },
+  },
 };
 const PALE = ['#c9ecff', '#e6f7ff', '#9fd0ee'];
 export const birdOf = look => Object.hasOwn(BIRDS, look?.bird ?? '') ? BIRDS[look.bird] : null;
@@ -262,6 +390,11 @@ export function drawBird(ctx, look, { sway, hat, cheek, chomp, grin, fear, sleep
       ctx.arc(x, y + 1, 3.6, Math.PI * 1.1, Math.PI * 1.9);
       ctx.stroke();
       ctx.restore();
+    } else if (bird.eye === 'robot') {
+      round(ctx, x - 6.5, y - 4.6, 13, 9.4, 3, '#1d2b3a');
+      const [w, h] = fear ? [2, 2] : [3.1, 3.4];
+      oval(ctx, x + .8, y + .2 + glance * .4, w, h, '#4ff0ff');
+      oval(ctx, x + 1.8, y - 1 + glance * .4, 1, 1, '#fff');
     } else if (fear || bird.eye !== 'bead') {
       const r = fear ? 6.6 : bird.eye === 'two' ? 6 : 5.4;
       oval(ctx, x, y, r, r * 1.05, '#fffdf4', true);
@@ -275,6 +408,7 @@ export function drawBird(ctx, look, { sway, hat, cheek, chomp, grin, fear, sleep
       oval(ctx, x - 1.4, y + 1.7 + glance * .5, .8, .8, '#fff');
     }
   }
+  drawFace(ctx, look.face, eyes, { fear, lid: headColour });
 }
 
 /** Its wing, once it's been turned (as the pigeon's own, an oval of 14 × 8 around (-6, 0)). */

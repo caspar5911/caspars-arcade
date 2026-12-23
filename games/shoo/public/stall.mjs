@@ -1,7 +1,7 @@
 // 🏮 The hawker stall look: the start and result cards under an awning, your own pigeon on the Shoo! sign, tiles
 // instead of links, and Settings and How to play on screens of their own. Only the look: nothing here flies or scores.
 import { drawLook } from './render.mjs';
-import { goalText } from './wardrobe.mjs';
+import { goalText, nameOf } from './wardrobe.mjs';
 import { drawItem, progressText } from './mypigeon.mjs';
 
 const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -78,11 +78,11 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
   function showGoal(goal) {
     if (!goal) return;
     const progress = wardrobe.progress(goal);
-    goalName.textContent = `Next: ${goal.name}`;
+    goalName.textContent = `Next: ${nameOf(goal, false)}`;
     goalAbout.textContent = goalText(goal);
     goalFar.textContent = progressText(progress);
     goalBar.value = progress.have / progress.need;
-    if (pictured !== goal.id) drawItem(goalPicture, goal.slot, goal.id);
+    if (pictured !== goal.id) drawItem(goalPicture, goal.slot, goal.id, Boolean(goal.egg));
     pictured = goal.id;
   }
 
@@ -146,7 +146,7 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
     for (const [canvas, how] of [[portrait, mood], [badge, '']]) {
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawLook(ctx, look, 112, 142, 3.5, null, how);
+      drawLook(ctx, look, ...(look.buddy ?? 'default') === 'default' ? [112, 142, 3.5] : [134, 156, 2.7], null, how); // (room for a friend)
     }
   }
   paint();

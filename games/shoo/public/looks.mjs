@@ -1,5 +1,7 @@
 // 🎨 What a pigeon can wear, drawn in the pigeon's own units (render.mjs's pigeon(): the body is an oval of 21 × 16
 // around (-4, 1), the head one of 12 × 11 around (12, -13)). Each id is an item in wardrobe.mjs.
+import * as finery from './finery.mjs';
+
 const INK = '#2a3543';
 
 function round(ctx, x, y, w, h, radius, color, stroke = true) {
@@ -36,6 +38,7 @@ export const COLOURS = {
   midnight: ['#3d467c', '#59649f', '#2a3160'],
   koi: ['#fff8ee', '#fffaf1', '#f08a3c'],
   rainbow: ['#ffdc5e', '#fff0c4', '#a98be0'],
+  ...finery.COLOURS,
 };
 
 const PATTERNS = {
@@ -64,6 +67,7 @@ const PATTERNS = {
     });
   },
 };
+Object.assign(PATTERNS, finery.PATTERNS);
 /** Over the body, inside its line. */
 export function drawPattern(ctx, colour) {
   if (!PATTERNS[colour]) return;
@@ -74,6 +78,20 @@ export function drawPattern(ctx, colour) {
   PATTERNS[colour](ctx);
   ctx.restore();
 }
+
+/** The shop's patterns go on over the wing (an oval of 14 × 8 around (-6, 0)). */
+export function drawWingPattern(ctx, colour) {
+  if (!Object.hasOwn(finery.PATTERNS, colour ?? '')) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(-6, 0, 12.9, 6.9, 0, 0, Math.PI * 2);
+  ctx.clip();
+  finery.PATTERNS[colour](ctx);
+  ctx.restore();
+}
+/** The feathers of the neck: [outer, lower, upper]. */
+export const neckOf = colour => Object.hasOwn(finery.COLOURS, colour ?? '') ?
+  [finery.COLOURS[colour][2], finery.COLOURS[colour][0], finery.COLOURS[colour][1]] : ['#467660', '#6b5592', '#649988'];
 
 const HATS = {
   kopi(ctx) {
@@ -194,7 +212,7 @@ const HATS = {
   },
 };
 // (from the shop)
-Object.assign(HATS, {
+Object.assign(HATS, finery.HATS, {
   bunny(ctx) {
     for (const [x, turn] of [[5, -.22], [16, .2]]) {
       oval(ctx, x + turn * 18, -38, 5, 14, '#fffaf2', true, turn);
@@ -328,6 +346,7 @@ const NECKS = {
     oval(ctx, 14, 2, 3.6, 3.6, '#ffcf4a');
   },
 };
+Object.assign(NECKS, finery.NECKS);
 export function drawNeck(ctx, neck, sway = 0) {
   NECKS[neck]?.(ctx, sway);
 }
@@ -396,6 +415,10 @@ const TRAILS = {
   },
 };
 
+Object.assign(TRAILS, finery.TRAILS);
+/** The ones from the shop, which stay with you during a combo too. */
+export const keepsTrail = trail => Object.hasOwn(finery.TRAILS, trail ?? '');
+
 /** Behind a flying pigeon at (x, y). `time` in seconds; `still` for reduced motion. */
 export function drawTrail(ctx, trail, x, y, time, still = false) {
   const before = ctx.globalAlpha;
@@ -425,7 +448,7 @@ export function drawTrail(ctx, trail, x, y, time, still = false) {
     ctx.globalAlpha = before * .9 * (1 - age);
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1;
-    TRAILS[trail](ctx, x - 20 - age * 52, y + 5 + Math.sin(i * 2.4) * 9 * age, ((i - first) % 60 + 60) % 60);
+    TRAILS[trail](ctx, x - 20 - age * 52, y + 5 + Math.sin(i * 2.4) * 9 * age, ((i - first) % 60 + 60) % 60, age);
   }
   ctx.globalAlpha = before;
 }

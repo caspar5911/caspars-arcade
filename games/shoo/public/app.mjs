@@ -9,7 +9,7 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
-import { createWardrobe, goalText, RACE_COINS, WIN_COINS } from './wardrobe.mjs';
+import { createWardrobe, goalText, nameOf, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
@@ -537,13 +537,14 @@ function showGoal() {
   if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0 || wardrobe.hasNew());
   $('goalLine').hidden = !goal || !more.hidden;
   if (stall) stall.showGoal(goal);
-  else if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
+  else if (goal) $('goalLine').textContent = `🎯 ${nameOf(goal, false)}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
 }
 
 /** 🪙 What it earned. */
 function showCoins(line, earned) {
   line.hidden = !wardrobe.shop || !earned;
-  line.textContent = `🪙 +${formatScore.format(earned)}`;
+  const title = titleOf(wardrobe.look());
+  line.textContent = `🪙 +${formatScore.format(earned)}${title ? ` · ✨ ${title}` : ''}`;
 }
 
 /** On a result: what it unlocked, ready to wear, or else how far the goal is. */
@@ -553,11 +554,11 @@ function showUnlocked(line, items) {
   button.type = 'button';
   button.className = items.length ? 'wear' : 'aim';
   if (items.length) {
-    const [item] = items;
-    line.textContent = items.length === 1 ? `🎁 ${item.name} unlocked! ` : `🎁 ${items.length} new things unlocked! `;
-    button.textContent = items.length === 1 ? 'Wear it' : 'See them';
+    const item = items.find(({ egg }) => egg) ?? items[0];
+    line.textContent = item.egg ? '🥚 Your Mystery Egg is hatching! ' : items.length === 1 ? `🎁 ${item.name} unlocked! ` : `🎁 ${items.length} new things unlocked! `;
+    button.textContent = item.egg ? 'Watch it hatch' : items.length === 1 ? 'Wear it' : 'See them';
     button.addEventListener('click', () => {
-      if (items.length > 1) { myPigeon.open(item); return; }
+      if (items.length > 1 || item.egg) { myPigeon.open(item); return; }
       wardrobe.wear(item.slot, item.id);
       stall?.paint();
       line.textContent = `Wearing your ${item.name}.`;
@@ -567,7 +568,7 @@ function showUnlocked(line, items) {
     });
   } else if (goal) {
     line.textContent = '';
-    button.textContent = `🎯 ${goal.name}: ${progressText(wardrobe.progress(goal))}`;
+    button.textContent = `🎯 ${nameOf(goal, false)}: ${progressText(wardrobe.progress(goal))}`;
     button.addEventListener('click', () => myPigeon.open(goal));
   } else line.textContent = '';
   if (items.length || goal) line.append(button);

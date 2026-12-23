@@ -2,7 +2,9 @@ import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRA
 import { BUFFET, looksAt, sizeAt } from './chaos.mjs';
 
 import { birdOf, drawBird, drawWing } from './birds.mjs';
-import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail } from './looks.mjs';
+import { drawBuddy } from './buddies.mjs';
+import { drawFace } from './faces.mjs';
+import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -220,6 +222,7 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
     return;
   }
   oval(ctx, -6, 0, 14, 8, wingColour, true);
+  drawWingPattern(ctx, cosmetic?.colour);
   ctx.strokeStyle = '#5d647b';
   ctx.lineWidth = 2;
   line(ctx, -17, -2, -10, 0);
@@ -252,9 +255,10 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
     }
     oval(ctx, -4, 1, 21, 16, bodyColour, true);
     drawPattern(ctx, cosmetic?.colour);
-    oval(ctx, 8, -5, 13, 15, '#467660', true);
-    oval(ctx, 8, -1, 11, 8, '#6b5592');
-    oval(ctx, 10, -7, 9, 5, '#649988');
+    const [outer, lower, upper] = neckOf(cosmetic?.colour);
+    oval(ctx, 8, -5, 13, 15, outer, true);
+    oval(ctx, 8, -1, 11, 8, lower);
+    oval(ctx, 10, -7, 9, 5, upper);
     oval(ctx, 12, -13, 12, 11, headColour, true);
     const cheek = (radius - RADIUS) / .6;
     drawNeck(ctx, cosmetic?.neck, wing * .25);
@@ -280,6 +284,7 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
     oval(ctx, pupilX, pupilY, fear ? 1.8 : 2.4, halfLid ? 1.9 : 3, INK);
     oval(ctx, pupilX + .6, pupilY - 1, .8, .8, '#fff');
     line(ctx, 11, fear ? -24 : halfLid ? -17 : -19, 20, fear ? -23 : halfLid ? -17 : -21);
+    drawFace(ctx, cosmetic?.face, [[16.5, -15]], { fear, lid: headColour });
   }
 }
 
@@ -1088,6 +1093,7 @@ export function drawLook(ctx, look, x, y, size, time = null, mood = '') {
   ctx.translate(x, y);
   ctx.scale(size, size);
   drawTrail(ctx, look.trail, 0, bob, time ?? 0, time === null);
+  drawBuddy(ctx, look.buddy, 0, 0, time, { bird: look.bird });
   pigeon(ctx, 0, bob, 0, wing, 0, RADIUS, look, 0, 0, false, mood === 'ouch', mood === 'happy');
   if (mood === 'ouch') {
     ctx.translate(2, bob - 13);
@@ -1721,7 +1727,9 @@ export function createRenderer(board) {
     let tilt = run.phase === 'playing' ? Math.max(-.48, Math.min(.78, run.vy / 940)) : 0;
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
-    if (!fakes && run.phase === 'playing' && run.combo >= 3) {
+    if (!fakes && run.phase === 'playing') drawBuddy(ctx, cosmetic?.buddy, PIGEON_X, y, reduced ? null : time, 
+      { lag: Math.max(-7, Math.min(7, -run.vy * .012)), bird: cosmetic?.bird });
+    if (!fakes && run.phase === 'playing' && run.combo >= 3 && !keepsTrail(cosmetic?.trail)) {
       const count = reduced ? 2 : 5;
       for (let i = 0; i < count; i++) {
         const age = (i + (reduced ? 0 : time * 13 % 1)) / count;
