@@ -952,8 +952,20 @@ h1 {
 #skill[hidden] { display: none; }
 #skill[data-kind="uncle"] { background: #ffb4a8; }
 #skill[data-kind="ghost"] { background: #bfe6ff; }
+#skill[data-kind="rice"] { background: #d7f0a1; }
+#skill[data-kind="mynah"] { background: #f8c79b; }
+#skill[data-kind="blackout"] { background: #d1c2f5; }
+#skill[data-kind="chope"] { background: #ffbfc9; }
+#skill[data-kind="buffet"] { background: #ffc080; }
+#skill[data-kind="monsoon"] { background: #a4e5fa; }
+#skill[data-kind="otter"] { background: #f4d0a7; }
 #skill:active { transform: translateY(4px); box-shadow: 0 1px var(--ink); }
 #skill span { font-size: 1.9rem; line-height: 1; }
 #skill b { font-size: .8rem; font-weight: 850; line-height: 1.2; }
+#skill small {
+  position: absolute; top: -5px; left: -7px; display: grid; place-items: center; width: 30px; height: 30px;
+  border: 2px solid var(--ink); border-radius: 50%; background: #fff6df; font-size: 1rem; line-height: 1;
+}
+#skill small[hidden] { display: none; }
 @keyframes skill-in { from { transform: scale(.3); } 70% { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { #skill { animation: none; } }
