@@ -9,7 +9,7 @@ const count = new Intl.NumberFormat('en-US');
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
-export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, badges = false }) {
+export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange }) {
   const dialog = $('wardrobe');
   const canvas = $('pigeonPreview');
   let slot = 'colour';
@@ -77,7 +77,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     const worn = wardrobe.look()[slot] === id;
     button.className = 'tile';
     button.dataset.locked = String(locked);
-    const isNew = badges && wardrobe.isNew(id);
+    const isNew = wardrobe.isNew(id);
     button.dataset.new = String(isNew);
     button.dataset.trying = String(trying?.id === id && locked);
     button.setAttribute('aria-pressed', String(worn));
@@ -107,7 +107,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     $('pigeonCount').textContent = `${wardrobe.count()} / ${ITEMS.length}`;
     for (const name of Object.keys(SLOTS)) {
       $(`slot-${name}`).setAttribute('aria-pressed', String(name === slot));
-      $(`slot-${name}`).dataset.news = String(badges && name !== slot && wardrobe.hasNew(name));
+      $(`slot-${name}`).dataset.news = String(name !== slot && wardrobe.hasNew(name));
     }
     const scrolled = $('pigeonTiles').scrollTop;
     $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...ITEMS.filter(item => item.slot === slot).map(item => tile(item.id, item.name)));
@@ -133,7 +133,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
   /** A tab opens at its top, or at the first new thing if that's further down. */
   function showNew() {
     $('pigeonTiles').scrollTop = 0;
-    if (badges) $('pigeonTiles').querySelector('[data-new="true"]')?.scrollIntoView({ block: 'nearest' });
+    $('pigeonTiles').querySelector('[data-new="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
   function safe(open) {

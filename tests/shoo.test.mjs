@@ -11,8 +11,14 @@ import { createRacer, flap, raceCourse, startRacer, stepRacer } from '../games/s
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
-import { createDemo, DEMO, LESSON } from '../games/shoo/public/tutorial.mjs';
+import { createDemo, LESSON } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
+
+// A flight that eats twice and returns a tray.
+const DEMO = {
+  seed: 9,
+  taps: [0, 63, 126, 189, 252, 315, 378, 441, 533, 547, 628, 659, 686, 707, 773, 803, 837, 875, 964, 984],
+};
 
 function mockStorage(t) {
   const data = new Map();
@@ -1076,7 +1082,7 @@ function mockAppDocument(canvas) {
   return { getElementById, events };
 }
 
-test('the tutorial flight eats twice and returns a tray with deterministic timing', () => {
+test('a flight eats twice and returns a tray with deterministic timing', () => {
   const flight = createReplay(DEMO.seed, DEMO.taps);
   const events = [];
   while (stepReplay(flight)) {
@@ -1106,7 +1112,7 @@ test('the simple lesson flies the gaps, steals once and gets away, tapping like 
 });
 
 test('the tutorial loops, pauses and steps through captioned stills without storage', t => {
-  const { canvas, labels } = mockRenderer(t);
+  const { canvas } = mockRenderer(t);
   document.addEventListener = () => {};
   let frame, showDemo;
   mockGlobals(t, {
@@ -1119,27 +1125,27 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
     localStorage: { setItem: () => assert.fail('demo saved data') },
   });
   const toggle = Object.assign(new EventTarget(), { setAttribute() {} });
-  const caption = {};
-  const demo = createDemo(canvas, caption, toggle);
+  const caption = {}, finger = { dataset: {} };
+  const demo = createDemo(canvas, caption, toggle, finger);
   showDemo();
   frame(0);
-  frame(500);
-  assert.match(caption.textContent, /Eat/);
-  frame(4200);
-  assert.match(caption.textContent, /Skim the tray stand · Belly 2/);
-  assert.equal(labels.has('+40'), false);
-  frame(4600);
-  assert.match(caption.textContent, /RETURNED! \+40 · Belly 1/);
-  assert.equal(labels.has('+40'), false, 'the slipper in flight suppresses the canvas reward');
-  frame(6100);
-  assert.match(caption.textContent, /Eat/);
+  assert.equal(caption.textContent, 'Tap to fly up');
+  assert.equal(finger.dataset.down, 'false');
+  frame(200);
+  assert.equal(finger.dataset.down, 'true', 'the finger is down as the pigeon flaps');
+  frame(4700);
+  assert.equal(caption.textContent, 'Swoop low to steal food');
+  frame(7000);
+  assert.equal(caption.textContent, 'Dodge the slippers!');
+  frame(9000);
+  assert.equal(caption.textContent, 'Tap to fly up');
   toggle.dispatchEvent(new Event('click'));
   assert.equal(frame, undefined);
   toggle.dispatchEvent(new Event('click'));
   assert.equal(typeof frame, 'function');
   demo.setReducedMotion(true);
-  for (const label of [/Eat → heavier · Belly 1/, /Skim the tray stand · Belly 2/, /RETURNED! \+40 · Belly 1/, /Eat/]) {
-    assert.match(caption.textContent, label);
+  for (const { caption: label } of [...LESSON.scenes, LESSON.scenes[0]]) {
+    assert.equal(caption.textContent, label);
     assert.equal(frame, undefined);
     toggle.dispatchEvent(new Event('click'));
   }
@@ -1860,13 +1866,12 @@ test('friend challenges are private, dated targets that take priority over Today
 
   for (const [hash, message, best] of [
     ['#c=20261221.25.3', 'A friend scored 25 (gate 3) today. Beat it!'],
-    ['#c=20261221.25.4', 'A friend scored 25 (gate 4) today. Beat it!', true],
-    ['#c=20261221.25.3', 'A friend scored 25 (gate 3) today. Beat it!'],
     ['', 'A friend scored 25 (gate 3) today. Beat it!'],
     ['#c=20261220.25.3', "That challenge was yesterday's course. Set a new score today!"],
     ['#c=20261221.1e2.-3', ''],
     ['#c=20260230.25.3', ''],
     ['#c=20261221.100000000.3', ''],
+    ['#c=20261221.25.4', 'A friend scored 25 (gate 4) today. Beat it!', true],
   ]) {
     await t.test((hash || 'session reload') + (best ? ' sends the best flight of today' : ''), async t => {
       const { canvas, labels } = mockRenderer(t);
@@ -1875,8 +1880,8 @@ test('friend challenges are private, dated targets that take priority over Today
       localStorage.setItem('shoo-muted', 'true');
       localStorage.setItem('shoo-name', 'PrivateName');
       localStorage.setItem('shoo-device', 'PrivateDevice');
-      localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: ENGINE_VERSION, day: '2026-12-21', seed: 37, taps: kept.taps }));
-      const path = '/games/shoo/?probe=private' + (best ? '&race=1' : '');
+      if (best) localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: ENGINE_VERSION, day: '2026-12-21', seed: 37, taps: kept.taps }));
+      const path = '/games/shoo/?probe=private';
       const page = new URL('https://arcade.test' + path + hash);
       const replaced = [];
       let copied;

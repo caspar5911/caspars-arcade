@@ -54,6 +54,7 @@ const play = $('play');
 const dailyStatus = $('dailyStatus');
 const localOnly = $('localOnly');
 const flightNote = $('flightNote');
+const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'), $('demoFinger'));
 const bellyMultiplier = $('bellyMultiplier');
 const shieldIcon = $('shieldIcon');
 const share = $('share');
@@ -207,14 +208,6 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
-// (How to play: on the test link the simple lesson, with the rest of the rules folded away under it.)
-const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'), staging ? $('demoFinger') : null);
-if (staging) {
-  $('demoFinger').hidden = $('moreTips').hidden = false;
-  $('allTips').hidden = true;
-  $('demoCanvas').setAttribute('aria-label', 'A pigeon flies through the gaps, steals food from a table and dodges the slippers');
-}
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -310,7 +303,7 @@ const standingsScreen = rooms ? createStandings($) : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
-  still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); }, badges: staging,
+  still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); },
 }) : null;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
 const RACE_COUNTDOWN = 3000;
@@ -525,7 +518,7 @@ function placeRooms() {
 
 function showGoal() {
   const goal = wardrobe?.goal();
-  if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0 || staging && wardrobe.hasNew());
+  if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0 || wardrobe.hasNew());
   $('goalLine').hidden = !goal || !more.hidden;
   if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
 }
@@ -608,14 +601,14 @@ function showResults() {
   $('shortNote').textContent = short > 0 && run.score >= bestAtStart * .85 ? `Just ${formatScore.format(short)} short!` : '';
   const friend = todaysChallenge();
   const next = nextRival(todaysRows(), run.score);
-  const sent = staging ? Math.max(run.score, todaysBest()?.finalScore ?? 0) : run.score;
+  const sent = Math.max(run.score, todaysBest()?.finalScore ?? 0);
   $('resultTarget').textContent = friend
     ? challengeBeaten || sent > friend.score
       ? `You beat your friend's ${formatScore.format(friend.score)}! Send it back`
       : `Beat ${formatScore.format(friend.score)} to win the challenge!`
     : next ? `Just ${formatScore.format(next.score - run.score)} behind ${next.name}!` : '';
   share.hidden = courseDay !== lb.singaporeDay();
-  if (staging) share.textContent = sent > 0 ? `Challenge a friend: beat my ${formatScore.format(sent)}` : 'Challenge a friend';
+  share.textContent = sent > 0 ? `Challenge a friend: beat my ${formatScore.format(sent)}` : 'Challenge a friend';
   $('shareNote').textContent = '';
   showProgress();
   if (wardrobe) showUnlocked($('unlocks'), flightStats.items ?? []);
@@ -1740,7 +1733,7 @@ function todaysBest() {
 
 /** The flight a challenge sends: today's best, which can be an earlier one than the crash on the card. */
 function challengeFlight() {
-  const kept = staging ? todaysBest() : null;
+  const kept = todaysBest();
   if (!kept || kept.finalScore <= run.score) return run;
   while (stepReplay(kept)) { /* Fly it to its end: that gives its gate, meals and crash too. */ }
   return kept.run;
