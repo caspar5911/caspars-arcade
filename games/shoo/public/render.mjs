@@ -713,7 +713,7 @@ function shade(rival, shown, count, gap, now) {
 
 /** Which one is you: an arrow over your head, its tip at (x, y). Nothing else on the course has one, so it doesn't depend
  *  on the colour of anyone's pigeon. */
-function ownArrow(ctx, x, y, color = '#fff') {
+function ownArrow(ctx, x, y) {
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(x - 8, y - 11);
@@ -723,12 +723,11 @@ function ownArrow(ctx, x, y, color = '#fff') {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.fillStyle = color;
+  ctx.fillStyle = OWN_LIME;
   ctx.fill();
 }
 
 const OWN_LIME = '#7dff2a'; // (nothing else in the game is this colour)
-const YOU_TAG_TIME = 5; // seconds from GO
 
 /** A small picture of your own pigeon among others, exactly as solid as they'd be in a race (none of them so close to
  *  yours that it fades: here that would only look wrong). */
@@ -1303,11 +1302,6 @@ export function createRenderer(board) {
       const puff = puffAge >= 0 && puffAge < .3 ? reduced ? .45 : 1 - puffAge / .3 : 0;
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
-      // (at the start, and for a moment after a crash, when everybody is close together or has moved on)
-      if (race && !race.marked && (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1)) {
-        lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, '#fff');
-      }
-      if (race && !race.marked) ownArrow(ctx, x, y - hitRadius(run) - 9);
       if (run.time < shieldTime) {
         // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
         const left = shieldTime - time;
@@ -1318,8 +1312,8 @@ export function createRenderer(board) {
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
       ctx.globalAlpha = 1;
     }
-    if (race?.marked) { // (all the way, also through a crash)
-      ownArrow(ctx, x, y - hitRadius(run) - 9, OWN_LIME);
+    if (race) { // (all the way, also through a crash)
+      ownArrow(ctx, x, y - hitRadius(run) - 9);
       lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, OWN_LIME);
     }
     if (shaking) ctx.restore();

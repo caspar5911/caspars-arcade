@@ -209,8 +209,6 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
-if (staging) document.documentElement.classList.toggle('staging', true);
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -1361,7 +1359,7 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
   });
-  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, marked: staging, rivals: race.started ? race.view : [] };
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, rivals: race.started ? race.view : [] };
 }
 
 function startResume() {

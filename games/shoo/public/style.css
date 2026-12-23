@@ -932,8 +932,7 @@ h1 {
   .stall .room { width: min(100vw - 16px, 680px); }
   #howRoom .demo-view { width: 150px; }
 }
-.stall #raceTrack i[data-you="true"] { width: 18px; height: 14px; margin: -15px 0 0 -9px; border: 0; border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 14'%3E%3Cpath d='M2 2h14L9 12z' fill='%23fff' stroke='%2326313d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat !important; } /* (the arrow over your head) */
-.stall.staging #raceTrack i[data-you="true"] { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 14'%3E%3Cpath d='M2 2h14L9 12z' fill='%237dff2a' stroke='%2326313d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") !important; }
+.stall #raceTrack i[data-you="true"] { width: 18px; height: 14px; margin: -15px 0 0 -9px; border: 0; border-radius: 0; box-shadow: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 14'%3E%3Cpath d='M2 2h14L9 12z' fill='%237dff2a' stroke='%2326313d' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat !important; } /* (the arrow over your head) */
 .stall.pure-race #belly { display: none; } /* (nothing to eat there) */
 .stall #raceModeNote { font-size: .84rem; }
 @media (max-height: 600px) {
