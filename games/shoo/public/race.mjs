@@ -1,0 +1,127 @@
+// 🏁 Race rules. Everyone flies the same course with exactly the solo rules (engine.mjs), each on their own copy: food
+// one player takes is still there for the others. The only differences: a crash costs a moment instead of ending the
+// flight, and the course ends at a finish line. Race flights never count as solo scores.
+import {
+  autopilot, createRun, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK,
+} from './engine.mjs';
+
+export const FINISH_GATE = 50;
+export const STUN_TIME = 1;    // seconds a crash costs
+export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
+export const GRACE_TIME = 15;  // seconds the others have once someone finishes
+export const RACE_LIMIT = 150; // seconds, whatever happens
+const REVIVE_HOP = -250;       // a small hop, so there is a moment to find the rhythm again
+const REVIVE_PAST = 70;        // (this far past a gate's middle, the next gate is the one to aim for)
+
+const SPACING = 250;
+const courses = new Map();
+
+/** The course as the engine reads it: the solo gates up to the finish line, then open air. */
+export function raceCourse(seed) {
+  seed >>>= 0;
+  let course = courses.get(seed);
+  if (course) return course;
+  const last = obstacleAt(seed, FINISH_GATE - 1);
+  const open = [];
+  const gateAt = (gateSeed, index) => index < FINISH_GATE ? obstacleAt(gateSeed, index) :
+    open[index - FINISH_GATE] ??= Object.freeze({
+      x: last.x + SPACING * (index - FINISH_GATE + 1), gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null,
+      items: Object.freeze([]),
+    });
+  // (the line is where the engine counts the last gate as passed)
+  const finishX = last.x + GATE_REACH;
+  course = Object.freeze({ seed, gateAt, finishX, length: finishX - PIGEON_X });
+  if (courses.size >= 4) courses.delete(courses.keys().next().value);
+  courses.set(seed, course);
+  return course;
+}
+
+export function createRacer(course, name = '', run = createRun(course.seed)) {
+  return { name, course, run, ticks: 0, crashes: 0, finished: null, previousDistance: 0, previousY: 0 };
+}
+
+/** Off at GO: everyone's first flap is the same one. */
+export function startRacer(racer) {
+  launch(racer.run);
+  tap(racer.run);
+  racer.previousY = racer.run.y;
+}
+
+/** A tap does nothing while you're stunned, or once you're over the line. */
+export function flap(racer) {
+  return racer.finished === null && racer.run.phase === 'playing' && tap(racer.run);
+}
+
+function revive({ run, course }) {
+  const worldX = run.distance + PIGEON_X;
+  let gate = course.gateAt(run.seed, run.gateIndex);
+  if (worldX > gate.x + REVIVE_PAST) gate = course.gateAt(run.seed, run.gateIndex + 1);
+  // The chase and the combo end with the crash; the belly, the points and the food already eaten stay.
+  Object.assign(run, {
+    phase: 'playing', cause: null, deadFor: 0, y: gate.gapY, vy: REVIVE_HOP, flapAge: 1,
+    shieldUntilTick: Math.round((run.time + SAFE_TIME) / TICK),
+    combo: 0, closeSeen: 0, closePending: 0, slippers: [], thrower: null, nextThrow: null, throwsLeft: 0,
+    wanted: 0, wantedUntilTick: 0, wantedDuration: 0, heat: 0, escapePending: false,
+  });
+}
+
+/** One tick of the race clock, which also runs while a crash is being slept off (the course does not). */
+export function stepRacer(racer) {
+  if (racer.finished !== null) return;
+  const { run, course } = racer;
+  racer.previousDistance = run.distance;
+  racer.previousY = run.y;
+  racer.ticks++;
+  const flying = run.phase === 'playing';
+  step(run, course.gateAt);
+  if (flying && run.phase === 'dead') racer.crashes++;
+  else if (run.phase === 'dead' && run.deadFor + TICK / 2 >= STUN_TIME) {
+    revive(racer);
+    racer.previousY = run.y;
+  }
+  if (run.gateIndex >= FINISH_GATE) racer.finished = racer.ticks;
+}
+
+export const progress = racer => racer.finished !== null ? 1 :
+  Math.max(0, Math.min(1, racer.run.distance / racer.course.length));
+
+/** Finishers by time, then everyone else by how far they got; level pigeons by score. */
+export function compareRacers(a, b) {
+  if ((a.finished === null) !== (b.finished === null)) return a.finished === null ? 1 : -1;
+  return (a.finished === null ? b.run.distance - a.run.distance : a.finished - b.finished) || b.run.score - a.run.score;
+}
+
+/** [{ racer, place }], level on everything sharing a place. */
+export function standings(racers) {
+  const order = [...racers].sort(compareRacers);
+  let place = 0;
+  return order.map((racer, i) => {
+    if (i === 0 || compareRacers(order[i - 1], racer) !== 0) place = i + 1;
+    return { racer, place };
+  });
+}
+
+/** Whether the race has ended for everyone after this many ticks. */
+export function raceOver(racers, ticks) {
+  if (racers.every(racer => racer.finished !== null) || ticks * TICK >= RACE_LIMIT) return true;
+  const first = Math.min(...racers.map(racer => racer.finished ?? Infinity));
+  return ticks >= first + GRACE_TIME / TICK;
+}
+
+// Practice rivals: the debug pilot with lapses of attention (chance of one per decision, 20 decisions a second).
+export const BOTS = Object.freeze([
+  { name: 'Ah Boy', lapse: .012 }, { name: 'Kopi', lapse: .025 }, { name: 'Bedok', lapse: .045 },
+]);
+
+export function createBot(course, { name, lapse }, index = 0, random = Math.random) {
+  return Object.assign(createRacer(course, name), { lapse, random, offset: index * 2, asleep: 0 });
+}
+
+export function stepBot(bot) {
+  if (bot.finished === null && bot.run.phase === 'playing' && (bot.ticks + bot.offset) % PILOT_TICKS === 0) {
+    if (bot.asleep > 0) bot.asleep--;
+    else if (bot.random() < bot.lapse) bot.asleep = 2 + Math.floor(bot.random() * 3);
+    else if (autopilot(bot.run, bot.course.gateAt)) flap(bot);
+  }
+  stepRacer(bot);
+}

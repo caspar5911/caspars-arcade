@@ -7,6 +7,7 @@ import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
+import { BOTS, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, startRacer, stepBot, stepRacer } from './race.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
@@ -278,6 +279,21 @@ let hudShort = 0;
 let topTodayUntil;
 let aboveEveryone = false;
 let targetText = '';
+
+// 🏁 Race mode, next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
+// (For now it's a practice race against bots, shown only with ?race=1.)
+const raceButton = $('race');
+const raceTrack = $('raceTrack');
+const raceCount = $('raceCount');
+const raceOffered = query.get('race') === '1' && !frozen;
+const RACE_COUNTDOWN = 3000;
+const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
+const RACE_CARD_DELAY = .7;
+const RIVAL_COLOURS = ['blue', 'pink', 'green'];
+const RIVAL_DOTS = ['#4f9be6', '#ee7fae', '#66bd78'];
+const ORDINALS = ['', '1st', '2nd', '3rd', '4th'];
+let race = null;
+const gateAt = index => (race?.course.gateAt ?? obstacleAt)(run.seed, index);
 let shownShoeCount = 0;
 let shownShoesSpent = 0;
 
@@ -378,7 +394,7 @@ function updateHUD() {
     wanted.hidden = shownHeat === 0;
   }
   // Only promise a bigger steal when another dish can still be reached before the chase ends.
-  if (shownHeat) setHUDText(wantedLabel, nextDishWithin(run, run.wanted) ? WANTED_LABELS[nextHeistMultiplier(run)] : 'WANTED');
+  if (shownHeat) setHUDText(wantedLabel, nextDishWithin(run, run.wanted, race?.course.gateAt) ? WANTED_LABELS[nextHeistMultiplier(run)] : 'WANTED');
   if (run.wanted !== shownWanted) {
     shownWanted = run.wanted;
     wantedBar.value = shownWanted ? shownWanted / run.wantedDuration : 0;
@@ -409,10 +425,11 @@ function updateHUD() {
     combo.dataset.level = shownCombo;
     combo.textContent = COMBO_LABELS[shownCombo];
   }
-  updateTarget(flying, previousScore, scoreChanged);
+  if (race) updateRaceHUD();
+  else updateTarget(flying, previousScore, scoreChanged);
   if (scoreChanged || flying !== hudFlight) {
     const remainingBest = bestAtStart + 1 - run.score;
-    const short = flying && bestAtStart > 0 && remainingBest > 0 && run.score >= bestAtStart * .75 ? remainingBest : 0;
+    const short = !race && flying && bestAtStart > 0 && remainingBest > 0 && run.score >= bestAtStart * .75 ? remainingBest : 0;
     if (short !== hudShort) {
       setHUDText(chase, short ? `${formatScore.format(short)} to beat BEST` : '');
       hudShort = short;
@@ -441,13 +458,14 @@ function setHUDText(element, value) {
 
 function updateFlightNote() {
   const playing = run.phase === 'playing';
-  const message = paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
+  const message = race?.first ? raceDeadline() :
+    paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);
-  const hidePause = !playing || paused;
+  const hidePause = !playing || paused || Boolean(race);
   if (pauseButton.hidden !== hidePause) pauseButton.hidden = hidePause;
 }
 
@@ -516,6 +534,10 @@ function showResults() {
 function takeInput(requestedMode = mode) {
   if (frozen || document.hidden) return;
   sound.unlock();
+  if (race) {
+    if (race.started && flap(race.me)) showFlap();
+    return;
+  }
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
   if (starting) discardOldDailyTickets();
@@ -593,8 +615,164 @@ function takeInput(requestedMode = mode) {
     taps.push(ticks);
   }
   updateFlightNote();
+  showFlap();
+}
+
+function showFlap() {
   renderer.emit('flap', run.distance + PIGEON_X - 19, run.y + 5, run.time);
   sound.play('flap');
+}
+
+function startRace() {
+  if (frozen || document.hidden) return;
+  sound.unlock();
+  const seed = debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32);
+  const course = raceCourse(seed);
+  Object.assign(run, createRun(seed));
+  const me = createRacer(course, 'You', run);
+  const rivals = BOTS.map((config, i) => createBot(course, config, i));
+  race = { course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null,
+    startAt: performance.now() + RACE_COUNTDOWN, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => ({
+      name: rival.name, colour: RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 })) };
+  flightStats = { rewards: [], survivedRush: false, daily: false };
+  ghost = feather = null;
+  featherPassedAt = ghostY = ghostScore = undefined;
+  paused = slowMotion = false;
+  stopResume();
+  escapePoints = countdown = fullBellyUntil = warnedSlipper = 0;
+  fullBellyShown = false;
+  availableTime = 0;
+  previousY = run.y;
+  previousDistance = run.distance;
+  previousFrame = undefined;
+  shownCombo = -1;
+  renderer.clear();
+  score.classList.remove('bump-a', 'bump-b', 'heist-pop');
+  localOnly.hidden = true;
+  overlay.hidden = true;
+  document.documentElement.classList.toggle('racing', true);
+  race.dots = race.racers.map((racer, i) => {
+    const dot = document.createElement('i');
+    if (i) dot.style.background = RIVAL_DOTS[i - 1];
+    else {
+      dot.style.background = '#f8bb56';
+      dot.dataset.you = 'true';
+    }
+    return dot;
+  });
+  raceTrack.replaceChildren(...race.dots);
+  raceTrack.hidden = false;
+  updateHUD();
+  updateFlightNote();
+  scheduleFrame();
+}
+
+/** Back to Endless, exactly as it was before the race. */
+function leaveRace() {
+  race = null;
+  Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
+  renderer.clear();
+  availableTime = 0;
+  hudBoard = undefined;
+  raceTrack.hidden = raceCount.hidden = true;
+  $('raceResult').hidden = true;
+  delete overlay.dataset.race;
+  raceButton.textContent = '🏁 Race';
+  document.documentElement.classList.toggle('racing', false);
+}
+
+function raceDeadline() {
+  if (race.over) return '';
+  const left = Math.max(0, Math.ceil(GRACE_TIME - (race.ticks - race.first.finished) * TICK));
+  return `${race.first === race.me ? 'You' : race.first.name} finished! ${left} s left`;
+}
+
+function updateRaceHUD() {
+  if (race.hudTick >= 0 && race.ticks - race.hudTick < 12 && !race.over) return; // (ten times a second)
+  race.hudTick = race.ticks;
+  race.racers.forEach((racer, i) => { race.dots[i].style.left = `${(raceProgress(racer) * 94).toFixed(1)}%`; });
+  const { place } = standings(race.racers).find(entry => entry.racer === race.me);
+  setHUDText(target, race.started ? `${ORDINALS[place]} of ${race.racers.length}` : '');
+  if (!overlay.hidden) fillRaceResults();
+}
+
+function fillRaceResults() {
+  const table = standings(race.racers);
+  const mine = table.find(entry => entry.racer === race.me);
+  const won = mine.place === 1;
+  const waiting = !race.over && race.racers.some(racer => racer.finished === null);
+  $('raceTitle').textContent = race.me.finished === null ? 'Time’s up!' : won ? 'You won! 🏆' : `You came ${ORDINALS[mine.place]}`;
+  $('raceList').replaceChildren(...table.map(({ racer, place }) => {
+    const li = document.createElement('li');
+    if (racer === race.me) li.dataset.you = 'true';
+    const time = racer.finished !== null ? `${(racer.finished * TICK).toFixed(1)} s` :
+      waiting ? 'flying…' : `gate ${racer.run.gateIndex + 1}`;
+    for (const [className, value] of [['place', `${place}.`], ['who', racer.name], ['time', time], ['points', racer.run.score]]) {
+      const span = document.createElement('span');
+      span.className = className;
+      span.textContent = value;
+      li.append(span);
+    }
+    return li;
+  }));
+  $('raceNote').textContent = mine.racer.finished !== null &&
+    table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: the higher score wins.' : '';
+}
+
+function showRaceResults() {
+  fillRaceResults();
+  if (standings(race.racers)[0].racer === race.me) sound.play('best');
+  overlay.dataset.race = '';
+  $('raceResult').hidden = false;
+  raceButton.textContent = 'Race again';
+  play.textContent = 'Endless';
+  overlay.hidden = false;
+}
+
+function raceFrame(now) {
+  previousFrame = now;
+  const elapsed = (now - race.startAt) / 1000;
+  if (elapsed < 0) {
+    const left = Math.ceil(-elapsed);
+    if (left !== race.count) {
+      race.count = left;
+      raceCount.textContent = String(left);
+      raceCount.hidden = false;
+      sound.play('bell');
+    }
+    run.readyFor = RACE_COUNTDOWN / 1000 + elapsed; // (hovering until GO)
+  } else {
+    if (!race.started) {
+      race.started = true;
+      for (const racer of race.racers) startRacer(racer);
+      showFlap();
+      sound.play('milestone');
+      raceCount.textContent = 'GO!';
+    }
+    if (!raceCount.hidden && elapsed > .7) raceCount.hidden = true;
+    const due = elapsed / TICK;
+    for (let i = 0; i < RACE_CATCH_UP && race.ticks < Math.floor(due) && !race.over; i++) tick();
+    availableTime = Math.max(0, Math.min(1, due - race.ticks)) * TICK;
+    if (overlay.hidden && (race.over || race.me.finished !== null &&
+        (race.ticks - race.me.finished) * TICK >= RACE_CARD_DELAY)) showRaceResults();
+  }
+  updateHUD();
+  updateFlightNote();
+  draw();
+  scheduleFrame();
+}
+
+/** The whole field moves one tick; your own flight then goes through the same effects as in Endless. */
+function stepRace() {
+  race.ticks++;
+  stepRacer(race.me);
+  for (const rival of race.rivals) stepBot(rival);
+  for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
+  if (race.me.finished === race.ticks) {
+    Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });
+    sound.setMood('calm');
+  }
+  race.over = raceOver(race.racers, race.ticks);
 }
 
 function impact() {
@@ -616,7 +794,7 @@ function settleCrash(flight, stats) {
 }
 
 function startSlowMotion() {
-  if (reducedMotion || paused || resumeTimer || frozen || run.phase !== 'playing' ||
+  if (race || reducedMotion || paused || resumeTimer || frozen || run.phase !== 'playing' ||
       previousFrame - lastSlowMotion < SLOW_MOTION_COOLDOWN) return;
   lastSlowMotion = previousFrame;
   slowMotion = true;
@@ -633,6 +811,13 @@ function flightTimeScale(now) {
 }
 
 function tick() {
+  if (race && race.me.finished !== null) { // (over the line: only the others still fly)
+    run.pickups.length = 0;
+    previousY = run.y;
+    previousDistance = run.distance;
+    stepRace();
+    return;
+  }
   previousY = run.y;
   previousDistance = run.distance;
   const wasPlaying = run.phase === 'playing';
@@ -642,7 +827,10 @@ function tick() {
   const previousThrows = run.throws;
   const slipperHitRange = hitRadius(run) + SLIPPER_RADIUS;
   let comboMultiplier = Math.min(3, run.combo);
-  step(run);
+  if (race) {
+    stepRace();
+    previousY = race.me.previousY; // (put back in the gap after a crash: no gliding there)
+  } else step(run);
   renderer.updateSlipperWarning(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
@@ -660,7 +848,7 @@ function tick() {
       featherPassedAt = run.time;
       sound.play('feather');
     }
-    const gate = obstacleAt(run.seed, run.gateIndex);
+    const gate = gateAt(run.gateIndex);
     if (!taughtTable && run.gateIndex <= 2) {
       const table = obstacleAt(run.seed, 2);
       if (table.x - run.distance <= WIDTH - 26) {
@@ -672,7 +860,7 @@ function tick() {
     }
     if (!taughtShield) {
       for (let i = run.gateIndex; ; i++) {
-        const visible = i === run.gateIndex ? gate : obstacleAt(run.seed, i);
+        const visible = i === run.gateIndex ? gate : gateAt(i);
         if (visible.x - run.distance > WIDTH + 12) break;
         if (!visible.items.some(item => item.type === 'shield' && !run.collected.has(item.key))) continue;
         renderer.emit('lesson', WIDTH / 2, 270, run.time, 'Grab the helmet: it saves you once!');
@@ -709,7 +897,7 @@ function tick() {
     renderer.emit('milestone', WIDTH / 2, 145, run.time, MILESTONES[(milestone - 1) % MILESTONES.length], wallTime);
     sound.play('milestone');
   }
-  if (run.score > best) best = run.score;
+  if (!race && run.score > best) best = run.score;
   let bumpScore = reachedMilestone;
   let heistPop = false;
   let vibration = 0;
@@ -750,7 +938,7 @@ function tick() {
     }
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
   }
-  const friend = wasPlaying && todaysChallenge();
+  const friend = !race && wasPlaying && todaysChallenge();
   if (friend && !challengeBeaten && run.score > friend.score) {
     challengeBeaten = true;
     if (run.phase === 'playing') {
@@ -787,7 +975,11 @@ function tick() {
     score.classList.toggle('bump-b', alternate);
     score.classList.toggle('heist-pop', heistPop);
   }
-  if (wasPlaying && run.phase === 'dead') {
+  if (race && wasPlaying && run.phase === 'dead') {
+    sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
+    vibration = 40;
+    impact();
+  } else if (wasPlaying && run.phase === 'dead') {
     recordResultGate();
     if (courseDay === lb.singaporeDay()) {
       lastDeath = { day: courseDay, seed: run.seed, distance: run.distance, y: run.y };
@@ -809,7 +1001,7 @@ function tick() {
     }, 0);
   }
   if (vibration && settings.vibration) navigator.vibrate?.(vibration);
-  if (run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
+  if (!race && run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
 }
 
@@ -827,7 +1019,20 @@ function draw() {
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, progress.selected,
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0,
-    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt);
+    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race && raceView(alpha));
+}
+
+function raceView(alpha) {
+  race.rivals.forEach((rival, i) => {
+    const { run: flight } = rival;
+    const between = rival.finished === null ? alpha : 1;
+    Object.assign(race.view[i], {
+      distance: rival.previousDistance + (flight.distance - rival.previousDistance) * between,
+      y: rival.previousY + (flight.y - rival.previousY) * between,
+      vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
+    });
+  });
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, rivals: race.started ? race.view : [] };
 }
 
 function startResume() {
@@ -845,7 +1050,7 @@ function startResume() {
 }
 
 function pauseFlight() {
-  if (run.phase !== 'playing' || paused || frozen) return;
+  if (race || run.phase !== 'playing' || paused || frozen) return; // (a race waits for nobody)
   paused = true;
   slowMotion = false;
   stopResume();
@@ -864,6 +1069,10 @@ function stopResume() {
 function frame(now) {
   raf = 0;
   if (document.hidden || paused) return;
+  if (race) {
+    raceFrame(now);
+    return;
+  }
   if (frameTimes && previousFrame !== undefined) recordFrameTime(now, now - previousFrame);
   availableTime += Math.min(.05, (now - (previousFrame ?? now)) / 1000) * flightTimeScale(now);
   previousFrame = now;
@@ -890,7 +1099,8 @@ function recordFrameTime(now, elapsed) {
 }
 
 function scheduleFrame() {
-  if (!raf && !frozen && !paused && !document.hidden && (run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+  if (!raf && !frozen && !paused && !document.hidden &&
+      (race ? !race.over : run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -1221,7 +1431,11 @@ ${url.href}`;
     status.textContent = 'Could not share the challenge.';
   }
 });
+raceButton.hidden = !raceOffered;
+if (raceOffered) play.textContent = 'Endless';
+raceButton.addEventListener('click', startRace);
 play.addEventListener('click', () => {
+  if (race) leaveRace();
   takeInput('endless');
   scheduleFrame();
 });
@@ -1264,7 +1478,7 @@ soundButton.addEventListener('click', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (!frozen && run.phase === 'playing') paused = true;
+    if (!frozen && !race && run.phase === 'playing') paused = true;
     stopResume();
     rememberBest();
   }

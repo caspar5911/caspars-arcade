@@ -29,6 +29,7 @@
         <span>Score <strong id="score">0</strong> <b id="combo" hidden></b></span>
         <span>Best <strong id="best">0</strong></span>
       </div>
+      <div id="raceTrack" aria-hidden="true" hidden></div>
       <div class="targets"><span id="target"></span></div>
       <div class="flight-status">
         <div id="belly" role="meter" aria-label="Belly fullness" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0">
@@ -76,6 +77,7 @@
       </svg>
     </button>
   </div>
+  <p id="raceCount" role="status" hidden></p>
   <p id="flightNote" role="status" hidden></p>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
@@ -90,8 +92,14 @@
       </div>
       <p id="status" role="status">Tap to flap. Follow the crumbs!</p>
       <p id="friendNote" class="note" role="status"></p>
+      <div id="raceResult" hidden>
+        <h2 id="raceTitle" role="status"></h2>
+        <ol id="raceList"></ol>
+        <p id="raceNote" class="note"></p>
+      </div>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>
+        <button id="race" type="button" hidden>🏁 Race</button>
       </div>
       <p id="dailyStatus" class="note" role="status"></p>
       <button id="share" class="link" type="button" hidden>Challenge a friend</button>

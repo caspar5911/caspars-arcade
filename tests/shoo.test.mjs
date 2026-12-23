@@ -1892,3 +1892,70 @@ test('friend challenges are private, dated targets that take priority over Today
     });
   }
 });
+
+test('Race sits beside Endless: it runs on its own clock, never pauses, and leaves the solo records alone', async t => {
+  const { canvas, context } = mockRenderer(t);
+  context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
+  const { getElementById: get, events } = mockAppDocument(canvas);
+  const createElement = document.createElement;
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {} });
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true');
+  let clock = 1000;
+  let frame;
+  mockGlobals(t, {
+    location: { search: '?race=1&seed=9' },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    fetch: async () => { throw new TypeError('offline'); },
+  });
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  let rows = [];
+  get('raceList').replaceChildren = (...items) => { rows = items; };
+  await import('../games/shoo/public/app.mjs?race-mode');
+  const click = name => get(name).dispatchEvent(new Event('click'));
+  const run = ms => {
+    for (const end = clock + ms; clock < end;) {
+      clock += 100;
+      const next = frame;
+      frame = undefined;
+      next?.(clock);
+    }
+  };
+  events.closest = () => null;
+  const saved = key => localStorage.getItem(key);
+  assert.equal(get('race').hidden, false);
+  assert.equal(get('play').textContent, 'Endless');
+
+  click('race');
+  run(200);
+  assert.equal(get('raceCount').textContent, '3');
+  run(3000);
+  assert.equal(get('raceCount').textContent, 'GO!');
+  assert.match(get('target').textContent, /^\d(st|nd|rd|th) of 4$/);
+  assert.equal(get('pause').hidden, true);
+  window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Escape' }));
+  assert.equal(typeof frame, 'function', 'Escape does not stop a race');
+  run(90000); // (no taps at all: crash after crash, and still a result)
+  assert.equal(get('raceResult').hidden, false);
+  assert.equal(rows.length, 4);
+  assert.equal(frame, undefined, 'the race is over');
+  for (const key of ['shoo-best', 'shoo-flights', 'shoo-best-gate', 'shoo-last-death', 'shoo-progress']) {
+    assert.equal(saved(key), null, key);
+  }
+
+  click('play');
+  assert.equal(get('raceResult').hidden, true);
+  assert.equal(Number(saved('shoo-flights')), 1);
+  run(100);
+  assert.equal(get('pause').hidden, false, 'Endless can pause again');
+  run(4000);
+  assert.equal(get('result').hidden, false, 'and a crash ends the flight');
+  assert.ok(Number(get('best').textContent) > 0, 'with a solo best');
+});

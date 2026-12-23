@@ -153,6 +153,10 @@ const plumage = {
   white: ['#f9eddb', '#fffaf1', '#d4d3e0'],
   brown: ['#b78054', '#ca9b74', '#8e5e41'],
   gold: ['#ffc649', '#ffdb7b', '#cd8c40'],
+  // (the others in a race)
+  blue: ['#7db4ea', '#a5cdf4', '#4f86bd'],
+  pink: ['#ef9cc0', '#f8bdd6', '#c66c95'],
+  green: ['#8fce9a', '#b4e2ba', '#5d9f6b'],
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
@@ -856,7 +860,8 @@ export function createRenderer(board) {
     popLettering(ctx, label, x, y, size, color, pop);
   }
 
-  function draw(run, distance, y, time, cosmetic, ghost, ghostY, wallTime = time, feather, featherPassedAt) {
+  function draw(run, distance, y, time, cosmetic, ghost, ghostY, wallTime = time, feather, featherPassedAt, race) {
+    const gateAt = race?.gateAt ?? obstacleAt;
     captionCount = 0;
     updateSlipperWarning(run);
     rememberTrayReturns(run);
@@ -918,7 +923,7 @@ export function createRenderer(board) {
     }
 
     for (let i = Math.max(0, run.gateIndex - 4); ; i++) {
-      const gate = obstacleAt(run.seed, i);
+      const gate = gateAt(run.seed, i);
       const x = gate.x - distance;
       if (x - 110 > viewLeft + viewWidth) break; // (past the right edge of the screen, sway included)
       if (i < run.gateIndex - 1 && x + 220 < viewLeft) continue; // (long gone past the left edge)
@@ -1053,6 +1058,28 @@ export function createRenderer(board) {
     }
     ctx.globalAlpha = 1;
 
+    if (race) {
+      const lineX = race.finishX - distance;
+      if (lineX > viewLeft - 20 && lineX < viewLeft + viewWidth + 20) {
+        for (let row = 0; row * 14 < FLOOR - CEILING; row++) {
+          for (let column = 0; column < 2; column++) {
+            box(ctx, lineX + (column - 1) * 9, CEILING + row * 14, 9, Math.min(14, FLOOR - CEILING - row * 14),
+              (row + column) % 2 ? INK : '#fff9eb');
+          }
+        }
+        lettering(ctx, 'FINISH', lineX, CEILING + 34, 18, '#ffdc65');
+      }
+      for (const rival of race.rivals) {
+        const rivalX = PIGEON_X + rival.distance - distance;
+        if (rivalX < viewLeft - 30 || rivalX > viewLeft + viewWidth + 30) continue;
+        ctx.globalAlpha = .5;
+        const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
+        pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.colour });
+        ctx.globalAlpha = .85;
+        lettering(ctx, rival.name, rivalX, rival.y - 24, 14, '#fff9eb');
+      }
+      ctx.globalAlpha = 1;
+    }
     if (feather) {
       const x = feather.distance + PIGEON_X - distance;
       const fade = featherPassedAt === undefined ? 1 : reduced ? 0 : Math.max(0, 1 - (time - featherPassedAt) / .45);

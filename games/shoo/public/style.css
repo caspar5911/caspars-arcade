@@ -150,7 +150,7 @@ h1 {
 #overlay[data-result] .play-buttons { margin-top: 12px; }
 #status { margin: 8px 0 11px; font-size: .94rem; font-weight: 650; }
 .play-buttons { display: flex; gap: 8px; }
-#play, #daily {
+#play, #daily, #race {
   flex: 1;
   min-height: 46px;
   border: 2px solid var(--ink);
@@ -436,3 +436,56 @@ h1 {
   font: 11px/1.25 ui-monospace, monospace;
   pointer-events: none;
 }
+
+/* 🏁 a race */
+#race { background: var(--paper); }
+#overlay[data-race] #race { order: -1; background: #f8bb56; }
+#overlay[data-race] #play { background: var(--paper); }
+#overlay[data-race] .card { display: block; width: min(100%, 300px); }
+#overlay[data-race] .card > :not(#raceResult, .play-buttons) { display: none; }
+#raceTitle { margin: 0 0 8px; color: var(--red); font-size: 1.7rem; font-weight: 950; line-height: 1.05; }
+#raceList { margin: 0 0 10px; padding: 0; list-style: none; }
+#raceList li { display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; border-radius: 10px; font-weight: 700; }
+#raceList li:nth-child(odd) { background: #26313d0a; }
+#raceList li[data-you="true"] { background: #ffb84e2e; outline: 2px solid #ffb84e66; }
+#raceList .who { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+#raceList .time { color: #874326; font-weight: 850; font-variant-numeric: tabular-nums; }
+#raceList .points { min-width: 3.2em; color: #54515a; font-size: .8em; text-align: right; font-variant-numeric: tabular-nums; }
+#raceNote { margin: 0 0 10px; }
+#raceTrack {
+  position: relative;
+  left: 50%;
+  width: min(52vw, 240px);
+  height: 8px;
+  margin: 10px 0 8px;
+  transform: translateX(-50%);
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--paper) 94%, var(--ink) 94%);
+}
+#raceTrack i {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+}
+#raceTrack i[data-you="true"] { width: 16px; height: 16px; margin: -8px 0 0 -8px; z-index: 1; }
+#raceCount {
+  position: fixed;
+  z-index: 2;
+  top: 34%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  color: #ffdc65;
+  font: italic 950 5.5rem/1 system-ui, sans-serif;
+  text-align: center;
+  -webkit-text-stroke: 3px var(--ink);
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+.racing .scores span:last-child { display: none; } /* (your solo best has nothing to do with a race) */
+.racing .scores { width: max-content; margin-inline: auto; }
