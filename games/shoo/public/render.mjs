@@ -713,7 +713,7 @@ function shade(rival, shown, count, gap, now) {
 
 /** Which one is you: an arrow over your head, its tip at (x, y). Nothing else on the course has one, so it doesn't depend
  *  on the colour of anyone's pigeon. */
-function ownArrow(ctx, x, y) {
+function ownArrow(ctx, x, y, color = '#fff') {
   ctx.beginPath();
   ctx.moveTo(x, y);
   ctx.lineTo(x - 8, y - 11);
@@ -723,10 +723,11 @@ function ownArrow(ctx, x, y) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 4;
   ctx.stroke();
-  ctx.fillStyle = '#fff';
+  ctx.fillStyle = color;
   ctx.fill();
 }
 
+const OWN_LIME = '#7dff2a'; // (nothing else in the game is this colour)
 const YOU_TAG_TIME = 5; // seconds from GO
 
 /** A small picture of your own pigeon among others, exactly as solid as they'd be in a race (none of them so close to
@@ -1318,8 +1319,8 @@ export function createRenderer(board) {
       ctx.globalAlpha = 1;
     }
     if (race?.marked) { // (all the way, also through a crash)
-      ownArrow(ctx, x, y - hitRadius(run) - 9);
-      lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, '#fff');
+      ownArrow(ctx, x, y - hitRadius(run) - 9, OWN_LIME);
+      lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, OWN_LIME);
     }
     if (shaking) ctx.restore();
 
