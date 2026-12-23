@@ -246,3 +246,66 @@ test('joining tells the server’s reason, in words a player understands', async
   await assert.rejects(party.create('Mei'), /Check your internet/);
   assert.equal(party.seat, null);
 });
+
+test('a race given up while the line is down stays given up, and the server is told until it knows', async t => {
+  const { party, sockets, pass, settle } = phone(t);
+  await party.create('Mei');
+  await settle();
+  sockets[0].open();
+  const race = (id, status) => ({ id, over: false, racers: [{ id: 1, status }] });
+  sockets[0].say(lobbyState(race(3, 'flying')));
+  sockets[0].onclose();
+  party.quit(3);
+  await pass(600);
+  sockets[1].open();
+  sockets[1].say(lobbyState(race(3, 'flying')));
+  assert.equal(party.declined(3), true);
+  await pass(1500);
+  assert.ok(sockets[1].take('quit').some(({ r }) => r === 3));
+  sockets[1].say(lobbyState(race(3, 'out')));
+  await pass(3000);
+  assert.equal(sockets[1].take('quit').length, 0);
+  sockets[1].say(lobbyState(race(4, 'flying')));
+  assert.equal(party.declined(4), false, 'the next one is on offer again');
+});
+
+test('a phone whose clock stood still finds the right time again', async t => {
+  const { party, sockets, page, pass, settle } = phone(t);
+  await party.create('Mei');
+  await settle();
+  sockets[0].open();
+  sockets[0].say(lobbyState());
+  const answer = ahead => { for (const { c } of sockets[0].take('ping')) sockets[0].say({ t: 'pong', c, s: c + ahead }); };
+  for (let i = 0; i < 30; i++) { await pass(250); answer(1000); }
+  const steady = party.now() - performance.now();
+  await pass(2500);
+  answer(1008); // (a small wobble is no reason to jump)
+  assert.equal(party.now() - performance.now(), steady);
+  page.hidden = true;
+  page.hidden = false; // (five seconds asleep, which its own clock doesn't know about)
+  page.dispatchEvent(new Event('visibilitychange'));
+  answer(6000);
+  assert.ok(Math.abs(party.now() - performance.now() - 6000) < 60);
+});
+
+test('changing your mind while joining gives the seat back', async t => {
+  const { party, sockets, fetched, settle } = phone(t);
+  let wanted = true;
+  const joining = party.join('ABC23', 'Mei', () => wanted);
+  wanted = false;
+  assert.equal(await joining, null);
+  await settle();
+  assert.equal(party.seat, null);
+  assert.equal(sockets.length, 0);
+  assert.match(fetched.mock.calls.at(-1).arguments[0], /room\/leave$/);
+});
+
+test('a browser that forbids storage can still have a party', t => {
+  const { party } = phone(t);
+  assert.ok(party);
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, get() { throw new Error('SecurityError'); } });
+  t.after(() => before ? Object.defineProperty(globalThis, 'sessionStorage', before) : delete globalThis.sessionStorage);
+  const other = createParty({ address: async () => null, on: {}, WebSocket: class {} });
+  assert.equal(other.resume(), false);
+});

@@ -14,12 +14,14 @@ const PING_EVERY = 2500;
 const SILENCE = 8000;        // without a word this long, the connection is taken for dead
 const RETRIES = [300, 1000, 2000, 4000];
 const SAMPLES = 8;
+const DRIFT = 15;            // ms: smaller differences between clocks aren't worth a jump in the middle of a race
 const ENDED = [400, 403, 404, 409, 426]; // (the server says there's no way back; anything else is worth another try)
 
 export const tidyCode = value => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
 /** `address()` resolves to the server's address, or null. `on`: { state, snap, emote, error, closed, link }. */
-export function createParty({ address, on, WebSocket = globalThis.WebSocket, storage = globalThis.sessionStorage }) {
+export function createParty({ address, on, WebSocket = globalThis.WebSocket, storage }) {
+  if (!storage) try { storage = globalThis.sessionStorage; } catch { /* Not allowed: the party lasts until a reload. */ }
   let seat = null;           // { code, token, you }
   let state = null;
   let socket = null;
@@ -31,6 +33,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
   let samples = [];
   let offset = null;         // (the server's clock, less ours)
   let finish = null;         // { message, sentAt }: sent until the state shows it
+  let quitting = null;       // (likewise, a race given up)
+  const declined = new Set(); // races of this party this phone doesn't fly (any more)
   let busy = false;
   let timer = 0;
 
@@ -63,10 +67,18 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
   }
 
   function sit(joined) {
+    end(); // (whatever was left of another party)
     seat = { code: joined.code, token: joined.token, you: joined.you };
     keep();
     open();
     return seat;
+  }
+
+  async function enter(what, body, wanted = () => true) {
+    const joined = await call(what, { ...body, v: PARTY_VERSION });
+    if (wanted()) return sit(joined);
+    call('leave', { code: joined.code, token: joined.token }).catch(() => {});
+    return null;
   }
 
   function send(message) {
@@ -133,7 +145,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     samples.push({ trip, offset: s - (c + trip / 2) });
     if (samples.length > SAMPLES) samples.shift();
     const first = offset === null;
-    offset = samples.reduce((best, sample) => sample.trip <= best.trip ? sample : best).offset;
+    const best = samples.reduce((quickest, sample) => sample.trip <= quickest.trip ? sample : quickest).offset;
+    if (first || samples.length < 5 || Math.abs(best - offset) > DRIFT) offset = best;
     if (first && state) on.state(state); // (a race can only be joined once the clocks agree)
   }
 
@@ -147,8 +160,11 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
         setLive(true);
         send({ t: 'busy', b: busy });
       }
-      const racer = finish && state.race?.id === finish.message.r && state.race.racers.find(({ id }) => id === seat.you);
-      if (finish && (!racer || racer.status !== 'flying' || state.race.over)) finish = null;
+      const { race } = state;
+      const flying = race && !race.over && race.racers.some(({ id, status }) => id === seat.you && status === 'flying') ? race.id : 0;
+      if (finish?.message.r !== flying) finish = null;
+      if (quitting?.message.r !== flying) quitting = null;
+      if (flying && declined.has(flying) && !quitting) quitting = { message: { t: 'quit', r: flying }, sentAt: -Infinity };
       on.state(state);
     } else if (message.t === 'emote') on.emote(message);
     else if (message.t === 'error') on.error(message.message);
@@ -163,7 +179,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     drop();
     clearInterval(timer);
     timer = 0;
-    seat = state = finish = offset = null;
+    seat = state = finish = quitting = offset = null;
+    declined.clear();
     samples = [];
     tries = 0;
     keep();
@@ -179,9 +196,10 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     }
     if (time - heardAt > SILENCE) { retry(); return; }
     if (time - pingedAt >= (samples.length < 5 ? BEAT * .8 : PING_EVERY)) ping();
-    if (finish && time - finish.sentAt >= 1000) {
-      finish.sentAt = time;
-      send(finish.message);
+    for (const last of [finish, quitting]) {
+      if (!last || time - last.sentAt < 1000) continue;
+      last.sentAt = time;
+      send(last.message);
     }
   }
 
@@ -205,8 +223,9 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     now: () => offset === null ? null : now() + offset,
     /** One of the server's times on our own clock (performance.now). */
     local: time => time - offset,
-    create: async name => sit(await call('create', { name, v: PARTY_VERSION })),
-    join: async (code, name) => sit(await call('join', { code: tidyCode(code), name, v: PARTY_VERSION })),
+    /** `wanted()`: still, by the time the server answers? (If not, the seat is given back: resolves to null.) */
+    create: async (name, wanted) => enter('create', { name }, wanted),
+    join: async (code, name, wanted) => enter('join', { code: tidyCode(code), name }, wanted),
     /** Back to the seat from before a reload, if there was one. */
     resume() {
       try {
@@ -228,7 +247,13 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     ai: n => send({ t: 'ai', n }),
     aiPositions: message => send({ t: 'aipos', ...message }),
     emote: e => send({ t: 'emote', e }),
-    quit: r => send({ t: 'quit', r }),
+    /** Give up a race, for good: it isn't offered again, whatever the server still says before it hears of this. */
+    quit(r) {
+      declined.add(r);
+      quitting = { message: { t: 'quit', r }, sentAt: now() };
+      send(quitting.message);
+    },
+    declined: r => declined.has(r),
     busy(value) {
       if (busy === value) return;
       busy = value;

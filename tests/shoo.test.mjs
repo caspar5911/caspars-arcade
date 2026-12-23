@@ -2068,14 +2068,46 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   assert.equal(localStorage.getItem('shoo-flights'), null);
   for (const key of ['shoo-best', 'shoo-best-gate', 'shoo-last-death']) assert.equal(localStorage.getItem(key), null, key);
 
+  // (the card says what the server says, also about this phone and the computer's pigeons)
+  assert.equal(get('raceTitle').textContent, 'Time’s up!');
+
+  // back in the lobby: the next race starts, the line drops, and it's another race by the time it's back
+  const mid = { ...race, id: 5, seed: 12, at: clock + 54000 };
+  say({ t: 'state', rev: 5, code: 'ABC23', host: 1, ai: 0, players, race: { ...mid, racers: [racer(1), racer(2)] } });
+  run(6000);
+  assert.equal(get('overlay').hidden, true);
+  say({ t: 'state', rev: 9, code: 'ABC23', host: 1, ai: 0, players, race: { ...mid, id: 6, racers: [racer(1)] } });
+  assert.equal(get('overlay').hidden, false, 'the old race is over for this phone too');
+  assert.equal(get('partyRoom').hidden, false);
+  const told = of('pos').length;
+  run(1000);
+  assert.equal(of('pos').length, told);
+
+  // the back button, and a server that hasn't heard yet: not pulled in again
+  say({ t: 'state', rev: 10, code: 'ABC23', host: 1, ai: 0, players, race: { ...mid, id: 7, at: clock + 54000, racers: [racer(1), racer(2)] } });
+  assert.equal(get('overlay').hidden, true);
+  get('back').dispatchEvent(new Event('click', { cancelable: true }));
+  say({ t: 'state', rev: 11, code: 'ABC23', host: 1, ai: 0, players, race: { ...mid, id: 7, at: clock + 54000, racers: [racer(1), racer(2)] } });
+  assert.equal(get('overlay').hidden, false);
+  assert.deepEqual(of('quit').at(-1), { t: 'quit', r: 7 });
+
   // flying solo: the next race goes without this phone
   get('tabEndless').dispatchEvent(new Event('click'));
   get('play').dispatchEvent(new Event('click'));
   run(200);
   assert.equal(of('busy').at(-1).b, true);
-  say({ t: 'state', rev: 5, code: 'ABC23', host: 2, ai: 2, players, race: { ...race, id: 2, at: clock + 54000 } });
-  assert.deepEqual(of('quit').at(-1), { t: 'quit', r: 2 });
+  say({ t: 'state', rev: 5, code: 'ABC23', host: 2, ai: 2, players, race: { ...race, id: 8, at: clock + 54000 } });
+  assert.deepEqual(of('quit').at(-1), { t: 'quit', r: 8 });
   assert.equal(get('raceTrack').hidden, true);
+
+  // and a friend's link doesn't cut that flight off either
+  location.hash = '#party=XYZ99';
+  window.dispatchEvent(new Event('hashchange'));
+  assert.equal(get('overlay').hidden, true);
+  assert.equal(get('tabRace').dataset.invited, 'true');
+  get('tabRace').dispatchEvent(new Event('click'));
+  assert.equal(get('partyEntry').hidden, false);
+  assert.equal(get('partyCode').value, 'XYZ99');
 });
 
 test('with the tabs, the back button stops the flight or race and returns to the start screen, not the arcade', async t => {

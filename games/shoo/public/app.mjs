@@ -8,7 +8,7 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, startRacer, stepBot, stepRacer } from './race.mjs';
-import { countRival, createRival, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
+import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby } from './lobby.mjs';
 import { CODE, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
@@ -307,6 +307,7 @@ const partyColour = id => (id - 1) % RIVAL_COLOURS.length;
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 let race = null;
 let lobby = null;
+let invitePending = false;
 const gateAt = index => (race?.course.gateAt ?? obstacleAt)(run.seed, index);
 let shownShoeCount = 0;
 let shownShoesSpent = 0;
@@ -656,10 +657,14 @@ const busy = () => race ? !race.party && !race.over : run.phase === 'playing';
 /** The party's news about a race: a new one to fly, someone finishing or dropping out, the end. */
 function partyRace(news) {
   const { party } = lobby;
+  if (race?.party && !race.over && race.party !== news?.id) { // (it went on, and ended, while this phone was away)
+    race.over = true;
+    goHome('race');
+  }
   if (!news || party.now() === null) return; // (told again once the clocks agree)
   const mine = news.racers.find(({ id }) => id === party.seat.you);
   if (race?.party !== news.id) {
-    if (news.over || mine?.status !== 'flying') return;
+    if (news.over || mine?.status !== 'flying' || party.declined(news.id)) return;
     if (document.hidden || busy() || party.now() - news.at > RACE_LATE) {
       party.quit(news.id);
       return;
@@ -681,7 +686,6 @@ function partyRace(news) {
     if (!told || told.status === 'flying') continue;
     if (!rival.remote) { // (flown here as well: the server's word only matters if this phone got it wrong)
       if (told.status === 'finished' || news.over) rival.finished = told.status === 'finished' ? told.k : null;
-      if (news.over) rival.run.score = told.score;
       continue;
     }
     settleRival(rival, told, race.ticks);
@@ -691,8 +695,8 @@ function partyRace(news) {
   if (news.over && !race.over) {
     race.over = true;
     if (mine.status !== 'finished') race.me.finished = null; // (over the line, but after time)
-    race.table = news.racers.map(({ id, place }) =>
-      ({ place, racer: id === party.seat.you ? race.me : race.rivals.find(rival => rival.id === id) }));
+    race.table = news.racers.map(told =>
+      ({ place: told.place, told, racer: told.id === party.seat.you ? race.me : race.rivals.find(rival => rival.id === told.id) }));
     if (!overlay.hidden) {
       fillRaceResults();
       if (won()) sound.play('best');
@@ -740,7 +744,7 @@ function beginRace(course, rivals, startAt, news) {
   Object.assign(run, createRun(course.seed));
   const me = createRacer(course, 'You', run);
   race = { course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null, table: null,
-    startAt, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
+    startAt, at: news?.at, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false } };
@@ -798,6 +802,11 @@ function showTab(tab) {
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
   lobby?.show(tab === 'race', !$('raceResult').hidden);
+  if (tab === 'race' && invitePending) { // (a friend's link that came during a flight)
+    invitePending = false;
+    delete tabs.race.dataset.invited;
+    lobby.open(invitedTo);
+  }
 }
 
 /** The top-left button and the tabs: stop whatever is going on and show a tab's start screen (by default the one you
@@ -871,12 +880,15 @@ function fillRaceResults() {
   const waiting = !race.over && race.racers.some(racer => racer.finished === null);
   $('raceTitle').textContent = race.me.out ? 'You dropped out' : race.me.finished === null ? 'Time’s up!' :
     race.party && !race.over ? 'You’re over the line!' : won() ? 'You won! 🏆' : `You came ${ordinal(mine.place)}`;
-  $('raceList').replaceChildren(...table.map(({ racer, place }) => {
+  $('raceList').replaceChildren(...table.map(({ racer, place, told }) => {
+    // (once it's decided, everyone's card says what the server says)
+    const points = told ? told.score : racer.run.score;
+    const gate = 1 + (told ? gateAfter(race.course, distanceAt(told.f * TICK)) : racer.run.gateIndex);
     const li = document.createElement('li');
     if (racer === race.me) li.dataset.you = 'true';
     const time = racer.finished !== null ? `${(racer.finished * TICK).toFixed(1)} s` : racer.out ? 'out' :
-      waiting && !(racer === race.me && race.party) ? 'flying…' : `gate ${racer.run.gateIndex + 1}`;
-    for (const [className, value] of [['place', `${place}.`], ['who', racer.name], ['time', time], ['points', racer.run.score]]) {
+      waiting && !(racer === race.me && race.party) ? 'flying…' : `gate ${gate}`;
+    for (const [className, value] of [['place', `${place}.`], ['who', racer.name], ['time', time], ['points', points]]) {
       const span = document.createElement('span');
       span.className = className;
       span.textContent = value;
@@ -900,7 +912,8 @@ function showRaceResults() {
 
 function raceFrame(now) {
   previousFrame = now;
-  const elapsed = (now - race.startAt) / 1000;
+  // (in a party by the server's clock: a phone's own may stand still while it sleeps)
+  const elapsed = (now - (race.party ? lobby.party.local(race.at) : race.startAt)) / 1000;
   if (elapsed < 0) {
     const left = Math.ceil(-elapsed);
     if (left !== race.count) {
@@ -1645,7 +1658,12 @@ if (raceOffered) {
     if (!location.hash.startsWith('#party=')) return;
     invitedTo = tidyCode(location.hash.slice(7));
     history.replaceState(history.state, '', location.pathname + location.search);
-    if (CODE.test(invitedTo)) openInvite();
+    if (!CODE.test(invitedTo)) return;
+    if (run.phase !== 'playing' && !race) openInvite();
+    else { // (not in the middle of a flight or race: the Race tab shows a mark, and opens it)
+      invitePending = true;
+      tabs.race.dataset.invited = 'true';
+    }
   });
 }
 play.addEventListener('click', () => {

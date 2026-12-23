@@ -13,7 +13,8 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
-  let working = false;
+  let working = 0;     // (the attempt to get in that's going on, if any)
+  let attempts = 0;
   let said = [];
 
   const party = createParty({
@@ -28,7 +29,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
       error: message => { $('partyNote').textContent = message; },
       link: () => render(),
       closed: message => {
-        said = [];
+        hush();
         entry = true;
         onEnd();
         render();
@@ -36,6 +37,11 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
       },
     },
   });
+
+  function hush() {
+    said = [];
+    $('partySaid').replaceChildren();
+  }
 
   function say(text) {
     const line = document.createElement('li');
@@ -48,7 +54,7 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     }, SAID_FOR);
   }
 
-  function row({ id, name, here, busy }) {
+  function row({ id, name, here, busy, ready: there }) {
     const line = document.createElement('li');
     line.dataset.away = String(!here);
     const dot = document.createElement('i');
@@ -57,13 +63,13 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     who.className = 'who';
     who.textContent = name + (id === party.seat.you ? ' (you)' : '');
     const note = document.createElement('small');
-    note.textContent = !here ? 'away' : busy ? 'flying solo' : id === party.state.host ? 'leader' : '';
+    note.textContent = !here ? 'away' : busy ? 'flying solo' : there === false ? 'connecting…' : id === party.state.host ? 'leader' : '';
     line.append(dot, who, note);
     return line;
   }
 
   /** How many would race now, the computer's included. */
-  const ready = () => (party.state?.players.filter(player => player.here && !player.busy).length ?? 0) + (party.state?.ai ?? 0);
+  const ready = () => (party.state?.players.filter(player => player.ready).length ?? 0) + (party.state?.ai ?? 0);
 
   function waitingFor() {
     const { state, live } = party;
@@ -108,25 +114,29 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
       $('partyName').focus();
       return;
     }
-    working = true;
+    const mine = working = ++attempts;
     $('partyJoin').disabled = $('partyCreate').disabled = true;
     note.textContent = '';
     try {
-      await action(name);
+      if (!await action(name, () => working === mine)) return; // (changed their mind meanwhile)
       if (!savedName()) rememberName(name);
       entry = false;
       $('partyCode').value = '';
     } catch (error) {
-      note.textContent = error.message;
+      if (working === mine) note.textContent = error.message;
     }
-    working = false;
-    $('partyJoin').disabled = $('partyCreate').disabled = false;
+    if (working === mine) stopWaiting();
     render();
   }
 
+  function stopWaiting() {
+    working = 0;
+    $('partyJoin').disabled = $('partyCreate').disabled = false;
+  }
+
   $('raceMulti').addEventListener('click', () => open());
-  $('partyBack').addEventListener('click', () => { entry = false; render(); });
-  $('partyCreate').addEventListener('click', () => enter(name => party.create(name)));
+  $('partyBack').addEventListener('click', () => { stopWaiting(); entry = false; render(); });
+  $('partyCreate').addEventListener('click', () => enter((name, wanted) => party.create(name, wanted)));
   $('partyEntry').addEventListener('submit', event => {
     event.preventDefault();
     const code = tidyCode($('partyCode').value);
@@ -135,19 +145,19 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
       $('partyCode').focus();
       return;
     }
-    enter(name => party.join(code, name));
+    enter((name, wanted) => party.join(code, name, wanted));
   });
   $('partyGo').addEventListener('click', () => { $('partyNote').textContent = ''; party.start(); });
   $('partyAiLess').addEventListener('click', () => party.ai(Math.max(0, (party.state?.ai ?? 0) - 1)));
   $('partyAiMore').addEventListener('click', () => party.ai(Math.min(MAX_AI, (party.state?.ai ?? 0) + 1)));
-  $('partyLeave').addEventListener('click', () => {
+  function leave() {
     party.leave();
-    said = [];
-    $('partySaid').replaceChildren();
+    hush();
     entry = false;
     onEnd();
     render();
-  });
+  }
+  $('partyLeave').addEventListener('click', leave);
   $('partyEmotes').replaceChildren(...EMOTES.map((text, e) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -175,7 +185,8 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
   /** The name and code form, with the code filled in when it came with a link. */
   function open(code = '') {
     if (party.seat && (!code || party.seat.code === code)) { render(); return; }
-    if (party.seat) party.leave(); // (a link to another party)
+    if (party.seat) leave(); // (a link to another party)
+    stopWaiting();
     entry = true;
     $('partyEntryNote').textContent = '';
     if (!$('partyName').value) $('partyName').value = savedName();

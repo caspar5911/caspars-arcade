@@ -493,6 +493,7 @@ h1 {
   cursor: pointer;
 }
 #tabs span { font-size: 1.35rem; line-height: 1.1; }
+#tabs [data-invited] span::after { content: " ●"; color: var(--red); font-size: .8em; }
 #tabs [aria-current="page"] { background: #f8bb56; color: var(--ink); font-weight: 900; }
 @media (max-height: 450px) and (orientation: landscape) {
   .with-tabs { --tabs: calc(46px + env(safe-area-inset-bottom)); }
