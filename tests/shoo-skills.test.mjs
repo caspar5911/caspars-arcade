@@ -43,9 +43,9 @@ test('the first three kinds fly as they always did, and there are ten in wire or
   assert.deepEqual(FIRST_KINDS, ['uncle', 'crow', 'ghost']);
   assert.deepEqual(KINDS, [...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
   for (const [seed, mode, expected] of [
-    [1, 'pure', 'e5d653b83a355ab287c5d9554a2482592e2036995c24da2d3f0c62473a810428'],
-    [7, 'score', 'aeb9f29d388de7d463975f81b480e74686afaeed393b52de01ffc81872fe964d'],
-    [24, 'pure', 'c1c393b985dbc9ca8176cb5a477adbf0562ff857761921780cc7578797699158'],
+    [1, 'pure', 'da41ceb34e373132fd0b83b7fe2aac0c91e8cdb448b88652d885fcf0039e58ea'],
+    [7, 'score', 'd55339f25d9df9f1ecd2b3cae503f07bdf7bc2062e7c8b58d42c7718dd17cff4'],
+    [24, 'pure', 'f110d479c1add3bbc47c393a76a30658a7da1baf42d35be7ffba1e75ac4e2272'],
   ]) {
     const hash = createHash('sha256');
     flight(seed, mode, FIRST_KINDS, (chaos, racers) => {

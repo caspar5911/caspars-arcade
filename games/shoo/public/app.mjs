@@ -8,6 +8,7 @@ import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
+import { createSkillGuide } from './skillguide.mjs';
 import { createWardrobe, goalText } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -302,6 +303,7 @@ const raceOffered = !frozen;
 // (the leaderboard and My pigeon have screens of their own; a frozen preview keeps the plain card)
 const rooms = !frozen;
 const standingsScreen = rooms ? createStandings($) : null;
+const skillGuide = rooms ? createSkillGuide() : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
@@ -526,7 +528,7 @@ function placeRooms() {
   if (!rooms) return;
   (more.hidden ? dailyStatus : saveNote).after($('goalLine'), $('rooms'));
   $('missions').hidden = true;
-  $('showPigeon').hidden = $('racePigeon').hidden = false;
+  $('showPigeon').hidden = $('racePigeon').hidden = $('raceSkills').hidden = false;
 }
 
 function showGoal() {
@@ -945,6 +947,7 @@ function showTab(tab) {
 function goHome(tab = race ? 'race' : 'endless') {
   if (frozen) return;
   standingsScreen?.close();
+  skillGuide?.close();
   myPigeon?.close();
   stall?.close();
   if (race) leaveRace();
@@ -1439,7 +1442,7 @@ function chaosView(racer, time) {
   const { crow, chased, ghostUntil, ...view } = race.chaos.view(racer);
   const left = crow && crow.lands * TICK - time;
   return { ...view, ghostLeft: ghostUntil - time, ghostEnding: GHOST_ENDING,
-    crow: crow && left > (chased ? -Infinity : -.6) && left < 1.85 ? { y: crow.y, left, locked: chased && left <= CROW_LOCK * TICK, size: CROW_SIZE } : null };
+    crow: crow && left > (chased ? -Infinity : -.6) ? { y: crow.y, left, age: time - crow.since * TICK, locked: chased && left <= CROW_LOCK * TICK, size: CROW_SIZE } : null };
 }
 
 function raceView(alpha) {
@@ -1870,6 +1873,7 @@ for (const button of boardPanel.querySelectorAll('[data-tab]')) {
   button.addEventListener('click', () => boardData && showBoard(boardData, button.dataset.tab));
 }
 showBoardButton.addEventListener('click', standingsScreen ? standingsScreen.open : loadBoard);
+if (skillGuide) $('raceSkills').addEventListener('click', skillGuide.open);
 if (myPigeon) {
   for (const name of ['showPigeon', 'racePigeon']) $(name).addEventListener('click', () => myPigeon.open());
   $('goalLine').addEventListener('click', () => myPigeon.open(wardrobe.goal()));
@@ -2027,6 +2031,7 @@ function openInvite() {
 }
 if (raceOffered) {
   lobby = createLobby({
+    showSkills: () => skillGuide?.open(),
     address: async () => lb.address() ?? (await lb.connect(), lb.address()),
     savedName: lb.savedName,
     rememberName: lb.rememberName,

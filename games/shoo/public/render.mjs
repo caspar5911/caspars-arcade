@@ -720,13 +720,15 @@ function powerGlyph(ctx, kind, x, y) {
       for (let i = -1; i <= 1; i++) line(ctx, i * 8 + 3, 5, i * 8, 13);
       break;
     case 'otter':
-      oval(ctx, -11, -9, 5, 5, '#9d6549', true);
-      oval(ctx, 11, -9, 5, 5, '#9d6549', true);
-      oval(ctx, 0, 0, 14, 13, '#a56d4d', true);
-      oval(ctx, 0, 5, 9, 6, '#f4dabb');
-      oval(ctx, 0, 2, 4, 2.5, INK);
-      oval(ctx, -5, -3, 1.3, 1.7, INK);
-      oval(ctx, 5, -3, 1.3, 1.7, INK);
+      for (const side of [-1, 1]) oval(ctx, 15 * side, -3, 2.8, 3.2, '#7b5240', true); // (small ears, low on a flat head)
+      oval(ctx, 0, 1, 16, 11.5, '#8d6049', true);
+      oval(ctx, 0, 7, 11, 5.5, '#f0dcc0');
+      oval(ctx, 0, 2.5, 3.6, 2.4, INK);
+      ctx.lineWidth = 1.1;
+      for (const side of [-1, 1]) {
+        oval(ctx, 6.5 * side, -2.5, 1.7, 2, INK);
+        for (const down of [-1, 1.5, 4]) line(ctx, 7 * side, 6 + down * .5, 17 * side, 5 + down * 1.6);
+      }
       break;
   }
 }
@@ -749,16 +751,16 @@ function powerUp(ctx, x, y, kind, time, reduced) {
 
 const CROW_BEHIND = 74; // (where it waits, behind the pigeon)
 /** How far from the pigeon's column a crow is, so many seconds before (or, below 0, after) it strikes. */
-function crowAt(left) {
-  if (left > .15) return -CROW_BEHIND - 90 * Math.max(0, Math.min(1, (left - 1.5) / .3));
+function crowAt(left, age) { // (`age`: seconds since it was sent, which is when it flies in)
+  if (left > .15) return -CROW_BEHIND - 90 * Math.max(0, 1 - age / .25);
   return -left * CROW_BEHIND / .15;
 }
 
 /** A crow after someone at (x, y of its own), `left` seconds before it strikes. */
-function crow(ctx, x, y, left, reduced) {
+function crow(ctx, x, y, left, reduced, age = 1) {
   const dive = left < .15;
   const wing = reduced ? 0 : Math.sin(left * (dive ? 60 : 26)) * .8;
-  pigeon(ctx, x + crowAt(left), y, dive ? .25 : 0, wing, 0, RADIUS * 1.15, { colour: 'crow' }, 0, dive ? 1 : 0);
+  pigeon(ctx, x + crowAt(left, age), y, dive ? .25 : 0, wing, 0, RADIUS * 1.5, { colour: 'crow' }, 0, dive ? 1 : 0);
 }
 
 const activeAt = (effect, time) => effect && time >= effect.from && time < effect.until;
@@ -1080,6 +1082,119 @@ export function drawLook(ctx, look, x, y, size, time = null, mood = '') {
     ctx.fillRect(-2.6, -2, 5.2, 4);
   }
   ctx.restore();
+}
+
+/** What a power-up does, as a small picture (4 : 3) for the page about them. */
+export function drawSkill(canvas, kind) {
+  const ctx = canvas.getContext('2d');
+  const [wide, high] = [160, 120];
+  const own = (x, y, more = {}) => {
+    pigeon(ctx, x, y, 0, more.wing ?? 0, 0, RADIUS, { colour: more.colour }, 0, 0, more.fear, false, more.grin, 0, false, more.heavy, more.rice);
+  };
+  const you = (x, y) => {
+    ownArrow(ctx, x, y - RADIUS - 9);
+    lettering(ctx, 'YOU', x, y - RADIUS - 24, 12, OWN_LIME);
+  };
+  const table = (x, y) => {
+    ctx.strokeStyle = PROP_INK;
+    ctx.lineWidth = 2;
+    round(ctx, x - 4, y, 8, high - y + 4, 1, '#2b7a78', true);
+    round(ctx, x - 24, y, 48, 10, 3, '#e8502f', true);
+  };
+  const world = (floor, draw) => { // (things that stand on the race's own floor)
+    ctx.save();
+    ctx.translate(0, floor - FLOOR);
+    draw();
+    ctx.restore();
+  };
+  ctx.setTransform(canvas.width / wide, 0, 0, canvas.height / high, 0, 0);
+  box(ctx, 0, 0, wide, high, '#e4d6c5');
+  box(ctx, 0, 74, wide, 46, '#d8cfc9');
+  box(ctx, 0, 72, wide, 2, '#c9bcb0');
+  switch (kind) {
+    case 'uncle':
+      own(46, 62, { fear: true });
+      ctx.save();
+      ctx.translate(108, 50);
+      ctx.scale(2.2, 2.2);
+      slipper(ctx, 0, 0, -.6, false);
+      ctx.restore();
+      ctx.strokeStyle = '#e0313199';
+      ctx.lineWidth = 3;
+      for (const y of [36, 50, 64]) line(ctx, 134, y + 4, 152, y + 10);
+      break;
+    case 'crow':
+      own(106, 60, { fear: true });
+      pigeon(ctx, 44, 58, .12, -.6, 0, RADIUS * 1.25, { colour: 'crow' });
+      ctx.strokeStyle = '#e03131';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.arc(106, 60, 27, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    case 'ghost':
+      table(80, 60);
+      ctx.globalAlpha = .75;
+      own(80, 62, { colour: 'ghost', grin: true });
+      ctx.globalAlpha = 1;
+      break;
+    case 'rice':
+      own(66, 66, { rice: true, grin: true });
+      ctx.save();
+      ctx.translate(122, 56);
+      ctx.scale(1.3, 1.3);
+      ricePacket(ctx, 0, 0);
+      ctx.restore();
+      break;
+    case 'mynah':
+      for (const [x, y] of [[30, 84], [80, 62], [130, 88]]) {
+        own(x, y);
+        you(x, y);
+      }
+      break;
+    case 'blackout':
+      table(112, 88);
+      own(58, 60, { fear: true });
+      ctx.save();
+      ctx.scale(.5, .5);
+      ctx.translate(0, 0);
+      blackout(ctx, 1, 116, 120, 0, wide * 2);
+      ctx.restore();
+      break;
+    case 'chope':
+      world(134, () => chopeTower(ctx, { x: 108, side: 'bottom', edge: 512, width: 44 }, 0));
+      own(40, 44);
+      break;
+    case 'buffet':
+      ctx.save();
+      ctx.translate(62, 62);
+      ctx.scale(1.5, 1.5);
+      own(0, 0, { heavy: true });
+      ctx.restore();
+      ctx.save();
+      ctx.scale(1.5, 1.5);
+      powerGlyph(ctx, 'buffet', 86, 56);
+      ctx.restore();
+      break;
+    case 'monsoon':
+      world(high, () => monsoon(ctx, { y: 520 }, 0, wide, 1.3, true));
+      own(52, 48, { fear: true });
+      break;
+    case 'otter':
+      ctx.save();
+      ctx.scale(1.7, 1.7);
+      powerGlyph(ctx, 'otter', 47, 26);
+      ctx.restore();
+      ctx.save();
+      ctx.translate(38, 90);
+      ctx.scale(.75, .75);
+      powerUp(ctx, 0, 0, 'uncle', 0, true);
+      powerUp(ctx, 112, 0, 'ghost', 0, true);
+      ctx.restore();
+      break;
+  }
 }
 
 export function createRenderer(board) {
@@ -1551,7 +1666,7 @@ export function createRenderer(board) {
           0, 0, false, false, false, 0, false, rival.heavy, rival.rice);
         if (rival.yours) ctx.globalAlpha = Math.max(alpha, .8); // (what you sent after them is easier to see than they are)
         for (const shoe of rival.shoes ?? []) slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (rival.time - shoe.born) * 19, false, shoe.size);
-        if (rival.crow) crow(ctx, rivalX, rival.crow.y, rival.crow.left, reduced);
+        if (rival.crow) crow(ctx, rivalX, rival.crow.y, rival.crow.left, reduced, rival.crow.age);
       });
       if (shown > 0) for (const rival of inView.slice(0, NAMES_SHOWN)) {
         ctx.globalAlpha = Math.min(.9, rival.shade * 2);
@@ -1771,7 +1886,7 @@ export function createRenderer(board) {
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
-    if (chaos?.crow) crow(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced);
+    if (chaos?.crow) crow(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced, chaos.crow.age);
     if (shaking) ctx.restore();
     if (chaos?.chope && chaos.chope.x - distance + chaos.chope.width / 2 >= PIGEON_X - hitRadius(run)) {
       chopeWarning(ctx, viewLeft + viewWidth - 7, chaos.chope.side);

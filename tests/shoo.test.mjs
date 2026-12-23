@@ -7,8 +7,8 @@ import {
   gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
 } from '../games/shoo/public/engine.mjs';
-import { BOTS, createBot, createRacer, flap, PRACTICE_BOTS, raceCourse, startRacer, stepBot, stepRacer } from '../games/shoo/public/race.mjs';
-import { createChaos } from '../games/shoo/public/chaos.mjs';
+import { BOTS, createBot, createRacer, flap, PRACTICE_BOTS, raceCourse, startRacer, stepBot, stepRacer, sharedLuck } from '../games/shoo/public/race.mjs';
+import { createChaos, KINDS } from '../games/shoo/public/chaos.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
@@ -2161,8 +2161,8 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   for (let i = 0; i < 40; i++) next(clock + 50);
   const course = raceCourse(9, 'pure', { powers: true });
   const twin = createRacer(course);
-  const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, n) => createBot(course, config, n));
-  const chaos = createChaos(course, [twin, ...bots], null, { hold: true });
+  const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, n) => createBot(course, config, n, sharedLuck(course.seed, n)));
+  const chaos = createChaos(course, [twin, ...bots], null, { hold: true, kinds: KINDS });
   [twin, ...bots].forEach(startRacer);
   let countdown = 0;
   while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);

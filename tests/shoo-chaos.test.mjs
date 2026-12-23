@@ -206,7 +206,7 @@ test('with friends, on slow and uneven lines: the whole warning, one attack at a
           launched.set(me, me.run.time);
         } else if (to === me) {
           const warning = me.run.time - launched.get(me);
-          assert.ok(warning > (kind === 'uncle' ? 1.69 : 1.79) && warning < 6.01, `${kind} ${warning}`);
+          assert.ok(warning > (kind === 'uncle' ? 1.69 : .99) && warning < 6.01, `${kind} ${warning}`);
           launched.delete(me);
           reports.push([by.id, me.id, type].join());
         } else if (type !== 'launch') seen.told = (seen.told ?? 0) + 1;
@@ -298,7 +298,7 @@ test('an attack goes off at once, also at a ghost (right through) and at someone
     go(1);
     assert.deepEqual(events.map(({ type, by }) => [type, by]), [['launch', rival]]);
     const { crow, chased } = chaos.view(me);
-    assert.ok(chased && crow.lands * TICK - me.run.time > 1.78, 'the whole warning');
+    assert.ok(chased && crow.lands * TICK - me.run.time > .98, 'the whole warning');
   };
   attack(() => {});
   attack((me, chaos, go) => { // (down: flying time stands still, so the warning begins after it)

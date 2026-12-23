@@ -30,7 +30,7 @@ export function onMode(place, pick) {
 
 /** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
  *  positions; `onSkill(message)`: power-ups; `onEnd()`: no longer in a party. */
-export function createLobby({ address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onSkill, onEnd }) {
+export function createLobby({ showSkills, address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onSkill, onEnd }) {
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
@@ -39,6 +39,10 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
   let wantedAI = null; // { n, at }: chosen here, not confirmed by the server yet
   let wantedMode = null; // (likewise { mode, at })
   let said = [];
+
+  const skills = document.createElement('button'); // (in the line about the mode, so the party still fits the screen)
+  Object.assign(skills, { type: 'button', className: 'inline', textContent: 'With ⚡ power-ups!' });
+  skills.addEventListener('click', () => showSkills());
 
   const party = createParty({
     address,
@@ -147,7 +151,7 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     $('partyAiMore').disabled = !party.live || ai >= MAX_AI;
     $('partyAi').hidden = !party.leading && ai === 0;
     showMode('party', modeNow(), { choice: party.leading, disabled: !party.live });
-    if (state?.powers) $('partyModeNote').textContent += ' With power-ups!';
+    if (state?.powers) $('partyModeNote').append(' ', skills);
     $('partyNote').textContent = waitingFor();
   }
 

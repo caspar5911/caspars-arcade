@@ -13,12 +13,13 @@ import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck } from './race.mjs';
 const ticks = seconds => Math.round(seconds / TICK);
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
 export const SHOE_SIZE = 15;    // Uncle's big slipper (an ordinary one is 9)
-export const CROW_SIZE = 12;
+export const CROW_SIZE = 16;    // (it's half as big again as a pigeon)
 const LAST_GATE = 45;           // nothing lands after it: the finish is a flying race
 const GHOST = ticks(3);
 export const GHOST_ENDING = .7; // seconds of flashing before it's over
 export const CROW_LOCK = ticks(.6);         // the crow stops following this long before it strikes,
-export const CROW_CHASE = ticks(1.2) + CROW_LOCK; // and is there this long before
+export const CROW_CHASE = ticks(.4) + CROW_LOCK; // and is there at least this long before (it comes as soon as it's sent)
+const CHOPE_WARNING = ticks(1.8);
 const FOLLOW = .06;             // how quickly it follows your height, each tick
 const THROW = ticks(SLIPPER_WINDUP + SLIPPER_FLIGHT);
 const SOON = ticks(6);          // an attack that can't land by then isn't launched
@@ -26,6 +27,7 @@ const ASK_AGAIN = ticks(1);     // (in a party) until the server has answered,
 const FRESH = ticks(3);         // or for so long
 const TURN = ticks(.2);
 const APART = ticks(1);          // between an attack and one of the course's own slippers, which everyone meets
+const CROW_APART = ticks(.6);    // (a crow is quick)
 const HELMET = ticks(1);        // safe for so long once it has saved you (as in the engine)
 const LEVEL_GATES = 110;        // (between two gates further apart in height there's no room to dodge a slipper)
 const NOTICED = .3;             // of the attacks on a computer's pigeon, how many it sees coming
@@ -169,7 +171,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     if (kind === 'chope') {
       const side = draw(racer, n, 2, by) < .5 ? 0 : 1;
       for (const pair of towers) for (const spot of [pair[side], pair[1 - side]]) {
-        if (spot && spot.enters >= at + CROW_CHASE && spot.lands <= deadline && worldAt(spot.lands) < lastX &&
+        if (spot && spot.enters >= at + CHOPE_WARNING && spot.lands <= deadline && worldAt(spot.lands) < lastX &&
             racer.slippers.every(({ arrives }) => arrives < spot.enters - APART || arrives >= spot.lands + APART)) return spot;
       }
       return;
@@ -182,7 +184,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     }
     const lead = kind === 'uncle' ? THROW : CROW_CHASE;
     const spot = spots.find(({ tick, level }) => tick >= at + lead && tick <= deadline && (level || kind === 'crow') &&
-      racer.slippers.every(({ arrives }) => Math.abs(arrives - tick) >= APART));
+      racer.slippers.every(({ arrives }) => Math.abs(arrives - tick) >= (kind === 'crow' ? CROW_APART : APART)));
     if (spot) return { lands: spot.tick, y: spot.y };
   }
 
@@ -191,7 +193,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     const state = states.get(to);
     const noticed = (expanded ? draw(to, n, 3, by) :
       party ? sharedLuck(course.seed, 5000 + n * 10007 + (by.id + 50) * 211 + to.id)() : luck()) < NOTICED;
-    const coming = state.attack = { ...spot, kind, by, n, y, noticed };
+    const coming = state.attack = { ...spot, kind, by, n, y, noticed, since: past?.tick ?? now(to) };
     if (kind === 'chope') state.chope = spot.chope;
     if (kind === 'mynah') {
       const rank = Math.floor(draw(to, n, 4, by) * 3);
@@ -383,10 +385,10 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
 
   function settle(racer, type) {
     const state = states.get(racer);
-    const { kind, by, n, y, lands } = state.attack;
+    const { kind, by, n, y, lands, since } = state.attack;
     if (party) report(racer, by, n, type ?? 'gone');
     if (type) events.push({ type, kind, by, to: racer });
-    if (kind === 'crow') state.gone = { y, lands };
+    if (kind === 'crow') state.gone = { y, lands, since };
     if (!type) state.chope = null; // (called off: nothing there any more)
     if (kind in TIMED) {
       racer.heavy = false;
