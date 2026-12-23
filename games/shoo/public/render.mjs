@@ -1303,10 +1303,10 @@ export function createRenderer(board) {
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
       // (at the start, and for a moment after a crash, when everybody is close together or has moved on)
-      if (race && (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1)) {
+      if (race && !race.marked && (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1)) {
         lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, '#fff');
       }
-      if (race) ownArrow(ctx, x, y - hitRadius(run) - 9);
+      if (race && !race.marked) ownArrow(ctx, x, y - hitRadius(run) - 9);
       if (run.time < shieldTime) {
         // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
         const left = shieldTime - time;
@@ -1316,6 +1316,10 @@ export function createRenderer(board) {
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
       ctx.globalAlpha = 1;
+    }
+    if (race?.marked) { // (all the way, also through a crash)
+      ownArrow(ctx, x, y - hitRadius(run) - 9);
+      lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, '#fff');
     }
     if (shaking) ctx.restore();
 

@@ -209,6 +209,7 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
+const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -293,7 +294,7 @@ let targetText = '';
 
 // 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
 // Solo is a practice race against bots; in a party everyone flies their own pigeon and hears where the others are.
-// (New things are tried behind ?race=1 first, the owner's test link, and come out when they say so. Nothing is waiting there now.)
+// (New things are tried behind ?race=1 first, the owner's test link, and come out when they say so.)
 const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
@@ -1359,7 +1360,7 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
   });
-  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, rivals: race.started ? race.view : [] };
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, marked: staging, rivals: race.started ? race.view : [] };
 }
 
 function startResume() {
