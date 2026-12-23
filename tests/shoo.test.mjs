@@ -2157,7 +2157,7 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   click('raceAgain');
   const start = clock;
   for (let i = 0; i < 40; i++) next(clock + 50);
-  const twin = createRacer(raceCourse(9, 'pure'));
+  const twin = createRacer(raceCourse(9, 'pure', { sprint: true })); // (as on the test link)
   startRacer(twin);
   let countdown = 0;
   while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);
