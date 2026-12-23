@@ -1068,6 +1068,8 @@ function mockAppDocument(canvas) {
   getElementById('more').hidden = true;
   getElementById('play').parentElement = element();
   const events = new EventTarget();
+  const { createElement } = document;
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
   Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
   return { getElementById, events };
 }
@@ -1714,11 +1716,7 @@ test('a flight starts at once, and the pause button stops it until another 3-2-1
   assert.equal(countdown, undefined);
   assert.equal(get('flightNote').hidden, true);
   assert.equal(typeof frame, 'function');
-  const leave = new Event('click', { cancelable: true });
-  get('back').dispatchEvent(leave);
-  assert.equal(leave.defaultPrevented, false, 'without the tabs the top-left button is still the arcade link');
-  assert.equal(get('overlay').hidden, true);
-  assert.equal(get('tabs').hidden, true);
+  assert.equal(get('tabs').hidden, false, 'Race is there for everyone');
   let now = 0;
   for (let i = 0; i < 30; i++) { const f = frame; frame = undefined; f(now); now += TICK * 1000 + .001; }
   assert.equal(get('pause').hidden, false);
@@ -1902,14 +1900,12 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   const { canvas, context } = mockRenderer(t);
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   const { getElementById: get, events } = mockAppDocument(canvas);
-  const createElement = document.createElement;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
   mockStorage(t);
   localStorage.setItem('shoo-muted', 'true');
   let clock = 1000;
   let frame;
   mockGlobals(t, {
-    location: { search: '?race=1&seed=9' },
+    location: { search: '?seed=9' },
     matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
     ResizeObserver: class { observe() {} },
     requestAnimationFrame: callback => { frame = callback; return 1; },
@@ -1984,8 +1980,6 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   const { canvas, context } = mockRenderer(t);
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   const { getElementById: get, events } = mockAppDocument(canvas);
-  const createElement = document.createElement;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
   mockStorage(t);
   localStorage.setItem('shoo-muted', 'true');
   let clock = 1000;
@@ -2145,14 +2139,12 @@ test('with the tabs, the back button stops the flight or race and returns to the
   const { canvas, context } = mockRenderer(t);
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   const { getElementById: get, events } = mockAppDocument(canvas);
-  const createElement = document.createElement;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
   mockStorage(t);
   localStorage.setItem('shoo-muted', 'true');
   let clock = 1000;
   let frame;
   mockGlobals(t, {
-    location: { search: '?race=1&seed=9' },
+    location: { search: '?seed=9' },
     matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
     ResizeObserver: class { observe() {} },
     requestAnimationFrame: callback => { frame = callback; return 1; },

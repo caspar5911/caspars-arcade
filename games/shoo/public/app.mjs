@@ -289,11 +289,11 @@ let targetText = '';
 
 // 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
 // Solo is a practice race against bots; in a party everyone flies their own pigeon and hears where the others are.
-// (For now shown only with ?race=1.)
+// (For everyone since build 472. New things are tried behind ?race=1 first, and come out when the owner says so.)
 const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
-const raceOffered = query.get('race') === '1' && !frozen;
+const raceOffered = !frozen;
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
 const RACE_CARD_DELAY = .7;
