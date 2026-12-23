@@ -7,6 +7,8 @@ import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
+import { createWardrobe, goalText } from './wardrobe.mjs';
+import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
@@ -296,10 +298,19 @@ const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = !frozen;
 // (the leaderboard's own screen: on the owner's test link until it's out for everyone)
-const standingsScreen = query.get('race') === '1' && !frozen ? createStandings($) : null;
+const staging = query.get('race') === '1' && !frozen;
+const standingsScreen = staging ? createStandings($) : null;
+// (likewise My pigeon: forty things to wear, each with a goal; until then the old missions stay as they are)
+const wardrobe = staging ? createWardrobe() : null;
+const myPigeon = staging ? createMyPigeon($, {
+  wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
+  still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); },
+}) : null;
+const look = () => wardrobe ? wardrobe.look() : progress.selected;
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
 const RACE_CARD_DELAY = .7;
+const RACE_FLAPS = 20; // (fewer, and nobody was really flying: it doesn't count towards anything)
 const RACE_LATE = 1500; // (ms: hearing of a race later than this after GO, e.g. after a reload, you sit it out)
 const RIVAL_COLOURS = ['blue', 'pink', 'green', 'orange', 'purple', 'teal', 'red', 'lemon'];
 const RIVAL_DOTS = ['#4f9be6', '#ee7fae', '#66bd78', '#ef8a3c', '#9a72d6', '#3fb3ac', '#d9534a', '#d8c437'];
@@ -498,7 +509,64 @@ function updateFlightNote() {
   if (pauseButton.hidden !== hidePause) pauseButton.hidden = hidePause;
 }
 
+/** The way to the leaderboard and My pigeon: right under Play, on the start card and on the result. */
+function placeRooms() {
+  if (!staging) return;
+  (more.hidden ? dailyStatus : saveNote).after($('goalLine'), $('rooms'));
+  $('missions').hidden = true;
+  $('showPigeon').hidden = $('racePigeon').hidden = false;
+}
+
+function showGoal() {
+  const goal = wardrobe?.goal();
+  if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0);
+  $('goalLine').hidden = !goal || !more.hidden;
+  if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
+}
+
+/** On a result: what it unlocked, ready to wear, or else how far the goal is. */
+function showUnlocked(line, items) {
+  const goal = wardrobe.goal();
+  const button = document.createElement('button');
+  button.type = 'button';
+  if (items.length) {
+    const [item] = items;
+    line.textContent = items.length === 1 ? `🎁 ${item.name} unlocked! ` : `🎁 ${items.length} new things unlocked! `;
+    button.textContent = items.length === 1 ? 'Wear it' : 'See them';
+    button.addEventListener('click', () => {
+      if (items.length > 1) { myPigeon.open(item); return; }
+      wardrobe.wear(item.slot, item.id);
+      line.textContent = `Wearing your ${item.name}.`;
+      draw();
+      scheduleFrame();
+    });
+  } else if (goal) {
+    line.textContent = '';
+    button.textContent = `🎯 ${goal.name}: ${progressText(wardrobe.progress(goal))}`;
+    button.addEventListener('click', () => myPigeon.open(goal));
+  } else line.textContent = '';
+  if (items.length || goal) line.append(button);
+}
+
+/** A race you flew counts too (once, when it's decided or you leave after the line): what it adds up to, not the
+ *  one-flight goals, since a crash doesn't end a race. */
+function settleRace() {
+  if (!wardrobe || !race || race.settled || !race.started) return;
+  const { me } = race;
+  const home = me.finished !== null;
+  race.settled = true;
+  if (me.out || race.flaps < RACE_FLAPS || !home && !race.over) return;
+  const items = wardrobe.settle({ day: lb.singaporeDay(), adds: {
+    gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
+    races: Number(home), wins: Number(home && (!race.party || race.table !== null) && race.racers.length > 1 && won()),
+  } });
+  showUnlocked($('raceUnlocks'), items);
+  myPigeon.keep(items.length > 0);
+}
+
 function showProgress() {
+  placeRooms();
+  showGoal();
   const list = $('missionList');
   list.replaceChildren();
   for (const { label } of activeMissions(progress)) {
@@ -517,9 +585,9 @@ function showResults() {
   if (more.hidden) {
     play.parentElement.after(saveForm, saveNote);
     more.append(dailyStatus, $('install'), $('installNote'), $('howto'), $('missions'),
-      settingsPanel, showBoardButton, boardPanel);
-    if (standingsScreen) saveNote.after(showBoardButton); // (one tap from the result too)
+      settingsPanel, $('goalLine'), $('rooms'), boardPanel);
     more.hidden = false;
+    placeRooms(); // (one tap from the result too)
   }
   more.open = false;
   overlay.dataset.result = '';
@@ -541,8 +609,11 @@ function showResults() {
   share.hidden = courseDay !== lb.singaporeDay();
   $('shareNote').textContent = '';
   showProgress();
-  $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
-  $('missionProgress').textContent = missionProgress(progress, run, flightStats);
+  if (wardrobe) showUnlocked($('unlocks'), flightStats.items ?? []);
+  else {
+    $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
+    $('missionProgress').textContent = missionProgress(progress, run, flightStats);
+  }
   resultStats.textContent = `Best combo ${run.bestCombo} · ${run.nearMisses} close calls · ${run.heists} heists · ${run.trayReturns} trays returned${run.shieldSaves ? ` · ${run.shieldSaves} shield save${run.shieldSaves === 1 ? "" : "s"}` : ""}${ghostBeaten ? " · Ghost beaten!" : ""}`;
   title.hidden = true;
   status.hidden = true;
@@ -567,6 +638,7 @@ function takeInput(requestedMode = mode) {
   if (race) {
     if (race.started && !race.me.out && flap(race.me)) {
       race.sent.flapped = true;
+      race.flaps++;
       showFlap();
     }
     return;
@@ -761,7 +833,7 @@ function beginRace(course, rivals, startAt, mode, news) {
     startAt, at: news?.at, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
-    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false } };
+    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false };
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -800,6 +872,7 @@ function beginRace(course, rivals, startAt, mode, news) {
 
 /** Back to Endless, exactly as it was before the race. */
 function leaveRace() {
+  settleRace();
   if (race.party && !race.over) lobby.party.quit(race.party);
   race = null;
   Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
@@ -836,6 +909,7 @@ function showTab(tab) {
 function goHome(tab = race ? 'race' : 'endless') {
   if (frozen) return;
   standingsScreen?.close();
+  myPigeon?.close();
   if (race) leaveRace();
   else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   rememberBest();
@@ -853,7 +927,7 @@ function goHome(tab = race ? 'race' : 'endless') {
   sound.setMood('calm');
   if (!more.hidden) { // (the result card had tucked these away: back in the start card's order)
     play.parentElement.after(dailyStatus, share, $('install'), $('installNote'), $('shareNote'), $('howto'), $('missions'),
-      settingsPanel, showBoardButton, saveForm, saveNote, boardPanel);
+      settingsPanel, $('goalLine'), $('rooms'), saveForm, saveNote, boardPanel);
     more.hidden = true;
   }
   delete overlay.dataset.result;
@@ -929,6 +1003,7 @@ function fillRaceResults() {
 }
 
 function showRaceResults() {
+  if (!race.settled) $('raceUnlocks').textContent = '';
   fillRaceResults();
   if (won()) sound.play('best');
   $('raceResult').hidden = false;
@@ -971,6 +1046,7 @@ function raceFrame(now) {
       if (overlay.hidden && (stopped || now >= race.cardAt)) showRaceResults();
     } else if (overlay.hidden && (race.over || race.me.finished !== null &&
         (race.ticks - race.me.finished) * TICK >= RACE_CARD_DELAY)) showRaceResults();
+    if (race.over && !overlay.hidden) settleRace();
   }
   updateHUD();
   updateFlightNote();
@@ -1211,7 +1287,15 @@ function tick() {
     vibration = 40;
     impact();
     localOnly.hidden = true;
-    flightStats.rewards = completeMissions(progress, run, flightStats);
+    if (wardrobe) {
+      flightStats.items = wardrobe.settle({ day: run.gateIndex > 0 ? lb.singaporeDay() : '', adds: {
+        flights: 1, gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
+      }, bests: {
+        score: run.score, gate: run.gateIndex + 1, combo: run.bestCombo, meals: run.heists, trays: run.trayReturns,
+        closes: run.nearMisses, rush: Number(flightStats.survivedRush), daily: Number(flightStats.daily),
+      } });
+      setTimeout(() => myPigeon.keep(flightStats?.items?.length > 0), 0);
+    } else flightStats.rewards = completeMissions(progress, run, flightStats);
     const flight = currentTicket && (dailyDay || run.score > 0) && ticks <= MAX_REPLAY_TICKS
       ? { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops: [], score: run.score }
       : null;
@@ -1239,7 +1323,7 @@ function draw() {
     flightStatus.classList.toggle('near-pigeon', near);
   }
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
-    y, time, progress.selected,
+    y, time, look(),
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0,
     performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race && raceView(alpha));
 }
@@ -1581,6 +1665,10 @@ for (const button of boardPanel.querySelectorAll('[data-tab]')) {
   button.addEventListener('click', () => boardData && showBoard(boardData, button.dataset.tab));
 }
 showBoardButton.addEventListener('click', standingsScreen ? standingsScreen.open : loadBoard);
+if (myPigeon) {
+  for (const name of ['showPigeon', 'racePigeon']) $(name).addEventListener('click', () => myPigeon.open());
+  $('goalLine').addEventListener('click', () => myPigeon.open(wardrobe.goal()));
+}
 refreshBoardButton.addEventListener('click', loadBoard);
 
 async function refreshCachedBoard() {
@@ -1599,6 +1687,8 @@ async function connectLeaderboard() {
   try {
     if (!lb.available() && !await lb.connect()) return;
     showBoardButton.hidden = false;
+    if (wardrobe && !wardrobe.kept.code && flights) wardrobe.kept.dirty = true; // (what you did before it had a record counts)
+    myPigeon?.keep();
     if (!overlay.hidden && !toSave) offerSave();
     refreshDailyTickets();
   } catch { /* The game and cached board can still be used. */ }
@@ -1608,7 +1698,7 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions, #standings';
+const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions, #standings, #wardrobe';
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.target.closest(controls)) return;
   if (event.target.closest('.card') && run.phase !== 'dead') return;
@@ -1757,6 +1847,7 @@ document.addEventListener('visibilitychange', () => {
     if (!frozen && !race && run.phase === 'playing') paused = true;
     stopResume();
     rememberBest();
+    myPigeon?.keep(true);
   }
   if (!document.hidden && lb.available()) refreshDailyTickets();
   cancelAnimationFrame(raf);

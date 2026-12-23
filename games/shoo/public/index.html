@@ -97,6 +97,7 @@
         <p id="raceSum" class="note"></p>
         <ol id="raceList"></ol>
         <p id="raceNote" class="note"></p>
+        <p id="raceUnlocks" class="note"></p>
         <button id="raceAgain" class="choice" type="button"><b>Race again</b></button>
       </div>
       <div id="raceMenu" hidden>
@@ -109,6 +110,7 @@
         <p id="raceModeNote" class="note"></p>
         <button id="raceMulti" class="choice" type="button"><b>👫 Multiplayer</b><small>Live with your friends</small></button>
         <button id="raceSolo" class="choice" type="button"><b>🐦 Solo</b><small>Against 3 bots</small></button>
+        <button id="racePigeon" class="link" type="button" hidden>🐦 My pigeon</button>
       </div>
       <form id="partyEntry" hidden>
         <h2>Multiplayer</h2>
@@ -207,7 +209,11 @@
         <label><input name="largeText" type="checkbox"> Large text</label>
         <label><input name="ghost" type="checkbox"> Show ghost (your best today)</label>
       </details>
-      <button id="showBoard" class="link" type="button" hidden>🏆 Leaderboard</button>
+      <button id="goalLine" type="button" hidden></button>
+      <div id="rooms">
+        <button id="showPigeon" class="link" type="button" hidden>🐦 My pigeon</button>
+        <button id="showBoard" class="link" type="button" hidden>🏆 Leaderboard</button>
+      </div>
       <form id="save" hidden>
         <label for="pigeonTag">Your name for the leaderboard</label>
         <div class="row">
@@ -241,7 +247,46 @@
     <button type="button" id="tabEndless" aria-current="page"><span aria-hidden="true">🐦</span>Endless</button>
     <button type="button" id="tabRace"><span aria-hidden="true">🏁</span>Race</button>
   </nav>
-  <dialog id="standings" aria-label="Leaderboard">
+  <dialog id="wardrobe" class="room" aria-label="My pigeon">
+    <header>
+      <button id="pigeonBack" type="button">‹ Back</button>
+      <h2>🐦 My pigeon</h2>
+      <span id="pigeonCount"></span>
+    </header>
+    <div id="pigeonWear">
+      <canvas id="pigeonPreview" width="760" height="340" aria-hidden="true"></canvas>
+      <div id="pigeonAbout" aria-live="polite">
+        <strong id="pigeonItem"></strong><span id="pigeonState"></span>
+        <small id="pigeonGoal"></small>
+        <button id="pigeonAim" type="button" aria-pressed="false" hidden></button>
+        <progress id="pigeonBar" max="1" value="0" hidden></progress>
+      </div>
+      <div class="modes" role="group" aria-label="What to change">
+        <button id="slot-colour" type="button">Colour</button>
+        <button id="slot-hat" type="button">Hats</button>
+        <button id="slot-neck" type="button">Neck</button>
+        <button id="slot-trail" type="button">Trails</button>
+      </div>
+      <div id="pigeonTiles"></div>
+    </div>
+    <div id="pigeonKeep" hidden>
+      <p>Your pigeon saves by itself. This private code brings it back on a new phone, or if your browser is cleared.</p>
+      <strong id="pigeonCode"></strong>
+      <button id="pigeonSend" class="choice" type="button"><b>Send it to myself</b></button>
+      <label for="pigeonName">Your name <small>(so it can be found if you lose the code)</small></label>
+      <input id="pigeonName" name="pigeon-owner" maxlength="16" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Name" spellcheck="false">
+      <form id="pigeonRestore">
+        <label for="pigeonTyped">I have a code</label>
+        <div class="row">
+          <input id="pigeonTyped" name="pigeon-code" maxlength="20" autocomplete="off" autocapitalize="characters" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="KOPI-0000-0000" spellcheck="false" enterkeyhint="go">
+          <button id="pigeonBring" type="submit">Bring back</button>
+        </div>
+      </form>
+    </div>
+    <p id="pigeonNote" class="note" role="status"></p>
+    <button id="pigeonSafe" type="button">🔑 Keep it safe</button>
+  </dialog>
+  <dialog id="standings" class="room" aria-label="Leaderboard">
     <header>
       <button id="standingsBack" type="button">‹ Back</button>
       <h2>🏆 Leaderboard</h2>

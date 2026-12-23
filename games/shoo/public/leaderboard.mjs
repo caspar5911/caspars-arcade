@@ -116,6 +116,9 @@ export async function standings(scope, day = null) {
   return call('standings', { scope, ...(day ? { day } : {}), device: device() });
 }
 
+/** A pigeon's record: 'save' it (merged with what's kept) or 'load' it by its code. */
+export const pigeon = (what, body) => call('pigeon/' + what, body);
+
 export function savedName() {
   try {
     return localStorage.getItem(nameKey) ?? '';

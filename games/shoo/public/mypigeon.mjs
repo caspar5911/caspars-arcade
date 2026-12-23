@@ -1,0 +1,241 @@
+// 🐦 The My pigeon page: a big preview, everything there is to wear, and the private code that keeps it safe.
+import { goalText, itemOf, ITEMS, SLOTS } from './wardrobe.mjs';
+import { drawLook } from './render.mjs';
+
+const BARE = { colour: 'Grey', hat: 'No hat', neck: 'Nothing', trail: 'No trail' };
+const SAVE_EVERY = 60_000; // (a flight that unlocks something is saved at once)
+const count = new Intl.NumberFormat('en-US');
+
+export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
+
+/** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
+export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange }) {
+  const dialog = $('wardrobe');
+  const canvas = $('pigeonPreview');
+  let slot = 'colour';
+  let trying = null; // (a locked item on the preview: never worn)
+  let frame = 0;
+  let saving = null;
+  let savedAt = -Infinity;
+
+  // ---- keeping the record
+  /** Send what's new to the server. Nothing is lost if it can't be reached: the phone keeps it and tries again later. */
+  function keep(now = false) {
+    const { kept } = wardrobe;
+    if (saving || !online() || !kept.dirty || !now && performance.now() - savedAt < SAVE_EVERY) return saving ?? Promise.resolve(false);
+    savedAt = performance.now();
+    kept.dirty = false; // (a flight that ends meanwhile makes it true again)
+    saving = (async () => {
+      try {
+        const got = await server('save', { ...(kept.code ? { code: kept.code } : {}), name: name(), device: device(), since: kept.since, data: wardrobe.data });
+        if (!/^KOPI-/.test(got?.code)) throw new Error('No code came back.');
+        kept.code = got.code;
+        if (wardrobe.learn(got.data)) onChange(); // (from another phone, or flights from before the record)
+        return true;
+      } catch {
+        kept.dirty = true;
+        wardrobe.write();
+        return false;
+      } finally {
+        saving = null;
+        if (dialog.open) draw();
+      }
+    })();
+    return saving;
+  }
+
+  // ---- the page
+  function paint(time = 0) {
+    const ctx = canvas.getContext('2d');
+    const { width, height } = canvas;
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, '#cfe8ee');
+    sky.addColorStop(1, '#f6e3bd');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = '#e7a788';
+    ctx.fillRect(0, height * .9, width, height * .1);
+    const look = trying ? { ...wardrobe.look(), [trying.slot]: trying.id } : wardrobe.look();
+    drawLook(ctx, look, width * .52, height * .58, height / 88, still() ? null : time / 1000);
+  }
+
+  function animate(time) {
+    if (!dialog.open || document.hidden) { frame = 0; return; }
+    paint(time);
+    frame = still() ? 0 : requestAnimationFrame(animate);
+  }
+
+  function restart() {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(animate);
+  }
+
+  function tile(id, label) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    const locked = !wardrobe.has(id);
+    const worn = wardrobe.look()[slot] === id;
+    button.className = 'tile';
+    button.dataset.locked = String(locked);
+    button.dataset.trying = String(trying?.id === id && locked);
+    button.setAttribute('aria-pressed', String(worn));
+    button.setAttribute('aria-label', `${label}${locked ? ', locked' : worn ? ', wearing' : ''}`);
+    const picture = document.createElement('canvas');
+    picture.width = 180;
+    picture.height = 124;
+    const [x, y, size] = { colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot];
+    drawLook(picture.getContext('2d'), { [slot]: id }, x, y, size, slot === 'trail' ? .4 : null);
+    const text = document.createElement('span');
+    text.textContent = label;
+    button.append(picture, text);
+    button.addEventListener('click', () => {
+      if (wardrobe.wear(slot, id)) {
+        trying = null;
+        onChange();
+      } else trying = itemOf(id);
+      note('');
+      draw();
+      restart();
+    });
+    return button;
+  }
+
+  function draw() {
+    $('pigeonSafe').hidden = !$('pigeonKeep').hidden;
+    $('pigeonCount').textContent = `${wardrobe.count()} / ${ITEMS.length}`;
+    for (const name of Object.keys(SLOTS)) $(`slot-${name}`).setAttribute('aria-pressed', String(name === slot));
+    const scrolled = $('pigeonTiles').scrollTop;
+    $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...ITEMS.filter(item => item.slot === slot).map(item => tile(item.id, item.name)));
+    $('pigeonTiles').scrollTop = scrolled;
+    const id = trying?.id ?? wardrobe.look()[slot];
+    const item = itemOf(id);
+    $('pigeonItem').textContent = item?.name ?? BARE[slot];
+    $('pigeonGoal').textContent = item ? goalText(item) : '';
+    const locked = Boolean(item && !wardrobe.has(id));
+    const progress = item && wardrobe.progress(item);
+    $('pigeonState').textContent = locked ? `🔒 ${progressText(progress)}` : item ? '✓ Yours' : '';
+    $('pigeonBar').hidden = !locked;
+    if (locked) $('pigeonBar').value = progress.have / progress.need;
+    $('pigeonAim').hidden = !locked;
+    const aimed = locked && wardrobe.data.target === id;
+    $('pigeonAim').setAttribute('aria-pressed', String(aimed));
+    $('pigeonAim').textContent = aimed ? '🎯 My goal' : '🎯 Make it my goal';
+    $('pigeonSafe').dataset.unsafe = String(!wardrobe.kept.safe && wardrobe.count() > 0);
+    $('pigeonCode').textContent = wardrobe.kept.code || (online() ? 'Getting your code…' : 'You get a code once you’re online');
+    $('pigeonSend').disabled = !wardrobe.kept.code;
+  }
+
+  function safe(open) {
+    $('pigeonKeep').hidden = !open;
+    $('pigeonWear').hidden = open;
+    note('');
+    if (!open) {
+      draw();
+      restart();
+      return;
+    }
+    $('pigeonName').value = name();
+    wardrobe.kept.dirty ||= !wardrobe.kept.code;
+    keep(true).then(done => { if (!done && !wardrobe.kept.code) note('Can’t reach the game server right now. Your pigeon is still safe on this phone.', true); });
+    draw();
+  }
+
+  function note(text, bad = false) {
+    $('pigeonNote').textContent = text;
+    $('pigeonNote').dataset.bad = String(bad);
+  }
+
+  for (const name of Object.keys(SLOTS)) $(`slot-${name}`).addEventListener('click', () => {
+    slot = name;
+    trying = null;
+    note('');
+    $('pigeonTiles').scrollTop = 0;
+    draw();
+    restart();
+  });
+  $('pigeonAim').addEventListener('click', () => {
+    if (!trying) return;
+    wardrobe.aim(wardrobe.data.target === trying.id ? '' : trying.id);
+    onChange();
+    draw();
+  });
+  $('pigeonSafe').addEventListener('click', () => safe(true));
+  $('pigeonBack').addEventListener('click', () => $('pigeonKeep').hidden ? dialog.close() : safe(false));
+  dialog.addEventListener('close', () => {
+    cancelAnimationFrame(frame);
+    trying = null;
+    keep(true);
+  });
+  $('pigeonName').addEventListener('change', () => {
+    const typed = $('pigeonName').value.trim();
+    if (typed.length < 2) return;
+    rememberName(typed);
+    wardrobe.kept.dirty = true;
+    keep(true);
+  });
+  $('pigeonSend').addEventListener('click', async () => {
+    const { code } = wardrobe.kept;
+    const text = `🐦 My Shoo! pigeon code: ${code}\nKeep it private. On another phone: My pigeon → Keep it safe → type the code.`;
+    try {
+      if (navigator.share) await navigator.share({ text });
+      else {
+        await navigator.clipboard.writeText(text);
+        note('Copied! Paste it somewhere safe.');
+      }
+      wardrobe.kept.safe = true;
+      wardrobe.write();
+      draw();
+    } catch (error) {
+      if (error.name !== 'AbortError') note(`Write it down: ${code}`);
+    }
+  });
+  $('pigeonRestore').addEventListener('submit', async event => {
+    event.preventDefault();
+    const typed = $('pigeonTyped').value.trim();
+    if (!typed) return;
+    $('pigeonBring').disabled = true;
+    note('Looking…');
+    try {
+      await saving;
+      const got = await server('load', { code: typed });
+      if (!/^KOPI-/.test(got?.code)) throw new Error('That didn’t work. Try again.');
+      // (what this phone has is added to it: nothing on either side is lost)
+      Object.assign(wardrobe.kept, { code: got.code, safe: true, dirty: true });
+      wardrobe.learn(got.data);
+      wardrobe.kept.news = 0;
+      if (!name() && got.name) rememberName(got.name);
+      $('pigeonName').value = name();
+      $('pigeonTyped').value = '';
+      await keep(true);
+      onChange();
+      note(`Welcome back${got.name ? `, ${got.name}` : ''}! ${wardrobe.count()} of ${ITEMS.length} unlocked.`);
+    } catch (error) {
+      note(error.message, true);
+    } finally {
+      $('pigeonBring').disabled = false;
+      draw();
+    }
+  });
+
+  return {
+    keep,
+    /** Open the page, on this item if there is one. */
+    open(item = null) {
+      slot = item?.slot ?? slot;
+      trying = item && !wardrobe.has(item.id) ? item : null;
+      if (!dialog.open) dialog.showModal();
+      safe(false);
+      if (wardrobe.kept.news) {
+        note(`🎁 ${wardrobe.kept.news === 1 ? '1 thing' : `${wardrobe.kept.news} things`} unlocked from your other flights!`);
+        wardrobe.kept.news = 0;
+        wardrobe.write();
+        onChange();
+      } else if (wardrobe.count() && !wardrobe.kept.safe && !wardrobe.kept.told) { // (once)
+        wardrobe.kept.told = true;
+        wardrobe.write();
+        note('Tip: tap 🔑 Keep it safe and send yourself your code, so you never lose your pigeon.');
+      }
+    },
+    close() { if (dialog.open) dialog.close(); },
+  };
+}

@@ -7,6 +7,7 @@ import {
   gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
 } from '../games/shoo/public/engine.mjs';
+import { createRacer, flap, raceCourse, startRacer, stepRacer } from '../games/shoo/public/race.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
@@ -1976,6 +1977,72 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   run(4000);
   assert.equal(get('result').hidden, false, 'and a crash ends the flight');
   assert.ok(Number(get('best').textContent) > 0, 'with a solo best');
+});
+
+test('a race flown to the line counts once towards My pigeon, and one nobody flew does not', async t => {
+  const { canvas, context } = mockRenderer(t);
+  context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
+  const { getElementById: get, events } = mockAppDocument(canvas);
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true');
+  let clock = 1000;
+  let frame;
+  mockGlobals(t, {
+    location: { search: '?seed=9&race=1' },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    fetch: async () => { throw new TypeError('offline'); },
+  });
+  t.mock.method(performance, 'now', () => clock);
+  for (const name of ['setInterval', 'setTimeout']) t.mock.method(globalThis, name, () => 0);
+  for (const name of ['clearInterval', 'clearTimeout']) t.mock.method(globalThis, name, () => {});
+  get('raceResult').hidden = true;
+  await import('../games/shoo/public/app.mjs?race-goals');
+  const click = name => get(name).dispatchEvent(new Event('click'));
+  const next = time => {
+    clock = time;
+    const now = frame;
+    frame = undefined;
+    now?.(clock);
+  };
+  const totals = () => {
+    const kept = JSON.parse(localStorage.getItem('shoo-pigeon') ?? 'null');
+    return kept && { ...kept.data.parts[kept.me], days: kept.data.days.length, best: kept.data.best.score };
+  };
+  events.closest = () => null;
+  click('tabRace');
+  click('raceModePure');
+  click('raceSolo');
+  for (let i = 0; i < 1200; i++) next(clock + 100);
+  assert.equal(get('raceResult').hidden, false);
+  assert.equal(totals(), null, 'nobody was flying');
+  // Now with a pilot: it flies a copy of the race, and every flap of its own is a tap here.
+  click('raceAgain');
+  const start = clock;
+  for (let i = 0; i < 40; i++) next(clock + 50);
+  const twin = createRacer(raceCourse(9));
+  startRacer(twin);
+  let countdown = 0;
+  while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);
+  const go = clock;
+  for (let i = 0; twin.finished === null && i < 20000; i++) {
+    if (i % PILOT_TICKS === 0 && twin.run.phase === 'playing' && autopilot(twin.run, twin.course.gateAt)) {
+      flap(twin);
+      events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
+    }
+    stepRacer(twin);
+    next(go + (i + 1) * TICK * 1000 + .5);
+  }
+  assert.ok(go > start && twin.finished !== null);
+  for (let i = 0; i < 400; i++) next(clock + 100);
+  const { races, wins, gates, flights, days, best } = totals();
+  assert.deepEqual({ races, gates, flights, days, best }, { races: 1, gates: 50, flights: 0, days: 1, best: 0 });
+  assert.equal(wins, Number(/won/.test(get('raceTitle').textContent)));
+  click('tabRace');
+  click('back');
+  assert.equal(totals().races, 1, 'leaving the result adds nothing');
 });
 
 test('a party race: joined with a code, flown with a friend and two computer pigeons, decided by the server', async t => {

@@ -1,5 +1,7 @@
 import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
 
+import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail } from './looks.mjs';
+
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
 const CLOSE_POPS = ['', `+${CLOSE_POINTS} CLOSE!`,
@@ -153,6 +155,7 @@ const plumage = {
   white: ['#f9eddb', '#fffaf1', '#d4d3e0'],
   brown: ['#b78054', '#ca9b74', '#8e5e41'],
   gold: ['#ffc649', '#ffdb7b', '#cd8c40'],
+  ...COLOURS,
   // (the others in a race)
   blue: ['#7db4ea', '#a5cdf4', '#4f86bd'],
   pink: ['#ef9cc0', '#f8bdd6', '#c66c95'],
@@ -178,6 +181,7 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
+  drawBehind(ctx, cosmetic?.neck, wing * .25);
 
   ctx.beginPath();
   ctx.moveTo(-9, 7);
@@ -203,11 +207,13 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
     oval(ctx, -19 + i * 5, -10 - 6 * puff, 3 + 2 * puff, 3 + 3 * puff, bodyColour, true);
   }
   oval(ctx, -4, 1, 21, 16, bodyColour, true);
+  drawPattern(ctx, cosmetic?.colour);
   oval(ctx, 8, -5, 13, 15, '#467660', true);
   oval(ctx, 8, -1, 11, 8, '#6b5592');
   oval(ctx, 10, -7, 9, 5, '#649988');
   oval(ctx, 12, -13, 12, 11, headColour, true);
   const cheek = (radius - RADIUS) / .6;
+  drawNeck(ctx, cosmetic?.neck, wing * .25);
   if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, headColour, true);
   ctx.beginPath();
   ctx.moveTo(22, -14);
@@ -233,20 +239,7 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
 
   if (shield) {
     shieldHelmet(ctx, 12, -29);
-  } else if (cosmetic?.hat === 'kopi') {
-    round(ctx, 1, -39, 19, 15, 3, '#ffefc7', true);
-    oval(ctx, 10, -39, 9, 3, '#744024', true);
-    oval(ctx, 23, -34, 3, 4, '#ffefc7', true);
-  } else if (cosmetic?.hat === 'chef') {
-    round(ctx, 3, -35, 20, 11, 2, '#fffaf0', true);
-    oval(ctx, 12, -38, 15, 8, '#fffaf0', true);
-  } else if (cosmetic?.hat === 'flower') {
-    for (let i = 0; i < 5; i++) {
-      const angle = i * Math.PI * 2 / 5;
-      oval(ctx, 8 + 5 * Math.cos(angle), -25 + 5 * Math.sin(angle), 4, 4, '#e86b9e');
-    }
-    oval(ctx, 8, -25, 3, 3, '#ffcf54');
-  }
+  } else drawHat(ctx, cosmetic?.hat);
   ctx.translate(-6, 3);
   ctx.rotate(wing);
   oval(ctx, -6, 0, 14, 8, wingColour, true);
@@ -715,11 +708,11 @@ function hatShape(ctx, hat, shield) {
     round(ctx, .5, -37.5, 23, 17, 5, INK);
     oval(ctx, 23, -28, 5, 5, INK);
     round(ctx, -1, -26, 26, 7, 3, INK);
-  } else if (hat === 'kopi') {
-    round(ctx, 0, -40, 21, 17, 3, INK);
-    oval(ctx, 10, -39, 10, 4, INK);
-  } else if (hat === 'chef') round(ctx, 2, -36, 22, 13, 2, INK);
-  else if (hat === 'flower') oval(ctx, 8, -25, 8.5, 8.5, INK);
+  } else {
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+    drawHat(ctx, hat);
+  }
 }
 
 let edgeLayers;
@@ -756,6 +749,7 @@ function ownEdge(ctx, density, x, y, tilt, wing, squash, radius, cosmetic, shiel
   edge.globalCompositeOperation = 'destination-out'; // (a hat sits on top of it)
   place(edge);
   hatShape(edge, cosmetic?.hat, shield);
+  drawNeck(edge, cosmetic?.neck, wing * .25);
   const width = size / density;
   ctx.drawImage(edgeLayers[1], x - width / 2, y - width / 2, width, width);
 }
@@ -780,6 +774,20 @@ export function drawRivalPreview(canvas, shown) {
   ctx.globalAlpha = 1;
   pigeon(ctx, own.x, own.y, 0, 0, 0, RADIUS);
   ownEdge(ctx, unit, own.x, own.y, 0, 0, 0, RADIUS);
+}
+
+/** A pigeon on its own, for the My pigeon page: at (x, y) of the canvas, `size` pixels to a unit. `time` in seconds, or
+ *  null to stand still. */
+export function drawLook(ctx, look, x, y, size, time = null) {
+  const age = time === null ? 1 : time % .62;
+  const wing = -.85 * Math.max(0, 1 - age * 4.5) * Math.cos(age * 20);
+  const bob = time === null ? 0 : Math.sin(time * Math.PI * 2 / .62) * 1.6;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  drawTrail(ctx, look.trail, 0, bob, time ?? 0, time === null);
+  pigeon(ctx, 0, bob, 0, wing, 0, RADIUS, look);
+  ctx.restore();
 }
 
 export function createRenderer(board) {
@@ -1234,28 +1242,20 @@ export function createRenderer(board) {
     let tilt = run.phase === 'playing' ? Math.max(-.48, Math.min(.78, run.vy / 940)) : 0;
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
-    if (run.phase === 'playing' && (run.combo >= 3 || cosmetic?.trail !== 'default' && cosmetic?.trail)) {
+    if (run.phase === 'playing' && run.combo >= 3) {
       const count = reduced ? 2 : 5;
       for (let i = 0; i < count; i++) {
         const age = (i + (reduced ? 0 : time * 13 % 1)) / count;
         const px = PIGEON_X - 20 - age * 52;
         const py = y + 5 + Math.sin(i * 2.4) * 9 * age;
         ctx.globalAlpha = .9 * (1 - age);
-        if (run.combo >= 3) {
-          ctx.strokeStyle = '#ad681f';
-          ctx.lineWidth = 1.2;
-          oval(ctx, px, py, 6 - age * 2, 2.7 - age, '#ffd76b', true);
-          line(ctx, px - 4, py + 1, px + 4, py - 1);
-        } else if (cosmetic.trail === 'sparkles') {
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = 1;
-          star(ctx, px, py, 4);
-        } else {
-          oval(ctx, px, py, 3, 2, '#b56329');
-        }
+        ctx.strokeStyle = '#ad681f';
+        ctx.lineWidth = 1.2;
+        oval(ctx, px, py, 6 - age * 2, 2.7 - age, '#ffd76b', true);
+        line(ctx, px - 4, py + 1, px + 4, py - 1);
       }
       ctx.globalAlpha = 1;
-    }
+    } else if (run.phase === 'playing') drawTrail(ctx, cosmetic?.trail, PIGEON_X, y, time, reduced);
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
     if (run.phase === 'dead') {
       const age = Math.min(REACTION_TIME, run.deadFor);
