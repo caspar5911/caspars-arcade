@@ -224,6 +224,9 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
       end();
     },
     start: () => send({ t: 'start' }),
+    /** The leader: how many computer pigeons fly along. */
+    ai: n => send({ t: 'ai', n }),
+    aiPositions: message => send({ t: 'aipos', ...message }),
     emote: e => send({ t: 'emote', e }),
     quit: r => send({ t: 'quit', r }),
     busy(value) {

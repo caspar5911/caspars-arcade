@@ -1971,6 +1971,113 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   assert.ok(Number(get('best').textContent) > 0, 'with a solo best');
 });
 
+test('a party race: joined with a code, flown with a friend and two computer pigeons, decided by the server', async t => {
+  const { canvas, context } = mockRenderer(t);
+  context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
+  const { getElementById: get, events } = mockAppDocument(canvas);
+  const createElement = document.createElement;
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true');
+  let clock = 1000;
+  let frame;
+  const beats = [];
+  const sent = [];
+  let line;
+  mockGlobals(t, {
+    location: { search: '?race=1', hash: '#party=abc23', pathname: '/games/shoo/' },
+    history: { state: null, replaceState() {} },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    WebSocket: class {
+      constructor() { line = this; this.readyState = 1; this.bufferedAmount = 0; }
+      send(text) { sent.push(JSON.parse(text)); }
+      close() {}
+    },
+    fetch: async url => String(url).endsWith('arcade-config.json') ? Response.json({ server: 'https://arcade.test' }) :
+      String(url).endsWith('/room/join') ? Response.json({ code: 'ABC23', token: 'secret', you: 2 }) : Response.json({}, { status: 503 }),
+  });
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'setInterval', callback => { beats.push(callback); return beats.length; });
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  let rows = [];
+  get('raceList').replaceChildren = (...items) => { rows = items; };
+  get('raceResult').hidden = true;
+  get('partyName').value = '';
+  get('partyCode').value = '';
+  await import('../games/shoo/public/app.mjs?party-race');
+  const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(resolve => setImmediate(resolve)); };
+  const run = ms => {
+    for (const end = clock + ms; clock < end;) {
+      clock += 50;
+      const next = frame;
+      frame = undefined;
+      next?.(clock);
+    }
+  };
+  const say = message => line.onmessage({ data: JSON.stringify(message) });
+  const of = kind => sent.filter(({ t: type }) => type === kind);
+  assert.equal(get('partyEntry').hidden, false, 'a friend’s link opens the party form');
+  assert.equal(get('partyCode').value, 'ABC23');
+  get('partyName').value = 'Mei';
+  get('partyEntry').dispatchEvent(new Event('submit', { cancelable: true }));
+  await settle();
+  line.onopen();
+  assert.equal(get('partyRoom').hidden, false);
+  const players = [{ id: 1, name: 'Bo', here: true, busy: false }, { id: 2, name: 'Mei', here: true, busy: false }];
+  say({ t: 'state', rev: 1, code: 'ABC23', host: 1, ai: 2, players, race: null });
+  assert.match(get('partyNote').textContent, /Waiting for Bo to start/);
+  assert.equal(get('partyGo').hidden, true);
+  say({ t: 'pong', c: clock, s: clock + 50000 });
+
+  const racer = (id, status = 'flying', k = 0, f = 0, score = 0, place = 1) => ({ id, name: ['', 'Bo', 'Mei'][id] ?? `AI ${-id}`, status, k, f, score, place });
+  const race = { id: 1, seed: 9, at: clock + 50000 + 4000, over: false, cutoff: 18000, hz: 10, racers: [1, 2, -1, -2].map(id => racer(id)) };
+  say({ t: 'state', rev: 2, code: 'ABC23', host: 1, ai: 2, players, race });
+  assert.equal(get('overlay').hidden, true, 'off we go');
+  run(3950);
+  assert.equal(of('pos').length, 0);
+  run(5050);
+  assert.match(get('target').textContent, /of 4$/);
+  assert.ok(of('pos').length >= 40 && of('pos').length <= 60, String(of('pos').length));
+  assert.deepEqual(Object.keys(of('pos')[0]), ['t', 'r', 'k', 'f', 'y', 'vy', 'w', 'stun', 'score']);
+  assert.ok(of('aipos').length >= 4 && of('aipos').every(({ r, p }) => r === 1 && p.length === 2));
+  say({ t: 'snap', r: 1, p: [[1, 580, 580, 300, 0, 0, 0, 20]] });
+  run(100);
+
+  // Bo finishes first; the time that's left is the server's; then it's over
+  say({ t: 'state', rev: 3, code: 'ABC23', host: 1, ai: 2, players, race: { ...race, cutoff: 1200,
+    racers: [racer(1, 'finished', 6400, 6400, 900), racer(2), racer(-1), racer(-2)] } });
+  run(6000);
+  assert.equal(get('raceTitle').textContent, 'Time’s up!');
+  const quiet = of('pos').length;
+  run(1000);
+  assert.equal(of('pos').at(-1).k <= 1200 + 12, true);
+  assert.ok(of('pos').length - quiet <= 10);
+  assert.equal(rows.length, 4);
+  say({ t: 'state', rev: 4, code: 'ABC23', host: 2, ai: 2, players, race: { ...race, over: true, cutoff: 1200,
+    racers: [racer(1, 'finished', 6400, 6400, 900, 1), racer(-2, 'time', 1200, 1200, 80, 2), racer(2, 'time', 1200, 800, 50, 3), racer(-1, 'time', 1200, 700, 40, 4)] } });
+  run(200);
+  assert.equal(frame, undefined, 'the race is over');
+  assert.equal(get('partyGo').hidden, false, 'the lead has passed to this phone');
+  assert.equal(get('partyGo').textContent, 'Race again');
+  assert.equal(localStorage.getItem('shoo-flights'), null);
+  for (const key of ['shoo-best', 'shoo-best-gate', 'shoo-last-death']) assert.equal(localStorage.getItem(key), null, key);
+
+  // flying solo: the next race goes without this phone
+  get('tabEndless').dispatchEvent(new Event('click'));
+  get('play').dispatchEvent(new Event('click'));
+  run(200);
+  assert.equal(of('busy').at(-1).b, true);
+  say({ t: 'state', rev: 5, code: 'ABC23', host: 2, ai: 2, players, race: { ...race, id: 2, at: clock + 54000 } });
+  assert.deepEqual(of('quit').at(-1), { t: 'quit', r: 2 });
+  assert.equal(get('raceTrack').hidden, true);
+});
+
 test('with the tabs, the back button stops the flight or race and returns to the start screen, not the arcade', async t => {
   const { canvas, context } = mockRenderer(t);
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });

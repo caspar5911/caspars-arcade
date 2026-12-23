@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { autopilot, createRun, distanceAt, FLOOR, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK } from '../games/shoo/public/engine.mjs';
 import {
   BOTS, compareRacers, createBot, createRacer, FINISH_GATE, flap, GRACE_TIME, progress, raceCourse, raceOver, SAFE_TIME,
-  standings, startRacer, stepBot, stepRacer, STUN_TIME,
+  PRACTICE_BOTS, sharedLuck, standings, startRacer, stepBot, stepRacer, STUN_TIME,
 } from '../games/shoo/public/race.mjs';
 
 function lcg(seed) {
@@ -130,7 +130,7 @@ test('the race ends when all are home, 15 s after the first, or at the limit', (
 test('the practice bots always get home, crashes and all', t => {
   let crashes = 0;
   for (let seed = 1; seed <= 8; seed++) {
-    BOTS.forEach((config, i) => {
+    BOTS.slice(0, PRACTICE_BOTS).forEach((config, i) => {
       const bot = createBot(raceCourse(seed), config, i, lcg(seed * 31 + i));
       startRacer(bot);
       while (bot.finished === null && bot.ticks < 150 / TICK) stepBot(bot);
@@ -140,4 +140,19 @@ test('the practice bots always get home, crashes and all', t => {
     });
   }
   assert.ok(crashes > 0);
+});
+
+test('the computer flies the same race on every phone, however unevenly that phone runs', () => {
+  const course = raceCourse(77);
+  const result = () => BOTS.map((config, i) => {
+    const bot = createBot(course, config, i, sharedLuck(77, i));
+    startRacer(bot);
+    while (bot.finished === null) stepBot(bot);
+    return [bot.finished, bot.crashes, bot.run.score, bot.run.y];
+  });
+  const first = result();
+  assert.deepEqual(result(), first);
+  assert.equal(BOTS.length, 10, 'as many as the server allows');
+  assert.ok(new Set(first.map(String)).size > 5, 'each with its own luck');
+  assert.ok(first.every(([ticks]) => ticks * TICK < 75), String(first.map(([ticks]) => (ticks * TICK).toFixed(0))));
 });

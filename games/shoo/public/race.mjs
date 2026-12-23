@@ -109,20 +109,36 @@ export function raceOver(racers, ticks) {
   return ticks >= first + GRACE_TIME / TICK;
 }
 
-// Practice rivals: the debug pilot with lapses of attention (chance of one per decision, 20 decisions a second).
+// The computer's pigeons: the debug pilot with lapses of attention (chance of one per decision). A practice race has
+// the first three; in a party the leader chooses how many.
 export const BOTS = Object.freeze([
   { name: 'Ah Boy', lapse: .012 }, { name: 'Kopi', lapse: .025 }, { name: 'Bedok', lapse: .045 },
+  { name: 'Teh Peng', lapse: .018 }, { name: 'Satay', lapse: .035 }, { name: 'Uncle Lim', lapse: .006 },
+  { name: 'Prata', lapse: .03 }, { name: 'Durian', lapse: .055 }, { name: 'Laksa', lapse: .015 }, { name: 'Merlion', lapse: .022 },
 ]);
+export const PRACTICE_BOTS = 3;
 
 export function createBot(course, { name, lapse }, index = 0, random = Math.random) {
   return Object.assign(createRacer(course, name), { lapse, random, offset: index * 2, asleep: 0 });
+}
+
+/** The same luck on every phone, so everyone in a party sees this pigeon fly the same race. */
+export function sharedLuck(seed, index) {
+  let state = (seed ^ Math.imul(index + 1, 0x9E3779B1)) >>> 0;
+  return () => {
+    state = state + 0x6D2B79F5 >>> 0;
+    let t = Math.imul(state ^ state >>> 15, 1 | state);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 2 ** 32;
+  };
 }
 
 export function stepBot(bot) {
   if (bot.finished === null && bot.run.phase === 'playing' && (bot.ticks + bot.offset) % PILOT_TICKS === 0) {
     if (bot.asleep > 0) bot.asleep--;
     else if (bot.random() < bot.lapse) bot.asleep = 2 + Math.floor(bot.random() * 3);
-    else if (autopilot(bot.run, bot.course.gateAt)) flap(bot);
+    // (still going up from the last flap: thinking it over again would only cost a phone work)
+    else if (bot.run.vy >= 0 && autopilot(bot.run, bot.course.gateAt)) flap(bot);
   }
   stepRacer(bot);
 }

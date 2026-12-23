@@ -3,6 +3,7 @@
 import { CODE, createParty, EMOTES, tidyCode } from './party.mjs';
 
 const $ = id => document.getElementById(id);
+const MAX_AI = 10;      // (as the server allows)
 const SAID = 3;         // lines of chat shown
 const SAID_FOR = 6000;  // ms
 
@@ -61,14 +62,16 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     return line;
   }
 
+  /** How many would race now, the computer's included. */
+  const ready = () => (party.state?.players.filter(player => player.here && !player.busy).length ?? 0) + (party.state?.ai ?? 0);
+
   function waitingFor() {
     const { state, live } = party;
     if (!live || !state) return 'Connecting…';
     const { race, players, host } = state;
     if (race && !race.over) return after ? 'Waiting for the others to finish…' : 'A race is on. You’re in the next one.';
-    const ready = players.filter(player => player.here && !player.busy).length;
-    if (party.leading) return players.length < 2 ? 'Send your friends the code, then start when they’re here.' :
-      ready < 2 ? 'Waiting for a friend to be ready…' : '';
+    if (party.leading) return ready() >= 2 ? '' : players.length < 2 ? 'Send your friends the code, or add AI racers.' :
+      'Waiting for a friend to be ready…';
     return `Waiting for ${players.find(({ id }) => id === host)?.name ?? 'the leader'} to start…`;
   }
 
@@ -85,8 +88,14 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     $('partyPlayers').replaceChildren(...players.map(row));
     const go = $('partyGo');
     go.hidden = !party.leading || Boolean(state?.race && !state.race.over);
-    go.disabled = !party.live || players.filter(player => player.here && !player.busy).length < 2;
+    go.disabled = !party.live || ready() < 2;
     go.textContent = after ? 'Race again' : 'Start the race';
+    const ai = state?.ai ?? 0;
+    $('partyAiCount').textContent = String(ai);
+    $('partyAiLess').hidden = $('partyAiMore').hidden = !party.leading;
+    $('partyAiLess').disabled = !party.live || ai <= 0;
+    $('partyAiMore').disabled = !party.live || ai >= MAX_AI;
+    $('partyAi').hidden = !party.leading && ai === 0;
     $('partyNote').textContent = waitingFor();
   }
 
@@ -129,6 +138,8 @@ export function createLobby({ address, savedName, rememberName, colour, onRace, 
     enter(name => party.join(code, name));
   });
   $('partyGo').addEventListener('click', () => { $('partyNote').textContent = ''; party.start(); });
+  $('partyAiLess').addEventListener('click', () => party.ai(Math.max(0, (party.state?.ai ?? 0) - 1)));
+  $('partyAiMore').addEventListener('click', () => party.ai(Math.min(MAX_AI, (party.state?.ai ?? 0) + 1)));
   $('partyLeave').addEventListener('click', () => {
     party.leave();
     said = [];

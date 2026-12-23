@@ -161,6 +161,7 @@ const plumage = {
   purple: ['#b493e0', '#d0b9ee', '#8565b5'],
   teal: ['#6fc9c4', '#a0dedb', '#46988f'],
   red: ['#e57f77', '#f1aaa4', '#b5534c'],
+  ai: ['#e9e6dc', '#f7f5ee', '#bdbab0'],
   lemon: ['#ecdc6c', '#f5eba0', '#b9a63f'],
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];

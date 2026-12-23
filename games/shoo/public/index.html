@@ -125,10 +125,16 @@
         </div>
         <h2 id="partyCount"></h2>
         <ul id="partyPlayers" aria-label="In this party"></ul>
-        <ul id="partySaid" aria-live="polite" aria-label="Party chat"></ul>
-        <div id="partyEmotes" role="group" aria-label="Say to the party"></div>
+        <div id="partyAi">
+          <span>🤖 AI racers</span>
+          <button id="partyAiLess" type="button" aria-label="One AI racer fewer">−</button>
+          <output id="partyAiCount">0</output>
+          <button id="partyAiMore" type="button" aria-label="One AI racer more">+</button>
+        </div>
         <button id="partyGo" class="choice" type="button">Start the race</button>
         <p id="partyNote" class="note" role="status"></p>
+        <ul id="partySaid" aria-live="polite" aria-label="Party chat"></ul>
+        <div id="partyEmotes" role="group" aria-label="Say to the party"></div>
         <button id="partyLeave" class="link" type="button">Leave the party</button>
       </div>
       <div class="play-buttons">

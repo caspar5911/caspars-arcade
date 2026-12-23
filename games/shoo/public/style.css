@@ -552,6 +552,20 @@ h1 {
 #partyPlayers i, #raceList i { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 50%; }
 #partyPlayers .who { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 #partyPlayers small { color: #54515a; font-weight: 700; }
+#partyAi { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 0 8px; font-weight: 700; }
+#partyAi span { flex: 1; text-align: left; }
+#partyAi output { min-width: 1.6em; font-weight: 850; font-variant-numeric: tabular-nums; text-align: center; }
+#partyAi button {
+  width: 44px;
+  height: 40px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #f8bb56;
+  color: var(--ink);
+  font: 900 1.2rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#partyAi button:disabled { border-style: dashed; background: transparent; color: #6b6570; cursor: default; }
 #partySaid { min-height: 1.5em; margin: 0 0 6px; padding: 0; list-style: none; font-size: .9rem; font-weight: 700; }
 #partySaid li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #partyEmotes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -567,7 +581,13 @@ h1 {
 }
 /* (after a race: the result first; the code and the list are one tap on the Race tab away) */
 #partyRoom[data-after="true"] :is(#partyInvite, #partyCount, #partyPlayers) { display: none; }
-#raceList { max-height: max(120px, calc(100dvh - 520px)); overflow-y: auto; }
+#raceList { max-height: max(150px, calc(100dvh - 470px)); overflow-y: auto; }
+#partyRoom[data-after="true"] #partyEmotes { display: flex; overflow-x: auto; scrollbar-width: none; }
+#partyRoom[data-after="true"] #partyEmotes button { flex: none; padding-inline: 12px; }
+#partyNote:empty { display: none; }
+#partyNote { margin: 8px 0; }
+/* (the result card says it all: only the score stays above it) */
+.race-done :is(#raceTrack, .targets, .flight-status, #rushBanner) { visibility: hidden; }
 #raceTrack {
   position: relative;
   left: 50%;

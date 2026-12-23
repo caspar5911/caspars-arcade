@@ -7,7 +7,7 @@ import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
-import { BOTS, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, startRacer, stepBot, stepRacer } from './race.mjs';
+import { BOTS, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby } from './lobby.mjs';
 import { CODE, tidyCode } from './party.mjs';
@@ -301,6 +301,7 @@ const RACE_LATE = 1500; // (ms: hearing of a race later than this after GO, e.g.
 const RIVAL_COLOURS = ['blue', 'pink', 'green', 'orange', 'purple', 'teal', 'red', 'lemon'];
 const RIVAL_DOTS = ['#4f9be6', '#ee7fae', '#66bd78', '#ef8a3c', '#9a72d6', '#3fb3ac', '#d9534a', '#d8c437'];
 const OWN_DOT = '#f8bb56';
+const AI_DOT = '#f7f5ee';
 // (in a party a player has the same colour on everyone else's phone)
 const partyColour = id => (id - 1) % RIVAL_COLOURS.length;
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
@@ -646,7 +647,7 @@ function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
   const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32));
-  beginRace(course, BOTS.map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN);
+  beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN);
 }
 
 /** Flying on your own: the party's next race goes without you. */
@@ -665,8 +666,12 @@ function partyRace(news) {
     }
     goHome('race');
     const course = raceCourse(news.seed);
-    const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => a.id - b.id)
-      .map(racer => createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]));
+    // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
+    const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
+      if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
+      const i = -racer.id - 1;
+      return Object.assign(createBot(course, BOTS[i], i, sharedLuck(news.seed, i)), { id: racer.id, name: `${BOTS[i].name} 🤖` });
+    });
     beginRace(course, rivals, party.local(news.at), news);
     return;
   }
@@ -674,6 +679,11 @@ function partyRace(news) {
   for (const rival of race.rivals) {
     const told = news.racers.find(({ id }) => id === rival.id);
     if (!told || told.status === 'flying') continue;
+    if (!rival.remote) { // (flown here as well: the server's word only matters if this phone got it wrong)
+      if (told.status === 'finished' || news.over) rival.finished = told.status === 'finished' ? told.k : null;
+      if (news.over) rival.run.score = told.score;
+      continue;
+    }
     settleRival(rival, told, race.ticks);
   }
   if (mine.status === 'out') race.me.out = true;
@@ -711,15 +721,29 @@ function sendPosition() {
   party.position({ r: race.party, ...newsOf(me) });
 }
 
+/** How the computer's pigeons are doing, now and then and whenever one is over the line. Everyone in the race says the same. */
+function sendAI() {
+  const ai = race.rivals.filter(rival => !rival.remote);
+  if (!ai.length) return;
+  const home = ai.filter(({ finished }) => finished !== null).length;
+  const last = race.ticks >= race.cutoff;
+  if (race.ticks - race.toldAI.ticks < 1 / TICK && home === race.toldAI.home && last === race.toldAI.last) return;
+  race.toldAI = { ticks: race.ticks, home, last };
+  lobby.party.aiPositions({ r: race.party, p: ai.map(bot => {
+    const { k, f, score: points } = newsOf(bot);
+    return [-bot.id, k, f, points, bot.finished !== null];
+  }) });
+}
+
 /** `news`: the party's race, or nothing for a practice race. */
 function beginRace(course, rivals, startAt, news) {
   Object.assign(run, createRun(course.seed));
   const me = createRacer(course, 'You', run);
   race = { course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null, table: null,
     startAt, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
-      name: rival.name, colour: RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
+      name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
-    sent: { ticks: -Infinity, flapped: false } };
+    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false } };
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -738,9 +762,10 @@ function beginRace(course, rivals, startAt, news) {
   overlay.hidden = true;
   delete hud.dataset.home;
   document.documentElement.classList.toggle('racing', true);
+  document.documentElement.classList.toggle('race-done', false);
   race.dots = race.racers.map((racer, i) => {
     const dot = document.createElement('i');
-    if (i) dot.style.background = RIVAL_DOTS[racer.remote ? partyColour(racer.id) : i - 1];
+    if (i) dot.style.background = !race.party ? RIVAL_DOTS[i - 1] : racer.remote ? RIVAL_DOTS[partyColour(racer.id)] : AI_DOT;
     else {
       dot.style.background = OWN_DOT;
       dot.dataset.you = 'true';
@@ -765,6 +790,7 @@ function leaveRace() {
   raceTrack.hidden = raceCount.hidden = true;
   $('raceResult').hidden = true;
   document.documentElement.classList.toggle('racing', false);
+  document.documentElement.classList.toggle('race-done', false);
 }
 
 function showTab(tab) {
@@ -828,7 +854,7 @@ function raceDeadline() {
 function updateRaceHUD() {
   if (race.hudTick >= 0 && race.ticks - race.hudTick < 12 && !race.over) return; // (ten times a second)
   race.hudTick = race.ticks;
-  if (race.party) for (const rival of race.rivals) countRival(rival, race.ticks);
+  for (const rival of race.rivals) if (rival.remote) countRival(rival, race.ticks);
   race.racers.forEach((racer, i) => { race.dots[i].style.left = `${(raceProgress(racer) * 94).toFixed(1)}%`; });
   const { place } = standings(race.racers).find(entry => entry.racer === race.me);
   setHUDText(target, race.started ? `${ordinal(place)} of ${race.racers.length}` : '');
@@ -866,6 +892,7 @@ function showRaceResults() {
   fillRaceResults();
   if (won()) sound.play('best');
   $('raceResult').hidden = false;
+  document.documentElement.classList.toggle('race-done', true);
   $('raceAgain').hidden = Boolean(race.party); // (the party's leader has a button of their own)
   showTab('race');
   overlay.hidden = false;
@@ -897,6 +924,7 @@ function raceFrame(now) {
     availableTime = Math.max(0, Math.min(1, due - race.ticks)) * TICK;
     if (race.party) {
       sendPosition();
+      sendAI();
       if (race.me.finished !== null) race.cardAt = Math.min(race.cardAt, now + RACE_CARD_DELAY * 1000);
       const stopped = race.me.finished === null && (race.over || race.me.out || race.ticks >= race.cutoff);
       if (overlay.hidden && (stopped || now >= race.cardAt)) showRaceResults();
@@ -913,7 +941,7 @@ function raceFrame(now) {
 function stepRace() {
   race.ticks++;
   if (!race.me.out && race.ticks <= race.cutoff) stepRacer(race.me);
-  if (!race.party) for (const rival of race.rivals) stepBot(rival);
+  if (race.ticks <= race.cutoff) for (const rival of race.rivals) if (!rival.remote) stepBot(rival);
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
     Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });
