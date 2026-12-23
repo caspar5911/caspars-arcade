@@ -265,7 +265,7 @@ test('the places shown during a race lead straight to the result', () => {
     racers.forEach(startRacer);
     assert.deepEqual(standingsNow(racers, 'score', 0).map(({ place, bonus }) => [place, bonus]), racers.map(() => [1, 1000]));
     let ticks = 0;
-    while (!raceOver(racers, ticks)) { racers.forEach(stepBot); ticks++; }
+    while (!raceOver(racers, ticks)) { racers.forEach(bot => stepBot(bot)); ticks++; }
     assert.ok(racers.every(({ finished }) => finished !== null));
     assert.deepEqual(placed(standingsNow(racers, 'score', ticks)), placed(standings(racers, 'score')));
   }

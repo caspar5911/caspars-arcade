@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FLOOR, hitRadius, obstacleAt, PIGEON_X, TICK } from '../games/shoo/public/engine.mjs';
+import { BOTS, createBot, FINISH_GATE, flying, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
+import { createChaos, POWER_GATES } from '../games/shoo/public/chaos.mjs';
+
+const STUN = STUN_TIME / TICK;
+
+function race(seed, count, look) {
+  const course = raceCourse(seed, 'chaos');
+  const racers = BOTS.slice(0, count).map((config, i) => createBot(course, config, i, sharedLuck(seed, i)));
+  const chaos = createChaos(course, racers);
+  racers.forEach(startRacer);
+  for (let ticks = 1; !raceOver(racers, ticks); ticks++) {
+    for (const racer of racers) stepBot(racer, () => chaos.pilot(racer));
+    chaos.step();
+    look(chaos, racers, course);
+  }
+  return racers;
+}
+
+test('a chaos course is the same obstacles with nothing to eat, wear or dodge until someone uses a power-up', () => {
+  const course = raceCourse(7, 'chaos');
+  assert.equal(course.slippers.length, 0);
+  for (let i = 0; i < FINISH_GATE; i++) {
+    assert.deepEqual({ ...course.gateAt(7, i) }, { ...obstacleAt(7, i), items: [] });
+  }
+});
+
+test('chaos races keep their promises', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 40; seed++) {
+    const count = seed % 2 ? 4 : 2;
+    const uncles = new Map();
+    const pending = new Map();
+    const downUntil = new Map();
+    const racers = race(seed, count, (chaos, all, course) => {
+      const lastGate = course.gateAt(seed, 44).x - PIGEON_X;
+      for (const { type, kind, by, to } of chaos.events) {
+        seen[`${type} ${kind}`] = (seen[`${type} ${kind}`] ?? 0) + 1;
+        if (type === 'launch' && kind !== 'ghost') {
+          assert.notEqual(by, to, 'never at yourself');
+          assert.ok(!pending.get(to), 'one attack at a time');
+          assert.ok(to.run.time >= (downUntil.get(to) ?? 0) - TICK / 2, 'safe after a knockout');
+          if (kind === 'crow') assert.ok(to.run.distance > by.run.distance - 1, 'ahead or level');
+          pending.set(to, kind);
+        } else if (type !== 'launch') {
+          assert.equal(pending.get(to), kind);
+          pending.delete(to);
+          assert.ok(to.run.distance < lastGate, 'nothing lands after gate 45');
+          assert.equal(to.run.phase, type === 'hit' ? 'dead' : 'playing');
+        }
+        if (type === 'launch' && kind === 'uncle') uncles.set(by, (uncles.get(by) ?? new Set()).add(Math.round(by.run.distance)));
+      }
+      for (const racer of all) {
+        if (racer.run.phase === 'dead') {
+          pending.delete(racer); // (called off)
+          downUntil.set(racer, racer.run.time + 3);
+        } else if (chaos.view(racer).ghostUntil > racer.run.time) {
+          assert.ok(racer.run.y < FLOOR - hitRadius(racer.run), 'a ghost does not sit on the floor');
+        }
+      }
+    });
+    for (const turns of uncles.values()) assert.ok(turns.size <= Math.ceil(POWER_GATES.length / count), 'Uncle goes round');
+    for (const racer of racers) if (racer.finished !== null) {
+      assert.equal(racer.finished - flying(racer), racer.crashes * STUN, 'a knockout costs what a crash does');
+    }
+  }
+  for (const what of ['hit uncle', 'dodge uncle', 'through uncle', 'hit crow', 'dodge crow', 'launch ghost']) assert.ok(seen[what] > 0, what);
+});

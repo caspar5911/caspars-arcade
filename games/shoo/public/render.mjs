@@ -54,7 +54,7 @@ const EFFECT_LIFE = { close: .35, heist: .45, trayReturn: .45, milestone: .55, p
 const EFFECT_LABEL_TIME = .95;
 const REACTIONS = {
   broom: 'SHOO!', fan: 'WHIRR!', lamp: 'BONK!', sign: 'BONK!',
-  table: 'BLUR!', tray: 'BLUR!', floor: 'OOF!', slipper: 'KENA!',
+  table: 'BLUR!', tray: 'BLUR!', floor: 'OOF!', slipper: 'KENA!', crow: 'CAW!',
 };
 
 function box(ctx, x, y, w, h, color) {
@@ -165,6 +165,9 @@ const plumage = {
   red: ['#e57f77', '#f1aaa4', '#b5534c'],
   ai: ['#e9e6dc', '#f7f5ee', '#bdbab0'],
   lemon: ['#ecdc6c', '#f5eba0', '#b9a63f'],
+  // (chaos races)
+  crow: ['#3b3a4a', '#4b4a5e', '#262532'],
+  ghost: ['#c9ecff', '#e6f7ff', '#9fd0ee'],
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
@@ -586,8 +589,15 @@ function hitZone(ctx, shoe, threat, inside, x, flightSpeed, reduced) {
     ctx.arc(x + (shoe.vx - flightSpeed) * t, shoe.y + (shoe.vy + SLIPPER_GRAVITY * (t + TICK) / 2) * t, 2.4, 0, Math.PI * 2);
     ctx.fill();
   }
+  zoneBar(ctx, y, shoe.size ?? SLIPPER_RADIUS, inside, reduced ? 8 : 34 * left / SLIPPER_FLIGHT);
+  ctx.restore();
+}
+
+/** The red bar, and the arrows `apart` from it. */
+function zoneBar(ctx, y, size, inside, apart) {
+  ctx.fillStyle = '#e03131';
   ctx.beginPath();
-  ctx.roundRect(PIGEON_X - ZONE_REACH, y - SLIPPER_RADIUS, 2 * ZONE_REACH, 2 * SLIPPER_RADIUS, SLIPPER_RADIUS);
+  ctx.roundRect(PIGEON_X - ZONE_REACH, y - size, 2 * ZONE_REACH, 2 * size, size);
   ctx.globalAlpha = inside ? .62 : .26;
   ctx.fill();
   ctx.globalAlpha = inside ? 1 : .85;
@@ -601,7 +611,7 @@ function hitZone(ctx, shoe, threat, inside, x, flightSpeed, reduced) {
   }
   ctx.globalAlpha = 1;
   // The arrows close in on it: they touch the bar when the slipper is there.
-  const gap = 5 + (reduced ? 8 : 34 * left / SLIPPER_FLIGHT);
+  const gap = 5 + apart;
   ctx.fillStyle = '#e03131';
   ctx.strokeStyle = '#fff6df';
   ctx.lineWidth = 3;
@@ -616,7 +626,39 @@ function hitZone(ctx, shoe, threat, inside, x, flightSpeed, reduced) {
     ctx.stroke();
     ctx.fill();
   }
+}
+
+/** A power-up of a chaos race, waiting in the gap. */
+function powerUp(ctx, x, y, kind, time, reduced) {
+  y += reduced ? 0 : 4 * Math.sin(time * 4);
+  ctx.save();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  oval(ctx, x, y, 25, 25, { uncle: '#ffb4a8', crow: '#ffe08a', ghost: '#8fd3ff' }[kind], true);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#fff';
+  oval(ctx, x, y, 21, 21, 'transparent', true);
+  if (kind === 'uncle') {
+    ctx.translate(x, y - 2);
+    ctx.scale(1.6, 1.6);
+    slipper(ctx, 0, 0, -.6, false);
+  } else pigeon(ctx, x, y - 1, 0, 0, 0, RADIUS, { colour: kind });
   ctx.restore();
+  lettering(ctx, { uncle: 'UNCLE', crow: 'CROW', ghost: 'GHOST' }[kind], x, y + 41, 14, '#fff');
+}
+
+const CROW_BEHIND = 74; // (where it waits, behind the pigeon)
+/** How far from the pigeon's column a crow is, so many seconds before (or, below 0, after) it strikes. */
+function crowAt(left) {
+  if (left > .15) return -CROW_BEHIND - 90 * Math.max(0, Math.min(1, (left - 1.5) / .3));
+  return -left * CROW_BEHIND / .15;
+}
+
+/** A crow after someone at (x, y of its own), `left` seconds before it strikes. */
+function crow(ctx, x, y, left, reduced) {
+  const dive = left < .15;
+  const wing = reduced ? 0 : Math.sin(left * (dive ? 60 : 26)) * .8;
+  pigeon(ctx, x + crowAt(left), y, dive ? .25 : 0, wing, 0, RADIUS * 1.15, { colour: 'crow' }, 0, dive ? 1 : 0);
 }
 
 function slipperTrail(ctx, x, y, dx, dy) {
@@ -634,10 +676,11 @@ function slipperLandingX(shoe) {
   return shoe.x + shoe.vx * Math.ceil(time / TICK) * TICK;
 }
 
-function slipper(ctx, x, y, angle, lingering) {
+function slipper(ctx, x, y, angle, lingering, size = SLIPPER_RADIUS) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(angle);
+  ctx.scale(size / SLIPPER_RADIUS, size / SLIPPER_RADIUS);
   ctx.strokeStyle = PROP_INK;
   if (lingering) {
     ctx.lineWidth = 4;
@@ -1197,7 +1240,10 @@ export function createRenderer(board) {
           return;
         }
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
-        pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.colour });
+        pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.ghost ? 'ghost' : rival.colour });
+        if (rival.yours) ctx.globalAlpha = Math.max(alpha, .8); // (what you sent after them is easier to see than they are)
+        for (const shoe of rival.shoes ?? []) slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (rival.time - shoe.born) * 19, false, shoe.size);
+        if (rival.crow) crow(ctx, rivalX, rival.crow.y, rival.crow.left, reduced);
       });
       if (shown > 0) for (const rival of inView.slice(0, NAMES_SHOWN)) {
         ctx.globalAlpha = Math.min(.9, rival.shade * 2);
@@ -1249,7 +1295,26 @@ export function createRenderer(board) {
     if (run.phase === 'playing') { // (under the pigeon, so you always see yourself)
       for (const shoe of run.slippers) {
         const threat = slipperThreat(shoe, run.time);
-        if (threat) hitZone(ctx, shoe, threat, Math.abs(threat.y - y) <= hitRadius(run) + SLIPPER_RADIUS, shoe.x - distance, flightSpeed, reduced);
+        if (threat) hitZone(ctx, shoe, threat, Math.abs(threat.y - y) <= hitRadius(run) + (shoe.size ?? SLIPPER_RADIUS), shoe.x - distance, flightSpeed, reduced);
+      }
+    }
+    const chaos = race?.chaos;
+    if (chaos?.box) {
+      const boxX = chaos.box.x - distance;
+      if (boxX > viewLeft - 40 && boxX < viewLeft + viewWidth + 40) powerUp(ctx, boxX, chaos.box.y, chaos.box.kind, wallTime, reduced);
+    }
+    if (chaos?.crow && chaos.crow.left > 0 && run.phase === 'playing') {
+      const { y: at, left, locked } = chaos.crow;
+      if (locked) zoneBar(ctx, at, chaos.crow.size, Math.abs(at - y) <= hitRadius(run) + chaos.crow.size, reduced ? 8 : 34 * left / .6);
+      else { // (still following: a target on you, but no place to avoid yet)
+        ctx.strokeStyle = '#e03131';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([7, 6]);
+        ctx.lineDashOffset = reduced ? 0 : -time * 40;
+        ctx.beginPath();
+        ctx.arc(PIGEON_X, at, 27, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
       }
     }
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
@@ -1276,7 +1341,7 @@ export function createRenderer(board) {
           x -= motion * 185;
           y -= 150 * motion - 260 * motion * motion;
           break;
-        case 'slipper':
+        case 'slipper': case 'crow':
           squash = .63;
           wing = 0;
           y += motion * motion * 420;
@@ -1302,13 +1367,15 @@ export function createRenderer(board) {
       const puff = puffAge >= 0 && puffAge < .3 ? reduced ? .45 : 1 - puffAge / .3 : 0;
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
-      if (run.time < shieldTime) {
+      if (chaos?.ghostLeft > 0) { // (through everything; flashing when it's nearly over)
+        ctx.globalAlpha = chaos.ghostLeft > chaos.ghostEnding || reduced ? .62 : Math.floor(chaos.ghostLeft * 12) % 2 ? .3 : .9;
+      } else if (run.time < shieldTime) {
         // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
         const left = shieldTime - time;
         const rate = left < .35 ? 14 : 7; // (blinks a second)
         ctx.globalAlpha = reduced ? .55 : Math.floor(left * rate * 2) % 2 ? .22 : 1;
       }
-      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
+      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), chaos?.ghostLeft > 0 ? { ...cosmetic, colour: 'ghost' } : cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
       ctx.globalAlpha = 1;
     }
@@ -1363,8 +1430,10 @@ export function createRenderer(board) {
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
-      slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted);
+      slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
+    if (chaos?.crow) crow(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced);
+    if (chaos?.say) drawCaption(chaos.say, WIDTH / 2, 138, 18, chaos.sayColour, 1);
     ctx.restore();
   }
 

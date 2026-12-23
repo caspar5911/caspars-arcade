@@ -52,7 +52,7 @@ function slippersOf(seed, startTick) {
 }
 
 /** The course as the engine reads it: the solo gates up to the finish line (the last few, and in a pure race
- *  all of them, without the food), then open air. */
+ *  all of them, without the food; a chaos race also has no helmets, and its slippers come from chaos.mjs), then open air. */
 export function raceCourse(seed, mode = 'score') {
   seed >>>= 0;
   const key = mode + seed;
@@ -65,9 +65,9 @@ export function raceCourse(seed, mode = 'score') {
     x: last.x + SPACING * n, gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null, items: Object.freeze([]),
   });
   const withoutFood = index => bare[index] ??= (gate =>
-    Object.freeze({ ...gate, items: Object.freeze(gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
+    Object.freeze({ ...gate, items: Object.freeze(mode === 'chaos' ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
   const gateAt = (gateSeed, index) => index >= FINISH_GATE ? open[index] ??= air(index - FINISH_GATE + 1) :
-    mode === 'pure' || index >= FINISH_GATE - SPRINT_GATES ? withoutFood(index) : obstacleAt(gateSeed, index);
+    mode !== 'score' || index >= FINISH_GATE - SPRINT_GATES ? withoutFood(index) : obstacleAt(gateSeed, index);
   // (the line is where the engine counts the last gate as passed)
   const finishX = last.x + GATE_REACH;
   const length = finishX - PIGEON_X;
@@ -76,7 +76,7 @@ export function raceCourse(seed, mode = 'score') {
   let startTick = 0;
   while (distanceAt(startTick * TICK) < first.x - PIGEON_X - RUN_UP) startTick++;
   while (startTick && distanceAt((startTick + SHORTEST) * TICK) >= length) startTick--; // (one course in thousands)
-  course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: slippersOf(seed, startTick),
+  course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: mode === 'chaos' ? Object.freeze([]) : slippersOf(seed, startTick),
     startTick, start: distanceAt(startTick * TICK), startY: first.gapY });
   if (courses.size >= 4) courses.delete(courses.keys().next().value);
   courses.set(key, course);
@@ -108,6 +108,12 @@ export function flap(racer) {
   return racer.finished === null && racer.run.phase === 'playing' && tap(racer.run);
 }
 
+/** Knocked down by something the engine doesn't know (after its step): from here on it's a crash like any other. */
+export function knock(racer, cause) {
+  Object.assign(racer.run, { phase: 'dead', cause });
+  racer.crashes++;
+}
+
 function revive({ run, course }) {
   const worldX = run.distance + PIGEON_X;
   let gate = course.gateAt(run.seed, run.gateIndex);
@@ -126,7 +132,7 @@ function throwSlippers(racer) {
   const { run, course } = racer;
   // (no chase after a steal)
   if (run.heat) Object.assign(run, { heat: 0, wanted: 0, wantedUntilTick: 0, wantedDuration: 0, nextThrow: null, throwsLeft: 0 });
-  const next = course.slippers[racer.thrown];
+  const next = (racer.slippers ?? course.slippers)[racer.thrown];
   if (!next) return;
   const tick = Math.round(run.time / TICK);
   if (tick < next.release - Math.round(SLIPPER_WINDUP / TICK)) return;
@@ -139,7 +145,7 @@ function throwSlippers(racer) {
   run.throws = racer.thrown;
   const ahead = distanceAt(run.time + SLIPPER_FLIGHT) - distanceAt(run.time);
   run.slippers.push({
-    x, y: SLIPPER_ORIGIN_Y, born: run.time, arrives: run.time + SLIPPER_FLIGHT, number: racer.thrown,
+    x, y: SLIPPER_ORIGIN_Y, born: run.time, arrives: run.time + SLIPPER_FLIGHT, number: racer.thrown, size: next.size,
     vx: (ahead - SLIPPER_ORIGIN_X) / SLIPPER_FLIGHT,
     vy: (next.y - SLIPPER_ORIGIN_Y) / SLIPPER_FLIGHT - SLIPPER_GRAVITY * (SLIPPER_FLIGHT + TICK) / 2,
   });
@@ -232,12 +238,13 @@ export function sharedLuck(seed, index) {
   };
 }
 
-export function stepBot(bot) {
+/** `wants()`: whether to flap now. */
+export function stepBot(bot, wants = () => autopilot(bot.run, bot.course.gateAt)) {
   if (bot.finished === null && bot.run.phase === 'playing' && (bot.ticks + bot.offset) % PILOT_TICKS === 0) {
     if (bot.asleep > 0) bot.asleep--;
     else if (bot.random() < bot.lapse) bot.asleep = 2 + Math.floor(bot.random() * 3);
     // (still going up from the last flap: thinking it over again would only cost a phone work)
-    else if (bot.run.vy >= 0 && autopilot(bot.run, bot.course.gateAt)) flap(bot);
+    else if (bot.run.vy >= 0 && wants()) flap(bot);
   }
   stepRacer(bot);
 }

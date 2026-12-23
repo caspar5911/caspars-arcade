@@ -11,12 +11,14 @@ const SAID_FOR = 6000;  // ms
 const HOW = {
   score: 'Points count, and everyone can eat all the food. First home gets +1000, less 100 per second behind.',
   pure: 'First over the line wins. There’s no food.',
+  chaos: 'Touch a power-up and it goes off. Dodge theirs! First home wins.', // (solo, on the test link)
 };
 
 /** Shows a mode in one of the two places it can be chosen ('race', the menu; 'party'). */
 export function showMode(place, mode, { choice = true, disabled = false } = {}) {
   $(`${place}Mode`).hidden = !choice;
-  for (const [button, value] of [[$(`${place}ModeScore`), 'score'], [$(`${place}ModePure`), 'pure']]) {
+  for (const [button, value] of [[$(`${place}ModeScore`), 'score'], [$(`${place}ModePure`), 'pure'],
+    ...place === 'race' ? [[$('raceModeChaos'), 'chaos']] : []]) {
     button.setAttribute('aria-pressed', String(value === mode));
     button.disabled = disabled;
   }
@@ -26,6 +28,7 @@ export function showMode(place, mode, { choice = true, disabled = false } = {}) 
 export function onMode(place, pick) {
   $(`${place}ModeScore`).addEventListener('click', () => pick('score'));
   $(`${place}ModePure`).addEventListener('click', () => pick('pure'));
+  if (place === 'race') $('raceModeChaos').addEventListener('click', () => pick('chaos'));
 }
 
 /** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
