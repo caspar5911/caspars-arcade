@@ -8,6 +8,9 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, startRacer, stepBot, stepRacer } from './race.mjs';
+import { countRival, createRival, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
+import { createLobby } from './lobby.mjs';
+import { CODE, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
@@ -135,6 +138,7 @@ function parseChallenge(hash) {
 
 function loadChallenge() {
   const hash = location.hash;
+  if (hash?.startsWith('#party=')) invitedTo = tidyCode(hash.slice(7)); // (a friend's race party: see the lobby)
   if (hash) history.replaceState(history.state, '', location.pathname + location.search);
   let stored;
   try { stored = sessionStorage.getItem(challengeKey); } catch { /* Keep the challenge in memory. */ }
@@ -165,6 +169,7 @@ function loadLastDeath() {
   return null;
 }
 
+let invitedTo = '';
 const challenge = loadChallenge();
 let challengeBeaten = false;
 let lastDeath = loadLastDeath();
@@ -283,7 +288,8 @@ let aboveEveryone = false;
 let targetText = '';
 
 // 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
-// (For now it's a practice race against bots, shown only with ?race=1.)
+// Solo is a practice race against bots; in a party everyone flies their own pigeon and hears where the others are.
+// (For now shown only with ?race=1.)
 const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
@@ -291,10 +297,15 @@ const raceOffered = query.get('race') === '1' && !frozen;
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
 const RACE_CARD_DELAY = .7;
-const RIVAL_COLOURS = ['blue', 'pink', 'green'];
-const RIVAL_DOTS = ['#4f9be6', '#ee7fae', '#66bd78'];
-const ORDINALS = ['', '1st', '2nd', '3rd', '4th'];
+const RACE_LATE = 1500; // (ms: hearing of a race later than this after GO, e.g. after a reload, you sit it out)
+const RIVAL_COLOURS = ['blue', 'pink', 'green', 'orange', 'purple', 'teal', 'red', 'lemon'];
+const RIVAL_DOTS = ['#4f9be6', '#ee7fae', '#66bd78', '#ef8a3c', '#9a72d6', '#3fb3ac', '#d9534a', '#d8c437'];
+const OWN_DOT = '#f8bb56';
+// (in a party a player has the same colour on everyone else's phone)
+const partyColour = id => (id - 1) % RIVAL_COLOURS.length;
+const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
 let race = null;
+let lobby = null;
 const gateAt = index => (race?.course.gateAt ?? obstacleAt)(run.seed, index);
 let shownShoeCount = 0;
 let shownShoesSpent = 0;
@@ -391,6 +402,7 @@ function syncSound() {
 }
 
 function updateHUD() {
+  lobby?.party.busy(busy());
   if (run.heat !== shownHeat) {
     shownHeat = run.heat;
     wanted.hidden = shownHeat === 0;
@@ -537,7 +549,10 @@ function takeInput(requestedMode = mode) {
   if (frozen || document.hidden) return;
   sound.unlock();
   if (race) {
-    if (race.started && flap(race.me)) showFlap();
+    if (race.started && !race.me.out && flap(race.me)) {
+      race.sent.flapped = true;
+      showFlap();
+    }
     return;
   }
   if (!overlay.hidden && overlay.dataset.tab === 'race') return; // (choosing a race: a stray tap starts nothing)
@@ -630,14 +645,81 @@ function showFlap() {
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const seed = debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32);
-  const course = raceCourse(seed);
-  Object.assign(run, createRun(seed));
+  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32));
+  beginRace(course, BOTS.map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN);
+}
+
+/** Flying on your own: the party's next race goes without you. */
+const busy = () => race ? !race.party && !race.over : run.phase === 'playing';
+
+/** The party's news about a race: a new one to fly, someone finishing or dropping out, the end. */
+function partyRace(news) {
+  const { party } = lobby;
+  if (!news || party.now() === null) return; // (told again once the clocks agree)
+  const mine = news.racers.find(({ id }) => id === party.seat.you);
+  if (race?.party !== news.id) {
+    if (news.over || mine?.status !== 'flying') return;
+    if (document.hidden || busy() || party.now() - news.at > RACE_LATE) {
+      party.quit(news.id);
+      return;
+    }
+    goHome('race');
+    const course = raceCourse(news.seed);
+    const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => a.id - b.id)
+      .map(racer => createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]));
+    beginRace(course, rivals, party.local(news.at), news);
+    return;
+  }
+  race.cutoff = news.cutoff;
+  for (const rival of race.rivals) {
+    const told = news.racers.find(({ id }) => id === rival.id);
+    if (!told || told.status === 'flying') continue;
+    settleRival(rival, told, race.ticks);
+  }
+  if (mine.status === 'out') race.me.out = true;
+  race.first = race.racers.filter(racer => racer.finished !== null).sort((a, b) => a.finished - b.finished)[0] ?? null;
+  if (news.over && !race.over) {
+    race.over = true;
+    if (mine.status !== 'finished') race.me.finished = null; // (over the line, but after time)
+    race.table = news.racers.map(({ id, place }) =>
+      ({ place, racer: id === party.seat.you ? race.me : race.rivals.find(rival => rival.id === id) }));
+    if (!overlay.hidden) {
+      fillRaceResults();
+      if (won()) sound.play('best');
+    }
+  }
+  race.hudTick = -1;
+  scheduleFrame();
+}
+
+function partyPositions({ r, p }) {
+  if (race?.party !== r || race.over) return;
+  for (const news of p) {
+    const rival = race.rivals.find(({ id }) => id === news[0]);
+    if (rival) hearRival(rival, news, race.ticks);
+  }
+}
+
+function sendPosition() {
+  const { party } = lobby;
+  const { me, sent, hz } = race;
+  if (me.finished !== null || me.out) return;
+  const since = race.ticks - sent.ticks;
+  // (a flap is told right away: it's what the others can't guess)
+  if (since < 1 / TICK / hz && !(sent.flapped && since >= .4 / TICK / hz)) return;
+  race.sent = { ticks: race.ticks, flapped: false };
+  party.position({ r: race.party, ...newsOf(me) });
+}
+
+/** `news`: the party's race, or nothing for a practice race. */
+function beginRace(course, rivals, startAt, news) {
+  Object.assign(run, createRun(course.seed));
   const me = createRacer(course, 'You', run);
-  const rivals = BOTS.map((config, i) => createBot(course, config, i));
-  race = { course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null,
-    startAt: performance.now() + RACE_COUNTDOWN, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => ({
-      name: rival.name, colour: RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 })) };
+  race = { course, me, rivals, racers: [me, ...rivals], ticks: 0, started: false, over: false, first: null, table: null,
+    startAt, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
+      name: rival.name, colour: RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
+    party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
+    sent: { ticks: -Infinity, flapped: false } };
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -658,9 +740,9 @@ function startRace() {
   document.documentElement.classList.toggle('racing', true);
   race.dots = race.racers.map((racer, i) => {
     const dot = document.createElement('i');
-    if (i) dot.style.background = RIVAL_DOTS[i - 1];
+    if (i) dot.style.background = RIVAL_DOTS[racer.remote ? partyColour(racer.id) : i - 1];
     else {
-      dot.style.background = '#f8bb56';
+      dot.style.background = OWN_DOT;
       dot.dataset.you = 'true';
     }
     return dot;
@@ -674,6 +756,7 @@ function startRace() {
 
 /** Back to Endless, exactly as it was before the race. */
 function leaveRace() {
+  if (race.party && !race.over) lobby.party.quit(race.party);
   race = null;
   Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   renderer.clear();
@@ -688,6 +771,7 @@ function showTab(tab) {
   overlay.dataset.tab = tab;
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
+  lobby?.show(tab === 'race', !$('raceResult').hidden);
 }
 
 /** The top-left button and the tabs: stop whatever is going on and show a tab's start screen (by default the one you
@@ -733,32 +817,39 @@ function goHome(tab = race ? 'race' : 'endless') {
   scheduleFrame();
 }
 
+const raceTimeLeft = () => Math.max(0, Math.ceil(GRACE_TIME - (race.ticks - race.first.finished) * TICK));
+
 function raceDeadline() {
-  if (race.over) return '';
-  const left = Math.max(0, Math.ceil(GRACE_TIME - (race.ticks - race.first.finished) * TICK));
+  if (race.over || race.me.out || !overlay.hidden) return ''; // (on the result card it's a line of its own)
+  const left = raceTimeLeft();
   return `${race.first === race.me ? 'You' : race.first.name} finished! ${left} s left`;
 }
 
 function updateRaceHUD() {
   if (race.hudTick >= 0 && race.ticks - race.hudTick < 12 && !race.over) return; // (ten times a second)
   race.hudTick = race.ticks;
+  if (race.party) for (const rival of race.rivals) countRival(rival, race.ticks);
   race.racers.forEach((racer, i) => { race.dots[i].style.left = `${(raceProgress(racer) * 94).toFixed(1)}%`; });
   const { place } = standings(race.racers).find(entry => entry.racer === race.me);
-  setHUDText(target, race.started ? `${ORDINALS[place]} of ${race.racers.length}` : '');
+  setHUDText(target, race.started ? `${ordinal(place)} of ${race.racers.length}` : '');
   if (!overlay.hidden) fillRaceResults();
 }
 
+// (in a party the server's word is final: until the race is over there, nobody has won)
+const raceTable = () => race.table ?? standings(race.racers);
+const won = () => race.me.finished !== null && (race.over || !race.party) && raceTable().some(({ racer, place }) => racer === race.me && place === 1);
+
 function fillRaceResults() {
-  const table = standings(race.racers);
+  const table = raceTable();
   const mine = table.find(entry => entry.racer === race.me);
-  const won = mine.place === 1;
   const waiting = !race.over && race.racers.some(racer => racer.finished === null);
-  $('raceTitle').textContent = race.me.finished === null ? 'Time’s up!' : won ? 'You won! 🏆' : `You came ${ORDINALS[mine.place]}`;
+  $('raceTitle').textContent = race.me.out ? 'You dropped out' : race.me.finished === null ? 'Time’s up!' :
+    race.party && !race.over ? 'You’re over the line!' : won() ? 'You won! 🏆' : `You came ${ordinal(mine.place)}`;
   $('raceList').replaceChildren(...table.map(({ racer, place }) => {
     const li = document.createElement('li');
     if (racer === race.me) li.dataset.you = 'true';
-    const time = racer.finished !== null ? `${(racer.finished * TICK).toFixed(1)} s` :
-      waiting ? 'flying…' : `gate ${racer.run.gateIndex + 1}`;
+    const time = racer.finished !== null ? `${(racer.finished * TICK).toFixed(1)} s` : racer.out ? 'out' :
+      waiting && !(racer === race.me && race.party) ? 'flying…' : `gate ${racer.run.gateIndex + 1}`;
     for (const [className, value] of [['place', `${place}.`], ['who', racer.name], ['time', time], ['points', racer.run.score]]) {
       const span = document.createElement('span');
       span.className = className;
@@ -767,14 +858,15 @@ function fillRaceResults() {
     }
     return li;
   }));
-  $('raceNote').textContent = mine.racer.finished !== null &&
+  $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : mine.racer.finished !== null &&
     table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: the higher score wins.' : '';
 }
 
 function showRaceResults() {
   fillRaceResults();
-  if (standings(race.racers)[0].racer === race.me) sound.play('best');
+  if (won()) sound.play('best');
   $('raceResult').hidden = false;
+  $('raceAgain').hidden = Boolean(race.party); // (the party's leader has a button of their own)
   showTab('race');
   overlay.hidden = false;
 }
@@ -786,9 +878,9 @@ function raceFrame(now) {
     const left = Math.ceil(-elapsed);
     if (left !== race.count) {
       race.count = left;
-      raceCount.textContent = String(left);
+      raceCount.textContent = left > 3 ? '' : String(left);
       raceCount.hidden = false;
-      sound.play('bell');
+      if (left <= 3) sound.play('bell');
     }
     run.readyFor = RACE_COUNTDOWN / 1000 + elapsed; // (hovering until GO)
   } else {
@@ -803,7 +895,12 @@ function raceFrame(now) {
     const due = elapsed / TICK;
     for (let i = 0; i < RACE_CATCH_UP && race.ticks < Math.floor(due) && !race.over; i++) tick();
     availableTime = Math.max(0, Math.min(1, due - race.ticks)) * TICK;
-    if (overlay.hidden && (race.over || race.me.finished !== null &&
+    if (race.party) {
+      sendPosition();
+      if (race.me.finished !== null) race.cardAt = Math.min(race.cardAt, now + RACE_CARD_DELAY * 1000);
+      const stopped = race.me.finished === null && (race.over || race.me.out || race.ticks >= race.cutoff);
+      if (overlay.hidden && (stopped || now >= race.cardAt)) showRaceResults();
+    } else if (overlay.hidden && (race.over || race.me.finished !== null &&
         (race.ticks - race.me.finished) * TICK >= RACE_CARD_DELAY)) showRaceResults();
   }
   updateHUD();
@@ -815,14 +912,18 @@ function raceFrame(now) {
 /** The whole field moves one tick; your own flight then goes through the same effects as in Endless. */
 function stepRace() {
   race.ticks++;
-  stepRacer(race.me);
-  for (const rival of race.rivals) stepBot(rival);
+  if (!race.me.out && race.ticks <= race.cutoff) stepRacer(race.me);
+  if (!race.party) for (const rival of race.rivals) stepBot(rival);
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
     Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });
     sound.setMood('calm');
+    if (race.party) {
+      const { k, f, score: points } = newsOf(race.me);
+      lobby.party.finish({ r: race.party, k, f, score: points });
+    }
   }
-  race.over = raceOver(race.racers, race.ticks);
+  if (!race.party) race.over = raceOver(race.racers, race.ticks); // (a party's race ends when the server says so)
 }
 
 function impact() {
@@ -1074,6 +1175,10 @@ function draw() {
 
 function raceView(alpha) {
   race.rivals.forEach((rival, i) => {
+    if (rival.remote) {
+      viewRival(rival, Math.max(0, race.ticks - 1 + alpha));
+      return;
+    }
     const { run: flight } = rival;
     const between = rival.finished === null ? alpha : 1;
     Object.assign(race.view[i], {
@@ -1150,7 +1255,7 @@ function recordFrameTime(now, elapsed) {
 
 function scheduleFrame() {
   if (!raf && !frozen && !paused && !document.hidden &&
-      (race ? !race.over : run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+      (race ? !race.over || overlay.hidden : run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -1494,6 +1599,27 @@ document.documentElement.classList.toggle('with-tabs', raceOffered);
 for (const [name, button] of Object.entries(tabs)) button.addEventListener('click', () => goHome(name));
 $('raceSolo').addEventListener('click', startRace);
 $('raceAgain').addEventListener('click', startRace);
+function openInvite() {
+  goHome('race');
+  lobby.open(invitedTo);
+}
+if (raceOffered) {
+  lobby = createLobby({
+    address: async () => lb.address() ?? (await lb.connect(), lb.address()),
+    savedName: lb.savedName,
+    rememberName: lb.rememberName,
+    colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],
+    onRace: state => partyRace(state.race),
+    onSnap: partyPositions,
+    onEnd: () => { if (race?.party) goHome('race'); },
+  });
+  window.addEventListener('hashchange', () => { // (a friend's link, with the game already open)
+    if (!location.hash.startsWith('#party=')) return;
+    invitedTo = tidyCode(location.hash.slice(7));
+    history.replaceState(history.state, '', location.pathname + location.search);
+    if (CODE.test(invitedTo)) openInvite();
+  });
+}
 play.addEventListener('click', () => {
   takeInput('endless');
   scheduleFrame();
@@ -1634,6 +1760,7 @@ syncSound();
 updateHUD();
 resize();
 scheduleFrame();
+if (lobby && (lobby.party.resume() || CODE.test(invitedTo))) openInvite();
 
 if (!frozen && !debugSeed) {
   connectLeaderboard();

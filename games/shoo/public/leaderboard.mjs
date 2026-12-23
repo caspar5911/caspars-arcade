@@ -42,6 +42,9 @@ export async function connect() {
   return server !== null;
 }
 
+/** The arcade server's address, or null (see connect). */
+export const address = () => server;
+
 export function available() {
   return server !== null;
 }

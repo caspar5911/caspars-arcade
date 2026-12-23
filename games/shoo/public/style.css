@@ -442,8 +442,8 @@ h1 {
 
 /* 🏁 a race */
 #overlay[data-tab="race"] .card { display: block; width: min(100%, 300px); }
-#overlay[data-tab="race"] .card > :not(#raceMenu, #raceResult) { display: none; }
-#raceMenu h2 { margin: 0; color: var(--red); font-size: 2.1rem; font-weight: 950; letter-spacing: -.04em; line-height: 1.05; }
+#overlay[data-tab="race"] .card > :not(#raceMenu, #raceResult, #partyEntry, #partyRoom) { display: none; }
+#raceMenu h2, #partyEntry h2 { margin: 0; color: var(--red); font-size: 2.1rem; font-weight: 950; letter-spacing: -.04em; line-height: 1.05; }
 #raceMenu p { margin: 8px 0 12px; font-size: .9rem; font-weight: 650; }
 .choice {
   display: block;
@@ -508,6 +508,66 @@ h1 {
 #raceList .time { color: #874326; font-weight: 850; font-variant-numeric: tabular-nums; }
 #raceList .points { min-width: 3.2em; color: #54515a; font-size: .8em; text-align: right; font-variant-numeric: tabular-nums; }
 #raceNote { margin: 0 0 10px; }
+#raceNote:empty { display: none; }
+/* 👫 a race party */
+#partyEntry { text-align: left; }
+#partyEntry h2, #partyEntry > .link { text-align: center; }
+#partyEntry > .link { display: block; margin-inline: auto; }
+#partyEntry label { display: block; margin: 12px 0 6px; color: #54515a; font-size: .85rem; font-weight: 700; }
+#partyEntry .row { display: flex; gap: 8px; }
+#partyEntry input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+  font: 700 1rem/1 system-ui, sans-serif;
+}
+#partyCode { letter-spacing: .14em; text-transform: uppercase; }
+#partyCode::placeholder { letter-spacing: .14em; }
+#partyJoin {
+  min-width: 78px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: #f8bb56;
+  color: var(--ink);
+  font: 850 1rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#partyEntry .choice { margin-top: 18px; }
+#partyEntry button:disabled, #partyGo:disabled { opacity: .55; cursor: default; }
+#partyInvite p { margin: 0; color: #54515a; font-size: .85rem; font-weight: 700; }
+#partyCodeShow { display: block; color: var(--red); font: 950 2.4rem/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .1em; user-select: all; }
+#partyInvite .choice, #partyGo { min-height: 48px; }
+#partyGo { font-weight: 850; }
+#partyInvite .choice { background: #fff; }
+#partyCount { margin: 14px 0 6px; color: #54515a; font-size: .85rem; font-weight: 750; text-align: left; }
+#partyPlayers { max-height: min(30dvh, 210px); margin: 0 0 10px; padding: 0; overflow-y: auto; list-style: none; }
+#partyPlayers li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 10px; font-weight: 700; }
+#partyPlayers li:nth-child(odd) { background: #26313d0a; }
+#partyPlayers li[data-away="true"] { opacity: .55; }
+#partyPlayers i, #raceList i { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--ink); border-radius: 50%; }
+#partyPlayers .who { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+#partyPlayers small { color: #54515a; font-weight: 700; }
+#partySaid { min-height: 1.5em; margin: 0 0 6px; padding: 0; list-style: none; font-size: .9rem; font-weight: 700; }
+#partySaid li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#partyEmotes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+#partyEmotes button {
+  min-height: 40px;
+  padding: 4px 6px;
+  border: 1.5px solid #26313d55;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink);
+  font: 700 .85rem/1.1 system-ui, sans-serif;
+  cursor: pointer;
+}
+/* (after a race: the result first; the code and the list are one tap on the Race tab away) */
+#partyRoom[data-after="true"] :is(#partyInvite, #partyCount, #partyPlayers) { display: none; }
+#raceList { max-height: max(120px, calc(100dvh - 520px)); overflow-y: auto; }
 #raceTrack {
   position: relative;
   left: 50%;

@@ -5,6 +5,7 @@ import {
   autopilot, createRun, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK,
 } from './engine.mjs';
 
+export const RACE_VERSION = 1; // raise it when these rules change: everyone in a party must have the same
 export const FINISH_GATE = 50;
 export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)

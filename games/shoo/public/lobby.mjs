@@ -1,0 +1,185 @@
+// 👫 The Race tab with friends: making or joining a party, who is in it, inviting, a few ready-made things to say, and
+// (for the leader) starting the race. The race itself is in app.mjs; the connection in party.mjs.
+import { CODE, createParty, EMOTES, tidyCode } from './party.mjs';
+
+const $ = id => document.getElementById(id);
+const SAID = 3;         // lines of chat shown
+const SAID_FOR = 6000;  // ms
+
+/** `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
+ *  positions; `onEnd()`: no longer in a party. */
+export function createLobby({ address, savedName, rememberName, colour, onRace, onSnap, onEnd }) {
+  let entry = false;   // (choosing a name and a code)
+  let after = false;   // (the race's result is on the card)
+  let shown = false;   // (the Race tab is open)
+  let working = false;
+  let said = [];
+
+  const party = createParty({
+    address,
+    on: {
+      state: state => { render(); onRace(state); },
+      snap: onSnap,
+      emote: ({ id, e }) => {
+        const who = party.state?.players.find(player => player.id === id);
+        if (who && EMOTES[e]) say(`${id === party.seat?.you ? 'You' : who.name}: ${EMOTES[e]}`);
+      },
+      error: message => { $('partyNote').textContent = message; },
+      link: () => render(),
+      closed: message => {
+        said = [];
+        entry = true;
+        onEnd();
+        render();
+        $('partyEntryNote').textContent = message ?? 'The party has ended.';
+      },
+    },
+  });
+
+  function say(text) {
+    const line = document.createElement('li');
+    line.textContent = text;
+    said = [...said, line].slice(-SAID);
+    $('partySaid').replaceChildren(...said);
+    setTimeout(() => {
+      said = said.filter(other => other !== line);
+      $('partySaid').replaceChildren(...said);
+    }, SAID_FOR);
+  }
+
+  function row({ id, name, here, busy }) {
+    const line = document.createElement('li');
+    line.dataset.away = String(!here);
+    const dot = document.createElement('i');
+    dot.style.background = colour(id);
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = name + (id === party.seat.you ? ' (you)' : '');
+    const note = document.createElement('small');
+    note.textContent = !here ? 'away' : busy ? 'flying solo' : id === party.state.host ? 'leader' : '';
+    line.append(dot, who, note);
+    return line;
+  }
+
+  function waitingFor() {
+    const { state, live } = party;
+    if (!live || !state) return 'Connecting…';
+    const { race, players, host } = state;
+    if (race && !race.over) return after ? 'Waiting for the others to finish…' : 'A race is on. You’re in the next one.';
+    const ready = players.filter(player => player.here && !player.busy).length;
+    if (party.leading) return players.length < 2 ? 'Send your friends the code, then start when they’re here.' :
+      ready < 2 ? 'Waiting for a friend to be ready…' : '';
+    return `Waiting for ${players.find(({ id }) => id === host)?.name ?? 'the leader'} to start…`;
+  }
+
+  function render() {
+    const { seat, state } = party;
+    $('partyEntry').hidden = !shown || Boolean(seat) || !entry;
+    $('partyRoom').hidden = !shown || !seat;
+    $('raceMenu').hidden = !shown || Boolean(seat) || entry || after;
+    $('partyRoom').dataset.after = String(after);
+    if (!seat) return;
+    $('partyCodeShow').textContent = seat.code;
+    const players = state?.players ?? [];
+    $('partyCount').textContent = players.length === 1 ? 'Just you so far' : players.length ? `${players.length} players` : '';
+    $('partyPlayers').replaceChildren(...players.map(row));
+    const go = $('partyGo');
+    go.hidden = !party.leading || Boolean(state?.race && !state.race.over);
+    go.disabled = !party.live || players.filter(player => player.here && !player.busy).length < 2;
+    go.textContent = after ? 'Race again' : 'Start the race';
+    $('partyNote').textContent = waitingFor();
+  }
+
+  async function enter(action) {
+    if (working) return;
+    const name = $('partyName').value.trim();
+    const note = $('partyEntryNote');
+    if (name.length < 2) {
+      note.textContent = 'Choose a name: 2 to 16 letters or numbers.';
+      $('partyName').focus();
+      return;
+    }
+    working = true;
+    $('partyJoin').disabled = $('partyCreate').disabled = true;
+    note.textContent = '';
+    try {
+      await action(name);
+      if (!savedName()) rememberName(name);
+      entry = false;
+      $('partyCode').value = '';
+    } catch (error) {
+      note.textContent = error.message;
+    }
+    working = false;
+    $('partyJoin').disabled = $('partyCreate').disabled = false;
+    render();
+  }
+
+  $('raceMulti').addEventListener('click', () => open());
+  $('partyBack').addEventListener('click', () => { entry = false; render(); });
+  $('partyCreate').addEventListener('click', () => enter(name => party.create(name)));
+  $('partyEntry').addEventListener('submit', event => {
+    event.preventDefault();
+    const code = tidyCode($('partyCode').value);
+    if (!CODE.test(code)) {
+      $('partyEntryNote').textContent = 'The party code is 5 letters and numbers.';
+      $('partyCode').focus();
+      return;
+    }
+    enter(name => party.join(code, name));
+  });
+  $('partyGo').addEventListener('click', () => { $('partyNote').textContent = ''; party.start(); });
+  $('partyLeave').addEventListener('click', () => {
+    party.leave();
+    said = [];
+    $('partySaid').replaceChildren();
+    entry = false;
+    onEnd();
+    render();
+  });
+  $('partyEmotes').replaceChildren(...EMOTES.map((text, e) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text;
+    button.addEventListener('click', () => party.emote(e));
+    return button;
+  }));
+  $('partyShare').addEventListener('click', async () => {
+    if (!party.seat) return;
+    const url = new URL(location.href);
+    url.hash = `party=${party.seat.code}`;
+    const text = `🐦🏁 Race me in Shoo! Party code: ${party.seat.code}\n${url.href}`;
+    try {
+      if (navigator.share) {
+        try { await navigator.share({ text }); return; }
+        catch (error) { if (error.name === 'AbortError') return; }
+      }
+      await navigator.clipboard.writeText(text);
+      $('partyNote').textContent = 'Copied! Paste it to your friends.';
+    } catch {
+      $('partyNote').textContent = `Tell your friends the code: ${party.seat.code}`;
+    }
+  });
+
+  /** The name and code form, with the code filled in when it came with a link. */
+  function open(code = '') {
+    if (party.seat && (!code || party.seat.code === code)) { render(); return; }
+    if (party.seat) party.leave(); // (a link to another party)
+    entry = true;
+    $('partyEntryNote').textContent = '';
+    if (!$('partyName').value) $('partyName').value = savedName();
+    if (code) $('partyCode').value = code;
+    render();
+  }
+
+  return {
+    party,
+    open,
+    /** The Race tab was opened (or left); `result`: with a race's result on the card. */
+    show(isRace, result) {
+      shown = isRace;
+      after = result;
+      render();
+    },
+  };
+}

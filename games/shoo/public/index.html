@@ -101,8 +101,35 @@
       <div id="raceMenu" hidden>
         <h2>Race</h2>
         <p>First past gate 50 wins. A crash costs you a second, and everyone can eat all the food.</p>
-        <button id="raceMulti" class="choice" type="button" disabled><b>👫 Multiplayer</b><small>With friends: coming soon</small></button>
+        <button id="raceMulti" class="choice" type="button"><b>👫 Multiplayer</b><small>Live with your friends</small></button>
         <button id="raceSolo" class="choice" type="button"><b>🐦 Solo</b><small>Against 3 bots</small></button>
+      </div>
+      <form id="partyEntry" hidden>
+        <h2>Multiplayer</h2>
+        <label for="partyName">Your name</label>
+        <input id="partyName" name="pigeon-party-name" maxlength="16" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Name" spellcheck="false">
+        <label for="partyCode">Party code from a friend</label>
+        <div class="row">
+          <input id="partyCode" name="party-code" maxlength="8" autocomplete="off" autocapitalize="characters" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="CODE" spellcheck="false" enterkeyhint="go">
+          <button id="partyJoin" type="submit">Join</button>
+        </div>
+        <button id="partyCreate" class="choice" type="button"><b>Start a new party</b><small>You get a code for your friends</small></button>
+        <p id="partyEntryNote" class="note" data-bad="true" role="status"></p>
+        <button id="partyBack" class="link" type="button">Back</button>
+      </form>
+      <div id="partyRoom" hidden>
+        <div id="partyInvite">
+          <p>Party code</p>
+          <strong id="partyCodeShow"></strong>
+          <button id="partyShare" class="choice" type="button"><b>Invite friends</b></button>
+        </div>
+        <h2 id="partyCount"></h2>
+        <ul id="partyPlayers" aria-label="In this party"></ul>
+        <ul id="partySaid" aria-live="polite" aria-label="Party chat"></ul>
+        <div id="partyEmotes" role="group" aria-label="Say to the party"></div>
+        <button id="partyGo" class="choice" type="button">Start the race</button>
+        <p id="partyNote" class="note" role="status"></p>
+        <button id="partyLeave" class="link" type="button">Leave the party</button>
       </div>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>

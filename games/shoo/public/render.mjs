@@ -157,6 +157,11 @@ const plumage = {
   blue: ['#7db4ea', '#a5cdf4', '#4f86bd'],
   pink: ['#ef9cc0', '#f8bdd6', '#c66c95'],
   green: ['#8fce9a', '#b4e2ba', '#5d9f6b'],
+  orange: ['#f3a05f', '#f9c293', '#c4733a'],
+  purple: ['#b493e0', '#d0b9ee', '#8565b5'],
+  teal: ['#6fc9c4', '#a0dedb', '#46988f'],
+  red: ['#e57f77', '#f1aaa4', '#b5534c'],
+  lemon: ['#ecdc6c', '#f5eba0', '#b9a63f'],
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
@@ -1069,15 +1074,25 @@ export function createRenderer(board) {
         }
         lettering(ctx, 'FINISH', lineX, CEILING + 34, 18, '#ffdc65');
       }
-      for (const rival of race.rivals) {
+      // (a big party: fainter, the far end of the flock as plain blobs, and only names that don't cover each other)
+      const inView = race.rivals.filter(({ distance: at }) =>
+        PIGEON_X + at - distance >= viewLeft - 30 && PIGEON_X + at - distance <= viewLeft + viewWidth + 30);
+      const crowd = inView.length > 8;
+      const named = [];
+      inView.forEach((rival, i) => {
         const rivalX = PIGEON_X + rival.distance - distance;
-        if (rivalX < viewLeft - 30 || rivalX > viewLeft + viewWidth + 30) continue;
-        ctx.globalAlpha = .5;
+        ctx.globalAlpha = (crowd ? .36 : .5) * (rival.stale ? .4 : 1);
+        if (i >= 24) {
+          oval(ctx, rivalX, rival.y, rival.radius, rival.radius * .8, plumage[rival.colour]?.[0] ?? grey[0]);
+          return;
+        }
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
         pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.colour });
-        ctx.globalAlpha = .85;
+        if (named.length >= 6 || named.some(({ x: nx, y: ny }) => Math.abs(nx - rivalX) < 80 && Math.abs(ny - rival.y) < 16)) return;
+        named.push({ x: rivalX, y: rival.y });
+        ctx.globalAlpha = rival.stale ? .4 : .85;
         lettering(ctx, rival.name, rivalX, rival.y - 24, 14, '#fff9eb');
-      }
+      });
       ctx.globalAlpha = 1;
     }
     if (feather) {

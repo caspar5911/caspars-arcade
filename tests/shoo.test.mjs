@@ -1903,7 +1903,7 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   const { getElementById: get, events } = mockAppDocument(canvas);
   const createElement = document.createElement;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {} });
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
   mockStorage(t);
   localStorage.setItem('shoo-muted', 'true');
   let clock = 1000;
@@ -1976,7 +1976,7 @@ test('with the tabs, the back button stops the flight or race and returns to the
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   const { getElementById: get, events } = mockAppDocument(canvas);
   const createElement = document.createElement;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {} });
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
   mockStorage(t);
   localStorage.setItem('shoo-muted', 'true');
   let clock = 1000;
