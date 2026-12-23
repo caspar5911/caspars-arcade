@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FLOOR, hitRadius, obstacleAt, PIGEON_X, TICK } from '../games/shoo/public/engine.mjs';
-import { BOTS, createBot, FINISH_GATE, flying, POWER_GATES, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
+import { FLOOR, hitRadius, PIGEON_X, TICK } from '../games/shoo/public/engine.mjs';
+import { BOTS, createBot, FINISH_GATE, flying, MODES, POWER_GATES, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
 import { createChaos } from '../games/shoo/public/chaos.mjs';
 
 const STUN = STUN_TIME / TICK;
@@ -19,15 +19,18 @@ function race(seed, count, mode, look) {
   return racers;
 }
 
-test('a chaos course is the same obstacles with nothing to eat, wear or dodge until someone uses a power-up', () => {
-  const course = raceCourse(7, 'chaos');
-  assert.equal(course.slippers.length, 0);
-  for (let i = 0; i < FINISH_GATE; i++) {
-    assert.deepEqual({ ...course.gateAt(7, i) }, { ...obstacleAt(7, i), items: [] });
+test('power-ups change nothing on a course but the gaps they wait in, which hold nothing else', () => {
+  for (const mode of MODES) {
+    const [plain, course] = [raceCourse(7, mode), raceCourse(7, mode, { powers: true })];
+    assert.deepEqual(course.slippers, plain.slippers);
+    for (let i = 0; i < FINISH_GATE; i++) {
+      const gate = plain.gateAt(7, i);
+      assert.deepEqual({ ...course.gateAt(7, i) }, { ...gate, items: POWER_GATES.includes(i + 1) ? [] : gate.items });
+    }
   }
 });
 
-for (const mode of ['chaos', 'pure', 'score']) test(`${mode}: races with power-ups keep their promises`, () => {
+for (const mode of MODES) test(`${mode}: races with power-ups keep their promises`, () => {
   const seen = {};
   for (let seed = 1; seed <= 14; seed++) {
     const count = seed % 2 ? 4 : 2;

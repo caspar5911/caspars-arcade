@@ -210,7 +210,6 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -333,17 +332,6 @@ let rivalShown = savedRivalShown();
 const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
-// Power-ups: solo for now. On the test link they're in both modes; elsewhere in a mode of their own, Chaos, kept apart from
-// the modes a party can have.
-const chaosKey = 'shoo-race-chaos';
-const soloMode = () => !staging && read(chaosKey) === 'true' ? 'chaos' : savedMode();
-function showRaceMode() {
-  showMode('race', soloMode());
-  $('raceMulti').disabled = soloMode() === 'chaos';
-  $('raceMulti').querySelector('small').textContent = soloMode() === 'chaos' ? 'Not in Chaos yet' : staging ? 'With friends, no power-ups yet' : 'Live with your friends';
-  $('raceSolo').querySelector('small').textContent = staging ? 'Power-ups! Against 3 bots' : 'Against 3 bots';
-  $('raceModeChaos').hidden = staging;
-}
 let race = null;
 let lobby = null;
 let invitePending = false;
@@ -757,9 +745,9 @@ function showFlap() {
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), soloMode(),
-    { powers: staging || soloMode() === 'chaos' });
-  beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, soloMode());
+  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
+    { powers: true });
+  beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
 /** Flying on your own: the party's next race goes without you. */
@@ -859,7 +847,7 @@ function beginRace(course, rivals, startAt, mode, news) {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, chaos: null, say: null };
-  if (!news && (staging || mode === 'chaos')) race.chaos = createChaos(course, race.racers);
+  if (!news) race.chaos = createChaos(course, race.racers); // (power-ups: not with friends yet)
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -924,7 +912,7 @@ function showTab(tab) {
   overlay.dataset.tab = tab;
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
-  if (tab === 'race') showRaceMode();
+  if (tab === 'race') showMode('race', savedMode());
   $('rivalLook').hidden = tab !== 'race';
   if (tab === 'race') showRivalLook();
   lobby?.show(tab === 'race', !$('raceResult').hidden);
@@ -1387,7 +1375,7 @@ function draw() {
     performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race && raceView(alpha));
 }
 
-/** A chaos race around one racer, in seconds left, for drawing. */
+/** The power-ups around one racer, in seconds left, for drawing. */
 function chaosView(racer, time) {
   const { box, ghostUntil, crow, chased } = race.chaos.view(racer);
   const left = crow && crow.lands * TICK - time;
@@ -1937,9 +1925,8 @@ for (const [name, button] of Object.entries(tabs)) button.addEventListener('clic
   lobby.open(invitedTo);
 });
 onMode('race', mode => {
-  save(chaosKey, String(mode === 'chaos'));
-  if (mode !== 'chaos') rememberMode(mode);
-  showRaceMode();
+  rememberMode(mode);
+  showMode('race', mode);
 });
 $('rivalShown').addEventListener('input', event => {
   rivalShown = Number(event.target.value) / 100;

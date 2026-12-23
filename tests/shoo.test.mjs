@@ -7,7 +7,8 @@ import {
   gapAt, GATE_REACH, GRAVITY, HEIST_GRAB_BONUS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, hitRadius, isRush, MAX_FALL, MAX_GAP_Y, MAX_SPEED, MIN_GAP, MIN_GAP_Y, MOTION_START, nextSeed, obstacleEdge, obstaclePose, obstacleX, replay,
   EDGE_CLEARANCE, HEIGHT, LARGE_SHIFT, LOOKAHEAD, obstacle, obstacleAt, PAIRED_SHIFT_MAX, PAIRED_SHIFT_MIN, PILOT_TICKS, SINGLE_SHIFT_MAX, PIGEON_X, RADIUS, RESTART_DELAY, RUSH_SPEED, rushCountdown, rushRemaining, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, spacingAt, speedAt, START_Y, step, stepReplay, tap, TICK, WIDTH,
 } from '../games/shoo/public/engine.mjs';
-import { createRacer, flap, raceCourse, startRacer, stepRacer } from '../games/shoo/public/race.mjs';
+import { BOTS, createBot, createRacer, flap, PRACTICE_BOTS, raceCourse, startRacer, stepBot, stepRacer } from '../games/shoo/public/race.mjs';
+import { createChaos } from '../games/shoo/public/chaos.mjs';
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
@@ -2153,21 +2154,27 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   for (let i = 0; i < 1200; i++) next(clock + 100);
   assert.equal(get('raceResult').hidden, false);
   assert.equal(totals(), null, 'nobody was flying');
-  // Now with a pilot: it flies a copy of the race, and every flap of its own is a tap here.
+  // Now with a pilot: it flies a copy of the whole race, and every flap of its own is a tap here.
+  t.mock.method(Math, 'random', () => .5); // (so the bots, and what they send, are the same in both)
   click('raceAgain');
   const start = clock;
   for (let i = 0; i < 40; i++) next(clock + 50);
-  const twin = createRacer(raceCourse(9, 'pure'));
-  startRacer(twin);
+  const course = raceCourse(9, 'pure', { powers: true });
+  const twin = createRacer(course);
+  const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, n) => createBot(course, config, n));
+  const chaos = createChaos(course, [twin, ...bots]);
+  [twin, ...bots].forEach(startRacer);
   let countdown = 0;
   while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);
   const go = clock;
   for (let i = 0; twin.finished === null && i < 20000; i++) {
-    if (i % PILOT_TICKS === 0 && twin.run.phase === 'playing' && autopilot(twin.run, twin.course.gateAt)) {
+    if (i % PILOT_TICKS === 0 && twin.run.phase === 'playing' && chaos.pilot(twin)) {
       flap(twin);
       events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
     }
     stepRacer(twin);
+    for (const bot of bots) stepBot(bot, () => chaos.pilot(bot));
+    chaos.step();
     next(go + (i + 1) * TICK * 1000 + .5);
   }
   assert.ok(go > start && twin.finished !== null);

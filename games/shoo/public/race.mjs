@@ -53,9 +53,9 @@ function slippersOf(seed, startTick) {
 }
 
 /** The course as the engine reads it: the solo gates up to the finish line (the last few, and in a pure race
- *  all of them, without the food; a chaos race also has no helmets, and its slippers come from chaos.mjs), then open air. `powers`:
- *  with power-ups, and nothing else in the gaps they wait in. */
-export function raceCourse(seed, mode = 'score', { powers = mode === 'chaos' } = {}) {
+ *  all of them, without the food), then open air. `powers`: with power-ups (chaos.mjs), and nothing else in the gaps they
+ *  wait in. */
+export function raceCourse(seed, mode = 'score', { powers = false } = {}) {
   seed >>>= 0;
   const key = [mode, seed, powers].join();
   let course = courses.get(key);
@@ -68,7 +68,7 @@ export function raceCourse(seed, mode = 'score', { powers = mode === 'chaos' } =
   });
   const powered = new Set(powers ? POWER_GATES.map(number => number - 1) : []);
   const withoutFood = index => bare[index] ??= (gate =>
-    Object.freeze({ ...gate, items: Object.freeze(mode === 'chaos' || powered.has(index) ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
+    Object.freeze({ ...gate, items: Object.freeze(powered.has(index) ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
   const gateAt = (gateSeed, index) => index >= FINISH_GATE ? open[index] ??= air(index - FINISH_GATE + 1) :
     mode !== 'score' || index >= FINISH_GATE - SPRINT_GATES || powered.has(index) ? withoutFood(index) : obstacleAt(gateSeed, index);
   // (the line is where the engine counts the last gate as passed)
@@ -79,7 +79,7 @@ export function raceCourse(seed, mode = 'score', { powers = mode === 'chaos' } =
   let startTick = 0;
   while (distanceAt(startTick * TICK) < first.x - PIGEON_X - RUN_UP) startTick++;
   while (startTick && distanceAt((startTick + SHORTEST) * TICK) >= length) startTick--; // (one course in thousands)
-  course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: mode === 'chaos' ? Object.freeze([]) : slippersOf(seed, startTick),
+  course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: slippersOf(seed, startTick),
     startTick, start: distanceAt(startTick * TICK), startY: first.gapY });
   if (courses.size >= 4) courses.delete(courses.keys().next().value);
   courses.set(key, course);

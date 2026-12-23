@@ -165,7 +165,7 @@ const plumage = {
   red: ['#e57f77', '#f1aaa4', '#b5534c'],
   ai: ['#e9e6dc', '#f7f5ee', '#bdbab0'],
   lemon: ['#ecdc6c', '#f5eba0', '#b9a63f'],
-  // (chaos races)
+  // (sent by a power-up)
   crow: ['#3b3a4a', '#4b4a5e', '#262532'],
   ghost: ['#c9ecff', '#e6f7ff', '#9fd0ee'],
 };
@@ -628,7 +628,7 @@ function zoneBar(ctx, y, size, inside, apart) {
   }
 }
 
-/** A power-up of a chaos race, waiting in the gap. */
+/** A power-up in a race, waiting in the gap. */
 function powerUp(ctx, x, y, kind, time, reduced) {
   y += reduced ? 0 : 4 * Math.sin(time * 4);
   ctx.save();
