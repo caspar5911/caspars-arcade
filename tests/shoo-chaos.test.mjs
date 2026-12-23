@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FLOOR, hitRadius, PIGEON_X, TICK } from '../games/shoo/public/engine.mjs';
-import { BOTS, createBot, FINISH_GATE, flying, MODES, POWER_GATES, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
+import { BOTS, createBot, FINISH_GATE, flying, knock, MODES, POWER_GATES, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
 import { createRival, countRival, hearRival, newsOf } from '../games/shoo/public/rivals.mjs';
 import { createChaos } from '../games/shoo/public/chaos.mjs';
 
@@ -37,7 +37,7 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
     const count = seed % 2 ? 4 : 2;
     const uncles = new Map();
     const pending = new Map();
-    const downUntil = new Map();
+    const down = new Map();
     const racers = race(seed, count, mode, (chaos, all, course) => {
       const lastGate = course.gateAt(seed, 44).x - PIGEON_X;
       for (const { type, kind, by, to } of chaos.events) {
@@ -45,12 +45,11 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
         if (type === 'launch' && kind !== 'ghost') {
           assert.notEqual(by, to, 'never at yourself');
           assert.ok(!pending.get(to), 'one attack at a time');
-          assert.ok(to.run.time >= (downUntil.get(to) ?? 0) - TICK / 2, 'safe after a knockout');
           if (kind === 'crow') assert.ok(to.run.distance > by.run.distance - 1, 'ahead or level');
           pending.set(to, kind);
           if (kind === 'uncle') {
             const big = to.slippers.findIndex(({ size }) => size);
-            for (const other of [to.slippers[big - 1], to.slippers[big + 1]]) if (other && !other.size) assert.ok(Math.abs(other.arrives - to.slippers[big].arrives) * TICK >= 1.5, 'room between it and the course’s own');
+            for (const other of [to.slippers[big - 1], to.slippers[big + 1]]) if (other && !other.size) assert.ok(Math.abs(other.arrives - to.slippers[big].arrives) * TICK >= 1, 'room between it and the course’s own');
           }
         } else if (type !== 'launch') {
           assert.equal(pending.get(to), kind);
@@ -61,10 +60,11 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
         if (type === 'launch' && kind === 'uncle') uncles.set(by, (uncles.get(by) ?? new Set()).add(Math.round(by.run.distance)));
       }
       for (const racer of all) {
-        if (racer.run.phase === 'dead') {
+        if (racer.crashes > (down.get(racer) ?? 0)) {
           pending.delete(racer); // (called off)
-          downUntil.set(racer, racer.run.time + 3);
-        } else if (chaos.view(racer).ghostUntil > racer.run.time) {
+          down.set(racer, racer.crashes);
+        }
+        if (racer.run.phase !== 'dead' && chaos.view(racer).ghostUntil > racer.run.time) {
           assert.ok(racer.run.y < FLOOR - hitRadius(racer.run), 'a ghost does not sit on the floor');
         }
       }
@@ -91,75 +91,90 @@ test('a helmet saves you from an attack, as it does from anything else', () => {
 });
 
 /** A party race on so many phones, each with only its own pigeon, over lines with the given delays (in ticks). The server
- *  here decides like shoo_rooms.py, only simpler: whoever is safe or has something coming isn't attacked. */
-function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {} } = {}) {
+ *  here decides like shoo_rooms.py, only simpler. */
+function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0 } = {}) {
   const course = raceCourse(seed, mode, { powers: true });
   const post = []; // { at, to, message }
   let tick = 0;
   const later = (delay, act) => post.push({ at: tick + delay, act });
-  const people = delays.map((_, i) => ({ id: i + 1, safe: 0, coming: null, boxes: new Map(), sent: new Map(), pos: null }));
+  const people = delays.map((_, i) => ({ id: i + 1, coming: null, boxes: new Map(), sent: new Map(), pos: null }));
+  for (let i = 1; i <= ai; i++) people.push({ id: -i, coming: null, boxes: new Map(), sent: new Map(), pos: { k: 0, f: 0, stun: 0 } });
+  const known = id => people.find(one => one.id === id);
+  const AHEAD = 72;
   const heard = []; // everything the server said and was told
   const tell = (what, news, only) => phones.forEach(phone => {
     if (!only || phone.id === only) later(delays[phone.id - 1], () => phone.chaos.hear({ l: [], h: [], [what]: [news] }));
   });
   const ghost = (one, n) => {
-    one.safe = tick + 360;
-    one.boxes.set(n, [one.id, n, 'ghost', []]);
+    one.boxes.set(n, [one.id, n, 'ghost', [], tick + AHEAD]);
     tell('l', one.boxes.get(n));
   };
   function server(one, message) {
     const { n } = message;
+    const from = one;
+    if (message.a) one = known(message.a);
     heard.push({ id: one.id, tick, ...message });
     if (message.t === 'struck') {
-      assert.deepEqual(one.coming, [message.by, n], 'about the attack that was on its way');
+      if (message.a) { // (the first word counts)
+        if (one.coming?.join() !== [message.by, n].join()) return;
+        tell('h', [one.id, n, message.how, message.by]);
+      } else assert.deepEqual(one.coming, [message.by, n], 'about the attack that was on its way');
       one.coming = null;
-      const by = people[message.by - 1];
+      const by = known(message.by);
       if (message.how === 'off') {
         by.sent.set(n, by.sent.get(n) - 1);
         if (!by.sent.get(n)) ghost(by, n);
-      } else if (message.how !== 'gone') tell('h', [one.id, n, message.how], by.id);
+      } else if (message.how !== 'gone' && !message.a) tell('h', [one.id, n, message.how], by.id);
       return;
     }
-    if (one.boxes.has(n)) return tell('l', one.boxes.get(n), one.id);
+    if (one.boxes.has(n)) return tell('l', one.boxes.get(n), from.id);
     if (message.s === 'ghost') return ghost(one, n);
     const lost = ({ pos }) => pos.k - pos.f + pos.stun;
-    let open = people.filter(other => other !== one && !other.coming && tick >= other.safe && other.pos);
+    let open = people.filter(other => other !== one && !other.coming && other.pos);
     if (message.s === 'crow') open = open.filter(other => lost(other) <= lost(one)).sort((a, b) => lost(b) - lost(a)).slice(0, 1);
     if (!open.length) return ghost(one, n);
     for (const other of open) other.coming = [one.id, n];
     one.sent.set(n, open.length);
-    one.boxes.set(n, [one.id, n, message.s, open.map(({ id }) => id)]);
+    one.boxes.set(n, [one.id, n, message.s, open.map(({ id }) => id), tick + AHEAD]);
     tell('l', one.boxes.get(n));
   }
-  const phones = people.map(({ id }, i) => {
+  const phones = delays.map((_, i) => {
+    const { id } = people[i];
     const me = Object.assign(createBot(course, BOTS[i], i, sharedLuck(seed, i)), { id });
-    const rivals = people.filter(other => other.id !== id).map(other => createRival(course, { id: other.id, name: `P${other.id}` }, 'ai'));
-    const chaos = createChaos(course, [me, ...rivals].sort((a, b) => a.id - b.id), {
+    const rivals = people.filter(other => other.id > 0 && other.id !== id).map(other => createRival(course, { id: other.id, name: `P${other.id}` }, 'ai'));
+    const bots = Array.from({ length: ai }, (_, n) => Object.assign(createBot(course, BOTS[n], n, sharedLuck(seed, 50 + n)), { id: -n - 1 }));
+    const chaos = createChaos(course, [me, ...rivals, ...bots].sort((a, b) => a.id - b.id), {
       me, late: () => deaf(id), send: message => { later(delays[i], () => server(people[i], message)); },
     });
-    startRacer(me);
-    return { id, me, rivals, chaos };
+    [me, ...bots].forEach(startRacer);
+    return { id, me, rivals, bots, chaos };
   });
-  for (tick = 1; tick < 12000 && phones.some(({ me }) => me.finished === null); tick++) {
+  for (tick = 1; tick < 12000 && phones.some(({ me, bots }) => [me, ...bots].some(({ finished }) => finished === null)); tick++) {
     for (const { act } of post.filter(({ at }) => at === tick)) act();
     for (let i = post.length - 1; i >= 0; i--) if (post[i].at <= tick) post.splice(i, 1);
     for (const phone of phones) {
-      const { me, chaos, rivals, id } = phone;
-      stepBot(me, () => chaos.pilot(me));
+      const { me, chaos, rivals, bots, id } = phone;
+      for (const bot of [me, ...bots]) stepBot(bot, () => chaos.pilot(bot));
       if (tick % 12 === 0) for (const rival of rivals) countRival(rival, tick); // (as the app does)
       chaos.step();
       look(phone, tick);
       if (tick % 12 || me.finished !== null) continue;
       const { k, f, y, vy, w, stun, score } = newsOf(me);
-      const safe = chaos.safeFor();
       later(delays[id - 1], () => {
         const one = people[id - 1];
         one.pos = { k, f, stun };
-        if (safe) one.safe = Math.max(one.safe, tick + safe);
         for (const other of phones) if (other !== phone) {
           later(delays[other.id - 1], () => hearRival(other.rivals.find(rival => rival.id === id), [id, k, f, y, vy, w, stun, score], tick));
         }
       });
+    }
+    // (the computer's pigeons are the same on every phone, all the way)
+    const flights = phones.map(({ bots }) => bots.map(({ run, crashes, finished }) => [run.time, run.y, run.phase, run.shieldUntilTick, crashes, finished].join()).join(' '));
+    assert.ok(flights.every(flight => flight === flights[0]), `the same at ${tick}`);
+    if (tick % 120 === 0) for (const bot of phones[0].bots) {
+      const { k, f, stun } = newsOf(bot);
+      if (bot.finished === null) known(bot.id).pos = { k, f, stun };
+      else known(bot.id).pos = null;
     }
   }
   return { phones, heard };
@@ -169,6 +184,7 @@ test('with friends, on slow and uneven lines: the whole warning, one attack at a
   const seen = {};
   for (let seed = 1; seed <= 6; seed++) {
     const launched = new Map(); // by who is attacked: when they were warned
+    const down = new Map();
     const reports = [];
     const { phones, heard } = partyRace(seed, [4, 30, 60, 12], { mode: MODES[seed % 2], look({ me, chaos }) {
       for (const { type, kind, by, to } of chaos.events) {
@@ -180,12 +196,15 @@ test('with friends, on slow and uneven lines: the whole warning, one attack at a
           launched.set(me, me.run.time);
         } else if (to === me) {
           const warning = me.run.time - launched.get(me);
-          assert.ok(warning > (kind === 'uncle' ? 1.69 : 1.79) && warning < 5.01, `${kind} ${warning}`);
+          assert.ok(warning > (kind === 'uncle' ? 1.69 : 1.79) && warning < 6.01, `${kind} ${warning}`);
           launched.delete(me);
           reports.push([by.id, me.id, type].join());
         } else if (type !== 'launch') seen.told = (seen.told ?? 0) + 1;
       }
-      if (me.run.phase === 'dead') launched.delete(me);
+      if (me.crashes > (down.get(me) ?? 0)) {
+        launched.delete(me); // (called off)
+        down.set(me, me.crashes);
+      }
     } });
     for (const { me } of phones) assert.equal(me.finished - flying(me), me.crashes * STUN);
     const answers = heard.filter(({ t, how }) => t === 'struck' && how !== 'off' && how !== 'gone').map(({ by, id, how }) => [by, id, how].join());
@@ -195,6 +214,21 @@ test('with friends, on slow and uneven lines: the whole warning, one attack at a
     assert.equal(new Set(uncles).size, new Set(uncles.map(one => one[0])).size);
   }
   for (const what of ['ask uncle', 'ask crow', 'launch ghost', 'launch uncle', 'launch crow', 'hit uncle', 'dodge uncle', 'hit crow', 'dodge crow', 'told']) assert.ok(seen[what] > 0, what);
+});
+
+test('the computer’s pigeons use power-ups and are attacked, the same on every phone', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 8; seed++) {
+    const { heard, phones } = partyRace(seed, seed % 4 ? [5, 40, 18] : [8], { mode: MODES[seed % 2], ai: 3, look({ me, chaos }) {
+      for (const { type, kind, by, to } of chaos.events) {
+        const who = racer => !racer ? '' : racer === me ? 'me' : racer.id < 0 ? 'bot' : 'friend';
+        seen[`${type} ${kind} ${who(by)} ${who(to)}`] = true;
+      }
+    } });
+    for (const { me, bots } of phones) for (const racer of [me, ...bots]) assert.equal(racer.finished - flying(racer), racer.crashes * STUN);
+    assert.ok(heard.filter(({ a }) => a).length < 60 * phones.length, 'not everyone says everything');
+  }
+  for (const what of ['launch uncle bot me', 'launch crow bot me', 'hit uncle me bot', 'hit crow me bot', 'dodge crow me bot', 'hit crow bot bot', 'hit uncle bot bot']) assert.ok(seen[what], what);
 });
 
 test('a phone that is behind or out of sight is not attacked, and whoever tried becomes a ghost instead', () => {
@@ -224,8 +258,36 @@ test('an unanswered power-up is asked for again for a while, then forgotten; a l
   assert.notEqual(s, 'ghost');
   go(600);
   assert.deepEqual(sent.map(message => message.n), [n, n, n, n]);
+  sent.length = 0;
   chaos.hear({ l: [[1, n, 'ghost', []]], h: [] });
   chaos.hear({ l: [[1, n, s, [2]], [7, 0, 'uncle', [1]]], h: [[9, 0, 'hit']] }); // (and someone unknown)
   go(1);
   assert.deepEqual(events.map(({ type }) => type), ['ask']);
+});
+
+test('an attack goes off at once, also at a ghost (right through) and at someone who is down (a whole warning later)', () => {
+  const course = raceCourse(1, 'pure', { powers: true });
+  const attack = prepare => {
+    const me = Object.assign(createBot(course, { name: 'Me', lapse: 0 }, 0, () => .5), { id: 1 });
+    const rival = createRival(course, { id: 2, name: 'Bo' }, 'ai');
+    const chaos = createChaos(course, [me, rival], { me, late: () => false, send() {} });
+    startRacer(me);
+    const events = [];
+    const go = ticks => { for (let i = 0; i < ticks; i++) { stepBot(me); chaos.step(); events.push(...chaos.events.map(event => ({ ...event }))); } };
+    go(700);
+    prepare(me, chaos, go);
+    events.length = 0;
+    chaos.hear({ l: [[2, 3, 'crow', [1], 0]], h: [] });
+    go(1);
+    assert.deepEqual(events.map(({ type, by }) => [type, by]), [['launch', rival]]);
+    const { crow, chased } = chaos.view(me);
+    assert.ok(chased && crow.lands * TICK - me.run.time > 1.78, 'the whole warning');
+  };
+  attack(() => {});
+  attack((me, chaos, go) => { // (down: flying time stands still, so the warning begins after it)
+    knock(me, 'tray');
+    go(60);
+    assert.equal(me.run.phase, 'dead');
+  });
+  attack(me => { me.run.shieldUntilTick = 1e9; }); // (nothing can hurt them)
 });

@@ -1433,7 +1433,7 @@ export function createRenderer(board) {
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
     if (chaos?.crow) crow(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced);
-    if (chaos?.say) drawCaption(chaos.say, WIDTH / 2, 170, 18, chaos.sayColour, 1);
+    if (chaos?.say) drawCaption(chaos.say, WIDTH / 2, run.rush ? 206 : 170, 18, chaos.sayColour, 1);
     ctx.restore();
   }
 

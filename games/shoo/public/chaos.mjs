@@ -2,29 +2,30 @@
 // after someone ahead, or you fly through everything for a while.
 // In a party every phone only decides about its own pigeon: it tells the server which box it flew into, the server picks
 // who is attacked (shoo_rooms.py), and the attack is launched, dodged or not on the phone of the one it's meant for, in
-// their own flying time. So however slow a line is, the warning is as long as here.
+// their own flying time. So however slow a line is, the warning is as long as here. The computer's pigeons are flown by
+// every phone, the same everywhere: what happens to them begins at a race tick the server names a little ahead.
 import {
   autopilot, createPose, distanceAt, FLOOR, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
-import { knock, POWER_GATES, sharedLuck, STUN_TIME } from './race.mjs';
+import { knock, POWER_GATES, sharedLuck } from './race.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
 export const SHOE_SIZE = 15;    // Uncle's big slipper (an ordinary one is 9)
 export const CROW_SIZE = 12;
 const LAST_GATE = 45;           // nothing lands after it: the finish is a flying race
-const SAFE = ticks(3);          // after a knockout nobody can attack you for so long
 const GHOST = ticks(3);
 export const GHOST_ENDING = .7; // seconds of flashing before it's over
 export const CROW_LOCK = ticks(.6);         // the crow stops following this long before it strikes,
 export const CROW_CHASE = ticks(1.2) + CROW_LOCK; // and is there this long before
 const FOLLOW = .06;             // how quickly it follows your height, each tick
 const THROW = ticks(SLIPPER_WINDUP + SLIPPER_FLIGHT);
-const SOON = ticks(5);          // an attack that can't land by then isn't launched
+const SOON = ticks(6);          // an attack that can't land by then isn't launched
 const ASK_AGAIN = ticks(1);     // (in a party) until the server has answered,
 const FRESH = ticks(3);         // or for so long
-const APART = ticks(1.5);        // between an attack and one of the course's own slippers, which everyone meets
+const TURN = ticks(.2);
+const APART = ticks(1);          // between an attack and one of the course's own slippers, which everyone meets
 const HELMET = ticks(1);        // safe for so long once it has saved you (as in the engine)
 const LEVEL_GATES = 110;        // (between two gates further apart in height there's no room to dodge a slipper)
 const NOTICED = .3;             // of the attacks on a computer's pigeon, how many it sees coming
@@ -45,8 +46,8 @@ function landings(course) {
 
 const now = ({ run }) => Math.round(run.time / TICK); // (a racer's own flying time, which stands still after a crash)
 
-/** `party`: in a race with friends, { me, send(message), late() }: this phone's own racer (everyone has an `id`), a way to the
- *  server, and whether the phone is behind the race just now (catching up, a warning would fly past). Otherwise all fly here. */
+/** `party`: in a race with friends, { me, send(message), late() }: this phone's own racer (everyone has an `id`, the computer's
+ *  below 0), a way to the server, and whether the phone is behind the race just now (catching up, a warning would fly past). Otherwise all fly here. */
 export function createChaos(course, racers, party) {
   const luck = sharedLuck(course.seed, 2000);
   const spots = landings(course);
@@ -60,37 +61,41 @@ export function createChaos(course, racers, party) {
     const { x, gapY } = course.gateAt(course.seed, number - 1);
     return { x, y: gapY, kinds: racers.map((_, who) => who === turns[i % turns.length] ? 'uncle' : luck() < .8 ? 'crow' : 'ghost') };
   });
-  const states = new Map(racers.map(racer => [racer, { box: 0, attack: null, gone: null, safeUntil: 0, ghostUntil: 0, down: false }]));
+  const states = new Map(racers.map(racer => [racer, { box: 0, attack: null, gone: null, ghostUntil: 0, down: false }]));
   for (const racer of racers) racer.slippers = [...course.slippers]; // (thrown by race.mjs: the course's own, and Uncle's big ones)
   const events = []; // what happened in the last tick: { type: 'launch'|'hit'|'dodge'|'through'|'saved', kind, by, to }
 
-  const local = party ? [party.me] : racers;
-  const boxesUsed = new Map(); // (in a party) by box: { kind, k, again }, what I flew into and when; `again`: not answered yet
-  const inbox = [];
-  const met = new Set();
-  const flying = racer => racer.finished === null && racer.run.phase === 'playing';
+  const local = racers.filter(({ remote }) => !remote); // (flown on this phone: in a party me and the computer's)
+  let clock = 0;               // (in a party) race ticks,
+  const used = new Map();      // what these flew into, by racer and box: { kind, at },
+  const unanswered = new Map(); // what the server hasn't confirmed: { message, since, at },
+  const inbox = [];            // what it said,
+  const planned = [];          // what will happen to the computer's pigeons: { at, act },
+  const heard = new Set();     // and the attacks heard of
+  const flying = racer => racer.finished === null && !racer.out && racer.run.phase === 'playing';
   const ahead = racer => racers.filter(other => other !== racer && other.finished === null && !other.out &&
     (other.remote ? lost(other) <= lost(racer) : other.run.distance > racer.run.distance - 1));
   // (a friend's place on this phone is a little old; the time they've lost to crashes says exactly how far behind they are)
   const lost = ({ remote, news, ticks: k, run }) => remote ? news[1] - news[2] + news[6] : k - Math.round(run.time / TICK) + course.startTick;
 
-  /** Where an attack on them would land, or undefined if they can't be attacked now. */
+  /** Where an attack on them would land, or undefined if there's no room for one. A ghost is attacked like anyone else (it
+   *  goes right through), and someone who is down has the whole warning once they fly again. */
   function opening(racer, lead, level) {
-    const state = states.get(racer);
+    if (racer.finished !== null || racer.out || states.get(racer).attack) return undefined;
     const at = now(racer);
-    if (!flying(racer) || state.attack || at < state.safeUntil || at < state.ghostUntil) return undefined;
     return spots.find(({ tick, level: even }) => tick >= at + lead && tick <= at + SOON && (even || !level) &&
       racer.slippers.every(({ arrives }) => Math.abs(arrives - tick) >= APART));
   }
 
   function attack(kind, by, to, spot, n) {
     const y = kind === 'uncle' ? spot.y : to.run.y;
-    states.get(to).attack = { kind, by, n, y, lands: spot.tick, noticed: luck() < NOTICED };
+    states.get(to).attack = { kind, by, n, y, lands: spot.tick,
+      noticed: (party ? sharedLuck(course.seed, 5000 + n * 10007 + (by.id + 50) * 211 + to.id)() : luck()) < NOTICED };
     if (kind === 'uncle') {
       to.slippers.push({ release: spot.tick - ticks(SLIPPER_FLIGHT), arrives: spot.tick, y, size: SHOE_SIZE });
       to.slippers.sort((a, b) => a.arrives - b.arrives);
     }
-    events.push({ type: 'launch', kind, by, to });
+    if (!party || to === party.me) events.push({ type: 'launch', kind, by, to }); // (my own were told when the server answered)
   }
 
   function use(kind, racer) {
@@ -113,57 +118,91 @@ export function createChaos(course, racers, party) {
 
   // ---------------------------------------------------------------- in a party
   const withId = id => racers.find(racer => racer.id === id);
+  // Everyone flies the computer's pigeons and would say the same about them, so one after the other gets a turn to, until
+  // the server has told everybody.
+  const turn = party ? racers.filter(({ id }) => id > 0 && id < party.me.id).length : 0;
+
+  /** Says something until the server has answered it. */
+  function tell(key, message, racer) {
+    const other = racer !== party.me;
+    unanswered.set(key, { message: other ? { ...message, a: racer.id } : message, since: clock,
+      at: clock + (other ? Math.min(turn, 5) * TURN : 0) });
+  }
+
+  function speak() {
+    for (const [key, one] of unanswered) {
+      if (clock < one.at) continue;
+      if (clock - one.since > FRESH) unanswered.delete(key);
+      else {
+        party.send(one.message);
+        one.at = clock + ASK_AGAIN;
+      }
+    }
+  }
 
   function useInParty(kind, racer, n) {
-    boxesUsed.set(n, { kind, k: racer.ticks, again: racer.ticks });
+    const key = `${racer.id} ${n}`;
+    used.set(key, { kind, at: clock });
+    tell(key, { t: 'skill', n, s: kind, k: racer.ticks }, racer);
     if (kind === 'ghost') becomeGhost(racer);
     else events.push({ type: 'ask', kind, by: racer });
   }
 
-  function ask() {
-    for (const [n, used] of boxesUsed) {
-      if (used.again === null || party.me.ticks < used.again) continue;
-      used.again = party.me.ticks - used.k > FRESH ? null : party.me.ticks + ASK_AGAIN;
-      if (used.again !== null) party.send({ t: 'skill', n, s: used.kind, k: used.k });
-    }
-  }
-
-  /** Who used what: [their id, the box, the kind, the ids of who is attacked]. */
-  function hearUse([id, n, kind, targets]) {
+  /** Who used what: [their id, the box, the kind, the ids of who is attacked, the race tick at which it begins for the
+   *  computer's pigeons]. */
+  function hearUse([id, n, kind, targets, at]) {
     const { me } = party;
     const by = withId(id);
     if (!by) return;
-    if (by === me) {
-      const used = boxesUsed.get(n);
-      if (!used) return;
-      const waiting = used.again !== null;
-      used.again = null;
-      if (kind !== 'ghost') {
-        if (waiting) events.push({ type: 'launch', kind, by, to: withId(targets[0]), asked: true });
-      } else if (used.kind !== 'ghost') { // (nobody could be attacked)
-        used.kind = 'ghost';
-        if (flying(me) && me.ticks - used.k <= FRESH) becomeGhost(me);
+    const key = `${id} ${n}`;
+    const mine = used.get(key);
+    const waiting = unanswered.delete(key);
+    if (kind === 'ghost') {
+      if (by.remote) states.get(by).ghostUntil = now(by) + GHOST;
+      else if (by !== me) {
+        if (!heard.has(`${key} ghost`)) planned.push({ at, act: () => { if (used.get(key)?.kind !== 'ghost' && flying(by)) becomeGhost(by); } });
+        heard.add(`${key} ghost`); // (an answer can come twice)
+      }
+      else if (mine && mine.kind !== 'ghost') { // (nobody could be attacked)
+        mine.kind = 'ghost';
+        if (flying(me) && clock - mine.at <= FRESH) becomeGhost(me);
       }
       return;
     }
-    if (kind === 'ghost') states.get(by).ghostUntil = now(by) + GHOST;
-    if (!targets.includes(me.id) || met.has(`${id} ${n}`)) return;
-    met.add(`${id} ${n}`);
-    const spot = !party.late() && opening(me, kind === 'uncle' ? THROW : CROW_CHASE, kind === 'uncle');
-    if (spot) attack(kind, by, me, spot, n);
-    else party.send({ t: 'struck', by: id, n, how: 'off' });
+    if (by === me && waiting) events.push({ type: 'launch', kind, by, to: withId(targets[0]), asked: true });
+    if (heard.has(key)) return;
+    heard.add(key);
+    for (const target of targets) {
+      const to = withId(target);
+      if (!to || to.remote || to === by) continue;
+      if (to === me) launch(kind, by, me, n, party.late());
+      else planned.push({ at, act: () => launch(kind, by, to, n, false) });
+    }
   }
 
-  /** How one of my attacks went: [their id, the box, how]. */
-  function hearHow([id, n, how]) {
+  function launch(kind, by, to, n, late) {
+    const spot = !late && opening(to, kind === 'uncle' ? THROW : CROW_CHASE, kind === 'uncle');
+    if (spot) attack(kind, by, to, spot, n);
+    else report(to, by, n, 'off');
+  }
+
+  function report(to, by, n, how) {
+    const message = { t: 'struck', by: by.id, n, how };
+    if (to === party.me) party.send(message);
+    else tell(`${to.id} ${by.id} ${n}`, message, to);
+  }
+
+  /** How an attack went: [their id, the box, how], one of mine; or about a computer's pigeon, with who sent it. */
+  function hearHow([id, n, how, by]) {
     const to = withId(id);
-    if (to && boxesUsed.has(n)) events.push({ type: how, kind: boxesUsed.get(n).kind, by: party.me, to });
+    if (id < 0) unanswered.delete(`${id} ${by} ${n}`); // (seen here as well)
+    else if (to && used.has(`${party.me.id} ${n}`)) events.push({ type: how, kind: used.get(`${party.me.id} ${n}`).kind, by: party.me, to });
   }
 
   function settle(racer, type) {
     const state = states.get(racer);
     const { kind, by, n, y, lands } = state.attack;
-    if (party) party.send({ t: 'struck', by: by.id, n, how: type ?? 'gone' });
+    if (party) report(racer, by, n, type ?? 'gone');
     if (type) events.push({ type, kind, by, to: racer });
     if (kind === 'crow') state.gone = { y, lands };
     state.attack = null;
@@ -182,10 +221,7 @@ export function createChaos(course, racers, party) {
       state.down = true;
       return;
     }
-    if (state.down) {
-      state.down = false;
-      state.safeUntil = at + SAFE;
-    }
+    state.down = false;
     if (state.ghostUntil) {
       if (run.y >= FLOOR - hitRadius(run)) { // (no sitting it out on the floor)
         knock(racer, 'floor');
@@ -224,10 +260,14 @@ export function createChaos(course, racers, party) {
     /** After everyone has moved a tick. */
     step() {
       events.length = 0;
+      clock++;
       for (const { l, h } of inbox.splice(0)) {
         l.forEach(hearUse);
         h.forEach(hearHow);
       }
+      const due = planned.filter(({ at }) => at <= clock).sort((a, b) => a.at - b.at);
+      planned.splice(0, Infinity, ...planned.filter(({ at }) => at > clock));
+      for (const { act } of due) act();
       for (const racer of local) if (racer.finished === null) update(racer);
       const taken = [];
       for (const racer of local) {
@@ -238,22 +278,17 @@ export function createChaos(course, racers, party) {
         const dx = racer.run.distance + PIGEON_X - box.x;
         if (dx > reach) state.box++;
         else if (Math.hypot(dx, racer.run.y - box.y) <= reach) {
-          taken.push([kindOf(racer, box), racer, state.box++]);
+          // (what a computer's pigeon in a party gets can't depend on where this phone thinks the others are)
+          const kind = party && racer !== party.me ? box.kinds[racers.indexOf(racer)] : kindOf(racer, box);
+          taken.push([kind, racer, state.box++]);
         }
       }
       taken.sort(([a], [b]) => ORDER[a] - ORDER[b]);
       for (const [kind, racer, n] of taken) party ? useInParty(kind, racer, n) : use(kind, racer);
-      if (party) ask();
+      if (party) speak();
     },
     /** What the server says about power-ups (acted on in the next tick). */
     hear: news => inbox.push(news),
-    /** In a party: for how many more ticks nobody can attack this phone's pigeon. */
-    safeFor() {
-      const { run } = party.me;
-      if (run.phase === 'dead') return SAFE + Math.max(0, Math.round((STUN_TIME - run.deadFor) / TICK));
-      const { safeUntil, ghostUntil } = states.get(party.me);
-      return Math.max(0, safeUntil - now(party.me), ghostUntil - now(party.me));
-    },
     /** How a computer's pigeon decides on a flap: it only sees some of what is coming. */
     pilot(racer) {
       const { attack: coming } = states.get(racer);

@@ -657,8 +657,6 @@ h1 {
 #partyPlayers { max-height: max(120px, 100dvh - 552px); margin-bottom: 6px; }
 .card:has([data-open="true"]) #partyPlayers { max-height: max(86px, 100dvh - 738px); }
 #partyAi, #partyModeNote { margin-bottom: 6px; }
-#partyAiNote { display: block; font-size: .72rem; font-weight: 600; line-height: 1.1; }
-#partyAiNote[hidden] { display: none; }
 #partyGo { margin-top: 0; }
 #partyNote { margin: 6px 0 0; }
 #partySaid { margin: 4px 0; }

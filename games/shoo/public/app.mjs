@@ -831,8 +831,7 @@ function sendPosition() {
   // (a flap is told right away: it's what the others can't guess)
   if (since < 1 / TICK / hz && !(sent.flapped && since >= .4 / TICK / hz)) return;
   race.sent = { ticks: race.ticks, flapped: false };
-  const safe = race.chaos?.safeFor();
-  party.position({ r: race.party, ...newsOf(me), ...safe ? { safe } : {} });
+  party.position({ r: race.party, ...newsOf(me) });
 }
 
 /** How the computer's pigeons are doing, now and then and whenever one is over the line. Everyone in the race says the same. */
@@ -1091,7 +1090,7 @@ function stepChaos() {
   const { me } = race;
   const say = (text, colour, hits) => { race.say = { text, colour, hits, until: race.ticks + SAY_TIME / TICK }; };
   for (const { type, kind, by, to, asked } of race.chaos.events) {
-    const name = racer => racer.name.toUpperCase();
+    const name = racer => racer.name.replace(' 🤖', '').toUpperCase();
     if ((type === 'launch' || type === 'ask') && by === me) { // (in a party: at once, before the server has said who)
       say(kind === 'uncle' ? 'UNCLE GOES CRAZY!' : kind === 'ghost' ? 'GHOST PIGEON!' : to ? `CROW AFTER ${name(to)}!` : 'ANGRY CROW!', '#7dff2a');
       if (!asked) sound.play(kind === 'ghost' ? 'shield' : 'bell');
@@ -1105,7 +1104,9 @@ function stepChaos() {
     } else if (to === me && type !== 'launch' && type !== 'hit') {
       say({ dodge: 'DODGED!', through: 'RIGHT THROUGH!', saved: 'HELMET SAVED YOU!' }[type], '#7dff2a');
       if (kind === 'crow') sound.play('slipperWhizz');
-    } else if (type === 'dodge' && by === me && !race.say?.hits) say(`${name(to)} DODGED!`, '#fff6df');
+    } else if ((type === 'dodge' || type === 'through') && by === me && !race.say?.hits) {
+      say(type === 'dodge' ? `${name(to)} DODGED!` : `RIGHT THROUGH ${name(to)}!`, '#fff6df');
+    }
   }
   if (race.say?.until <= race.ticks) race.say = null;
 }
@@ -1116,7 +1117,7 @@ function stepRace() {
   if (!race.me.out && race.ticks <= race.cutoff) stepRacer(race.me);
   if (noRush()) run.rush = false;
   if (race.ticks <= race.cutoff) for (const rival of race.rivals) if (!rival.remote) stepBot(rival, race.chaos && (() => race.chaos.pilot(rival)) || undefined);
-  if (race.chaos && !race.me.out && race.ticks <= race.cutoff) stepChaos();
+  if (race.chaos && race.ticks <= race.cutoff) stepChaos();
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
     Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });

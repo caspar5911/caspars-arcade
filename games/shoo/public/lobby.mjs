@@ -146,9 +146,8 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     $('partyAiLess').disabled = !party.live || ai <= 0;
     $('partyAiMore').disabled = !party.live || ai >= MAX_AI;
     $('partyAi').hidden = !party.leading && ai === 0;
-    $('partyAiNote').hidden = state?.powers === undefined || ai === 0;
     showMode('party', modeNow(), { choice: party.leading, disabled: !party.live });
-    if (state?.powers !== undefined && !ai) $('partyModeNote').textContent += ' With power-ups!';
+    if (state?.powers) $('partyModeNote').textContent += ' With power-ups!';
     $('partyNote').textContent = waitingFor();
   }
 
