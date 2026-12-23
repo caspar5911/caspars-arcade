@@ -297,12 +297,11 @@ const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = !frozen;
-// (the leaderboard's own screen: on the owner's test link until it's out for everyone)
-const staging = query.get('race') === '1' && !frozen;
-const standingsScreen = staging ? createStandings($) : null;
-// (likewise My pigeon: forty things to wear, each with a goal; until then the old missions stay as they are)
-const wardrobe = staging ? createWardrobe() : null;
-const myPigeon = staging ? createMyPigeon($, {
+// (the leaderboard and My pigeon have screens of their own; a frozen preview keeps the plain card)
+const rooms = !frozen;
+const standingsScreen = rooms ? createStandings($) : null;
+const wardrobe = rooms ? createWardrobe() : null;
+const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
   still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); },
 }) : null;
@@ -511,7 +510,7 @@ function updateFlightNote() {
 
 /** The way to the leaderboard and My pigeon: right under Play, on the start card and on the result. */
 function placeRooms() {
-  if (!staging) return;
+  if (!rooms) return;
   (more.hidden ? dailyStatus : saveNote).after($('goalLine'), $('rooms'));
   $('missions').hidden = true;
   $('showPigeon').hidden = $('racePigeon').hidden = false;
@@ -1294,7 +1293,6 @@ function tick() {
         score: run.score, gate: run.gateIndex + 1, combo: run.bestCombo, meals: run.heists, trays: run.trayReturns,
         closes: run.nearMisses, rush: Number(flightStats.survivedRush), daily: Number(flightStats.daily),
       } });
-      setTimeout(() => myPigeon.keep(flightStats?.items?.length > 0), 0);
     } else flightStats.rewards = completeMissions(progress, run, flightStats);
     const flight = currentTicket && (dailyDay || run.score > 0) && ticks <= MAX_REPLAY_TICKS
       ? { mode, day: dailyDay, ticket: currentTicket.ticket, seed: run.seed, taps, drops: [], score: run.score }
@@ -1304,6 +1302,7 @@ function tick() {
     setTimeout(() => {
       rememberBest();
       if (flight) settleCrash(flight, stats);
+      myPigeon?.keep(stats.items?.length > 0);
     }, 0);
   }
   if (vibration && settings.vibration) navigator.vibrate?.(vibration);
