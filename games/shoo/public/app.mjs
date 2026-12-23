@@ -210,7 +210,6 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -333,9 +332,9 @@ let rivalShown = savedRivalShown();
 const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
-// Chaos Race: solo on the test link for now, so it's kept apart from the modes a party can have.
+// Chaos Race: solo for now, so it's kept apart from the modes a party can have.
 const chaosKey = 'shoo-race-chaos';
-const soloMode = () => staging && read(chaosKey) === 'true' ? 'chaos' : savedMode();
+const soloMode = () => read(chaosKey) === 'true' ? 'chaos' : savedMode();
 function showRaceMode() {
   showMode('race', soloMode());
   $('raceMulti').disabled = soloMode() === 'chaos';
@@ -1937,7 +1936,6 @@ onMode('race', mode => {
   if (mode !== 'chaos') rememberMode(mode);
   showRaceMode();
 });
-$('raceModeChaos').hidden = !staging;
 $('rivalShown').addEventListener('input', event => {
   rivalShown = Number(event.target.value) / 100;
   save(rivalShownKey, event.target.value);

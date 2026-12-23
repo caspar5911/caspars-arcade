@@ -1,5 +1,5 @@
 // 🌪️ Chaos Race: a race with power-ups instead of food. Flying into one sets it off at once: Uncle throws a slipper at
-// everyone else, a crow goes after someone ahead, or you fly through everything for a while. Solo for now, on the test link.
+// everyone else, a crow goes after someone ahead, or you fly through everything for a while. Solo for now.
 import {
   autopilot, createPose, distanceAt, FLOOR, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_WINDUP, TICK,
