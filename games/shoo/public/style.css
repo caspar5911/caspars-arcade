@@ -442,7 +442,7 @@ h1 {
 
 /* 🏁 a race */
 #overlay[data-tab="race"] .card { display: block; width: min(100%, 300px); }
-#overlay[data-tab="race"] .card > :not(#raceMenu, #raceResult, #partyEntry, #partyRoom) { display: none; }
+#overlay[data-tab="race"] .card > :not(#raceMenu, #raceResult, #partyEntry, #partyRoom, #rivalLook) { display: none; }
 #raceMenu h2, #partyEntry h2 { margin: 0; color: var(--red); font-size: 2.1rem; font-weight: 950; letter-spacing: -.04em; line-height: 1.05; }
 #raceMenu p { margin: 8px 0 12px; font-size: .9rem; font-weight: 650; }
 .choice {
@@ -569,6 +569,12 @@ h1 {
   cursor: pointer;
 }
 #partyAi button:disabled { border-style: dashed; background: transparent; color: #6b6570; cursor: default; }
+#rivalLook { margin-top: 14px; padding-top: 12px; border-top: 1.5px dashed #26313d44; }
+#rivalLook[hidden], #partyEntry:not([hidden]) ~ #rivalLook { display: none; }
+#rivalLook label { display: flex; justify-content: space-between; font-weight: 750; }
+#rivalLook canvas { display: block; width: 100%; margin: 6px 0 2px; border: 2px solid var(--ink); border-radius: 10px; }
+#rivalLook input { width: 100%; height: 36px; margin: 0; accent-color: #d98a1f; cursor: pointer; }
+#rivalLook p { display: flex; justify-content: space-between; margin: -4px 0 0; color: #54515a; font-size: .8rem; font-weight: 650; }
 .modes { display: flex; gap: 4px; margin: 0; padding: 3px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
 .modes button { flex: 1; min-height: 40px; padding: 4px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: 750 .9rem/1.1 system-ui, sans-serif; cursor: pointer; }
 .modes button[aria-pressed="true"] { background: #f8bb56; font-weight: 850; }

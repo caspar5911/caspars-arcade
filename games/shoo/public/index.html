@@ -148,6 +148,12 @@
         <div id="partyEmotes" role="group" aria-label="Say to the party"></div>
         <button id="partyLeave" class="link" type="button">Leave the party</button>
       </div>
+      <div id="rivalLook" hidden>
+        <label for="rivalShown">Other players <output id="rivalShownValue" for="rivalShown"></output></label>
+        <canvas id="rivalPreview" width="528" height="160" aria-hidden="true"></canvas>
+        <input id="rivalShown" type="range" min="0" max="100" step="5">
+        <p><span>Hidden</span><span>Solid</span></p>
+      </div>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>
       </div>

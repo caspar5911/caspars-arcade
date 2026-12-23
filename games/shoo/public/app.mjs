@@ -1,6 +1,6 @@
 import { autopilot, createRun, distanceAt, FLOOR, heistPoints, hitRadius, MAX_REPLAY_TICKS, nextDishWithin, nextHeistMultiplier, obstacleAt, obstacleEdge, PIGEON_X, PILOT_TICKS, RADIUS, RESTART_DELAY, RUSH_DURATION, rushCountdown, rushRemaining, SLIPPER_CHIRP_TIME, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, step, stepReplay, tap, TICK, WIDTH, launch } from './engine.mjs';
 import { SLIPPER_COUNTS } from './engine.mjs';
-import { createRenderer, slipperThreat } from './render.mjs';
+import { createRenderer, drawRivalPreview, RIVALS_SHOWN, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
 import './update.mjs'; // (offers a refresh when a newer release is live)
 import './install.mjs'; // (Install as an app)
@@ -294,6 +294,7 @@ const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = !frozen;
+const staging = query.get('race') === '1'; // (the owner's test link: what isn't out for everyone yet)
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
 const RACE_CARD_DELAY = .7;
@@ -305,6 +306,13 @@ const AI_DOT = '#f7f5ee';
 // (in a party a player has the same colour on everyone else's phone)
 const partyColour = id => (id - 1) % RIVAL_COLOURS.length;
 const ordinal = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+// How solid the others are drawn, 0 to 1: the player's choice (so far only on the test link).
+const rivalShownKey = 'shoo-race-others';
+function savedRivalShown() {
+  const saved = read(rivalShownKey);
+  return saved !== null && saved !== '' && saved >= 0 && saved <= 100 ? saved / 100 : .4;
+}
+let rivalShown = staging ? savedRivalShown() : RIVALS_SHOWN;
 const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
@@ -802,11 +810,21 @@ function leaveRace() {
   document.documentElement.classList.toggle('race-done', false);
 }
 
+function showRivalLook() {
+  const percent = Math.round(rivalShown * 100);
+  $('rivalShown').value = String(percent);
+  $('rivalShown').setAttribute('aria-valuetext', percent ? `${percent}%` : 'Hidden');
+  $('rivalShownValue').textContent = percent ? `${percent}%` : 'Hidden';
+  drawRivalPreview($('rivalPreview'), rivalShown);
+}
+
 function showTab(tab) {
   overlay.dataset.tab = tab;
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
   if (tab === 'race') showMode('race', savedMode());
+  $('rivalLook').hidden = !staging || tab !== 'race';
+  if (staging && tab === 'race') showRivalLook();
   lobby?.show(tab === 'race', !$('raceResult').hidden);
 }
 
@@ -1236,7 +1254,7 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
   });
-  return { gateAt: race.course.gateAt, finishX: race.course.finishX, rivals: race.started ? race.view : [] };
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, highlight: staging, rivals: race.started ? race.view : [] };
 }
 
 function startResume() {
@@ -1653,6 +1671,11 @@ for (const [name, button] of Object.entries(tabs)) button.addEventListener('clic
   lobby.open(invitedTo);
 });
 onMode('race', mode => { rememberMode(mode); showMode('race', mode); });
+$('rivalShown').addEventListener('input', event => {
+  rivalShown = Number(event.target.value) / 100;
+  save(rivalShownKey, event.target.value);
+  showRivalLook();
+});
 $('raceSolo').addEventListener('click', startRace);
 $('raceAgain').addEventListener('click', startRace);
 function openInvite() {

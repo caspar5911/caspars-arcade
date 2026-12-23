@@ -667,6 +667,77 @@ function star(ctx, x, y, radius, color = '#ffd260') {
 }
 
 export const REACTION_TIME = .6;
+export const RIVALS_SHOWN = .22; // how solid the other pigeons in a race are, unless the player chooses otherwise
+
+/** How solid to draw another pigeon this far from your own, with this many of them in view: fainter the more there are,
+ *  and fading out where they'd cover your own (everyone starts level, so that is most of the time). The more solid the
+ *  player wants them, the less of that. */
+function rivalAlpha(shown, count, gap) {
+  const clear = Math.max(0, Math.min(1, (gap - 40) / 60));
+  const near = Math.max(0, (shown - RIVALS_SHOWN) / (1 - RIVALS_SHOWN)) ** 2;
+  return shown * Math.max(.1 / RIVALS_SHOWN, Math.sqrt(Math.min(1, 4 / count))) * (clear + (1 - clear) * near);
+}
+
+const OWN_GOLD = '#ffcf4a';
+const YOU_TAG_TIME = 5; // seconds from GO
+
+/** Behind your own pigeon in a race: a gold edge all around its shape (keep in step with pigeon()), so you find yourself
+ *  in the flock at a glance. */
+function ownOutline(ctx, x, y, tilt, wing, squash, radius, cosmetic, shield = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  const body = PIGEON_DRAW * radius / RADIUS;
+  ctx.scale(body * (1 + squash * .45), body * (1 - squash));
+  ctx.strokeStyle = OWN_GOLD;
+  ctx.lineWidth = 11;
+  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-9, 7);
+  ctx.lineTo(-32, 2);
+  ctx.lineTo(-26, 14);
+  ctx.lineTo(-10, 12);
+  ctx.closePath();
+  ctx.moveTo(22, -14);
+  ctx.lineTo(32, -10);
+  ctx.lineTo(22, -7);
+  ctx.closePath();
+  ctx.stroke();
+  line(ctx, 1, 19, 7, 19);
+  line(ctx, 11, 18, 16, 18);
+  oval(ctx, -4, 1, 21, 16, OWN_GOLD, true);
+  oval(ctx, 8, -5, 13, 15, OWN_GOLD, true);
+  oval(ctx, 12, -13, 12, 11, OWN_GOLD, true);
+  if (shield) oval(ctx, 12, -27, 13, 8, OWN_GOLD, true);
+  else if (cosmetic?.hat === 'kopi') round(ctx, 1, -41, 22, 17, 3, OWN_GOLD, true);
+  else if (cosmetic?.hat === 'chef') oval(ctx, 12, -36, 15, 10, OWN_GOLD, true);
+  else if (cosmetic?.hat === 'flower') oval(ctx, 8, -25, 8, 8, OWN_GOLD, true);
+  ctx.translate(-6, 3);
+  ctx.rotate(wing);
+  oval(ctx, -6, 0, 14, 8, OWN_GOLD, true);
+  ctx.restore();
+}
+
+/** A small picture of your own pigeon among others, exactly as solid as they'd be in a race. */
+export function drawRivalPreview(canvas, shown) {
+  const { width, height } = canvas;
+  const ctx = canvas.getContext('2d');
+  const unit = height / 100;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#e4d6c5';
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#d8cfc9';
+  ctx.fillRect(0, height * .5, width, height * .5);
+  ctx.scale(unit, unit);
+  const own = { x: width / unit * .36, y: 54 };
+  for (const [dx, dy, colour] of [[-82, 14, 'green'], [-16, -20, 'blue'], [72, -22, 'pink'], [138, 10, 'orange']]) {
+    ctx.globalAlpha = rivalAlpha(shown, 4, Math.hypot(dx, dy));
+    if (ctx.globalAlpha > 0) pigeon(ctx, own.x + dx, own.y + dy, 0, 0, 0, RADIUS, { colour });
+  }
+  ctx.globalAlpha = 1;
+  ownOutline(ctx, own.x, own.y, 0, 0, 0, RADIUS);
+  pigeon(ctx, own.x, own.y, 0, 0, 0, RADIUS);
+}
 
 export function createRenderer(board) {
   const returnedTrays = new Set();
@@ -1075,16 +1146,15 @@ export function createRenderer(board) {
         }
         lettering(ctx, 'FINISH', lineX, CEILING + 34, 18, '#ffdc65');
       }
-      // The others stay in the background: faint, fainter the more there are, and gone where they'd cover your own
-      // pigeon (everyone starts level, so that is most of the time). A big flock's far end is plain blobs.
+      // The others stay in the background (see rivalAlpha). A big flock's far end is plain blobs.
       const inView = race.rivals.filter(({ distance: at }) =>
         PIGEON_X + at - distance >= viewLeft - 30 && PIGEON_X + at - distance <= viewLeft + viewWidth + 30);
-      const faint = Math.max(.1, .22 * Math.sqrt(Math.min(1, 4 / inView.length)));
+      const shown = race.shown ?? RIVALS_SHOWN;
       inView.forEach((rival, i) => {
         const rivalX = PIGEON_X + rival.distance - distance;
-        const clear = Math.max(0, Math.min(1, (Math.hypot(rivalX - PIGEON_X, rival.y - y) - 40) / 60));
-        if (clear === 0) return;
-        ctx.globalAlpha = faint * clear * (rival.stale ? .4 : 1);
+        const alpha = rivalAlpha(shown, inView.length, Math.hypot(rivalX - PIGEON_X, rival.y - y)) * (rival.stale ? .4 : 1);
+        if (alpha === 0) return;
+        ctx.globalAlpha = alpha;
         if (i >= 24) {
           oval(ctx, rivalX, rival.y, rival.radius, rival.radius * .8, plumage[rival.colour]?.[0] ?? grey[0]);
           return;
@@ -1193,6 +1263,11 @@ export function createRenderer(board) {
       const puff = puffAge >= 0 && puffAge < .3 ? reduced ? .45 : 1 - puffAge / .3 : 0;
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
+      if (race?.highlight) {
+        ownOutline(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic, run.shield);
+        // (at the start, and for a moment after a crash, when everybody is close together or has moved on)
+        if (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1) lettering(ctx, 'YOU', x, y - 38, 14, OWN_GOLD);
+      }
       if (run.time < shieldTime) {
         // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
         const left = shieldTime - time;
