@@ -11,7 +11,7 @@ import { createRacer, flap, raceCourse, startRacer, stepRacer } from '../games/s
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
-import { createDemo, LESSON } from '../games/shoo/public/tutorial.mjs';
+import { AWAY, createDemo, HIT, LESSON, SLIPPER_LESSON } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
 
 // A flight that eats twice and returns a tray.
@@ -1111,6 +1111,32 @@ test('the simple lesson flies the gaps, steals once and gets away, tapping like 
   assert.ok(LESSON.taps.every((tap, i) => !i || tap - LESSON.taps[i - 1] >= 48));
 });
 
+test('the slipper lesson: one stays in the red and is hit, the other gets out and stays out', () => {
+  const fly = taps => {
+    const flight = createReplay(SLIPPER_LESSON.seed, taps);
+    const heights = [];
+    let aim;
+    while (flight.tick < SLIPPER_LESSON.end && stepReplay(flight)) {
+      const { run } = flight;
+      const shoe = run.slippers.find(({ number }) => number === 1);
+      if (shoe && run.time <= shoe.arrives) {
+        aim ??= run.y;
+        heights.push(aim - run.y - hitRadius(run) - SLIPPER_RADIUS);
+      }
+    }
+    return { flight, heights };
+  };
+  const hit = fly(HIT).flight;
+  assert.equal(hit.run.cause, 'slipper');
+  const scenes = SLIPPER_LESSON.scenes.filter(({ taps }) => taps === HIT);
+  assert.ok(Math.abs(hit.tick - scenes[1].tick) <= 2, 'the words change as it is hit');
+  const { flight, heights } = fly(AWAY);
+  assert.equal(flight.run.phase, 'playing');
+  const out = heights.findIndex(clear => clear > 0);
+  assert.ok(out > 0 && out < 50, 'out quickly');
+  assert.ok(heights.slice(out).every(clear => clear > 0), 'and never back in');
+});
+
 test('the tutorial loops, pauses and steps through captioned stills without storage', t => {
   const { canvas } = mockRenderer(t);
   document.addEventListener = () => {};
@@ -1149,6 +1175,31 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
     assert.equal(frame, undefined);
     toggle.dispatchEvent(new Event('click'));
   }
+});
+
+test('the hit zone is solid while the pigeon would be hit, and an outline once it is clear', t => {
+  const { canvas, context } = mockRenderer(t);
+  const renderer = createRenderer(canvas);
+  renderer.resize();
+  renderer.setReducedMotion(true);
+  renderer.showZones();
+  const zones = [];
+  const { roundRect } = context;
+  context.roundRect = (x, y, w, h, r) => { if (h === 2 * SLIPPER_RADIUS && r === SLIPPER_RADIUS) zones.push({ y: y + h / 2, solid: null }); return roundRect?.(x, y, w, h, r); };
+  const { fill } = context;
+  context.fill = (...args) => { const zone = zones.at(-1); if (zone) zone.solid ??= context.globalAlpha; return fill?.(...args); };
+  const run = createRun();
+  Object.assign(run, { phase: 'playing', time: 1 });
+  run.slippers.push({ x: 40, y: 300, born: .8, arrives: 1.5, vx: 200, vy: -275 - 550 * TICK, number: 1 });
+  const at = y => { zones.length = 0; run.y = y; renderer.draw(run, 0, y, 1); return zones; };
+  const reach = hitRadius(run) + SLIPPER_RADIUS;
+  const [{ y }] = at(300);
+  assert.ok(Math.abs(y - 300) < 3, 'where the slipper will be when it reaches the pigeon');
+  assert.ok(at(y + reach - 1)[0].solid > .5);
+  assert.ok(at(y + reach + 1)[0].solid < .4);
+  run.phase = 'dead';
+  Object.assign(run, { cause: 'floor', deadFor: .1 });
+  assert.equal(at(y).length, 0);
 });
 
 test('reward captions share one slot, with two starts per second and slipper warnings on top', t => {

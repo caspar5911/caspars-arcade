@@ -1,4 +1,4 @@
-import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, TICK } from './engine.mjs';
+import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK } from './engine.mjs';
 
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail } from './looks.mjs';
 
@@ -589,6 +589,53 @@ function slipperMarker(ctx, y, strength) {
   ctx.restore();
 }
 
+const ZONE_REACH = 46; // (how far the hit zone sticks out on each side of the pigeon)
+
+/** Where a flying slipper will hit: the red bar is exactly as high as the slipper there, so a pigeon that touches it
+ *  when the arrows close is hit. Solid while you're in it, only an outline once you're clear. The dots are its path. */
+function hitZone(ctx, shoe, threat, inside, x, flightSpeed, reduced) {
+  const { time: left, y } = threat;
+  ctx.save();
+  ctx.fillStyle = '#e03131';
+  ctx.globalAlpha = .6;
+  for (let t = .08; t < left - .04; t += .08) {
+    ctx.beginPath();
+    ctx.arc(x + (shoe.vx - flightSpeed) * t, shoe.y + (shoe.vy + SLIPPER_GRAVITY * (t + TICK) / 2) * t, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.beginPath();
+  ctx.roundRect(PIGEON_X - ZONE_REACH, y - SLIPPER_RADIUS, 2 * ZONE_REACH, 2 * SLIPPER_RADIUS, SLIPPER_RADIUS);
+  ctx.globalAlpha = inside ? .62 : .26;
+  ctx.fill();
+  ctx.globalAlpha = inside ? 1 : .85;
+  ctx.strokeStyle = inside ? '#fff6df' : '#e03131';
+  ctx.lineWidth = inside ? 5 : 2;
+  ctx.stroke();
+  if (inside) {
+    ctx.strokeStyle = '#c92a2a';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  // The arrows close in on it: they touch the bar when the slipper is there.
+  const gap = 5 + (reduced ? 8 : 34 * left / SLIPPER_FLIGHT);
+  ctx.fillStyle = '#e03131';
+  ctx.strokeStyle = '#fff6df';
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  for (const side of [-1, 1]) {
+    const tip = PIGEON_X + side * (ZONE_REACH + gap);
+    ctx.beginPath();
+    ctx.moveTo(tip, y);
+    ctx.lineTo(tip + side * 15, y - 11);
+    ctx.lineTo(tip + side * 15, y + 11);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function slipperTrail(ctx, x, y, dx, dy) {
   ctx.save();
   for (let k = 1; k <= 3; k++) {
@@ -814,6 +861,7 @@ export function createRenderer(board) {
   let chompAt = -Infinity;
   let grinAt = -Infinity;
   let reduced = false;
+  let zones = false; // (the hit zone instead of the small arrows: being tried)
   let shakeAt = -Infinity;
   let backdropPattern;
   let left, top, scale, ratio, bleed;
@@ -1256,6 +1304,12 @@ export function createRenderer(board) {
       }
       ctx.globalAlpha = 1;
     } else if (run.phase === 'playing') drawTrail(ctx, cosmetic?.trail, PIGEON_X, y, time, reduced);
+    if (zones && run.phase === 'playing') { // (under the pigeon, so you always see yourself)
+      for (const shoe of run.slippers) {
+        const threat = slipperThreat(shoe, run.time);
+        if (threat) hitZone(ctx, shoe, threat, Math.abs(threat.y - y) <= hitRadius(run) + SLIPPER_RADIUS, shoe.x - distance, flightSpeed, reduced);
+      }
+    }
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
     if (run.phase === 'dead') {
       const age = Math.min(REACTION_TIME, run.deadFor);
@@ -1370,7 +1424,7 @@ export function createRenderer(board) {
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted);
     }
-    if (run.phase === 'playing') {
+    if (!zones && run.phase === 'playing') {
       for (const shoe of run.slippers) {
         const threat = slipperThreat(shoe, run.time);
         if (threat && threat.time <= SLIPPER_WARNING_TIME) {
@@ -1381,5 +1435,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, updateSlipperWarning, whizz, screenY: y => top + y * scale };
+  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, showZones() { zones = true; }, updateSlipperWarning, whizz, screenY: y => top + y * scale };
 }
