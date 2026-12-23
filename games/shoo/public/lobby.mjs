@@ -29,8 +29,8 @@ export function onMode(place, pick) {
 }
 
 /** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
- *  positions; `onEnd()`: no longer in a party. */
-export function createLobby({ address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onEnd }) {
+ *  positions; `onSkill(message)`: power-ups; `onEnd()`: no longer in a party. */
+export function createLobby({ address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onSkill, onEnd }) {
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
@@ -45,6 +45,7 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     on: {
       state: state => { render(); onRace(state); },
       snap: onSnap,
+      skill: onSkill,
       emote: ({ id, e }) => {
         const who = party.state?.players.find(player => player.id === id);
         if (who && EMOTES[e]) say(`${id === party.seat?.you ? 'You' : who.name}: ${EMOTES[e]}`);
@@ -145,7 +146,9 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     $('partyAiLess').disabled = !party.live || ai <= 0;
     $('partyAiMore').disabled = !party.live || ai >= MAX_AI;
     $('partyAi').hidden = !party.leading && ai === 0;
+    $('partyAiNote').hidden = state?.powers === undefined || ai === 0;
     showMode('party', modeNow(), { choice: party.leading, disabled: !party.live });
+    if (state?.powers !== undefined && !ai) $('partyModeNote').textContent += ' With power-ups!';
     $('partyNote').textContent = waitingFor();
   }
 

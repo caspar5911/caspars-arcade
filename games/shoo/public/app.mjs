@@ -769,7 +769,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode);
+    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true });
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -813,6 +813,16 @@ function partyPositions({ r, p }) {
   }
 }
 
+/** Everyone's power-ups in a party race. In the order of their ids, so that every phone gives them the same. */
+function partyChaos() {
+  const { party } = lobby;
+  const { party: r } = race;
+  race.me.id = party.seat.you;
+  return createChaos(race.course, [...race.racers].sort((a, b) => a.id - b.id), {
+    me: race.me, send: message => party.power({ ...message, r }), late: () => document.hidden || race.due - race.ticks > .5 / TICK,
+  });
+}
+
 function sendPosition() {
   const { party } = lobby;
   const { me, sent, hz } = race;
@@ -821,7 +831,8 @@ function sendPosition() {
   // (a flap is told right away: it's what the others can't guess)
   if (since < 1 / TICK / hz && !(sent.flapped && since >= .4 / TICK / hz)) return;
   race.sent = { ticks: race.ticks, flapped: false };
-  party.position({ r: race.party, ...newsOf(me) });
+  const safe = race.chaos?.safeFor();
+  party.position({ r: race.party, ...newsOf(me), ...safe ? { safe } : {} });
 }
 
 /** How the computer's pigeons are doing, now and then and whenever one is over the line. Everyone in the race says the same. */
@@ -846,8 +857,8 @@ function beginRace(course, rivals, startAt, mode, news) {
     startAt, at: news?.at, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
-    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, chaos: null, say: null };
-  if (!news) race.chaos = createChaos(course, race.racers); // (power-ups: not with friends yet)
+    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0, chaos: null, say: null };
+  race.chaos = !news ? createChaos(course, race.racers) : news.powers ? partyChaos() : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -1054,7 +1065,7 @@ function raceFrame(now) {
       raceCount.textContent = 'GO!';
     }
     if (!raceCount.hidden && elapsed > .7) raceCount.hidden = true;
-    const due = elapsed / TICK;
+    const due = race.due = elapsed / TICK;
     for (let i = 0; i < RACE_CATCH_UP && race.ticks < Math.floor(due) && !race.over; i++) tick();
     availableTime = Math.max(0, Math.min(1, due - race.ticks)) * TICK;
     if (race.party) {
@@ -1079,18 +1090,18 @@ function stepChaos() {
   race.chaos.step();
   const { me } = race;
   const say = (text, colour, hits) => { race.say = { text, colour, hits, until: race.ticks + SAY_TIME / TICK }; };
-  for (const { type, kind, by, to } of race.chaos.events) {
+  for (const { type, kind, by, to, asked } of race.chaos.events) {
     const name = racer => racer.name.toUpperCase();
-    if (type === 'launch' && by === me) {
-      say(kind === 'uncle' ? 'UNCLE GOES CRAZY!' : kind === 'crow' ? `CROW AFTER ${name(to)}!` : 'GHOST PIGEON!', '#7dff2a');
-      sound.play(kind === 'ghost' ? 'shield' : 'bell');
+    if ((type === 'launch' || type === 'ask') && by === me) { // (in a party: at once, before the server has said who)
+      say(kind === 'uncle' ? 'UNCLE GOES CRAZY!' : kind === 'ghost' ? 'GHOST PIGEON!' : to ? `CROW AFTER ${name(to)}!` : 'ANGRY CROW!', '#7dff2a');
+      if (!asked) sound.play(kind === 'ghost' ? 'shield' : 'bell');
     } else if (type === 'launch' && to === me) {
       say(kind === 'uncle' ? `${name(by)} CALLED UNCLE!` : `${name(by)} SENT A CROW!`, '#ff8a7a');
       sound.play(kind === 'uncle' ? 'oi' : 'slipperWarning');
     } else if (type === 'hit' && by === me) {
       const hits = [...race.say?.hits ?? [], name(to)];
-      say(`YOU GOT ${hits.join(' & ')}!`, '#7dff2a', hits);
-      sound.play('milestone');
+      say(`YOU GOT ${hits.length > 2 ? hits.length : hits.join(' & ')}!`, '#7dff2a', hits);
+      if (hits.length < 4) sound.play('milestone');
     } else if (to === me && type !== 'launch' && type !== 'hit') {
       say({ dodge: 'DODGED!', through: 'RIGHT THROUGH!', saved: 'HELMET SAVED YOU!' }[type], '#7dff2a');
       if (kind === 'crow') sound.play('slipperWhizz');
@@ -1105,7 +1116,7 @@ function stepRace() {
   if (!race.me.out && race.ticks <= race.cutoff) stepRacer(race.me);
   if (noRush()) run.rush = false;
   if (race.ticks <= race.cutoff) for (const rival of race.rivals) if (!rival.remote) stepBot(rival, race.chaos && (() => race.chaos.pilot(rival)) || undefined);
-  if (race.chaos) stepChaos();
+  if (race.chaos && !race.me.out && race.ticks <= race.cutoff) stepChaos();
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
     Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });
@@ -1387,6 +1398,7 @@ function raceView(alpha) {
   race.rivals.forEach((rival, i) => {
     if (rival.remote) {
       viewRival(rival, Math.max(0, race.ticks - 1 + alpha));
+      rival.view.ghost = Boolean(race.chaos) && race.chaos.view(rival).ghostUntil > rival.run.time;
       return;
     }
     const { run: flight } = rival;
@@ -1949,6 +1961,7 @@ if (raceOffered) {
     colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],
     onRace: state => partyRace(state.race),
     onSnap: partyPositions,
+    onSkill: message => { if (race?.party === message.r) race.chaos?.hear(message); },
     onEnd: () => { if (race?.party) goHome('race'); },
   });
   window.addEventListener('hashchange', () => { // (a friend's link, with the game already open)

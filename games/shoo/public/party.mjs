@@ -19,7 +19,7 @@ const ENDED = [400, 403, 404, 409, 426]; // (the server says there's no way back
 
 export const tidyCode = value => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
-/** `address()` resolves to the server's address, or null. `on`: { state, snap, emote, error, closed, link }. */
+/** `address()` resolves to the server's address, or null. `on`: { state, snap, skill, emote, error, closed, link }. */
 export function createParty({ address, on, WebSocket = globalThis.WebSocket, storage }) {
   if (!storage) try { storage = globalThis.sessionStorage; } catch { /* Not allowed: the party lasts until a reload. */ }
   let seat = null;           // { code, token, you }
@@ -156,6 +156,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
 
   function hear(message) {
     if (message.t === 'snap') on.snap(message);
+    else if (message.t === 'skill') on.skill(message);
     else if (message.t === 'pong') sync(message);
     else if (message.t === 'state') {
       state = message;
@@ -278,6 +279,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
       if (!socket || socket.bufferedAmount > 1000) return;
       send({ t: 'pos', ...message });
     },
+    /** About a power-up: { t: 'skill' | 'struck', … } (see chaos.mjs). */
+    power: send,
     finish(message) {
       finish = { message: { t: 'finish', ...message }, sentAt: now() };
       send(finish.message);
