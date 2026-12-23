@@ -1918,6 +1918,7 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   t.mock.method(globalThis, 'clearTimeout', () => {});
   let rows = [];
   get('raceList').replaceChildren = (...items) => { rows = items; };
+  get('raceResult').hidden = true; // (as in the page)
   await import('../games/shoo/public/app.mjs?race-mode');
   const click = name => get(name).dispatchEvent(new Event('click'));
   const run = ms => {
@@ -1930,10 +1931,12 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   };
   events.closest = () => null;
   const saved = key => localStorage.getItem(key);
-  assert.equal(get('race').hidden, false);
-  assert.equal(get('play').textContent, 'Endless');
-
-  click('race');
+  assert.equal(get('tabs').hidden, false);
+  click('tabRace');
+  assert.equal(get('raceMenu').hidden, false);
+  events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
+  assert.equal(get('overlay').hidden, false, 'a tap beside the race menu starts nothing');
+  click('raceSolo');
   run(200);
   assert.equal(get('raceCount').textContent, '3');
   run(3000);
@@ -1950,8 +1953,11 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
     assert.equal(saved(key), null, key);
   }
 
-  click('play');
+  assert.equal(get('raceMenu').hidden, true);
+  click('tabEndless');
   assert.equal(get('raceResult').hidden, true);
+  assert.equal(saved('shoo-flights'), null, 'a tab only shows its start screen');
+  click('play');
   assert.equal(Number(saved('shoo-flights')), 1);
   run(100);
   assert.equal(get('pause').hidden, false, 'Endless can pause again');
@@ -1996,7 +2002,7 @@ test('the back button stops the flight or race and returns to the start screen, 
       next?.(clock);
     }
   };
-  const home = why => {
+  const home = (why, tab) => {
     click('back');
     assert.equal(get('overlay').hidden, false, why);
     assert.equal(get('title').hidden, false, why);
@@ -2007,35 +2013,40 @@ test('the back button stops the flight or race and returns to the start screen, 
     assert.equal(get('pause').hidden, true, why);
     assert.equal(get('flightNote').hidden, true, why);
     assert.equal('home' in get('hud').dataset, true, why);
-    assert.equal(get('play').textContent, 'Endless', why);
+    assert.equal(get('overlay').dataset.tab, tab, why);
+    assert.equal(get('raceMenu').hidden, tab !== 'race', why);
     run(5000); // (nothing carries on behind the start screen)
     assert.equal(get('score').textContent, 0, why);
     assert.equal(get('overlay').hidden, false, why);
     assert.equal(get('result').hidden, true, why);
   };
-  click('race');
+  click('raceSolo');
   assert.equal('home' in get('hud').dataset, false);
   run(1000);
-  home('during the 3-2-1');
-  click('race');
+  home('during the 3-2-1', 'race');
+  click('raceSolo');
   run(6000);
-  home('mid-race');
-  click('race');
+  home('mid-race', 'race');
+  click('raceSolo');
   run(95000);
   assert.equal(get('raceResult').hidden, false);
-  home('from the race results');
+  click('raceAgain');
+  run(200);
+  assert.equal(get('overlay').hidden, true);
+  home('from a second race', 'race');
+  click('tabEndless');
   click('play');
   run(200);
   assert.equal(get('overlay').hidden, true);
-  home('mid-flight');
+  home('mid-flight', 'endless');
   click('play');
   run(200);
   click('pause');
-  home('while paused');
+  home('while paused', 'endless');
   click('play');
   run(4000);
   assert.equal(get('result').hidden, false);
-  home('from the result card');
+  home('from the result card', 'endless');
   click('play');
   run(200);
   assert.equal(get('pause').hidden, false, 'and Endless still starts');

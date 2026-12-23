@@ -282,9 +282,9 @@ let topTodayUntil;
 let aboveEveryone = false;
 let targetText = '';
 
-// 🏁 Race mode, next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
+// 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
 // (For now it's a practice race against bots, shown only with ?race=1.)
-const raceButton = $('race');
+const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = query.get('race') === '1' && !frozen;
@@ -540,6 +540,7 @@ function takeInput(requestedMode = mode) {
     if (race.started && flap(race.me)) showFlap();
     return;
   }
+  if (!overlay.hidden && overlay.dataset.tab === 'race') return; // (choosing a race: a stray tap starts nothing)
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
   if (starting) discardOldDailyTickets();
@@ -680,13 +681,18 @@ function leaveRace() {
   hudBoard = undefined;
   raceTrack.hidden = raceCount.hidden = true;
   $('raceResult').hidden = true;
-  delete overlay.dataset.race;
-  raceButton.textContent = '🏁 Race';
   document.documentElement.classList.toggle('racing', false);
 }
 
-/** The top-left button: stop whatever is going on and show the start screen. An unfinished flight isn't a result. */
-function goHome() {
+function showTab(tab) {
+  overlay.dataset.tab = tab;
+  for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
+  $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
+}
+
+/** The top-left button and the tabs: stop whatever is going on and show a tab's start screen (by default the one you
+ *  were in). An unfinished flight isn't a result. */
+function goHome(tab = race ? 'race' : 'endless') {
   if (frozen) return;
   if (race) leaveRace();
   else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
@@ -714,7 +720,8 @@ function goHome() {
   title.hidden = status.hidden = friendNote.hidden = false;
   $('shareNote').textContent = '';
   play.setAttribute('aria-describedby', 'status');
-  play.textContent = raceOffered ? 'Endless' : 'Play';
+  play.textContent = 'Play';
+  showTab(tab);
   resetBoardRequest();
   showNote('');
   showProgress();
@@ -767,10 +774,8 @@ function fillRaceResults() {
 function showRaceResults() {
   fillRaceResults();
   if (standings(race.racers)[0].racer === race.me) sound.play('best');
-  overlay.dataset.race = '';
   $('raceResult').hidden = false;
-  raceButton.textContent = 'Race again';
-  play.textContent = 'Endless';
+  showTab('race');
   overlay.hidden = false;
 }
 
@@ -1476,12 +1481,13 @@ ${url.href}`;
     status.textContent = 'Could not share the challenge.';
   }
 });
-backButton.addEventListener('click', goHome);
-raceButton.hidden = !raceOffered;
-if (raceOffered) play.textContent = 'Endless';
-raceButton.addEventListener('click', startRace);
+backButton.addEventListener('click', () => goHome());
+$('tabs').hidden = !raceOffered;
+document.documentElement.classList.toggle('with-tabs', raceOffered);
+for (const [name, button] of Object.entries(tabs)) button.addEventListener('click', () => goHome(name));
+$('raceSolo').addEventListener('click', startRace);
+$('raceAgain').addEventListener('click', startRace);
 play.addEventListener('click', () => {
-  if (race) leaveRace();
   takeInput('endless');
   scheduleFrame();
 });

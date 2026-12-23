@@ -96,10 +96,16 @@
         <h2 id="raceTitle" role="status"></h2>
         <ol id="raceList"></ol>
         <p id="raceNote" class="note"></p>
+        <button id="raceAgain" class="choice" type="button"><b>Race again</b></button>
+      </div>
+      <div id="raceMenu" hidden>
+        <h2>Race</h2>
+        <p>First past gate 50 wins. A crash costs you a second, and everyone can eat all the food.</p>
+        <button id="raceMulti" class="choice" type="button" disabled><b>👫 Multiplayer</b><small>With friends: coming soon</small></button>
+        <button id="raceSolo" class="choice" type="button"><b>🐦 Solo</b><small>Against 3 bots</small></button>
       </div>
       <div class="play-buttons">
         <button id="play" type="button" aria-describedby="status">Play</button>
-        <button id="race" type="button" hidden>🏁 Race</button>
       </div>
       <p id="dailyStatus" class="note" role="status"></p>
       <button id="share" class="link" type="button" hidden>Challenge a friend</button>
@@ -176,6 +182,10 @@
       </details>
     </div>
   </section>
+  <nav id="tabs" aria-label="Game modes" hidden>
+    <button type="button" id="tabEndless" aria-current="page"><span aria-hidden="true">🐦</span>Endless</button>
+    <button type="button" id="tabRace"><span aria-hidden="true">🏁</span>Race</button>
+  </nav>
   <script type="module" src="./app.mjs"></script>
 </body>
 </html>

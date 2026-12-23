@@ -51,7 +51,7 @@ if (Number.isInteger(build) && build > 0 && typeof fetch === 'function') {
     if (banner) return;
     banner = document.createElement('div');
     banner.setAttribute('role', 'status');
-    banner.style.cssText = 'position:fixed;z-index:20;left:50%;bottom:max(14px,env(safe-area-inset-bottom));' +
+    banner.style.cssText = 'position:fixed;z-index:20;left:50%;bottom:max(calc(var(--tabs,0px) + 14px),env(safe-area-inset-bottom));' +
       'transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 4px 6px 14px;' +
       'border:2px solid var(--ink,#2b2730);border-radius:14px;background:var(--paper,#fff7e6);' +
       'color:var(--ink,#2b2730);box-shadow:0 4px var(--ink,#2b2730);font:700 .95rem/1.2 system-ui,sans-serif;' +
