@@ -6,6 +6,7 @@ import './update.mjs'; // (offers a refresh when a newer release is live)
 import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
+import { createStandings } from './standings.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
@@ -294,6 +295,8 @@ const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = !frozen;
+// (the leaderboard's own screen: on the owner's test link until it's out for everyone)
+const standingsScreen = query.get('race') === '1' && !frozen ? createStandings($) : null;
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
 const RACE_CARD_DELAY = .7;
@@ -515,6 +518,7 @@ function showResults() {
     play.parentElement.after(saveForm, saveNote);
     more.append(dailyStatus, $('install'), $('installNote'), $('howto'), $('missions'),
       settingsPanel, showBoardButton, boardPanel);
+    if (standingsScreen) saveNote.after(showBoardButton); // (one tap from the result too)
     more.hidden = false;
   }
   more.open = false;
@@ -831,6 +835,7 @@ function showTab(tab) {
  *  were in). An unfinished flight isn't a result. */
 function goHome(tab = race ? 'race' : 'endless') {
   if (frozen) return;
+  standingsScreen?.close();
   if (race) leaveRace();
   else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   rememberBest();
@@ -1393,6 +1398,7 @@ function refreshDailyTickets() {
   clearTimeout(dailyRollover);
   const day = lb.singaporeDay();
   refreshCachedBoard();
+  standingsScreen?.refresh();
   const tomorrow = Date.parse(day + 'T16:00:00Z');
   dailyRollover = setTimeout(refreshDailyTickets, Math.max(0, tomorrow - Date.now()) + 100);
 }
@@ -1468,7 +1474,7 @@ async function saveNow(retry) {
     toSave = null;
     saveForm.hidden = true;
     showNote(mine ? `You're #${mine} ${dailySave ? 'today' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
-    if (cached) showBoard(boardData, dailySave ? 'daily' : 'week');
+    if (cached && !standingsScreen) showBoard(boardData, dailySave ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
     if (!stillShowing()) return;
@@ -1574,7 +1580,7 @@ saveForm.addEventListener('submit', event => {
 for (const button of boardPanel.querySelectorAll('[data-tab]')) {
   button.addEventListener('click', () => boardData && showBoard(boardData, button.dataset.tab));
 }
-showBoardButton.addEventListener('click', loadBoard);
+showBoardButton.addEventListener('click', standingsScreen ? standingsScreen.open : loadBoard);
 refreshBoardButton.addEventListener('click', loadBoard);
 
 async function refreshCachedBoard() {
@@ -1602,7 +1608,7 @@ async function connectLeaderboard() {
   }
 }
 
-const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions';
+const controls = 'a, button, input, select, label, summary, details, #save, #leaderboard, #missions, #standings';
 document.addEventListener('pointerdown', event => {
   if (!event.isPrimary || event.target.closest(controls)) return;
   if (event.target.closest('.card') && run.phase !== 'dead') return;

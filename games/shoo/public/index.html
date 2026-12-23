@@ -241,6 +241,29 @@
     <button type="button" id="tabEndless" aria-current="page"><span aria-hidden="true">🐦</span>Endless</button>
     <button type="button" id="tabRace"><span aria-hidden="true">🏁</span>Race</button>
   </nav>
+  <dialog id="standings" aria-label="Leaderboard">
+    <header>
+      <button id="standingsBack" type="button">‹ Back</button>
+      <h2>🏆 Leaderboard</h2>
+      <button id="standingsRefresh" type="button" aria-label="Refresh">↻</button>
+    </header>
+    <div class="modes" role="group" aria-label="Which leaderboard">
+      <button id="standingsDaily" type="button" aria-pressed="true">Daily</button>
+      <button id="standingsAll" type="button" aria-pressed="false">All time</button>
+    </div>
+    <div id="standingsDay">
+      <button id="standingsBefore" type="button" aria-label="The day before with scores">‹</button>
+      <div aria-live="polite">
+        <strong id="standingsTitle"></strong>
+        <small id="standingsAbout"></small>
+        <button id="standingsToday" type="button" hidden>Go to today</button>
+      </div>
+      <button id="standingsAfter" type="button" aria-label="The next day with scores">›</button>
+    </div>
+    <ol id="standingsList"></ol>
+    <ol id="standingsMine" aria-label="Your place" hidden></ol>
+    <p id="standingsNote" class="note" role="status"></p>
+  </dialog>
   <script type="module" src="./app.mjs"></script>
 </body>
 </html>

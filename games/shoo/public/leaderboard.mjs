@@ -106,6 +106,16 @@ export function top(name = '') {
   return call('top', { ...(name ? { name } : {}), device: device() });
 }
 
+/** One page of the leaderboard screen: a day (null: today) or everyone's best ever. */
+export async function standings(scope, day = null) {
+  if (!server && !await connect()) {
+    const offline = new Error("Can't reach the leaderboard right now.");
+    offline.offline = true;
+    throw offline;
+  }
+  return call('standings', { scope, ...(day ? { day } : {}), device: device() });
+}
+
 export function savedName() {
   try {
     return localStorage.getItem(nameKey) ?? '';

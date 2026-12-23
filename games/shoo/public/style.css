@@ -673,3 +673,47 @@ h1 {
   #partyRoom #partyEmotes button { flex: none; padding-inline: 12px; }
   #partyRoom:not([hidden]) ~ #rivalLook canvas { width: 62%; margin-inline: auto; }
 }
+/* 🏆 the leaderboard screen */
+#standings {
+  width: min(100vw - 16px, 420px);
+  max-width: none;
+  height: calc(100dvh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
+  max-height: 760px;
+  margin: auto;
+  padding: 8px 14px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 19px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 5px var(--ink);
+}
+#standings[open] { display: flex; flex-direction: column; }
+#standings::backdrop { background: #26313d88; }
+#standings header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 48px; }
+#standings h2 { margin: 0; color: var(--red); font-size: 1.25rem; font-weight: 950; letter-spacing: -.02em; }
+#standings header button { min-height: 44px; padding: 0 6px; border: 0; background: none; color: #216349; font: 800 1rem system-ui, sans-serif; text-align: left; cursor: pointer; }
+#standings header #standingsRefresh { min-width: 44px; justify-self: end; font-size: 1.4rem; text-align: center; }
+#standings .modes { flex: none; }
+#standingsDay { display: flex; flex: none; align-items: center; gap: 8px; min-height: 54px; margin: 8px 0 6px; text-align: center; }
+#standingsDay > div { flex: 1; }
+#standingsDay strong, #standingsDay small { display: block; }
+#standingsDay small { color: #54515a; font-size: .8rem; font-weight: 650; }
+#standingsDay > button { width: 46px; height: 46px; padding: 0; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); font: 850 1.6rem/1 system-ui, sans-serif; cursor: pointer; }
+#standingsDay > button:disabled { opacity: .28; cursor: default; }
+#standingsToday { min-height: 24px; padding: 0 8px; border: 0; background: none; color: #216349; font: 750 .8rem system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
+#standings ol { margin: 0; padding: 2px; list-style: none; }
+#standingsList { flex: 0 1 auto; min-height: 0; overflow-y: auto; touch-action: pan-y; }
+#standings li { display: flex; align-items: center; gap: 10px; min-height: 49px; padding: 3px 10px; border-radius: 10px; }
+#standings li:nth-child(odd) { background: #26313d0a; }
+#standings li[data-you="true"] { background: #ffb84e2e; outline: 2px solid #ffb84e; }
+#standings .place { flex: none; width: 1.7em; font-weight: 850; text-align: center; }
+#standings .who { flex: 1; min-width: 0; }
+#standings .name { display: block; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+#standings .about { display: block; color: #54515a; font-size: .76rem; font-weight: 600; }
+#standings .points { color: #874326; font-size: 1.08rem; font-weight: 850; font-variant-numeric: tabular-nums; }
+#standings #standingsMine { flex: none; margin-top: 4px; padding-top: 6px; border-top: 1.5px dashed #26313d44; }
+#standingsNote { text-align: center; }
+@media (max-height: 700px) {
+  #standings li { min-height: 41px; padding-block: 1px; }
+  #standingsDay { min-height: 46px; margin: 4px 0; }
+}
