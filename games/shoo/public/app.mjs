@@ -60,6 +60,8 @@ const rushBar = $('rushBar');
 const progress = loadProgress();
 const formatScore = new Intl.NumberFormat('en-SG');
 const soundButton = $('sound');
+const backButton = $('back');
+const hud = $('hud');
 const pauseButton = $('pause');
 const fullscreenButton = $('fullscreen');
 const saveForm = $('save');
@@ -606,6 +608,7 @@ function takeInput(requestedMode = mode) {
     availableTime = 0;
     slowMotion = false;
     overlay.hidden = true;
+    delete hud.dataset.home;
     updateHUD();
     // A new flight starts at once: the tap that starts it is also its first flap (a tap at tick 0).
     // (Only resuming after a pause counts 3-2-1.)
@@ -650,6 +653,7 @@ function startRace() {
   score.classList.remove('bump-a', 'bump-b', 'heist-pop');
   localOnly.hidden = true;
   overlay.hidden = true;
+  delete hud.dataset.home;
   document.documentElement.classList.toggle('racing', true);
   race.dots = race.racers.map((racer, i) => {
     const dot = document.createElement('i');
@@ -679,6 +683,47 @@ function leaveRace() {
   delete overlay.dataset.race;
   raceButton.textContent = '🏁 Race';
   document.documentElement.classList.toggle('racing', false);
+}
+
+/** The top-left button: stop whatever is going on and show the start screen. An unfinished flight isn't a result. */
+function goHome() {
+  if (frozen) return;
+  if (race) leaveRace();
+  else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
+  rememberBest();
+  currentTicket = ghost = feather = finishedRun = toSave = flightStats = null;
+  paused = slowMotion = fullBellyShown = false;
+  stopResume();
+  clearTimeout(retryTimer);
+  fullBellyUntil = countdown = availableTime = 0;
+  previousY = run.y;
+  previousDistance = run.distance;
+  previousFrame = undefined;
+  shownCombo = -1;
+  renderer.clear();
+  score.classList.remove('bump-a', 'bump-b', 'heist-pop');
+  sound.setMood('calm');
+  if (!more.hidden) { // (the result card had tucked these away: back in the start card's order)
+    play.parentElement.after(dailyStatus, share, $('install'), $('installNote'), $('shareNote'), $('howto'), $('missions'),
+      settingsPanel, showBoardButton, saveForm, saveNote, boardPanel);
+    more.hidden = true;
+  }
+  delete overlay.dataset.result;
+  hud.dataset.home = '';
+  result.hidden = share.hidden = localOnly.hidden = saveForm.hidden = boardPanel.hidden = true;
+  title.hidden = status.hidden = friendNote.hidden = false;
+  $('shareNote').textContent = '';
+  play.setAttribute('aria-describedby', 'status');
+  play.textContent = raceOffered ? 'Endless' : 'Play';
+  resetBoardRequest();
+  showNote('');
+  showProgress();
+  overlay.hidden = false;
+  offerSave(); // (a crash that wasn't saved yet can still be)
+  updateHUD();
+  updateFlightNote();
+  draw();
+  scheduleFrame();
 }
 
 function raceDeadline() {
@@ -1431,6 +1476,7 @@ ${url.href}`;
     status.textContent = 'Could not share the challenge.';
   }
 });
+backButton.addEventListener('click', goHome);
 raceButton.hidden = !raceOffered;
 if (raceOffered) play.textContent = 'Endless';
 raceButton.addEventListener('click', startRace);

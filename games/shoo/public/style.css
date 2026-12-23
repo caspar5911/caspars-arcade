@@ -40,7 +40,7 @@ html, body {
   padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
   pointer-events: none;
 }
-.home, #sound, #pause, #fullscreen {
+#back, #sound, #pause, #fullscreen {
   display: grid;
   place-items: center;
   width: 44px;
@@ -54,13 +54,16 @@ html, body {
   cursor: pointer;
   pointer-events: auto;
 }
-.home { font: 850 2rem/1 system-ui, sans-serif; text-decoration: none; }
+#back { font: 850 2rem/1 system-ui, sans-serif; }
+/* On the start screen there is nothing to go back to, so full screen takes its corner. */
+.hud[data-home] #back { visibility: hidden; }
 #sound svg, #pause svg { display: block; }
 /* Pause sits under the sound button during a flight. */
 #pause { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); right: max(10px, env(safe-area-inset-right)); }
 #pause[hidden] { display: none; }
 /* Full screen sits under the back button. */
 #fullscreen { position: absolute; top: calc(max(8px, env(safe-area-inset-top)) + 54px); left: max(10px, env(safe-area-inset-left)); }
+.hud[data-home] #fullscreen { top: max(8px, env(safe-area-inset-top)); }
 #fullscreen[hidden] { display: none; }
 #fullscreen svg path { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #fullscreen[aria-pressed="true"] .enter, #fullscreen[aria-pressed="false"] .exit { display: none; }

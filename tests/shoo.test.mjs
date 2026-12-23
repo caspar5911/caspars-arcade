@@ -1959,3 +1959,84 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   assert.equal(get('result').hidden, false, 'and a crash ends the flight');
   assert.ok(Number(get('best').textContent) > 0, 'with a solo best');
 });
+
+test('the back button stops the flight or race and returns to the start screen, never the arcade', async t => {
+  const page = readFileSync(new URL('../games/shoo/public/index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(page, /href="\.\.\/\.\.\/"/);
+  const { canvas, context } = mockRenderer(t);
+  context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
+  const { getElementById: get, events } = mockAppDocument(canvas);
+  const createElement = document.createElement;
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {} });
+  mockStorage(t);
+  localStorage.setItem('shoo-muted', 'true');
+  let clock = 1000;
+  let frame;
+  mockGlobals(t, {
+    location: { search: '?race=1&seed=9' },
+    matchMedia: () => Object.assign(new EventTarget(), { matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: callback => { frame = callback; return 1; },
+    cancelAnimationFrame: () => { frame = undefined; },
+    fetch: async () => { throw new TypeError('offline'); },
+  });
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'setInterval', () => 0);
+  t.mock.method(globalThis, 'clearInterval', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  t.mock.method(globalThis, 'clearTimeout', () => {});
+  await import('../games/shoo/public/app.mjs?back-button');
+  events.closest = () => null;
+  const click = name => get(name).dispatchEvent(new Event('click'));
+  const run = ms => {
+    for (const end = clock + ms; clock < end;) {
+      clock += 50;
+      const next = frame;
+      frame = undefined;
+      next?.(clock);
+    }
+  };
+  const home = why => {
+    click('back');
+    assert.equal(get('overlay').hidden, false, why);
+    assert.equal(get('title').hidden, false, why);
+    assert.equal(get('result').hidden, true, why);
+    assert.equal(get('raceResult').hidden, true, why);
+    assert.equal(get('raceTrack').hidden, true, why);
+    assert.equal(get('raceCount').hidden, true, why);
+    assert.equal(get('pause').hidden, true, why);
+    assert.equal(get('flightNote').hidden, true, why);
+    assert.equal('home' in get('hud').dataset, true, why);
+    assert.equal(get('play').textContent, 'Endless', why);
+    run(5000); // (nothing carries on behind the start screen)
+    assert.equal(get('score').textContent, 0, why);
+    assert.equal(get('overlay').hidden, false, why);
+    assert.equal(get('result').hidden, true, why);
+  };
+  click('race');
+  assert.equal('home' in get('hud').dataset, false);
+  run(1000);
+  home('during the 3-2-1');
+  click('race');
+  run(6000);
+  home('mid-race');
+  click('race');
+  run(95000);
+  assert.equal(get('raceResult').hidden, false);
+  home('from the race results');
+  click('play');
+  run(200);
+  assert.equal(get('overlay').hidden, true);
+  home('mid-flight');
+  click('play');
+  run(200);
+  click('pause');
+  home('while paused');
+  click('play');
+  run(4000);
+  assert.equal(get('result').hidden, false);
+  home('from the result card');
+  click('play');
+  run(200);
+  assert.equal(get('pause').hidden, false, 'and Endless still starts');
+});
