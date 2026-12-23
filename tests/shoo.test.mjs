@@ -1832,8 +1832,19 @@ test('friend challenges are private, dated targets that take priority over Today
   t.after(() => hooks.deregister());
   const { fixture } = await import(engineStub);
   const session = new Map();
+  let turn = 0;
+  // An earlier, better flight on today's course.
+  const kept = createReplay(37, []);
+  for (let i = 0; i < 2400; i++) {
+    if (i % PILOT_TICKS === 0 && autopilot(kept.run)) kept.taps.push(i);
+    stepReplay(kept);
+  }
+  while (stepReplay(kept)) { /* Then it falls. */ }
+  assert.ok(kept.run.score > 26 && kept.run.gateIndex > 2);
 
-  for (const [hash, message] of [
+  for (const [hash, message, best] of [
+    ['#c=20261221.25.3', 'A friend scored 25 (gate 3) today. Beat it!'],
+    ['#c=20261221.25.4', 'A friend scored 25 (gate 4) today. Beat it!', true],
     ['#c=20261221.25.3', 'A friend scored 25 (gate 3) today. Beat it!'],
     ['', 'A friend scored 25 (gate 3) today. Beat it!'],
     ['#c=20261220.25.3', "That challenge was yesterday's course. Set a new score today!"],
@@ -1841,14 +1852,16 @@ test('friend challenges are private, dated targets that take priority over Today
     ['#c=20260230.25.3', ''],
     ['#c=20261221.100000000.3', ''],
   ]) {
-    await t.test(hash || 'session reload', async t => {
+    await t.test((hash || 'session reload') + (best ? ' sends the best flight of today' : ''), async t => {
       const { canvas, labels } = mockRenderer(t);
       const { getElementById: get } = mockAppDocument(canvas);
       mockStorage(t);
       localStorage.setItem('shoo-muted', 'true');
       localStorage.setItem('shoo-name', 'PrivateName');
       localStorage.setItem('shoo-device', 'PrivateDevice');
-      const page = new URL('https://arcade.test/games/shoo/?probe=private' + hash);
+      localStorage.setItem('shoo-daily-ghost', JSON.stringify({ engine: ENGINE_VERSION, day: '2026-12-21', seed: 37, taps: kept.taps }));
+      const path = '/games/shoo/?probe=private' + (best ? '&race=1' : '');
+      const page = new URL('https://arcade.test' + path + hash);
       const replaced = [];
       let copied;
       let frame;
@@ -1869,12 +1882,13 @@ test('friend challenges are private, dated targets that take priority over Today
       t.mock.method(globalThis, 'clearInterval', () => {});
       t.mock.method(globalThis, 'setTimeout', () => 0);
       t.mock.method(globalThis, 'clearTimeout', () => {});
-      await import(`../games/shoo/public/app.mjs?friend=${encodeURIComponent(hash)}`);
+      await import(`../games/shoo/public/app.mjs?friend=${encodeURIComponent(hash)}&time=${turn++}`);
       await new Promise(resolve => setImmediate(resolve));
       assert.equal(get('friendNote').textContent ?? '', message);
-      assert.deepEqual(replaced, hash ? ['/games/shoo/?probe=private'] : []);
+      assert.deepEqual(replaced, hash ? [path] : []);
       if (!hash.startsWith('#c=20261221.25.')) return;
 
+      fixture.patch = {};
       get('play').dispatchEvent(new Event('click'));
       assert.equal(get('target').textContent, 'Friend: 25');
       frame(clock);
@@ -1892,7 +1906,13 @@ test('friend challenges are private, dated targets that take priority over Today
       get('share').dispatchEvent(new Event('click'));
       await Promise.resolve();
       assert.equal(get('shareNote').textContent, 'Copied!');
-      assert.equal(copied, '🐦 Shoo! 26 · Gate 3\nStole 3 meals. Taken out by a slipper.\nCan you beat me?\nhttps://arcade.test/games/shoo/#c=20261221.26.3');
+      if (best) {
+        const { score, gateIndex, heists } = kept.run;
+        const points = new Intl.NumberFormat('en-US').format(score);
+        assert.equal(get('share').textContent, `Challenge a friend: beat my ${points}`);
+        assert.ok(copied.startsWith(`🐦 Shoo! ${points} · Gate ${gateIndex + 1}\nStole ${heists} meal`));
+        assert.ok(copied.endsWith(`\nhttps://arcade.test/games/shoo/#c=20261221.${score}.${gateIndex + 1}`));
+      } else assert.equal(copied, '🐦 Shoo! 26 · Gate 3\nStole 3 meals. Taken out by a slipper.\nCan you beat me?\nhttps://arcade.test/games/shoo/#c=20261221.26.3');
       fixture.patch = {};
     });
   }

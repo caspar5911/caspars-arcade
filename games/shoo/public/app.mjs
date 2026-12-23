@@ -208,6 +208,7 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
+const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -600,12 +601,14 @@ function showResults() {
   $('shortNote').textContent = short > 0 && run.score >= bestAtStart * .85 ? `Just ${formatScore.format(short)} short!` : '';
   const friend = todaysChallenge();
   const next = nextRival(todaysRows(), run.score);
+  const sent = staging ? Math.max(run.score, todaysBest()?.finalScore ?? 0) : run.score;
   $('resultTarget').textContent = friend
-    ? challengeBeaten
+    ? challengeBeaten || sent > friend.score
       ? `You beat your friend's ${formatScore.format(friend.score)}! Send it back`
       : `Beat ${formatScore.format(friend.score)} to win the challenge!`
     : next ? `Just ${formatScore.format(next.score - run.score)} behind ${next.name}!` : '';
   share.hidden = courseDay !== lb.singaporeDay();
+  if (staging) share.textContent = sent > 0 ? `Challenge a friend: beat my ${formatScore.format(sent)}` : 'Challenge a friend';
   $('shareNote').textContent = '';
   showProgress();
   if (wardrobe) showUnlocked($('unlocks'), flightStats.items ?? []);
@@ -1723,16 +1726,30 @@ const crashLines = {
   slipper: 'Taken out by a slipper.', floor: 'Met the floor.',
 };
 
+/** Your best flight on the course you just flew (kept for the ghost), ready to be flown again; null if there is none. */
+function todaysBest() {
+  return courseDay ? dailyGhost(courseDay, run.seed) : null;
+}
+
+/** The flight a challenge sends: today's best, which can be an earlier one than the crash on the card. */
+function challengeFlight() {
+  const kept = staging ? todaysBest() : null;
+  if (!kept || kept.finalScore <= run.score) return run;
+  while (stepReplay(kept)) { /* Fly it to its end: that gives its gate, meals and crash too. */ }
+  return kept.run;
+}
+
 share.addEventListener('click', async () => {
   const day = lb.singaporeDay();
   if (run.phase !== 'dead' || courseDay !== day) return;
-  const gate = run.gateIndex + 1;
+  const flight = challengeFlight();
+  const gate = flight.gateIndex + 1;
   const url = new URL(location.href);
   url.search = '';
-  url.hash = `c=${day.replaceAll('-', '')}.${run.score}.${gate}`;
-  const meals = run.heists === 1 ? 'meal' : 'meals';
-  const text = `🐦 Shoo! ${formatScore.format(run.score)} · Gate ${gate}
-Stole ${run.heists} ${meals}. ${crashLines[run.cause]}
+  url.hash = `c=${day.replaceAll('-', '')}.${flight.score}.${gate}`;
+  const meals = flight.heists === 1 ? 'meal' : 'meals';
+  const text = `🐦 Shoo! ${formatScore.format(flight.score)} · Gate ${gate}
+Stole ${flight.heists} ${meals}. ${crashLines[flight.cause]}
 Can you beat me?
 ${url.href}`;
   const status = $('shareNote');
