@@ -1,15 +1,14 @@
-// 🌪️ Power-ups in a race: Uncle throws a big slipper at everyone else, a crow goes after the nearest pigeon (ahead or level
-// first), or you fly through everything for a while. Flying into one sets it off at once, or, with `hold`, puts it in your
-// hand until you fire it (or reach the next one).
+// 🌪️ Power-ups in a race. Flying into one sets it off at once, or, with `hold`, puts it in your hand until you
+// fire it (or reach the next one).
 // In a party every phone only decides about its own pigeon: it tells the server which box it flew into, the server picks
 // who is attacked (shoo_rooms.py), and the attack is launched, dodged or not on the phone of the one it's meant for, in
 // their own flying time. So however slow a line is, the warning is as long as here. The computer's pigeons are flown by
 // every phone, the same everywhere: what happens to them begins at a race tick the server names a little ahead.
 import {
-  autopilot, createPose, distanceAt, FLOOR, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
+  autopilot, CEILING, createPose, distanceAt, FLOOR, GATE_REACH, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
-import { knock, POWER_GATES, sharedLuck } from './race.mjs';
+import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck } from './race.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
@@ -32,7 +31,17 @@ const LEVEL_GATES = 110;        // (between two gates further apart in height th
 const NOTICED = .3;             // of the attacks on a computer's pigeon, how many it sees coming
 export const FIRST_KINDS = Object.freeze(['uncle', 'crow', 'ghost']);
 export const KINDS = Object.freeze([...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
-const ORDER = { uncle: 0, crow: 1, ghost: 2 };
+const SELF = ['ghost', 'rice', 'otter'];
+const TIMED = { mynah: ticks(3), blackout: ticks(2), buffet: ticks(5), monsoon: ticks(4) };
+const WARNING = ticks(.6);
+const RISE = ticks(.8);
+const CHOPE_WIDTH = 44;
+const BONUS_DELAY = ticks(.3);
+const HISTORY = SOON + 1;
+const MAX_RADIUS = hitRadius({ weight: 5 });
+const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
+const smooth = n => n * n * (3 - 2 * n);
+const worldAt = tick => distanceAt(tick * TICK) + PIGEON_X;
 
 /** Where an attack can land: halfway between two gates, where there's room to get away. */
 function landings(course) {
@@ -41,7 +50,8 @@ function landings(course) {
   for (let i = 0; i + 1 < LAST_GATE; i++) {
     const [gate, next] = [course.gateAt(course.seed, i), course.gateAt(course.seed, i + 1)];
     while (distanceAt(tick * TICK) < (gate.x + next.x) / 2 - PIGEON_X) tick++;
-    spots.push({ tick, level: Math.abs(gate.gapY - next.gapY) <= LEVEL_GATES,
+    spots.push({ tick, index: i, gate, next, x: (gate.x + next.x) / 2,
+      level: Math.abs(gate.gapY - next.gapY) <= LEVEL_GATES,
       y: Math.max(SLIPPER_AIM_MIN, Math.min(SLIPPER_AIM_MAX, (gate.gapY + next.gapY) / 2)) });
   }
   return spots;
@@ -49,21 +59,68 @@ function landings(course) {
 
 const now = ({ run }) => Math.round(run.time / TICK); // (a racer's own flying time, which stands still after a crash)
 
+function tower(spot, side) {
+  // Moving edges only retreat from these nominal gaps. Keep room for a full belly.
+  const { gate, next, y, x, index, tick } = spot;
+  const top = Math.max(gate.top?.edge ?? CEILING, next.top?.edge ?? CEILING);
+  const bottom = Math.min(gate.bottom?.edge ?? FLOOR, next.bottom?.edge ?? FLOOR);
+  const margin = MAX_RADIUS + 6;
+  const low = top + margin;
+  const high = bottom - margin;
+  const edge = side === 'top' ? Math.min(y + 12, high - 20 - margin) : Math.max(y - 12, low + 20 + margin);
+  if (high - low < 20 || (side === 'top' ? edge < y : edge > y)) return;
+  let enters = tick;
+  let lands = tick;
+  while (worldAt(enters - 1) >= x - CHOPE_WIDTH / 2 - MAX_RADIUS) enters--;
+  while (worldAt(lands) <= x + CHOPE_WIDTH / 2 + MAX_RADIUS) lands++;
+  return { enters, lands, chope: { x, side, edge, width: CHOPE_WIDTH }, index, top, bottom };
+}
+
+function reachOf(gate) {
+  let left = Infinity;
+  let right = -Infinity;
+  for (const object of [gate.top, gate.bottom]) {
+    if (!object) continue;
+    const sway = object.kind === 'sign' || object.kind === 'lamp' ? object.amplitude : 0;
+    left = Math.min(left, object.x - sway - MAX_RADIUS);
+    right = Math.max(right, object.x + object.width + sway + MAX_RADIUS);
+  }
+  return { left: gate.x + Math.max(-GATE_REACH, left), right: gate.x + Math.min(GATE_REACH, right) };
+}
+
+function waterAt({ starts, lands, level }, at) {
+  const mix = clamp(Math.min(at - starts + RISE, lands + RISE - at) / RISE, 0, 1);
+  return FLOOR - (FLOOR - level) * smooth(mix);
+}
+
 /** `party`: in a race with friends, { me, send(message), late() }: this phone's own racer (everyone has an `id`, the computer's
  *  below 0), a way to the server, and whether the phone is behind the race just now (catching up, a warning would fly past). Otherwise all fly here. `hold`: the first racer, or `me`, keeps
  *  what they get until fire(). */
 export function createChaos(course, racers, party, { hold = false, kinds = FIRST_KINDS } = {}) {
   const holder = hold ? party?.me ?? racers[0] : null;
-  let held = null;             // { kind, n }
+  const hand = [];             // { kind, n }
   let firing = false;
+  const expanded = kinds.some(kind => !FIRST_KINDS.includes(kind));
   const luck = sharedLuck(course.seed, 2000);
   const spots = landings(course);
+  const indexOf = racer => racer.id ?? racers.indexOf(racer);
+  const draw = (racer, n, salt, by = racer) => sharedLuck(course.seed,
+    Math.imul(indexOf(racer), 0x45D9F3B) ^ Math.imul(indexOf(by), 0x119DE1F3) ^ Math.imul(n + 1, 0x27D4EB2D) ^ salt)();
+  const gates = expanded ? Array.from({ length: LAST_GATE }, (_, i) => {
+    const gate = course.gateAt(course.seed, i);
+    return { ...reachOf(gate), bottom: gate.gapY + gate.gapSize / 2 };
+  }) : [];
+  const lastX = course.gateAt(course.seed, LAST_GATE - 1).x;
+  const towers = expanded ? spots.filter(spot => spot.level).map(spot => [tower(spot, 'top'), tower(spot, 'bottom')]) : [];
   // (what's in a box is pure luck, for everyone the same, wherever they are in the race)
-  const boxes = POWER_GATES.map(number => {
+  const boxes = POWER_GATES.map((number, n) => {
     const { x, gapY } = course.gateAt(course.seed, number - 1);
-    return { x, y: gapY, kinds: racers.map(() => kinds[Math.floor(luck() * kinds.length)]) };
+    return { x, y: gapY, kinds: racers.map(racer => kinds[Math.floor((expanded ? draw(racer, n, 1) : luck()) * kinds.length)]) };
   });
-  const states = new Map(racers.map(racer => [racer, { box: 0, attack: null, gone: null, ghostUntil: 0, down: false }]));
+  const states = new Map(racers.map(racer => [racer, {
+    box: 0, attack: null, gone: null, ghostUntil: 0, down: false, rice: false, water: null, chope: null, crashedAt: -1,
+    history: party && !racer.remote && racer !== party.me ? [] : null, bonusAt: new Map(),
+  }]));
   for (const racer of racers) racer.slippers = [...course.slippers]; // (thrown by race.mjs: the course's own, and Uncle's big ones)
   const events = []; // what happened in the last tick: { type: 'launch'|'hit'|'dodge'|'through'|'saved', kind, by, to }
 
@@ -77,39 +134,98 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   const flying = racer => racer.finished === null && !racer.out && racer.run.phase === 'playing';
   /** Where an attack on them would land, or undefined if there's no room for one. A ghost is attacked like anyone else (it
    *  goes right through), and someone who is down has the whole warning once they fly again. */
-  function opening(racer, lead, level) {
-    if (racer.finished !== null || racer.out || states.get(racer).attack) return undefined;
-    const at = now(racer);
-    return spots.find(({ tick, level: even }) => tick >= at + lead && tick <= at + SOON && (even || !level) &&
-      racer.slippers.every(({ arrives }) => Math.abs(arrives - tick) >= APART));
+  function timedSpot(kind, first, deadline) {
+    const lasts = TIMED[kind];
+    const slips = kind === 'mynah' || kind === 'blackout';
+    let shallow;
+    for (let starts = first; starts <= deadline; starts++) {
+      const lands = starts + lasts;
+      if (worldAt(lands) >= lastX) break;
+      const shoe = slips && course.slippers.find(({ arrives }) => arrives >= starts && arrives <= lands + BONUS_DELAY);
+      if (shoe) {
+        starts = shoe.arrives;
+        continue;
+      }
+      if (kind !== 'monsoon') return { starts, lands, deadline };
+      const from = worldAt(starts);
+      const until = worldAt(lands - 1);
+      let level = CEILING;
+      for (const gate of gates) if (gate.left <= until && gate.right >= from) level = Math.max(level, gate.bottom + 8);
+      level = Math.min(FLOOR, level);
+      const spot = { starts, lands, deadline, level };
+      if (level <= FLOOR - 40) return spot;
+      shallow ??= spot;
+    }
+    return shallow;
   }
 
-  function attack(kind, by, to, spot, n) {
-    const y = kind === 'uncle' ? spot.y : to.run.y;
-    states.get(to).attack = { kind, by, n, y, lands: spot.tick,
-      noticed: (party ? sharedLuck(course.seed, 5000 + n * 10007 + (by.id + 50) * 211 + to.id)() : luck()) < NOTICED };
+  function opening(racer, kind, by, n, past) {
+    const state = states.get(racer);
+    if (racer.finished !== null || racer.out || state.attack || past?.busy) return;
+    const at = past?.tick ?? now(racer);
+    const deadline = at + SOON;
+    if (kind === 'chope') {
+      const side = draw(racer, n, 2, by) < .5 ? 0 : 1;
+      for (const pair of towers) for (const spot of [pair[side], pair[1 - side]]) {
+        if (spot && spot.enters >= at + CROW_CHASE && spot.lands <= deadline && worldAt(spot.lands) < lastX &&
+            racer.slippers.every(({ arrives }) => arrives < spot.enters - APART || arrives >= spot.lands + APART)) return spot;
+      }
+      return;
+    }
+    if (kind in TIMED) {
+      const shield = (past?.ghost ?? state.ghostUntil) ? 0 :
+        Math.max(past?.shield ?? racer.run.shieldUntilTick, racer.run.phase === 'dead' ? at + ticks(SAFE_TIME) : 0);
+      const starts = Math.max(at + (kind === 'monsoon' ? RISE : WARNING), shield);
+      return timedSpot(kind, starts, deadline);
+    }
+    const lead = kind === 'uncle' ? THROW : CROW_CHASE;
+    const spot = spots.find(({ tick, level }) => tick >= at + lead && tick <= deadline && (level || kind === 'crow') &&
+      racer.slippers.every(({ arrives }) => Math.abs(arrives - tick) >= APART));
+    if (spot) return { lands: spot.tick, y: spot.y };
+  }
+
+  function attack(kind, by, to, spot, n, past, at) {
+    const y = kind === 'uncle' ? spot.y : past?.y ?? to.run.y;
+    const state = states.get(to);
+    const noticed = (expanded ? draw(to, n, 3, by) :
+      party ? sharedLuck(course.seed, 5000 + n * 10007 + (by.id + 50) * 211 + to.id)() : luck()) < NOTICED;
+    const coming = state.attack = { ...spot, kind, by, n, y, noticed };
+    if (kind === 'chope') state.chope = spot.chope;
+    if (kind === 'mynah') {
+      const rank = Math.floor(draw(to, n, 4, by) * 3);
+      coming.fakes = [-rank, 1 - rank, 2 - rank].filter(Boolean).map(offset => offset * 38);
+      coming.offsets = [0, 0];
+    }
+    if (kind === 'crow' && past) {
+      for (let tick = at; tick < clock; tick++) {
+        const frame = state.history[tick % HISTORY];
+        if (frame?.clock === tick && frame.tick < coming.lands - CROW_LOCK) coming.y += (frame.y - coming.y) * FOLLOW;
+      }
+    }
     if (kind === 'uncle') {
-      to.slippers.push({ release: spot.tick - ticks(SLIPPER_FLIGHT), arrives: spot.tick, y, size: SHOE_SIZE });
+      to.slippers.push({ release: spot.lands - ticks(SLIPPER_FLIGHT), arrives: spot.lands, y, size: SHOE_SIZE });
       to.slippers.sort((a, b) => a.arrives - b.arrives);
     }
     if (!party || to === party.me) events.push({ type: 'launch', kind, by, to }); // (my own were told when the server answered)
   }
 
   /** Whether it was any use: if not (nobody can be attacked now), it can be kept, or else they're a ghost instead. */
-  function use(kind, racer, keep) {
+  function use(kind, racer, n, keep) {
+    if (kind === 'rice') return carryRice(racer) || !keep;
     const others = racers.filter(other => other !== racer);
-    if (kind === 'uncle') {
-      const open = others.map(to => [to, opening(to, THROW, true)]).filter(([, spot]) => spot);
-      for (const [to, spot] of open) attack('uncle', racer, to, spot);
-      if (open.length) return true;
-    } else if (kind === 'crow') { // (the nearest ahead or level, or else behind)
-      const open = others.map(to => ({ to, spot: opening(to, CROW_CHASE, false), far: to.run.distance - racer.run.distance, tie: luck() }))
+    if (kind === 'crow') { // (the nearest ahead or level, or else behind)
+      const open = others.map(to => ({ to, spot: opening(to, kind, racer, n), far: to.run.distance - racer.run.distance,
+        tie: expanded ? draw(to, n, 5, racer) : luck() }))
         .filter(({ spot }) => spot).sort((a, b) => (a.far < -1) - (b.far < -1) ||
           (Math.abs(a.far - b.far) > 1 ? Math.abs(a.far) - Math.abs(b.far) : a.tie - b.tie));
       if (open.length) {
-        attack('crow', racer, open[0].to, open[0].spot);
+        attack(kind, racer, open[0].to, open[0].spot, n);
         return true;
       }
+    } else if (kind !== 'ghost') {
+      const open = others.map(to => [to, opening(to, kind, racer, n)]).filter(([, spot]) => spot);
+      for (const [to, spot] of open) attack(kind, racer, to, spot, n);
+      if (open.length) return true;
     }
     if (kind !== 'ghost' && keep) return false;
     becomeGhost(racer);
@@ -117,8 +233,19 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   }
 
   function becomeGhost(racer) {
-    states.get(racer).ghostUntil = racer.run.shieldUntilTick = now(racer) + GHOST;
+    const state = states.get(racer);
+    const at = now(racer);
+    state.ghostUntil = racer.run.shieldUntilTick = at + GHOST;
     events.push({ type: 'launch', kind: 'ghost', by: racer, to: racer });
+    if (state.attack?.starts <= at && at < state.attack.lands) settle(racer, 'through');
+  }
+
+  function carryRice(racer) {
+    const state = states.get(racer);
+    if (state.rice) return false;
+    state.rice = true;
+    events.push({ type: 'launch', kind: 'rice', by: racer, to: racer });
+    return true;
   }
 
   // ---------------------------------------------------------------- in a party
@@ -128,10 +255,11 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   const turn = party ? racers.filter(({ id }) => id > 0 && id < party.me.id).length : 0;
 
   /** Says something until the server has answered it. */
-  function tell(key, message, racer) {
+  function tell(key, message, racer, after = clock) {
     const other = racer !== party.me;
-    unanswered.set(key, { message: other ? { ...message, a: racer.id } : message, since: clock,
-      at: clock + (other ? Math.min(turn, 5) * TURN : 0) });
+    const at = Math.max(after, clock + (other ? Math.min(turn, 5) * TURN : 0));
+    unanswered.set(key, { message: other ? { ...message, a: racer.id } : message, since: Math.max(clock, after), at });
+    return at;
   }
 
   function speak() {
@@ -149,15 +277,36 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
 
   function useInParty(kind, racer, n, keep) {
     const key = `${racer.id} ${n}`;
+    const { bonusAt } = states.get(racer);
     used.set(key, { kind, at: clock, keep });
-    tell(key, { t: 'skill', n, s: kind, k: racer.ticks, ...keep ? { keep } : {} }, racer);
+    const at = tell(key, { t: 'skill', n, s: kind, k: racer.ticks, ...keep ? { keep } : {} }, racer, bonusAt.get(n));
+    if (n >= 5 && n < 10) bonusAt.set(n + 5, at + BONUS_DELAY);
     if (kind === 'ghost') becomeGhost(racer);
-    else events.push({ type: 'ask', kind, by: racer });
+    else if (!SELF.includes(kind)) events.push({ type: 'ask', kind, by: racer });
   }
 
-  /** It couldn't be used after all: back in the hand, unless there's something else in it by now. */
+  function useBox(kind, racer, n, keep) {
+    if (kind === 'otter') {
+      events.push({ type: 'launch', kind, by: racer, to: racer });
+      if (party) useInParty(kind, racer, n, false);
+      for (const bonus of [n + 5, n + 10]) {
+        const extra = KINDS[Math.floor(draw(racer, bonus, 6) * (KINDS.length - 1))];
+        if (racer === holder) {
+          hand.push({ kind: extra, n: bonus });
+          events.push({ type: 'held', kind: extra, by: racer });
+        } else useBox(extra, racer, bonus, false);
+      }
+    } else if (!party) {
+      if (kind === 'rice' && racer === holder) keep = true;
+      if (!use(kind, racer, n, keep)) giveBack({ kind }, n);
+    } else if (kind !== 'rice') useInParty(kind, racer, n, keep);
+    else if (carryRice(racer) || racer !== holder) useInParty(kind, racer, n, false);
+    else giveBack({ kind }, n);
+  }
+
+  /** It couldn't be used after all, so put it first in the hand. */
   function giveBack({ kind }, n) {
-    held ??= { kind, n };
+    if (expanded || !hand.length) hand.unshift({ kind, n });
     events.push({ type: 'nobody', kind, by: holder });
   }
 
@@ -166,18 +315,23 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   function hearUse([id, n, kind, targets, at]) {
     const { me } = party;
     const by = withId(id);
-    if (!by) return;
+    if (!by || !(kinds.includes(kind) || kind === 'none' || kind === 'ghost' || expanded && n >= 5 && KINDS.includes(kind))) return;
     const key = `${id} ${n}`;
     const mine = used.get(key);
     const waiting = unanswered.delete(key);
     if (kind === 'none') {
-      if (by === me && mine?.keep) giveBack(mine, n);
+      if (by === me && mine?.keep && (!expanded || waiting)) giveBack(mine, n);
+      return;
+    }
+    if (kind === 'rice' || kind === 'otter') {
+      if (kind === 'rice' && by.remote && !heard.has(key)) states.get(by).rice = true;
+      heard.add(key);
       return;
     }
     if (kind === 'ghost') {
       if (by.remote) states.get(by).ghostUntil = now(by) + GHOST;
       else if (by !== me) {
-        if (!heard.has(`${key} ghost`)) planned.push({ at, act: () => { if (used.get(key)?.kind !== 'ghost' && flying(by)) becomeGhost(by); } });
+        if (!heard.has(`${key} ghost`)) planned.push({ at, id, n, act: () => { if (used.get(key)?.kind !== 'ghost' && flying(by)) becomeGhost(by); } });
         heard.add(`${key} ghost`); // (an answer can come twice)
       }
       else if (mine && mine.kind !== 'ghost') { // (nobody could be attacked)
@@ -193,13 +347,16 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       const to = withId(target);
       if (!to || to.remote || to === by) continue;
       if (to === me) launch(kind, by, me, n, party.late());
-      else planned.push({ at, act: () => launch(kind, by, to, n, false) });
+      else planned.push({ at, id, n, act: () => launch(kind, by, to, n, false, at) });
     }
   }
 
-  function launch(kind, by, to, n, late) {
-    const spot = !late && opening(to, kind === 'uncle' ? THROW : CROW_CHASE, kind === 'uncle');
-    if (spot) attack(kind, by, to, spot, n);
+  function launch(kind, by, to, n, late, at = clock) {
+    const state = states.get(to);
+    const frame = at < clock && Number.isInteger(at) && state.history?.[at % HISTORY];
+    const past = frame?.clock === at && state.crashedAt < at && to.run.phase === 'playing' ? frame : undefined;
+    const spot = !late && opening(to, kind, by, n, past);
+    if (spot) attack(kind, by, to, spot, n, past, at);
     else report(to, by, n, 'off');
   }
 
@@ -222,24 +379,80 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     if (party) report(racer, by, n, type ?? 'gone');
     if (type) events.push({ type, kind, by, to: racer });
     if (kind === 'crow') state.gone = { y, lands };
+    if (kind in TIMED) {
+      racer.heavy = false;
+      if (racer.random) racer.asleep = 0;
+      state.water = kind === 'monsoon' && type === 'dodge' ? state.attack : null;
+    }
     state.attack = null;
+  }
+
+  function crashed(racer, state, at) {
+    if (state.down) return;
+    const { run } = racer;
+    const coming = state.attack;
+    const cause = run.cause;
+    const rice = state.rice;
+    state.crashedAt = clock;
+    if (rice) {
+      state.rice = false;
+      racer.crashes--;
+      revive(racer);
+      events.push({ type: 'rice', kind: 'rice', by: racer, to: racer });
+    }
+    const announced = coming?.starts > at;
+    if (announced) {
+      const next = timedSpot(coming.kind, Math.max(coming.starts, at + ticks(SAFE_TIME)), coming.deadline);
+      if (next) Object.assign(coming, next);
+      else settle(racer);
+    } else if (coming) {
+      const hit = coming.kind === 'uncle' && cause === 'slipper' && at === coming.lands ||
+        coming.kind === 'crow' && cause === 'crow' || coming.kind === 'chope' && cause === 'chope' ||
+        coming.starts <= at && at < coming.lands;
+      if (coming.starts !== undefined && at >= coming.lands) settle(racer, 'dodge');
+      else settle(racer, hit ? rice ? 'saved' : 'hit' : undefined);
+    }
+    racer.slippers = racer.slippers.filter(({ size }, i) => i < racer.thrown || !size);
+    state.ghostUntil = 0;
+    state.down = !rice;
+  }
+
+  function timed(racer, state, coming, at) {
+    const { run } = racer;
+    if (at < coming.starts) return;
+    if (at >= coming.lands) return settle(racer, 'dodge');
+    if (state.ghostUntil) return settle(racer, 'through');
+    if (coming.kind === 'buffet') racer.heavy = true;
+    if (coming.kind === 'monsoon' && run.y + hitRadius(run) > coming.level) {
+      knock(racer, 'flood');
+      return crashed(racer, state, at);
+    }
+    if (coming.kind === 'mynah') {
+      const blend = smooth(clamp((at - coming.starts) / ticks(.5), 0, 1));
+      const radius = hitRadius(run);
+      for (let i = 0; i < coming.fakes.length; i++) {
+        if (coming.offsets[i] === null) continue;
+        const y = clamp(run.y + coming.fakes[i] * blend, CEILING + radius, FLOOR - radius);
+        coming.offsets[i] = inside(racer, y, radius) ? null : y - run.y;
+      }
+    }
+    if ((coming.kind === 'mynah' || coming.kind === 'blackout') && racer.random && !coming.doze &&
+        at >= coming.starts + BONUS_DELAY) {
+      coming.doze = true;
+      if (racer.random() < .2) racer.asleep = 18;
+    }
   }
 
   function update(racer) {
     const { run } = racer;
     const state = states.get(racer);
     const at = now(racer);
-    if (run.phase === 'dead') {
-      if (state.down) return;
-      // (whatever else was on its way is called off)
-      if (state.attack) settle(racer, state.attack.kind === 'uncle' && run.cause === 'slipper' && at === state.attack.lands ? 'hit' : null);
-      racer.slippers = racer.slippers.filter(({ size }, i) => i < racer.thrown || !size);
-      state.ghostUntil = 0;
-      state.down = true;
-      return;
-    }
+    if (run.phase === 'dead') return crashed(racer, state, at);
     state.down = false;
+    if (state.water && at >= state.water.lands + RISE) state.water = null;
+    if (state.chope && run.distance > state.chope.x + state.chope.width / 2) state.chope = null;
     if (state.ghostUntil) {
+      if (state.attack?.starts <= at && at < state.attack.lands) settle(racer, 'through');
       if (run.y >= FLOOR - hitRadius(run)) { // (no sitting it out on the floor)
         knock(racer, 'floor');
         return update(racer);
@@ -251,11 +464,32 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     }
     const { attack: coming } = state;
     if (!coming) return;
+    if (coming.starts !== undefined) return timed(racer, state, coming, at);
+    if (coming.kind === 'chope') {
+      const { x, width, side, edge } = coming.chope;
+      const dx = Math.max(0, Math.abs(run.distance + PIGEON_X - x) - width / 2);
+      const radius = hitRadius(run);
+      if (dx > radius) {
+        if (run.distance + PIGEON_X > x) settle(racer, 'dodge');
+        return;
+      }
+      if (state.ghostUntil) return settle(racer, 'through');
+      const dy = Math.max(0, side === 'top' ? run.y - edge : edge - run.y);
+      if (dx * dx + dy * dy <= radius * radius) {
+        knock(racer, 'chope');
+        crashed(racer, state, at);
+      }
+      return;
+    }
     if (coming.kind === 'crow' && at < coming.lands - CROW_LOCK) coming.y += (run.y - coming.y) * FOLLOW;
     if (at < coming.lands) return;
     const touching = Math.abs(coming.y - run.y) <= hitRadius(run) + (coming.kind === 'uncle' ? SHOE_SIZE : CROW_SIZE);
     const solid = at >= run.shieldUntilTick;
     const saved = touching && !state.ghostUntil && (run.shield || !solid); // (by a helmet, here or in the engine's own step)
+    if (state.rice && touching && solid && !saved) {
+      knock(racer, coming.kind === 'uncle' ? 'slipper' : 'crow');
+      return crashed(racer, state, at);
+    }
     settle(racer, !touching ? 'dodge' : saved ? 'saved' : solid ? 'hit' : 'through');
     if (saved && solid) {
       Object.assign(run, { shield: 0, shieldSaves: run.shieldSaves + 1, shieldUntilTick: at + HELMET });
@@ -276,11 +510,18 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
         l.forEach(hearUse);
         h.forEach(hearHow);
       }
-      const due = planned.filter(({ at }) => at <= clock).sort((a, b) => a.at - b.at);
+      const due = planned.filter(({ at }) => at <= clock).sort((a, b) => a.at - b.at ||
+        (expanded || a.at < clock ? a.id - b.id || a.n - b.n : 0));
       planned.splice(0, Infinity, ...planned.filter(({ at }) => at > clock));
+      for (const racer of local) {
+        const state = states.get(racer);
+        if (state.history) state.history[clock % HISTORY] = { clock, tick: now(racer), y: racer.run.y,
+          shield: racer.run.shieldUntilTick, ghost: state.ghostUntil, busy: Boolean(state.attack) };
+      }
       for (const { act } of due) act();
       for (const racer of local) if (racer.finished === null) update(racer);
       const taken = [];
+      let pickup;
       for (const racer of local) {
         const state = states.get(racer);
         const box = boxes[state.box];
@@ -293,27 +534,35 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
           const n = state.box++;
           if (racer !== holder) taken.push([kind, racer, n]);
           else {
-            if (held) taken.push([held.kind, racer, held.n]); // (a new one: the old one goes off)
-            held = { kind, n };
+            if (hand.length) {
+              const first = hand.shift();
+              taken.push([first.kind, racer, first.n]);
+            }
+            if (expanded) pickup = { kind, n };
+            else hand.push({ kind, n });
             events.push({ type: 'held', kind, by: racer });
           }
         }
       }
-      taken.sort(([a], [b]) => ORDER[a] - ORDER[b]);
-      if (firing && held && flying(holder)) {
-        const { kind, n } = held;
-        held = null;
-        if (party) useInParty(kind, holder, n, true);
-        else if (!use(kind, holder, true)) giveBack({ kind }, n);
+      taken.sort(([a], [b]) => KINDS.indexOf(a) - KINDS.indexOf(b));
+      const picked = () => {
+        for (const [kind, racer, n] of taken) useBox(kind, racer, n, false);
+      };
+      if (expanded) picked();
+      if (pickup) hand.push(pickup);
+      if (firing && hand.length && flying(holder)) {
+        const { kind, n } = hand.shift();
+        useBox(kind, holder, n, true);
       }
       firing = false;
-      for (const [kind, racer, n] of taken) party ? useInParty(kind, racer, n) : use(kind, racer);
+      if (!expanded) picked();
       if (party) speak();
     },
     /** What the server says about power-ups (acted on in the next tick). */
     hear: news => inbox.push(news),
-    /** What's in the hand ('uncle' | 'crow' | 'ghost'), and using it. */
-    get held() { return held?.kind ?? null; },
+    /** What's in the hand, and using it. */
+    get held() { return hand[0]?.kind ?? null; },
+    get next() { return hand[1]?.kind ?? null; },
     fire() { firing = true; },
     /** How a computer's pigeon decides on a flap: it only sees some of what is coming. */
     pilot(racer) {
@@ -322,18 +571,59 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       const shoes = run.slippers;
       run.slippers = shoes.filter(({ size }) => !size || coming?.noticed);
       if (coming?.kind === 'crow' && coming.noticed && now(racer) >= coming.lands - CROW_LOCK) run.slippers.push(crowAsShoe(run, coming));
-      const flap = autopilot(run, course.gateAt);
+      const flap = coming?.kind === 'chope' && coming.noticed ? flyRoundTower(run, course, coming) :
+        racer.heavy ? flyHeavy(run, course) : autopilot(run, course.gateAt);
       run.slippers = shoes;
       return flap;
     },
     /** For drawing: the next box and what is happening to them, in their own flying time. */
     view(racer) {
-      const { box, attack: coming, gone, ghostUntil } = states.get(racer);
+      const { box, attack: coming, gone, ghostUntil, rice, water, chope } = states.get(racer);
       const next = boxes[box];
+      const window = coming?.starts === undefined ? null : { from: coming.starts * TICK, until: coming.lands * TICK };
+      const rain = coming?.kind === 'monsoon' ? coming : water;
+      const at = now(racer);
       return { box: next && { x: next.x, y: next.y, kind: next.kinds[racers.indexOf(racer)] }, ghostUntil: ghostUntil * TICK,
-        crow: coming?.kind === 'crow' ? coming : gone, chased: coming?.kind === 'crow', by: coming?.by };
+        crow: coming?.kind === 'crow' ? coming : gone, chased: coming?.kind === 'crow', by: coming?.by,
+        rice, timed: window && { kind: coming.kind, ...window }, chope,
+        dark: coming?.kind === 'blackout' ? window : null, heavy: coming?.kind === 'buffet' ? window : null,
+        fakes: coming?.kind === 'mynah' ? { ...window, offsets: [...coming.offsets] } : null,
+        water: rain && at >= rain.starts - RISE && at < rain.lands + RISE ?
+          { y: waterAt(rain, at), from: (rain.starts - RISE) * TICK, until: (rain.lands + RISE) * TICK } : null };
     },
   };
+}
+
+function flyHeavy(run, course) {
+  // Fit the pilot's flap-to-gravity ratio to Buffet in its private projection.
+  const ratio = .8 * (1 - .03 * run.weight) / (1.4 * (1 + .05 * run.weight));
+  const weight = (1 - ratio) / (.03 + .05 * ratio);
+  const scale = (1 + .05 * weight) / (1.4 * (1 + .05 * run.weight));
+  const height = y => FLOOR + (y - FLOOR) * scale;
+  const obstacle = object => object && { ...object, edge: height(object.edge),
+    amplitude: object.amplitude * (object.kind === 'fan' || object.kind === 'aunty' ? scale : 1),
+    parts: object.parts.map(part => ({ ...part, y: height(part.y), h: part.h * scale })),
+  };
+  const gateAt = (seed, index) => {
+    const gate = course.gateAt(seed, index);
+    return { ...gate, top: obstacle(gate.top), bottom: obstacle(gate.bottom),
+      items: gate.items.map(item => ({ ...item, y: height(item.y) })) };
+  };
+  const slippers = run.slippers.map(shoe => ({ ...shoe, y: height(shoe.y), vy: shoe.vy * scale }));
+  return autopilot({ ...run, weight, y: height(run.y), vy: run.vy * scale, slippers }, gateAt);
+}
+
+function flyRoundTower(run, course, { chope, index, top, bottom }) {
+  const { x, width, side, edge } = chope;
+  const left = -width / 2;
+  const ceiling = side === 'top' ? edge : top;
+  const floor = side === 'bottom' ? edge : bottom;
+  const wall = (edge, y, h) => ({ x: left, width, edge, parts: [{ x: 0, y, w: width, h }] });
+  // Give the pilot the shared gap as it approaches the tower.
+  const gate = { x, top: wall(ceiling, CEILING, ceiling - CEILING), bottom: wall(floor, floor, FLOOR - floor), items: [] };
+  const slot = index + 1;
+  const gateAt = (seed, i) => i === slot ? gate : course.gateAt(seed, i - (i > slot));
+  return autopilot(run.gateIndex > index ? { ...run, gateIndex: slot } : run, gateAt);
 }
 
 /** (the pilot only knows slippers: one that crosses the pigeon's way when the crow does) */
@@ -344,8 +634,7 @@ function crowAsShoe(run, { y, lands }) {
 
 const pose = createPose();
 /** Whether they're touching an obstacle (which only a ghost can be). */
-function inside({ run, course }) {
-  const radius = hitRadius(run) + 2;
+function inside({ run, course }, y = run.y, radius = hitRadius(run) + 2) {
   for (const index of [run.gateIndex, run.gateIndex + 1]) {
     const gate = course.gateAt(run.seed, index);
     for (const object of [gate.top, gate.bottom]) {
@@ -354,7 +643,7 @@ function inside({ run, course }) {
       const localX = run.distance + PIGEON_X - gate.x - x;
       for (const part of parts) {
         const dx = localX - Math.max(part.x, Math.min(part.x + part.w, localX));
-        const dy = run.y - Math.max(part.y, Math.min(part.y + part.h, run.y));
+        const dy = y - Math.max(part.y, Math.min(part.y + part.h, y));
         if (dx * dx + dy * dy <= radius ** 2) return true;
       }
     }
