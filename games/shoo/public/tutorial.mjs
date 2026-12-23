@@ -1,22 +1,11 @@
 import { createReplay, PIGEON_X, SLIPPER_ORIGIN_Y, step, stepReplay, TICK, WIDTH } from './engine.mjs';
 import { createRenderer } from './render.mjs';
 
-// One short flight at the game's own speed. Tap, steal, dodge, and nothing else.
-export const LESSON = {
-  seed: 511,
-  taps: [12, 78, 144, 204, 270, 330, 396, 474, 540, 606, 672, 726, 790, 850, 910, 970, 1036, 1096, 1150, 1210],
-  scenes: [
-    { tick: 130, still: 300, caption: 'Tap to fly up' },
-    { tick: 570, still: 672, caption: 'Swoop low to steal food' },
-    { tick: 760, still: 900, caption: 'Dodge the slippers!' },
-  ],
-  end: 1200,
-};
-// One flight up to the throw, then twice from there: staying in the hit zone, and getting out of it (being tried).
+// One flight up to the throw, then twice from there: staying in the hit zone, and getting out of it.
 const THROWN = [18, 84, 144, 210, 276, 342, 408, 480, 546, 612, 678, 744];
 export const HIT = [...THROWN, 798, 852, 900];
 export const AWAY = [...THROWN, 774, 816, 876, 966];
-export const SLIPPER_LESSON = {
+export const LESSON = {
   seed: 21,
   taps: AWAY,
   scenes: [
@@ -34,8 +23,8 @@ const FINGER_DOWN = 16; // (ticks a tap shows)
 
 // This player owns its replay, clock and effects. No live input, audio or progress callbacks.
 // The finger shows every tap.
-export function createDemo(canvas, caption, toggle, finger, spot = null) {
-  const { seed, taps: flight, scenes, end } = spot ? SLIPPER_LESSON : LESSON;
+export function createDemo(canvas, caption, toggle, finger, spot) {
+  const { seed, taps: flight, scenes, end } = LESSON;
   const starts = [0]; // (ms; the last one is where it begins again)
   scenes.forEach(({ tick, speed = 1, to }, i) => starts.push(starts[i] + ((to ?? scenes[i + 1]?.tick ?? end) - tick) * TICK * 1000 / speed));
   let renderer, replay, frame, previous;
@@ -68,12 +57,10 @@ export function createDemo(canvas, caption, toggle, finger, spot = null) {
     renderer.draw(run, run.distance, run.y, run.time + run.deadFor);
     const down = String(reduced ? scene === 0 : taps.some(tap => replay.tick >= tap && replay.tick < tap + FINGER_DOWN));
     if (finger.dataset.down !== down) finger.dataset.down = down;
-    if (spot) { // (a ring around Uncle)
-      spot.hidden = !scenes[scene].spot || !run.thrower;
-      if (!spot.hidden) {
-        spot.style.left = `${(run.thrower.x - run.distance - 10) / WIDTH * 100}%`;
-        spot.style.top = `${(SLIPPER_ORIGIN_Y - 2 - 109) / 510 * 100}%`; // (the video shows the world's 109 to 619)
-      }
+    spot.hidden = !scenes[scene].spot || !run.thrower; // (a ring around Uncle)
+    if (!spot.hidden) {
+      spot.style.left = `${(run.thrower.x - run.distance - 10) / WIDTH * 100}%`;
+      spot.style.top = `${(SLIPPER_ORIGIN_Y - 2 - 109) / 510 * 100}%`; // (the video shows the world's 109 to 619)
     }
     if (caption.textContent !== label) caption.textContent = label;
   }
@@ -93,10 +80,7 @@ export function createDemo(canvas, caption, toggle, finger, spot = null) {
     toggle.textContent = label;
     toggle.setAttribute('aria-label', reduced ? 'Next tutorial frame' : label + ' tutorial');
     if (document.hidden || !canvas.clientWidth || !canvas.clientHeight) return;
-    if (!renderer) {
-      renderer = createRenderer(canvas);
-      if (spot) renderer.showZones();
-    }
+    renderer ??= createRenderer(canvas);
     renderer.setReducedMotion(reduced);
     renderer.resize();
     paint();

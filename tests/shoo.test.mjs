@@ -11,7 +11,7 @@ import { createRacer, flap, raceCourse, startRacer, stepRacer } from '../games/s
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
-import { AWAY, createDemo, HIT, LESSON, SLIPPER_LESSON } from '../games/shoo/public/tutorial.mjs';
+import { AWAY, createDemo, HIT, LESSON } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
 
 // A flight that eats twice and returns a tray.
@@ -1095,28 +1095,12 @@ test('a flight eats twice and returns a tray with deterministic timing', () => {
   assert.deepEqual(events, [[530, 'heist', 1], [665, 'heist', 2], [1004, 'trayReturn', 1]]);
 });
 
-test('the simple lesson flies the gaps, steals once and gets away, tapping like a person', () => {
-  const flight = createReplay(LESSON.seed, LESSON.taps);
-  const events = [];
-  while (flight.tick < LESSON.end && stepReplay(flight)) {
-    for (const { type } of flight.run.pickups) if (!/crumb|fries/.test(type)) events.push([type, flight.tick]);
-  }
-  assert.equal(flight.run.phase, 'playing');
-  const [, eat, dodge] = LESSON.scenes;
-  const when = type => events.filter(event => event[0] === type).map(event => event[1]);
-  assert.equal(when('heist').length, 1);
-  assert.ok(when('heist')[0] > eat.tick && when('heist')[0] < dodge.tick);
-  assert.ok(when('escape')[0] > dodge.tick);
-  assert.deepEqual(when('trayReturn'), []);
-  assert.ok(LESSON.taps.every((tap, i) => !i || tap - LESSON.taps[i - 1] >= 48));
-});
-
 test('the slipper lesson: one stays in the red and is hit, the other gets out and stays out', () => {
   const fly = taps => {
-    const flight = createReplay(SLIPPER_LESSON.seed, taps);
+    const flight = createReplay(LESSON.seed, taps);
     const heights = [];
     let aim;
-    while (flight.tick < SLIPPER_LESSON.end && stepReplay(flight)) {
+    while (flight.tick < LESSON.end && stepReplay(flight)) {
       const { run } = flight;
       const shoe = run.slippers.find(({ number }) => number === 1);
       if (shoe && run.time <= shoe.arrives) {
@@ -1128,7 +1112,7 @@ test('the slipper lesson: one stays in the red and is hit, the other gets out an
   };
   const hit = fly(HIT).flight;
   assert.equal(hit.run.cause, 'slipper');
-  const scenes = SLIPPER_LESSON.scenes.filter(({ taps }) => taps === HIT);
+  const scenes = LESSON.scenes.filter(({ taps }) => taps === HIT);
   assert.ok(Math.abs(hit.tick - scenes[1].tick) <= 2, 'the words change as it is hit');
   const { flight, heights } = fly(AWAY);
   assert.equal(flight.run.phase, 'playing');
@@ -1151,20 +1135,23 @@ test('the tutorial loops, pauses and steps through captioned stills without stor
     localStorage: { setItem: () => assert.fail('demo saved data') },
   });
   const toggle = Object.assign(new EventTarget(), { setAttribute() {} });
-  const caption = {}, finger = { dataset: {} };
-  const demo = createDemo(canvas, caption, toggle, finger);
+  const caption = {}, finger = { dataset: {} }, spot = { style: {} };
+  const demo = createDemo(canvas, caption, toggle, finger, spot);
   showDemo();
   frame(0);
   assert.equal(caption.textContent, 'Tap to fly up');
   assert.equal(finger.dataset.down, 'false');
-  frame(200);
+  frame(400);
   assert.equal(finger.dataset.down, 'true', 'the finger is down as the pigeon flaps');
-  frame(4700);
-  assert.equal(caption.textContent, 'Swoop low to steal food');
-  frame(7000);
-  assert.equal(caption.textContent, 'Dodge the slippers!');
-  frame(9000);
-  assert.equal(caption.textContent, 'Tap to fly up');
+  const seen = [caption.textContent];
+  let ringed = '';
+  for (let now = 500; seen.length <= LESSON.scenes.length; now += 50) {
+    frame(now);
+    if (!spot.hidden) ringed = caption.textContent;
+    if (caption.textContent !== seen.at(-1)) seen.push(caption.textContent);
+  }
+  assert.deepEqual(seen, [...LESSON.scenes, LESSON.scenes[0]].map(item => item.caption), 'all of it, and again');
+  assert.equal(ringed, 'Uncle throws a slipper!');
   toggle.dispatchEvent(new Event('click'));
   assert.equal(frame, undefined);
   toggle.dispatchEvent(new Event('click'));
@@ -1182,7 +1169,6 @@ test('the hit zone is solid while the pigeon would be hit, and an outline once i
   const renderer = createRenderer(canvas);
   renderer.resize();
   renderer.setReducedMotion(true);
-  renderer.showZones();
   const zones = [];
   const { roundRect } = context;
   context.roundRect = (x, y, w, h, r) => { if (h === 2 * SLIPPER_RADIUS && r === SLIPPER_RADIUS) zones.push({ y: y + h / 2, solid: null }); return roundRect?.(x, y, w, h, r); };
@@ -1244,12 +1230,9 @@ test('reward captions share one slot, with two starts per second and slipper war
   assert.ok(labels.has('Helmets save you once'));
   assert.equal([...labels.keys()].at(-1), '!');
   emit('milestone', 1.35, 'Steady lah!');
-  const strokes = [];
-  context.stroke = () => strokes.push(context.lineWidth);
   run.slippers.push({ x: 240, y: 275, born: 1.4, arrives: 1.6, vx: -150, vy: 0 });
   draw(1.55);
   assert.equal(labels.has('Steady lah!'), false);
-  assert.equal(strokes.at(-1), 2.5);
   run.thrower = null;
   run.slippers.length = 0;
   draw(1.66);
@@ -2114,7 +2097,7 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   click('raceAgain');
   const start = clock;
   for (let i = 0; i < 40; i++) next(clock + 50);
-  const twin = createRacer(raceCourse(9));
+  const twin = createRacer(raceCourse(9, 'pure'));
   startRacer(twin);
   let countdown = 0;
   while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);

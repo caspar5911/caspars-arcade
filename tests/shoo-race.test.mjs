@@ -10,23 +10,112 @@ function lcg(seed) {
   return () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
 }
 
-test('a race flight is the solo flight, tick for tick, until the first crash', () => {
+const pilot = (racer, i) => { if (racer.run.phase === 'playing' && i % PILOT_TICKS === 0 && autopilot(racer.run, racer.course.gateAt)) flap(racer); };
+
+test('a race flight is the solo flight, tick for tick, but for the slippers', () => {
   for (const seed of [1, 9, 37, 2026]) {
     const racer = createRacer(raceCourse(seed));
+    racer.thrown = Infinity;
     startRacer(racer);
     const solo = createRun(seed);
     launch(solo);
     tap(solo);
-    for (let tick = 0; tick < 30 / TICK && solo.phase === 'playing'; tick++) {
+    for (let tick = 0; tick < 30 / TICK && solo.phase === 'playing' && !solo.heat; tick++) {
       if (tick % PILOT_TICKS === 0 && autopilot(solo)) { tap(solo); flap(racer); }
       step(solo);
       stepRacer(racer);
-      for (const key of ['y', 'vy', 'distance', 'score', 'weight', 'heat', 'shield', 'combo', 'gateIndex', 'phase']) {
+      for (const key of ['y', 'vy', 'distance', 'score', 'weight', 'shield', 'combo', 'gateIndex', 'phase']) {
         assert.equal(racer.run[key], solo[key], `${key} at tick ${tick}, seed ${seed}`);
       }
     }
     assert.ok(racer.run.time > 20);
   }
+});
+
+test('everyone meets the same slippers at the same places, also after falling behind', () => {
+  for (const mode of ['score', 'pure']) {
+    const course = raceCourse(9, mode);
+    assert.deepEqual(course.slippers, raceCourse(9, mode === 'pure' ? 'score' : 'pure').slippers);
+    const met = [0, 1].map(late => {
+      const racer = createRacer(course);
+      startRacer(racer);
+      const seen = [];
+      for (let i = 0; racer.finished === null; i++) {
+        // (the second one lies stunned for a while at the start, and again later)
+        if (late && (i === 200 || i === 3000)) Object.assign(racer.run, { phase: 'dead', cause: 'floor', deadFor: 0 });
+        else racer.run.shieldUntilTick = Infinity;
+        pilot(racer, i);
+        stepRacer(racer);
+        for (const shoe of racer.run.slippers) {
+          if (Math.abs(shoe.arrives - racer.run.time) < TICK / 2) {
+            assert.ok(Math.abs(shoe.x - racer.run.distance - PIGEON_X) < 1.5, 'it is where the pigeon is');
+            seen.push([shoe.number, Math.round(racer.run.distance), Math.round(shoe.y)]);
+          }
+        }
+      }
+      return seen;
+    });
+    assert.deepEqual(met[1], met[0]);
+    assert.deepEqual(met[0].map(([, , y]) => y), course.slippers.map(({ y }) => Math.round(y)));
+  }
+});
+
+test('a slipper comes every few seconds, never at the start, and one can hit everyone who is there', () => {
+  const plans = new Set();
+  for (let seed = 1; seed <= 300; seed++) {
+    const { slippers } = raceCourse(seed);
+    plans.add(slippers.map(({ arrives }) => arrives).join());
+    assert.ok(slippers.length >= 7 && slippers[0].arrives * TICK >= 5, `seed ${seed}`);
+    slippers.forEach(({ arrives }, i) => {
+      const gap = i ? (arrives - slippers[i - 1].arrives) * TICK : 5;
+      assert.ok(gap >= 3 && gap < 10, `${gap} s, seed ${seed}`);
+    });
+  }
+  assert.ok(plans.size > 290, 'different in every race');
+  const course = raceCourse(9, 'pure');
+  const [{ arrives, y }] = course.slippers;
+  const racers = [0, 5, -5, 60].map(off => ({ off, racer: createRacer(course) }));
+  for (const { racer } of racers) startRacer(racer);
+  for (let i = 0; i < arrives; i++) {
+    for (const { racer, off } of racers) {
+      racer.run.shieldUntilTick = i < arrives - 1 ? Infinity : 0;
+      if (i === arrives - 1) Object.assign(racer.run, { y: y + off, vy: 0 });
+      stepRacer(racer);
+    }
+  }
+  assert.deepEqual(racers.map(({ racer }) => racer.run.cause), ['slipper', 'slipper', 'slipper', null]);
+});
+
+test('stealing brings points and weight in a race, but no chase', () => {
+  const racer = createRacer(raceCourse(9));
+  racer.thrown = Infinity;
+  startRacer(racer);
+  let paid = 0;
+  for (let i = 0; racer.finished === null; i++) {
+    racer.run.shieldUntilTick = Infinity;
+    if (racer.run.phase === 'playing' && i % PILOT_TICKS === 0 && autopilot(racer.run, racer.course.gateAt, 0, { avoidFood: false })) flap(racer);
+    stepRacer(racer);
+    for (const { type, points } of racer.run.pickups) {
+      if (type === 'heist') paid += points;
+      assert.notEqual(type, 'escapeBonus');
+    }
+    assert.deepEqual([racer.run.heat, racer.run.wanted, racer.run.nextThrow, racer.run.slippers.length], [0, 0, null, 0]);
+  }
+  assert.ok(racer.run.heists > 0 && paid > 0);
+});
+
+test('a pure race has no food at all, only the helmets', () => {
+  let helmets = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const course = raceCourse(seed, 'pure');
+    for (let i = 0; i < FINISH_GATE; i++) {
+      const [gate, solo] = [course.gateAt(seed, i), obstacleAt(seed, i)];
+      assert.ok(gate.items.every(({ type }) => type === 'shield'));
+      helmets += gate.items.length;
+      assert.deepEqual({ ...gate, items: null }, { ...solo, items: null }, 'the obstacles are the same');
+    }
+  }
+  assert.ok(helmets > 0);
 });
 
 test('racers keep their own food: what one takes is still there for another', () => {

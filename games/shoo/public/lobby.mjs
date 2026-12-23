@@ -9,8 +9,8 @@ const SAID = 3;         // lines of chat shown
 const SAID_FOR = 6000;  // ms
 
 const HOW = {
-  score: 'Points count. First home gets +1000, less 100 per second behind.',
-  pure: 'First over the line wins. Points don’t count.',
+  score: 'Points count, and everyone can eat all the food. First home gets +1000, less 100 per second behind.',
+  pure: 'First over the line wins. There’s no food.',
 };
 
 /** Shows a mode in one of the two places it can be chosen ('race', the menu; 'party'). */

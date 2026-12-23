@@ -1,11 +1,14 @@
 // 🏁 Race rules. Everyone flies the same course with exactly the solo rules (engine.mjs), each on their own copy: food
-// one player takes is still there for the others. The only differences: a crash costs a moment instead of ending the
-// flight, and the course ends at a finish line. Race flights never count as solo scores.
+// one player takes is still there for the others. The differences: a crash costs a moment instead of ending the flight,
+// the course ends at a finish line, and the slippers belong to the course (stealing starts no chase): everyone meets the
+// same ones at the same places, so one can hit all who are there. A pure race has no food. Race flights never count as
+// solo scores.
 import {
-  autopilot, createRun, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK,
+  autopilot, createRun, distanceAt, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
+  SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 
-export const RACE_VERSION = 2; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = 3; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;
 export const STUN_TIME = 1;    // seconds a crash costs
@@ -18,31 +21,59 @@ export const RACE_LIMIT = 150; // seconds, whatever happens
 const REVIVE_HOP = -250;       // a small hop, so there is a moment to find the rhythm again
 const REVIVE_PAST = 70;        // (this far past a gate's middle, the next gate is the one to aim for)
 
+const FIRST_SLIPPER = 5;       // (seconds before the first one arrives, at least)
+const SLIPPER_GAP = [3, 3];    // seconds to the next: at least, and up to this much more
+const LEVEL_GATES = 110;       // (between two gates further apart in height there's no room to dodge)
+const AIM_OFF = [30, 14];       // (aimed this far above or below the middle of the way, and up to this much more: one side has room)
+
 const SPACING = 250;
 const courses = new Map();
 
-/** The course as the engine reads it: the solo gates up to the finish line, then open air. */
-export function raceCourse(seed) {
+/** The course's slippers: [{ release, arrives, y }] in flying ticks, between two gates and at the height people fly there. */
+function slippersOf(seed) {
+  const random = sharedLuck(seed, 1000);
+  const slippers = [];
+  let after = FIRST_SLIPPER + random() * SLIPPER_GAP[1];
+  let tick = 0;
+  for (let i = 0; i < FINISH_GATE - 1; i++) {
+    const [gate, next] = [obstacleAt(seed, i), obstacleAt(seed, i + 1)];
+    const middle = (gate.x + next.x) / 2 - PIGEON_X;
+    while (distanceAt(tick * TICK) < middle) tick++;
+    if (tick * TICK < after || Math.abs(gate.gapY - next.gapY) > LEVEL_GATES) continue;
+    const y = (gate.gapY + next.gapY) / 2 + (random() < .5 ? -1 : 1) * (AIM_OFF[0] + random() * AIM_OFF[1]);
+    slippers.push(Object.freeze({ release: tick - Math.round(SLIPPER_FLIGHT / TICK), arrives: tick,
+      y: Math.max(SLIPPER_AIM_MIN, Math.min(SLIPPER_AIM_MAX, y)) }));
+    after = tick * TICK + SLIPPER_GAP[0] + random() * SLIPPER_GAP[1];
+  }
+  return Object.freeze(slippers);
+}
+
+/** The course as the engine reads it: the solo gates up to the finish line (in a pure race without the food), then open air. */
+export function raceCourse(seed, mode = 'score') {
   seed >>>= 0;
-  let course = courses.get(seed);
+  const key = mode + seed;
+  let course = courses.get(key);
   if (course) return course;
   const last = obstacleAt(seed, FINISH_GATE - 1);
   const open = [];
-  const gateAt = (gateSeed, index) => index < FINISH_GATE ? obstacleAt(gateSeed, index) :
+  const bare = [];
+  const solo = mode !== 'pure' ? obstacleAt : (gateSeed, index) => bare[index] ??= (gate =>
+    Object.freeze({ ...gate, items: Object.freeze(gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(gateSeed, index));
+  const gateAt = (gateSeed, index) => index < FINISH_GATE ? solo(gateSeed, index) :
     open[index - FINISH_GATE] ??= Object.freeze({
       x: last.x + SPACING * (index - FINISH_GATE + 1), gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null,
       items: Object.freeze([]),
     });
   // (the line is where the engine counts the last gate as passed)
   const finishX = last.x + GATE_REACH;
-  course = Object.freeze({ seed, gateAt, finishX, length: finishX - PIGEON_X });
+  course = Object.freeze({ seed, mode, gateAt, finishX, length: finishX - PIGEON_X, slippers: slippersOf(seed) });
   if (courses.size >= 4) courses.delete(courses.keys().next().value);
-  courses.set(seed, course);
+  courses.set(key, course);
   return course;
 }
 
 export function createRacer(course, name = '', run = createRun(course.seed)) {
-  return { name, course, run, ticks: 0, crashes: 0, finished: null, previousDistance: 0, previousY: 0 };
+  return { name, course, run, ticks: 0, crashes: 0, thrown: 0, finished: null, previousDistance: 0, previousY: 0 };
 }
 
 /** Off at GO: everyone's first flap is the same one. */
@@ -61,12 +92,36 @@ function revive({ run, course }) {
   const worldX = run.distance + PIGEON_X;
   let gate = course.gateAt(run.seed, run.gateIndex);
   if (worldX > gate.x + REVIVE_PAST) gate = course.gateAt(run.seed, run.gateIndex + 1);
-  // The chase and the combo end with the crash; the belly, the points and the food already eaten stay.
+  // A slipper in the air and the combo end with the crash; the belly, the points and the food already eaten stay.
   Object.assign(run, {
     phase: 'playing', cause: null, deadFor: 0, y: gate.gapY, vy: REVIVE_HOP, flapAge: 1,
     shieldUntilTick: Math.round((run.time + SAFE_TIME) / TICK),
     combo: 0, closeSeen: 0, closePending: 0, slippers: [], thrower: null, nextThrow: null, throwsLeft: 0,
     wanted: 0, wantedUntilTick: 0, wantedDuration: 0, heat: 0, escapePending: false,
+  });
+}
+
+/** Uncle throws at a place on the course, not at anyone: whoever is there has to move. (Called after the engine's step.) */
+function throwSlippers(racer) {
+  const { run, course } = racer;
+  // (no chase after a steal)
+  if (run.heat) Object.assign(run, { heat: 0, wanted: 0, wantedUntilTick: 0, wantedDuration: 0, nextThrow: null, throwsLeft: 0 });
+  const next = course.slippers[racer.thrown];
+  if (!next) return;
+  const tick = Math.round(run.time / TICK);
+  if (tick < next.release - Math.round(SLIPPER_WINDUP / TICK)) return;
+  const x = run.distance + PIGEON_X + SLIPPER_ORIGIN_X;
+  if (run.thrower?.release !== next.release * TICK) {
+    run.thrower = { x: x + distanceAt(next.release * TICK) - distanceAt(run.time), release: next.release * TICK };
+  }
+  if (tick < next.release) return;
+  racer.thrown++;
+  run.throws = racer.thrown;
+  const ahead = distanceAt(run.time + SLIPPER_FLIGHT) - distanceAt(run.time);
+  run.slippers.push({
+    x, y: SLIPPER_ORIGIN_Y, born: run.time, arrives: run.time + SLIPPER_FLIGHT, number: racer.thrown,
+    vx: (ahead - SLIPPER_ORIGIN_X) / SLIPPER_FLIGHT,
+    vy: (next.y - SLIPPER_ORIGIN_Y) / SLIPPER_FLIGHT - SLIPPER_GRAVITY * (SLIPPER_FLIGHT + TICK) / 2,
   });
 }
 
@@ -84,6 +139,7 @@ export function stepRacer(racer) {
     revive(racer);
     racer.previousY = run.y;
   }
+  if (flying && run.phase === 'playing') throwSlippers(racer);
   if (run.gateIndex >= FINISH_GATE) racer.finished = racer.ticks;
 }
 

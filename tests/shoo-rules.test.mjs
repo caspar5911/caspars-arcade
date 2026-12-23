@@ -6,7 +6,7 @@ import {
   LOOKAHEAD, nextDishWithin, obstacle, obstacleAt, obstaclePose, obstacleX, PIGEON_X, PILOT_TICKS, RADIUS,
   replay, step, stepReplay, tap, TICK, TRAY_RETURN_POINTS, TRAY_RETURN_REACH,
 } from '../games/shoo/public/engine.mjs';
-import { slipperThreat, SLIPPER_WARNING_TIME } from '../games/shoo/public/render.mjs';
+import { slipperThreat } from '../games/shoo/public/render.mjs';
 
 test('all three opening crumbs and the full first gate are safe at 63–67 tick cadences on 2,000 seeds', t => {
   for (let interval = 63; interval <= 67; interval++) {
@@ -341,7 +341,6 @@ test('slippers aim at the current height, cross in 1.1 s, and miss 40 units abov
     const thrownAt = run.time;
     assertNear(shoe.x - (run.distance + PIGEON_X), -85);
     assert.equal(shoe.y, FLOOR - 14);
-    assert.equal(SLIPPER_WARNING_TIME, 1.1);
     assertNear(slipperThreat(shoe, thrownAt).time, 1.1);
     assertNear(slipperThreat(shoe, thrownAt).y, 350);
     for (let tick = 1; tick <= Math.round(1.1 / TICK); tick++) {

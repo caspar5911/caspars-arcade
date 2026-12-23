@@ -54,6 +54,7 @@ const play = $('play');
 const dailyStatus = $('dailyStatus');
 const localOnly = $('localOnly');
 const flightNote = $('flightNote');
+const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'), $('demoFinger'), $('demoSpot'));
 const bellyMultiplier = $('bellyMultiplier');
 const shieldIcon = $('shieldIcon');
 const share = $('share');
@@ -207,9 +208,6 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
-if (staging) renderer.showZones();
-const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'), $('demoFinger'), staging ? $('demoSpot') : null);
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -737,7 +735,7 @@ function showFlap() {
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32));
+  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode());
   beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
@@ -760,7 +758,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed);
+    const course = raceCourse(news.seed, news.mode);
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -1152,7 +1150,7 @@ function tick() {
     }
     const gate = gateAt(run.gateIndex);
     if (!taughtTable && run.gateIndex <= 2) {
-      const table = obstacleAt(run.seed, 2);
+      const table = gateAt(2);
       if (table.x - run.distance <= WIDTH - 26) {
         const food = table.items.find(item => item.type === 'wing');
         if (food) renderer.emit('lesson', WIDTH - 98, food.y, run.time, `Swoop for +${heistPoints(run, food.type)}!`);
@@ -1225,7 +1223,7 @@ function tick() {
     if (item.type === 'heist') {
       heistPop = true;
       vibration = 25;
-      if (run.heists === 1) {
+      if (run.heists === 1 && !race) { // (in a race nobody is chased for it)
         const uncle = obstacleAt(run.seed, Number(item.key.slice(6))).uncle;
         const throwerX = run.distance + PIGEON_X + distanceAt(run.nextThrow) - distanceAt(run.time) + SLIPPER_ORIGIN_X;
         renderer.emit('oi', (uncle?.x ?? throwerX) + 30, (uncle?.y ?? SLIPPER_ORIGIN_Y) - 76,
@@ -1233,7 +1231,7 @@ function tick() {
       }
     }
     if (item.type === 'shieldSaved') vibration = 25;
-    if (item.type === 'heist' && !taughtSteal && run.phase === 'playing') {
+    if (item.type === 'heist' && !race && !taughtSteal && run.phase === 'playing') {
       renderer.emit('lesson', WIDTH / 2, 325, run.time, `WANTED! Next steal ×${nextHeistMultiplier(run)}`);
       taughtSteal = true;
       save(stealLessonKey, 'true');
