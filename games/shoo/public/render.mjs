@@ -25,7 +25,7 @@ const STALLS = [
 const TILE_WIDTH = TILE_BAY * STALLS.length;
 export const WORLD_LEFT = .2; // (keep in step with --play-edge in style.css)
 const fonts = [];
-for (const size of [14, 16, 18, 23, 34, 44]) {
+for (const size of [11, 14, 16, 18, 23, 34, 44]) {
   fonts[size] = `${size >= 24 ? 'italic 950' : '900'} ${size}px system-ui, sans-serif`;
 }
 const heistLabels = {};
@@ -701,6 +701,35 @@ function rivalAlpha(shown, count, gap) {
   return shown * Math.max(.1 / RIVALS_SHOWN, Math.sqrt(Math.min(1, 4 / count))) * (clear + (1 - clear) * near);
 }
 
+/** The same without the blinking: flying level, everyone goes up and down past you all the time. So they never quite
+ *  vanish, and get fainter or clearer slowly. */
+const SHADE_TIME = .45; // seconds
+const NAMES_SHOWN = 4;  // (friends come before the computer's pigeons)
+function steadyAlpha(rival, shown, count, gap, now) {
+  const clear = Math.max(0, Math.min(1, (gap - 30) / 70));
+  const aim = shown * Math.max(.1 / RIVALS_SHOWN, Math.sqrt(Math.min(1, 4 / count))) * (.55 + .45 * clear) * (rival.stale ? .6 : 1);
+  const passed = Math.max(0, now - (rival.shadedAt ?? -Infinity));
+  rival.shade = passed > 1 ? aim : aim + (rival.shade - aim) * Math.exp(-passed / SHADE_TIME);
+  rival.shadedAt = now;
+  return rival.shade;
+}
+
+/** Which one is you, on the test link: an arrow over your head, its tip at (x, y). Nothing else on the course has one, so
+ *  it doesn't depend on the colour of anyone's pigeon. */
+function ownArrow(ctx, x, y) {
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x - 8, y - 11);
+  ctx.lineTo(x + 8, y - 11);
+  ctx.closePath();
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+}
+
 const OWN_GOLD = '#ffcf4a';
 const YOU_TAG_TIME = 5; // seconds from GO
 
@@ -1243,7 +1272,9 @@ export function createRenderer(board) {
       const shown = race.shown ?? RIVALS_SHOWN;
       inView.forEach((rival, i) => {
         const rivalX = PIGEON_X + rival.distance - distance;
-        const alpha = rivalAlpha(shown, inView.length, Math.hypot(rivalX - PIGEON_X, rival.y - y)) * (rival.stale ? .4 : 1);
+        const gap = Math.hypot(rivalX - PIGEON_X, rival.y - y);
+        const alpha = race.steady ? steadyAlpha(rival, shown, inView.length, gap, wallTime) :
+          rivalAlpha(shown, inView.length, gap) * (rival.stale ? .4 : 1);
         if (alpha < .03) return; // (nobody would see it, and at GO that's nearly everyone)
         ctx.globalAlpha = alpha;
         if (i >= 24) {
@@ -1253,6 +1284,10 @@ export function createRenderer(board) {
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
         pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.colour });
       });
+      if (race.steady && shown > 0) for (const rival of inView.slice(0, NAMES_SHOWN)) {
+        ctx.globalAlpha = Math.min(.9, rival.shade * 2);
+        lettering(ctx, rival.name, PIGEON_X + rival.distance - distance, rival.y + rival.radius + 15, 11, '#fff');
+      }
       ctx.globalAlpha = 1;
     }
     if (feather) {
@@ -1354,8 +1389,10 @@ export function createRenderer(board) {
       const shieldTime = run.shieldUntilTick * TICK;
       // (at the start, and for a moment after a crash, when everybody is close together or has moved on)
       if (race?.highlight && (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1)) {
-        lettering(ctx, 'YOU', x, y - 38, 14, OWN_GOLD);
+        if (race.steady) lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, '#fff');
+        else lettering(ctx, 'YOU', x, y - 38, 14, OWN_GOLD);
       }
+      if (race?.steady) ownArrow(ctx, x, y - hitRadius(run) - 9);
       if (run.time < shieldTime) {
         // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
         const left = shieldTime - time;
@@ -1365,7 +1402,7 @@ export function createRenderer(board) {
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
       ctx.globalAlpha = 1; // (the edge doesn't blink)
-      if (race?.highlight) ownEdge(ctx, scale * ratio, x, y, tilt, wing, squash, hitRadius(run), cosmetic, run.shield);
+      if (race?.highlight && !race.steady) ownEdge(ctx, scale * ratio, x, y, tilt, wing, squash, hitRadius(run), cosmetic, run.shield);
     }
     if (shaking) ctx.restore();
 

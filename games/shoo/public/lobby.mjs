@@ -8,28 +8,6 @@ const HOPE = 2500;     // ms a choice is shown before the server has confirmed i
 const SAID = 3;         // lines of chat shown
 const SAID_FOR = 6000;  // ms
 
-/** The choice of a start gate, filled into one of the two places it can be made ('race', the menu; 'party'). */
-export function createStartGates(place, gates, pick) {
-  const box = $(`${place}From`);
-  const label = document.createElement('span');
-  label.textContent = '🚩 Gate';
-  const buttons = gates.map(gate => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = String(gate);
-    button.addEventListener('click', () => pick(gate));
-    return button;
-  });
-  box.replaceChildren(label, ...buttons);
-  return (chosen, { choice = true, disabled = false } = {}) => {
-    box.hidden = !choice;
-    buttons.forEach((button, i) => {
-      button.setAttribute('aria-pressed', String(gates[i] === chosen));
-      button.disabled = disabled;
-    });
-  };
-}
-
 const HOW = {
   score: 'Points count, and everyone can eat all the food. First home gets +1000, less 100 per second behind.',
   pure: 'First over the line wins. There’s no food.',
@@ -51,9 +29,8 @@ export function onMode(place, pick) {
 }
 
 /** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
- *  positions; `onEnd()`: no longer in a party. `startGates`: { version, gates, saved(), remember(gate) }, where races may begin
- *  elsewhere than at gate 1. */
-export function createLobby({ address, savedName, rememberName, askOnce = false, savedMode, rememberMode, startGates = null, colour, onRace, onSnap, onEnd }) {
+ *  positions; `onEnd()`: no longer in a party. `version`: the rules it plays by, if not the usual. */
+export function createLobby({ address, savedName, rememberName, askOnce = false, savedMode, rememberMode, version, colour, onRace, onSnap, onEnd }) {
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
@@ -61,11 +38,10 @@ export function createLobby({ address, savedName, rememberName, askOnce = false,
   let attempts = 0;
   let wantedAI = null; // { n, at }: chosen here, not confirmed by the server yet
   let wantedMode = null; // (likewise { mode, at })
-  let wantedFrom = null; // (likewise { from, at })
   let said = [];
 
   const party = createParty({
-    address, version: startGates?.version,
+    address, version,
     on: {
       state: state => { render(); onRace(state); },
       snap: onSnap,
@@ -138,12 +114,6 @@ export function createLobby({ address, savedName, rememberName, askOnce = false,
     return wantedMode?.mode ?? told;
   }
 
-  function fromNow() {
-    const told = party.state?.from;
-    if (wantedFrom && (wantedFrom.from === told || !party.leading || performance.now() - wantedFrom.at > HOPE)) wantedFrom = null;
-    return wantedFrom?.from ?? told;
-  }
-
   function waitingFor() {
     const { state, live } = party;
     if (!live || !state) return 'Connecting…';
@@ -176,9 +146,6 @@ export function createLobby({ address, savedName, rememberName, askOnce = false,
     $('partyAiMore').disabled = !party.live || ai >= MAX_AI;
     $('partyAi').hidden = !party.leading && ai === 0;
     showMode('party', modeNow(), { choice: party.leading, disabled: !party.live });
-    // (a server that doesn't know about start gates yet tells none)
-    showFrom?.(fromNow(), { choice: party.leading && state?.from !== undefined, disabled: !party.live });
-    if (!party.leading && fromNow() > 1) $('partyModeNote').textContent = `Starts at gate ${fromNow()}. ${$('partyModeNote').textContent}`;
     $('partyNote').textContent = waitingFor();
   }
 
@@ -213,7 +180,7 @@ export function createLobby({ address, savedName, rememberName, askOnce = false,
 
   $('raceMulti').addEventListener('click', () => open());
   $('partyBack').addEventListener('click', () => { stopWaiting(); entry = false; render(); });
-  $('partyCreate').addEventListener('click', () => enter((name, wanted) => party.create(name, savedMode(), wanted, startGates?.saved())));
+  $('partyCreate').addEventListener('click', () => enter((name, wanted) => party.create(name, savedMode(), wanted)));
   $('partyEntry').addEventListener('submit', event => {
     event.preventDefault();
     const code = tidyCode($('partyCode').value);
@@ -231,12 +198,6 @@ export function createLobby({ address, savedName, rememberName, askOnce = false,
     if (!party.mode(mode)) return;
     rememberMode(mode);
     wantedMode = { mode, at: performance.now() };
-    render();
-  });
-  const showFrom = startGates && createStartGates('party', startGates.gates, from => {
-    if (!party.from(from)) return;
-    startGates.remember(from);
-    wantedFrom = { from, at: performance.now() };
     render();
   });
   function leave() {

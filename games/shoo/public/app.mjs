@@ -11,9 +11,9 @@ import { createStandings } from './standings.mjs';
 import { createWardrobe, goalText } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
-import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, NEXT_RACE_VERSION, standings, standingsNow, START_GATES, startRacer, stepBot, stepRacer } from './race.mjs';
+import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, NEXT_RACE_VERSION, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
-import { createLobby, onMode, showMode, createStartGates } from './lobby.mjs';
+import { createLobby, onMode, showMode } from './lobby.mjs';
 import { CODE, partyVersion, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
@@ -332,10 +332,6 @@ let rivalShown = savedRivalShown();
 const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
-// Where races begin, and their last stretch without food: on the test link for now.
-const startGateKey = 'shoo-race-from';
-const savedFrom = () => staging && START_GATES.includes(Number(read(startGateKey))) ? Number(read(startGateKey)) : START_GATES[0];
-const rememberFrom = gate => save(startGateKey, String(gate));
 let race = null;
 let lobby = null;
 let invitePending = false;
@@ -569,7 +565,7 @@ function settleRace() {
   race.settled = true;
   if (me.out || race.flaps < RACE_FLAPS || !home && !race.over) return;
   const items = wardrobe.settle({ day: lb.singaporeDay(), adds: {
-    gates: Math.max(0, run.gateIndex - race.course.from + 1), meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
+    gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
     races: Number(home), wins: Number(home && (!race.party || race.table !== null) && race.racers.length > 1 && won()),
   } });
   showUnlocked($('raceUnlocks'), items);
@@ -750,7 +746,7 @@ function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
   const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
-    { from: savedFrom(), sprint: staging });
+    { sprint: staging });
   beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
@@ -773,7 +769,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode, { from: news.from, sprint: staging });
+    const course = raceCourse(news.seed, news.mode, { sprint: staging });
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -916,7 +912,6 @@ function showTab(tab) {
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
   if (tab === 'race') showMode('race', savedMode());
-  if (tab === 'race') showRaceFrom?.(savedFrom());
   $('rivalLook').hidden = tab !== 'race';
   if (tab === 'race') showRivalLook();
   lobby?.show(tab === 'race', !$('raceResult').hidden);
@@ -1337,7 +1332,7 @@ function tick() {
 
 function draw() {
   const alpha = frozen ? 1 : availableTime / TICK;
-  const time = run.phase === 'ready' ? run.time + run.readyFor - (run.time && RACE_COUNTDOWN / 1000) : // (a race further on: 3-2-1 up to then)
+  const time = run.phase === 'ready' ? run.time + run.readyFor - (run.time && RACE_COUNTDOWN / 1000) : // (a race with a short run-up: 3-2-1 up to then)
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   const y = previousY + (run.y - previousY) * alpha;
   const screenY = renderer.screenY(y);
@@ -1366,7 +1361,7 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
   });
-  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, highlight: true, rivals: race.started ? race.view : [] };
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, highlight: true, steady: staging, rivals: race.started ? race.view : [] };
 }
 
 function startResume() {
@@ -1890,7 +1885,6 @@ for (const [name, button] of Object.entries(tabs)) button.addEventListener('clic
   lobby.open(invitedTo);
 });
 onMode('race', mode => { rememberMode(mode); showMode('race', mode); });
-const showRaceFrom = staging ? createStartGates('race', START_GATES, gate => { rememberFrom(gate); showRaceFrom(gate); }) : null;
 if (staging) $('raceMenu').querySelector('p').textContent = '50 gates. A crash costs you 1 second.';
 $('rivalShown').addEventListener('input', event => {
   rivalShown = Number(event.target.value) / 100;
@@ -1909,7 +1903,7 @@ if (raceOffered) {
     savedName: lb.savedName,
     rememberName: lb.rememberName,
     askOnce: staging,
-    startGates: staging ? { version: partyVersion(NEXT_RACE_VERSION), gates: START_GATES, saved: savedFrom, remember: rememberFrom } : null,
+    version: staging ? partyVersion(NEXT_RACE_VERSION) : undefined,
     savedMode,
     rememberMode,
     colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],

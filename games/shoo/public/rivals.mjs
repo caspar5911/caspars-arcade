@@ -2,7 +2,7 @@
 // each pigeon is drawn where it should be by now: how far along follows exactly from its flying time (the course moves
 // the same for everyone), and its height is followed a short way ahead. Corrections are blended in, not jumped to.
 import { CEILING, FLOOR, GATE_REACH, GRAVITY, hitRadius, MAX_FALL, PIGEON_X, TICK } from './engine.mjs';
-import { createRacer, flownTo, flying, startRacer, STUN_TIME } from './race.mjs';
+import { createRacer, FINISH_GATE, flownTo, flying, startRacer, STUN_TIME } from './race.mjs';
 
 export const STUN_TICKS = Math.round(STUN_TIME / TICK);
 const AHEAD = 120;    // ticks a pigeon flies on without news, then it waits
@@ -18,7 +18,7 @@ export function createRival(course, { id, name }, colour) {
   return {
     id, name, colour, course, remote: true, finished: null, out: false, settled: false,
     news: [id, 0, 0, start.run.y, start.run.vy, 0, 0, 0], offX: 0, offY: 0, seen: 0,
-    run: { distance: course.start, score: 0, gateIndex: course.startGate, time: start.run.time },
+    run: { distance: course.start, score: 0, gateIndex: 0, time: start.run.time },
     view: { name, colour, distance: course.start, y: start.run.y, vy: 0, radius: hitRadius({ weight: 0 }), crashed: 0, stale: false },
   };
 }
@@ -78,7 +78,7 @@ export function countRival(rival, tick) {
 /** The gate being flown to after so far (`from`: a gate known to be passed or reached already). */
 export function gateAfter(course, distance, from = 0) {
   let gate = from;
-  while (gate < course.finishGate - 1 && distance + PIGEON_X >= course.gateAt(course.seed, gate).x + GATE_REACH) gate++;
+  while (gate < FINISH_GATE - 1 && distance + PIGEON_X >= course.gateAt(course.seed, gate).x + GATE_REACH) gate++;
   return gate;
 }
 
