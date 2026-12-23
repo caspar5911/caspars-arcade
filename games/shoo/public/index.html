@@ -175,10 +175,22 @@
           <div class="demo-view">
             <canvas id="demoCanvas" aria-label="A pigeon eats, then skims a tray return stand"></canvas>
             <strong id="demoCaption"></strong>
+            <span id="demoFinger" aria-hidden="true" hidden>👆</span>
           </div>
           <button id="demoToggle" type="button" aria-label="Pause tutorial">Pause</button>
         </div>
-        <ul>
+        <details id="moreTips" hidden>
+          <summary>More tips</summary>
+          <ul>
+            <li>Food makes you <b>heavier</b>, but the next food is worth more. Skim a <b>TRAY RETURN</b> stand to get lighter.</li>
+            <li>Fries and close calls build a <b>combo</b>, up to ×3.</li>
+            <li>A <b>kopi-cup helmet</b> saves you from one crash.</li>
+            <li><b>Lunch Rush</b>: faster, and fries count double.</li>
+            <li>Everyone flies the same course. A new one starts at midnight (Singapore time).</li>
+            <li>On a computer: Space, ↑ or click. Pause: ❚❚, P or Esc.</li>
+          </ul>
+        </details>
+        <ul id="allTips">
           <li><b>Tap</b> to flap (on a computer: Space, ↑ or click). Follow the crumbs through the gaps.</li>
           <li><b>Combo:</b> fries and close calls build one combo, up to ×3. Miss both at a gap and it resets.</li>
           <li><b>Swoop low over a table</b> to steal the food: big points, but you get heavier and you’re <b>WANTED</b>.</li>

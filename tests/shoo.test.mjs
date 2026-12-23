@@ -11,7 +11,7 @@ import { createRacer, flap, raceCourse, startRacer, stepRacer } from '../games/s
 import { dailyGhost, rememberGhost } from '../games/shoo/public/ghost.mjs';
 import { activeMissions, completeMissions, loadProgress, missionProgress, unlocked } from '../games/shoo/public/missions.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
-import { createDemo, DEMO } from '../games/shoo/public/tutorial.mjs';
+import { createDemo, DEMO, LESSON } from '../games/shoo/public/tutorial.mjs';
 import * as leaderboard from '../games/shoo/public/leaderboard.mjs';
 
 function mockStorage(t) {
@@ -1087,6 +1087,22 @@ test('the tutorial flight eats twice and returns a tray with deterministic timin
     }
   }
   assert.deepEqual(events, [[530, 'heist', 1], [665, 'heist', 2], [1004, 'trayReturn', 1]]);
+});
+
+test('the simple lesson flies the gaps, steals once and gets away, tapping like a person', () => {
+  const flight = createReplay(LESSON.seed, LESSON.taps);
+  const events = [];
+  while (flight.tick < LESSON.end && stepReplay(flight)) {
+    for (const { type } of flight.run.pickups) if (!/crumb|fries/.test(type)) events.push([type, flight.tick]);
+  }
+  assert.equal(flight.run.phase, 'playing');
+  const [, eat, dodge] = LESSON.scenes;
+  const when = type => events.filter(event => event[0] === type).map(event => event[1]);
+  assert.equal(when('heist').length, 1);
+  assert.ok(when('heist')[0] > eat.tick && when('heist')[0] < dodge.tick);
+  assert.ok(when('escape')[0] > dodge.tick);
+  assert.deepEqual(when('trayReturn'), []);
+  assert.ok(LESSON.taps.every((tap, i) => !i || tap - LESSON.taps[i - 1] >= 48));
 });
 
 test('the tutorial loops, pauses and steps through captioned stills without storage', t => {

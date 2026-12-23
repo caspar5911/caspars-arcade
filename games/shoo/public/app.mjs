@@ -54,7 +54,6 @@ const play = $('play');
 const dailyStatus = $('dailyStatus');
 const localOnly = $('localOnly');
 const flightNote = $('flightNote');
-const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'));
 const bellyMultiplier = $('bellyMultiplier');
 const shieldIcon = $('shieldIcon');
 const share = $('share');
@@ -209,6 +208,13 @@ const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
 const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
+// (How to play: on the test link the simple lesson, with the rest of the rules folded away under it.)
+const demo = createDemo($('demoCanvas'), $('demoCaption'), $('demoToggle'), staging ? $('demoFinger') : null);
+if (staging) {
+  $('demoFinger').hidden = $('moreTips').hidden = false;
+  $('allTips').hidden = true;
+  $('demoCanvas').setAttribute('aria-label', 'A pigeon flies through the gaps, steals food from a table and dodges the slippers');
+}
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
