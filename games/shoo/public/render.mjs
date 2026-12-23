@@ -1075,24 +1075,22 @@ export function createRenderer(board) {
         }
         lettering(ctx, 'FINISH', lineX, CEILING + 34, 18, '#ffdc65');
       }
-      // (a big party: fainter, the far end of the flock as plain blobs, and only names that don't cover each other)
+      // The others stay in the background: faint, fainter the more there are, and gone where they'd cover your own
+      // pigeon (everyone starts level, so that is most of the time). A big flock's far end is plain blobs.
       const inView = race.rivals.filter(({ distance: at }) =>
         PIGEON_X + at - distance >= viewLeft - 30 && PIGEON_X + at - distance <= viewLeft + viewWidth + 30);
-      const crowd = inView.length > 8;
-      const named = [];
+      const faint = Math.max(.1, .22 * Math.sqrt(Math.min(1, 4 / inView.length)));
       inView.forEach((rival, i) => {
         const rivalX = PIGEON_X + rival.distance - distance;
-        ctx.globalAlpha = (crowd ? .36 : .5) * (rival.stale ? .4 : 1);
+        const clear = Math.max(0, Math.min(1, (Math.hypot(rivalX - PIGEON_X, rival.y - y) - 40) / 60));
+        if (clear === 0) return;
+        ctx.globalAlpha = faint * clear * (rival.stale ? .4 : 1);
         if (i >= 24) {
           oval(ctx, rivalX, rival.y, rival.radius, rival.radius * .8, plumage[rival.colour]?.[0] ?? grey[0]);
           return;
         }
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
         pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.colour });
-        if (named.length >= 6 || named.some(({ x: nx, y: ny }) => Math.abs(nx - rivalX) < 80 && Math.abs(ny - rival.y) < 16)) return;
-        named.push({ x: rivalX, y: rival.y });
-        ctx.globalAlpha = rival.stale ? .4 : .85;
-        lettering(ctx, rival.name, rivalX, rival.y - 24, 14, '#fff9eb');
       });
       ctx.globalAlpha = 1;
     }
