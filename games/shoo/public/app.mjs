@@ -294,8 +294,6 @@ const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = !frozen;
-const staging = query.get('race') === '1'; // (the owner's test link: what isn't out for everyone yet)
-document.documentElement.classList.toggle('staging', staging);
 const RACE_COUNTDOWN = 3000;
 const RACE_CATCH_UP = 30; // (ticks a frame at most: after a stall the race catches up quickly, and never loses time)
 const RACE_CARD_DELAY = .7;

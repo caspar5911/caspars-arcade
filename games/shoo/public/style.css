@@ -641,37 +641,35 @@ h1 {
 .racing .scores span:last-child { display: none; } /* (your solo best has nothing to do with a race) */
 .racing .scores { width: max-content; margin-inline: auto; }
 .pure-race .scores { visibility: hidden; } /* (points don’t count there) */
-/* The party on one screen (on the test link so far). */
-html:not(.staging) :is(#partyChat, #partyLook) { display: none; }
-.staging #partyInvite { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; text-align: left; }
-.staging #partyInvite p { grid-column: 1; font-size: .8rem; line-height: 1; }
-.staging #partyCodeShow { grid-column: 1; font-size: 2rem; }
-.staging #partyInvite .choice { grid-area: 1 / 2 / span 2; width: auto; margin: 0; padding-inline: 16px; }
-.staging #partyCount { margin: 8px 0 4px; }
-.staging #partyPlayers { max-height: max(120px, 100dvh - 552px); margin-bottom: 6px; }
-.staging .card:has([data-open="true"]) #partyPlayers { max-height: max(86px, 100dvh - 738px); }
-.staging #partyAi, .staging #partyModeNote { margin-bottom: 6px; }
-.staging #partyGo { margin-top: 0; }
-.staging #partyNote { margin: 6px 0 0; }
-.staging #partySaid { margin: 4px 0; }
-.staging #partyRoom #partyEmotes:not([data-open="true"]), .staging #partyRoom:not([hidden]) ~ #rivalLook:not([data-open="true"]) { display: none; }
-.staging #partyRoom #partyEmotes[data-open="true"] { display: grid; margin-bottom: 8px; }
-.staging #partyTools { display: flex; align-items: center; gap: 8px; }
-.staging #partyTools button { flex: 1; margin: 0; min-height: 42px; }
-.staging #partyTools button:not(.link) { padding: 4px 6px; border: 1.5px solid #26313d55; border-radius: 999px; background: #fff; color: var(--ink); font: 750 .85rem/1.1 system-ui, sans-serif; cursor: pointer; }
-.staging #partyTools button[aria-expanded="true"] { border-color: var(--ink); background: #f8bb56; }
-.staging #partyTools .link { flex: 0 1 auto; padding-inline: 8px; }
-.staging :is(#partyTools .link, #partyInvite .choice) span { display: none; }
-.staging #partyRoom:not([hidden]) ~ #rivalLook { margin-top: 8px; padding-top: 8px; }
-.staging #partyRoom:not([hidden]) ~ #rivalLook small { display: none; }
+/* The party on one screen. */
+#partyInvite { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 10px; text-align: left; }
+#partyInvite p { grid-column: 1; font-size: .8rem; line-height: 1; }
+#partyCodeShow { grid-column: 1; font-size: 2rem; }
+#partyInvite .choice { grid-area: 1 / 2 / span 2; width: auto; margin: 0; padding-inline: 16px; }
+#partyCount { margin: 8px 0 4px; }
+#partyPlayers { max-height: max(120px, 100dvh - 552px); margin-bottom: 6px; }
+.card:has([data-open="true"]) #partyPlayers { max-height: max(86px, 100dvh - 738px); }
+#partyAi, #partyModeNote { margin-bottom: 6px; }
+#partyGo { margin-top: 0; }
+#partyNote { margin: 6px 0 0; }
+#partySaid { margin: 4px 0; }
+#partyRoom #partyEmotes:not([data-open="true"]), #partyRoom:not([hidden]) ~ #rivalLook:not([data-open="true"]) { display: none; }
+#partyRoom #partyEmotes[data-open="true"] { display: grid; margin-bottom: 8px; }
+#partyTools { display: flex; align-items: center; gap: 8px; }
+#partyTools button { flex: 1; margin: 0; min-height: 42px; }
+#partyTools button:not(.link) { padding: 4px 6px; border: 1.5px solid #26313d55; border-radius: 999px; background: #fff; color: var(--ink); font: 750 .85rem/1.1 system-ui, sans-serif; cursor: pointer; }
+#partyTools button[aria-expanded="true"] { border-color: var(--ink); background: #f8bb56; }
+#partyTools .link { flex: 0 1 auto; padding-inline: 8px; }
+#partyRoom:not([hidden]) ~ #rivalLook { margin-top: 8px; padding-top: 8px; }
+#partyRoom:not([hidden]) ~ #rivalLook small { display: none; }
 @media (max-height: 740px) {
-  .staging #partySaid { min-height: 0; margin: 0; }
-  .staging #partyTools { margin-top: 8px; }
-  .staging #partyRoom #partyEmotes { margin-top: 8px; }
-  .staging .card:has(#rivalLook[data-open="true"]) :is(#partyInvite, #partyModeNote) { display: none; }
-  .staging .card:has(#rivalLook[data-open="true"]) #partyGo { margin-top: 8px; }
-  .staging #partySaid:not(:empty) { margin-block: 4px; }
-  .staging #partyRoom #partyEmotes[data-open="true"] { display: flex; overflow-x: auto; margin-bottom: 6px; scrollbar-width: none; }
-  .staging #partyRoom #partyEmotes button { flex: none; padding-inline: 12px; }
-  .staging #partyRoom:not([hidden]) ~ #rivalLook canvas { width: 62%; margin-inline: auto; }
+  #partySaid { min-height: 0; margin: 0; }
+  #partyTools { margin-top: 8px; }
+  #partyRoom #partyEmotes { margin-top: 8px; }
+  .card:has(#rivalLook[data-open="true"]) :is(#partyInvite, #partyModeNote) { display: none; }
+  .card:has(#rivalLook[data-open="true"]) #partyGo { margin-top: 8px; }
+  #partySaid:not(:empty) { margin-block: 4px; }
+  #partyRoom #partyEmotes[data-open="true"] { display: flex; overflow-x: auto; margin-bottom: 6px; scrollbar-width: none; }
+  #partyRoom #partyEmotes button { flex: none; padding-inline: 12px; }
+  #partyRoom:not([hidden]) ~ #rivalLook canvas { width: 62%; margin-inline: auto; }
 }
