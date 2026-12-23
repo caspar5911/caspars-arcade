@@ -1,4 +1,5 @@
 // ⚡ The page about the power-ups in a race: a picture and a few words for each.
+import { BUFFET } from './chaos.mjs';
 import { drawSkill } from './render.mjs';
 
 const ATTACKS = [
@@ -7,7 +8,9 @@ const ATTACKS = [
   ['mynah', 'Mynah Mafia', 'Everyone else splits into three for 3 seconds. All three flap when they tap.', 'Fakes go poof when they hit something. The one left is you.'],
   ['blackout', 'Blackout', 'Lights out for everyone else for 2 seconds.', 'Stay in the middle and use the light around you.'],
   ['chope', 'Chope!', 'A giant tissue tower reserves the top or the bottom of everyone else’s way.', 'Follow the green arrow: fly high or fly low.'],
-  ['buffet', 'Free Buffet', 'Makes everyone else fat for 5 seconds. They drop faster and flap weaker.', 'Tap more often.'],
+  BUFFET.big > 1 ?
+    ['buffet', 'Free Buffet', 'Everyone else blows up to twice their size for 5 seconds, and a bigger body is easier to hit. Fat pigeons get even fatter!', 'Squeeze through the middle of every gap, and stay off the floor.'] :
+    ['buffet', 'Free Buffet', 'Makes everyone else fat for 5 seconds. They drop faster and flap weaker.', 'Tap more often.'],
   ['monsoon', 'Monsoon', 'Water rises under everyone else for 4 seconds. Touching it is a crash.', 'Fly high.'],
 ];
 const HELP = [

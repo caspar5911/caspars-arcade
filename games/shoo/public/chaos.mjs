@@ -6,9 +6,10 @@
 // every phone, the same everywhere: what happens to them begins at a race tick the server names a little ahead.
 import {
   autopilot, CEILING, createPose, distanceAt, FLOOR, GATE_REACH, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
-  SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_WINDUP, TICK,
+  SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
 import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck } from './race.mjs';
+import { TRIAL } from './trial.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
@@ -36,6 +37,11 @@ export const KINDS = Object.freeze([...FIRST_KINDS, 'rice', 'mynah', 'blackout',
 const SELF = ['ghost', 'rice', 'otter'];
 const TIMED = { mynah: ticks(3), blackout: ticks(2), buffet: ticks(5), monsoon: ticks(4) };
 const WARNING = ticks(.6);
+// What a buffet does: so many times your size (hit zone and all), so much more gravity, and flaps so strong.
+export const BUFFETS = Object.freeze({
+  fat: Object.freeze({ big: 1, fall: .4, flap: .8 }), giant: Object.freeze({ big: 2, fall: .15, flap: .9 }) });
+export const BUFFET = TRIAL ? BUFFETS.giant : BUFFETS.fat;
+const SWELL = .5;               // (seconds to blow up, and to come back down at the end)
 const RISE = ticks(.8);
 const CHOPE_WIDTH = 44;
 const BONUS_DELAY = ticks(.3);
@@ -43,6 +49,11 @@ const HISTORY = SOON + 1;
 const MAX_RADIUS = hitRadius({ weight: 5 });
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const smooth = n => n * n * (3 - 2 * n);
+/** How many times their size someone is during a buffet: { from, until } in their flying seconds, big. */
+export const sizeAt = (buffet, time) => buffet ?
+  1 + (buffet.big - 1) * smooth(clamp(Math.min(time - buffet.from, buffet.until - time) / SWELL, 0, 1)) : 1;
+/** The same for drawing: (the old buffet only made them look fatter) */
+export const looksAt = (buffet, time) => buffet?.big === 1 ? time >= buffet.from && time < buffet.until ? 1.18 : 1 : sizeAt(buffet, time);
 const worldAt = tick => distanceAt(tick * TICK) + PIGEON_X;
 
 /** Where an attack can land: halfway between two gates, where there's room to get away. */
@@ -98,7 +109,7 @@ function waterAt({ starts, lands, level }, at) {
 /** `party`: in a race with friends, { me, send(message), late() }: this phone's own racer (everyone has an `id`, the computer's
  *  below 0), a way to the server, and whether the phone is behind the race just now (catching up, a warning would fly past). Otherwise all fly here. `hold`: the first racer, or `me`, keeps
  *  what they get until fire(). */
-export function createChaos(course, racers, party, { hold = false, kinds = FIRST_KINDS } = {}) {
+export function createChaos(course, racers, party, { hold = false, kinds = FIRST_KINDS, buffet = BUFFET } = {}) {
   const holder = hold ? party?.me ?? racers[0] : null;
   const hand = [];             // { kind, n }
   let firing = false;
@@ -120,7 +131,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     return { x, y: gapY, kinds: racers.map(racer => kinds[Math.floor((expanded ? draw(racer, n, 1) : luck()) * kinds.length)]) };
   });
   const states = new Map(racers.map(racer => [racer, {
-    box: 0, attack: null, gone: null, ghostUntil: 0, down: false, rice: false, water: null, chope: null, crashedAt: -1,
+    box: 0, attack: null, gone: null, ghostUntil: 0, down: false, rice: false, water: null, chope: null, crashedAt: -1, fell: 1, treated: null,
     history: party && !racer.remote && racer !== party.me ? [] : null, bonusAt: new Map(),
   }]));
   for (const racer of racers) racer.slippers = [...course.slippers]; // (thrown by race.mjs: the course's own, and Uncle's big ones)
@@ -355,6 +366,10 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     heard.add(`${key} ${at}`);
     for (const target of targets) {
       const to = withId(target);
+      if (to?.remote && to !== by && kind === 'buffet' && buffet.big > 1) { // (only to draw them: their own phone knows exactly)
+        const from = to.run.time + WARNING * TICK;
+        states.get(to).treated = { from, until: from + TIMED.buffet * TICK, big: buffet.big };
+      }
       if (!to || to.remote || to === by) continue;
       if (to === me) launch(kind, by, me, n, party.late());
       else planned.push({ at, id, n, act: () => launch(kind, by, to, n, false, at) });
@@ -391,7 +406,8 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     if (kind === 'crow') state.gone = { y, lands, since };
     if (!type) state.chope = null; // (called off: nothing there any more)
     if (kind in TIMED) {
-      racer.heavy = false;
+      racer.heavy = null;
+      racer.size = 1;
       if (racer.random) racer.asleep = 0;
       state.water = kind === 'monsoon' && type === 'dodge' ? state.attack : null;
     }
@@ -405,6 +421,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     const cause = run.cause;
     const rice = state.rice;
     state.crashedAt = clock;
+    if (!rice) state.fell = racer.size ?? 1;
     if (rice) {
       state.rice = false;
       racer.crashes--;
@@ -437,7 +454,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     }
     if (at >= coming.lands) return settle(racer, 'dodge');
     if (state.ghostUntil) return settle(racer, 'through');
-    if (coming.kind === 'buffet') racer.heavy = true;
+    if (coming.kind === 'buffet') return feast(racer, state, coming, at);
     if (coming.kind === 'monsoon' && run.y + hitRadius(run) > coming.level) {
       knock(racer, 'flood');
       return crashed(racer, state, at);
@@ -458,12 +475,39 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     }
   }
 
+  /** Too fat to fit: what the engine lets through can still touch the bigger body. */
+  function feast(racer, state, coming, at) {
+    const { run } = racer;
+    racer.heavy = buffet;
+    if (buffet.big === 1) return;
+    racer.size = sizeAt({ from: coming.starts * TICK, until: coming.lands * TICK, big: buffet.big }, at * TICK);
+    const radius = hitRadius(run) * racer.size;
+    if (run.y < CEILING + radius) Object.assign(run, { y: CEILING + radius, vy: Math.max(0, run.vy) });
+    if (at < run.shieldUntilTick) return;
+    const shoe = run.slippers.findIndex(({ arrives, y }) => Math.abs(arrives - run.time) < TICK / 2 &&
+      Math.abs(y - run.y) <= radius + SLIPPER_RADIUS);
+    const cause = run.y >= FLOOR - radius ? 'floor' : shoe >= 0 ? 'slipper' : inside(racer, run.y, radius);
+    if (!cause) return;
+    if (!run.shield) {
+      knock(racer, cause);
+      return crashed(racer, state, at);
+    }
+    if (shoe >= 0) run.slippers.splice(shoe, 1);
+    saveWithHelmet(run, at);
+  }
+
+  function saveWithHelmet(run, at) {
+    Object.assign(run, { shield: 0, shieldSaves: run.shieldSaves + 1, shieldUntilTick: at + HELMET });
+    run.pickups.push({ type: 'shieldSaved', x: run.distance + PIGEON_X, y: run.y });
+  }
+
   function update(racer) {
     const { run } = racer;
     const state = states.get(racer);
     const at = now(racer);
     if (run.phase === 'dead') return crashed(racer, state, at);
     state.down = false;
+    state.fell = 1;
     if (state.water && at >= state.water.lands + RISE) state.water = null;
     if (state.chope && run.distance > state.chope.x + state.chope.width / 2) state.chope = null;
     if (state.ghostUntil) {
@@ -506,10 +550,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       return crashed(racer, state, at);
     }
     settle(racer, !touching ? 'dodge' : saved ? 'saved' : solid ? 'hit' : 'through');
-    if (saved && solid) {
-      Object.assign(run, { shield: 0, shieldSaves: run.shieldSaves + 1, shieldUntilTick: at + HELMET });
-      run.pickups.push({ type: 'shieldSaved', x: run.distance + PIGEON_X, y: run.y });
-    }
+    if (saved && solid) saveWithHelmet(run, at);
     if (!touching || saved || !solid) return;
     knock(racer, coming.kind === 'uncle' ? 'slipper' : 'crow');
     update(racer);
@@ -587,13 +628,15 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       run.slippers = shoes.filter(({ size }) => !size || coming?.noticed);
       if (coming?.kind === 'crow' && coming.noticed && now(racer) >= coming.lands - CROW_LOCK) run.slippers.push(crowAsShoe(run, coming));
       const flap = coming?.kind === 'chope' && coming.noticed ? flyRoundTower(run, course, coming) :
-        racer.heavy ? flyHeavy(run, course) : autopilot(run, course.gateAt);
+        racer.heavy ? flyHeavy(run, course, racer.heavy, now(racer) < coming.lands - ticks(SWELL) ? buffet.big : racer.size) : autopilot(run, course.gateAt);
       run.slippers = shoes;
       return flap;
     },
     /** For drawing: the next box and what is happening to them, in their own flying time. */
     view(racer) {
-      const { box, attack: coming, gone, ghostUntil, rice, water, chope } = states.get(racer);
+      const state = states.get(racer);
+      const { box, attack: coming, gone, ghostUntil, rice, water, chope, fell } = state;
+      if (racer.remote && (racer.news?.[6] > 0 || ghostUntil * TICK > racer.run.time)) state.treated = null; // (over: they crashed, or flew through)
       const next = boxes[box];
       const window = coming?.starts === undefined ? null : { from: coming.starts * TICK, until: coming.lands * TICK };
       const rain = coming?.kind === 'monsoon' ? coming : water;
@@ -601,7 +644,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       return { box: next && { x: next.x, y: next.y, kind: next.kinds[racers.indexOf(racer)] }, ghostUntil: ghostUntil * TICK,
         crow: coming?.kind === 'crow' ? coming : gone, chased: coming?.kind === 'crow', by: coming?.by,
         rice, timed: window && { kind: coming.kind, ...window }, chope,
-        dark: coming?.kind === 'blackout' ? window : null, heavy: coming?.kind === 'buffet' ? window : null,
+        dark: coming?.kind === 'blackout' ? window : null, heavy: coming?.kind === 'buffet' ? { ...window, big: buffet.big } : state.treated, fell,
         fakes: coming?.kind === 'mynah' ? { ...window, offsets: [...coming.offsets] } : null,
         water: rain && at >= rain.starts - RISE && at < rain.lands + RISE ?
           { y: waterAt(rain, at), from: (rain.starts - RISE) * TICK, until: (rain.lands + RISE) * TICK } : null };
@@ -609,19 +652,25 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   };
 }
 
-function flyHeavy(run, course) {
-  // Fit the pilot's flap-to-gravity ratio to Buffet in its private projection.
-  const ratio = .8 * (1 - .03 * run.weight) / (1.4 * (1 + .05 * run.weight));
+function flyHeavy(run, course, { big, fall, flap }, size) {
+  // Fit the pilot's flap-to-gravity ratio to Buffet in its private projection, where everything is as much bigger as the
+  // pigeon is bigger than the pilot thinks.
+  const pull = (1 + fall) * (1 + .05 * run.weight);
+  const ratio = flap * (1 - .03 * run.weight) / pull;
   const weight = (1 - ratio) / (.03 + .05 * ratio);
-  const scale = (1 + .05 * weight) / (1.4 * (1 + .05 * run.weight));
-  const height = y => FLOOR + (y - FLOOR) * scale;
-  const obstacle = object => object && { ...object, edge: height(object.edge),
+  const scale = (1 + .05 * weight) / pull;
+  const radius = hitRadius(run) * size;
+  const wide = big > 1 ? Math.max(0, radius - hitRadius({ weight })) : 0;
+  const more = big > 1 ? radius - hitRadius({ weight }) / scale : 0;
+  const height = y => FLOOR + (y + more - FLOOR) * scale;
+  const obstacle = (object, side) => object && { ...object, edge: height(object.edge + side * more),
     amplitude: object.amplitude * (object.kind === 'fan' || object.kind === 'aunty' ? scale : 1),
-    parts: object.parts.map(part => ({ ...part, y: height(part.y), h: part.h * scale })),
+    parts: object.parts.map(part => ({ ...part, x: part.x - wide, w: part.w + 2 * wide,
+      y: height(side < 0 ? part.y - more : part.y), h: (part.h + more) * scale })),
   };
   const gateAt = (seed, index) => {
     const gate = course.gateAt(seed, index);
-    return { ...gate, top: obstacle(gate.top), bottom: obstacle(gate.bottom),
+    return { ...gate, top: obstacle(gate.top, 1), bottom: obstacle(gate.bottom, -1),
       items: gate.items.map(item => ({ ...item, y: height(item.y) })) };
   };
   const slippers = run.slippers.map(shoe => ({ ...shoe, y: height(shoe.y), vy: shoe.vy * scale }));
@@ -648,7 +697,7 @@ function crowAsShoe(run, { y, lands }) {
 }
 
 const pose = createPose();
-/** Whether they're touching an obstacle (which only a ghost can be). */
+/** What obstacle they're touching, if any (in the engine's eyes only a ghost can be). */
 function inside({ run, course }, y = run.y, radius = hitRadius(run) + 2) {
   for (const index of [run.gateIndex, run.gateIndex + 1]) {
     const gate = course.gateAt(run.seed, index);
@@ -659,9 +708,9 @@ function inside({ run, course }, y = run.y, radius = hitRadius(run) + 2) {
       for (const part of parts) {
         const dx = localX - Math.max(part.x, Math.min(part.x + part.w, localX));
         const dy = y - Math.max(part.y, Math.min(part.y + part.h, y));
-        if (dx * dx + dy * dy <= radius ** 2) return true;
+        if (dx * dx + dy * dy <= radius ** 2) return object.kind === 'aunty' ? 'broom' : object.kind;
       }
     }
   }
-  return false;
+  return null;
 }

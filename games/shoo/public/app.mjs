@@ -13,7 +13,7 @@ import { createWardrobe, goalText } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
-import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS } from './chaos.mjs';
+import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS, looksAt } from './chaos.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
 import { CODE, tidyCode } from './party.mjs';
@@ -1449,7 +1449,9 @@ function raceView(alpha) {
   race.rivals.forEach((rival, i) => {
     if (rival.remote) {
       viewRival(rival, Math.max(0, race.ticks - 1 + alpha));
-      rival.view.ghost = Boolean(race.chaos) && race.chaos.view(rival).ghostUntil > rival.run.time;
+      const seen = race.chaos?.view(rival);
+      rival.view.ghost = seen?.ghostUntil > rival.run.time;
+      rival.view.size = looksAt(seen?.heavy, rival.run.time);
       return;
     }
     const { run: flight } = rival;
@@ -1460,8 +1462,8 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
     if (race.chaos) {
-      const { ghostLeft, crow, heavy, rice, by } = chaosView(rival, flight.time);
-      Object.assign(race.view[i], { ghost: ghostLeft > 0, crow, heavy: heavy && flight.time >= heavy.from && flight.time < heavy.until,
+      const { ghostLeft, crow, heavy, fell, rice, by } = chaosView(rival, flight.time);
+      Object.assign(race.view[i], { ghost: ghostLeft > 0, crow, size: flight.phase === 'dead' ? fell : looksAt(heavy, flight.time),
         rice, yours: by === race.me, shoes: flight.slippers, time: flight.time });
     }
   });

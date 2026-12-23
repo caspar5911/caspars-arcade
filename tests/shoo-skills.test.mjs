@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { createChaos, FIRST_KINDS, KINDS } from '../games/shoo/public/chaos.mjs';
+import { BUFFET, BUFFETS, createChaos, FIRST_KINDS, KINDS, sizeAt } from '../games/shoo/public/chaos.mjs';
 import {
-  CEILING, createPose, distanceAt, FLOOR, GRAVITY, hitRadius, obstaclePose, PIGEON_X, TICK,
+  CEILING, createPose, distanceAt, FLOOR, GRAVITY, hitRadius, obstaclePose, PIGEON_X, SLIPPER_RADIUS, TICK,
 } from '../games/shoo/public/engine.mjs';
 import {
   BOTS, createBot, createRacer, flap, flying, knock, raceCourse, raceOver, RACE_VERSION,
@@ -40,6 +40,7 @@ function flight(seed, mode, kinds, look, count = 3) {
 
 test('the first three kinds fly as they always did, and there are ten in wire order', () => {
   assert.equal(RACE_VERSION, 9);
+  assert.equal(BUFFET, BUFFETS.fat);
   assert.deepEqual(FIRST_KINDS, ['uncle', 'crow', 'ghost']);
   assert.deepEqual(KINDS, [...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
   for (const [seed, mode, expected] of [
@@ -73,12 +74,12 @@ function pick(chaos, racer) {
   chaos.step();
 }
 
-function solo(kind, firstSeed = 1, { hold = false, gate = 9, targets = 1 } = {}) {
+function solo(kind, firstSeed = 1, { hold = false, gate = 9, targets = 1, buffet } = {}) {
   for (let seed = firstSeed; ; seed++) {
     const course = raceCourse(seed, 'pure', { powers: true });
     const by = createRacer(course, 'by');
     const others = Array.from({ length: targets }, (_, i) => createRacer(course, `target ${i}`));
-    const chaos = createChaos(course, [by, ...others], null, { kinds: KINDS, hold });
+    const chaos = createChaos(course, [by, ...others], null, { kinds: KINDS, hold, buffet });
     if (chaos.view(by).box.kind !== kind) continue;
     [by, ...others].forEach(startRacer);
     for (const other of others) {
@@ -168,22 +169,22 @@ test('timed attacks warn in flying time, end before gate 45 and settle at the en
       assert.ok(course.slippers.every(({ arrives }) => arrives < tickOf(from) || arrives > tickOf(until) + 36));
     }
     if (kind === 'blackout' || kind === 'buffet') {
-      assert.deepEqual(initial[kind === 'blackout' ? 'dark' : 'heavy'], { from, until });
+      assert.deepEqual(initial[kind === 'blackout' ? 'dark' : 'heavy'], { from, until, ...kind === 'buffet' ? { big: 1 } : {} });
     }
 
     const start = tickOf(from);
     place(to, start, 320);
     chaos.step();
     if (kind === 'buffet') {
-      assert.equal(to.heavy, true);
+      assert.equal(to.heavy, BUFFET);
       const plain = createRacer(course);
       Object.assign(plain.run, { ...to.run, pickups: [], slippers: [], collected: new Set() });
       flap(to);
       flap(plain);
-      assert.equal(to.run.vy, plain.run.vy * .8);
+      assert.equal(to.run.vy, plain.run.vy * BUFFET.flap);
       const before = to.run.vy;
       stepRacer(to);
-      assert.ok(Math.abs(to.run.vy - before - 1.4 * GRAVITY * TICK) < 1e-10);
+      assert.ok(Math.abs(to.run.vy - before - (1 + BUFFET.fall) * GRAVITY * TICK) < 1e-10);
       assert.equal(to.run.weight, 0);
     }
     if (kind === 'mynah') {
@@ -208,6 +209,50 @@ test('timed attacks warn in flying time, end before gate 45 and settle at the en
   }
 });
 
+test('a buffet makes the hit zone as big as the pigeon looks, whatever they ate, and only for its time', () => {
+  const feast = (weight = 0) => {
+    const all = solo('buffet', 1, { buffet: BUFFETS.giant });
+    pick(all.chaos, all.by);
+    const { heavy } = all.chaos.view(all.to);
+    const { from, until } = heavy;
+    Object.assign(all.to.run, { weight, slippers: [] });
+    return { ...all, from: tickOf(from), until: tickOf(until), heavy };
+  };
+  for (const weight of [0, 5]) {
+    const { chaos, to, from, until, heavy } = feast(weight);
+    const reach = hitRadius({ weight }) * BUFFETS.giant.big;
+    place(to, from, 320);
+    chaos.step();
+    assert.equal(to.size, 1);
+    place(to, from + 60, FLOOR - reach - 1);
+    chaos.step();
+    assert.equal(to.size, 2);
+    assert.equal(sizeAt(chaos.view(to).heavy, (from + 60) * TICK), 2);
+    assert.equal(to.run.phase, 'playing');
+    place(to, from + 61, CEILING + 1);
+    chaos.step();
+    assert.equal(to.run.y, CEILING + reach);
+    // (at its edge a slipper hits, a little further it doesn't)
+    const slip = off => { to.run.slippers = [{ x: 0, y: 320 + off, arrives: to.run.time, vx: 0, vy: 0 }]; };
+    place(to, from + 62, 320);
+    slip(reach + SLIPPER_RADIUS + 1);
+    chaos.step();
+    assert.equal(to.run.phase, 'playing');
+    to.run.shield = 1;
+    slip(reach + SLIPPER_RADIUS - 1);
+    chaos.step();
+    assert.deepEqual([to.run.phase, to.run.shield, to.run.slippers.length], ['playing', 0, 0], 'a helmet saves you');
+    to.run.shieldUntilTick = 0;
+    place(to, from + 63, FLOOR - reach + 1);
+    chaos.step();
+    assert.deepEqual([to.run.phase, to.run.cause, chaos.events[0].type], ['dead', 'floor', 'hit']);
+    assert.equal(chaos.view(to).fell, 2);
+    assert.equal(to.size, 1);
+    assert.deepEqual([sizeAt(heavy, heavy.until), sizeAt(null, 3)], [1, 1]);
+    assert.ok(until > from);
+  }
+});
+
 test('a warning waits for crash safety, while an active attack reports hit or saved', () => {
   const { chaos, by, to } = solo('buffet');
   pick(chaos, by);
@@ -226,7 +271,7 @@ test('a warning waits for crash safety, while an active attack reports hit or sa
   chaos.step();
   assert.equal(chaos.view(to).timed, null);
   assert.equal(chaos.events[0].type, 'hit');
-  assert.equal(to.heavy, false);
+  assert.ok(!to.heavy);
 
   for (let seed = 1; ; seed++) {
     const { seed: found, chaos, by, to } = solo('rice', seed, { gate: 5 });

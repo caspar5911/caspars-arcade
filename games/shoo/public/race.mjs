@@ -7,8 +7,9 @@ import {
   autopilot, createRun, distanceAt, GRAVITY, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
+import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = 9; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = TRIAL ? 10 : 9; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
@@ -109,7 +110,7 @@ export function startRacer(racer) {
 /** A tap does nothing while you're stunned, or once you're over the line. */
 export function flap(racer) {
   if (racer.finished !== null || racer.run.phase !== 'playing' || !tap(racer.run)) return false;
-  if (racer.heavy) racer.run.vy *= .8;
+  if (racer.heavy) racer.run.vy *= racer.heavy.flap;
   return true;
 }
 
@@ -166,7 +167,7 @@ export function stepRacer(racer) {
   racer.previousY = run.y;
   racer.ticks++;
   const flying = run.phase === 'playing';
-  if (flying && racer.heavy) run.vy += .4 * GRAVITY * (1 + .05 * run.weight) * TICK;
+  if (flying && racer.heavy) run.vy += racer.heavy.fall * GRAVITY * (1 + .05 * run.weight) * TICK;
   step(run, course.gateAt);
   if (flying && run.phase === 'dead') racer.crashes++;
   else if (run.phase === 'dead' && run.deadFor + TICK / 2 >= STUN_TIME) revive(racer);

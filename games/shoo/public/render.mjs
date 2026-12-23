@@ -1,4 +1,5 @@
 import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK } from './engine.mjs';
+import { BUFFET, looksAt, sizeAt } from './chaos.mjs';
 
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail } from './looks.mjs';
 
@@ -171,15 +172,18 @@ const plumage = {
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
-function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0, shield = false, heavy = false, rice = false) {
+function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0, shield = false, size = 1, rice = false) {
   const colours = plumage[cosmetic?.colour] ?? grey;
   const bodyColour = colours[0], headColour = colours[1], wingColour = colours[2];
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(tilt);
   // (drawn about 46x34 units: the body matches the 26-unit hit circle, so a close shave looks close)
-  const body = PIGEON_DRAW * radius / RADIUS;
-  ctx.scale(body * (1 + squash * .45 + (heavy ? .18 : 0)), body * (1 - squash + (heavy ? .2 : 0)));
+  // (`size`: blown up by a buffet, and the hit circle with it)
+  const heavy = size > 1;
+  const round = Math.min(1, size - 1);
+  const body = PIGEON_DRAW * size * radius / RADIUS;
+  ctx.scale(body * (1 + squash * .45), body * (1 - squash + .12 * round));
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
@@ -1089,7 +1093,7 @@ export function drawSkill(canvas, kind) {
   const ctx = canvas.getContext('2d');
   const [wide, high] = [160, 120];
   const own = (x, y, more = {}) => {
-    pigeon(ctx, x, y, 0, more.wing ?? 0, 0, RADIUS, { colour: more.colour }, 0, 0, more.fear, false, more.grin, 0, false, more.heavy, more.rice);
+    pigeon(ctx, x, y, 0, more.wing ?? 0, 0, RADIUS, { colour: more.colour }, 0, 0, more.fear, false, more.grin, 0, false, more.size, more.rice);
   };
   const you = (x, y) => {
     ownArrow(ctx, x, y - RADIUS - 9);
@@ -1171,7 +1175,7 @@ export function drawSkill(canvas, kind) {
       ctx.save();
       ctx.translate(62, 62);
       ctx.scale(1.5, 1.5);
-      own(0, 0, { heavy: true });
+      own(0, 0, { size: BUFFET.big > 1 ? 1.5 : 1.18 });
       ctx.restore();
       ctx.save();
       ctx.scale(1.5, 1.5);
@@ -1658,12 +1662,12 @@ export function createRenderer(board) {
         if (alpha < .03) return; // (nobody would see it, and at GO that's nearly everyone)
         ctx.globalAlpha = alpha;
         if (i >= 24) {
-          oval(ctx, rivalX, rival.y, rival.radius, rival.radius * .8, plumage[rival.colour]?.[0] ?? grey[0]);
+          oval(ctx, rivalX, rival.y, rival.radius * (rival.size ?? 1), rival.radius * (rival.size ?? 1) * .8, plumage[rival.colour]?.[0] ?? grey[0]);
           return;
         }
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
         pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.ghost ? 'ghost' : rival.colour },
-          0, 0, false, false, false, 0, false, rival.heavy, rival.rice);
+          0, 0, false, false, false, 0, false, rival.size, rival.rice);
         if (rival.yours) ctx.globalAlpha = Math.max(alpha, .8); // (what you sent after them is easier to see than they are)
         for (const shoe of rival.shoes ?? []) slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (rival.time - shoe.born) * 19, false, shoe.size);
         if (rival.crow) crow(ctx, rivalX, rival.crow.y, rival.crow.left, reduced, rival.crow.age);
@@ -1698,6 +1702,8 @@ export function createRenderer(board) {
       ctx.globalAlpha = 1;
     }
     let x = PIGEON_X;
+    const size = run.phase === 'dead' ? chaos?.fell ?? 1 : sizeAt(chaos?.heavy, propTime);
+    const above = hitRadius(run) * size + 14 * (size - 1);
     let tilt = run.phase === 'playing' ? Math.max(-.48, Math.min(.78, run.vy / 940)) : 0;
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
@@ -1718,7 +1724,7 @@ export function createRenderer(board) {
     if (run.phase === 'playing') { // (under the pigeon, so you always see yourself)
       for (const shoe of run.slippers) {
         const threat = slipperThreat(shoe, run.time);
-        if (threat) hitZone(ctx, shoe, threat, !fakes && Math.abs(threat.y - y) <= hitRadius(run) + (shoe.size ?? SLIPPER_RADIUS), shoe.x - distance, flightSpeed, reduced);
+        if (threat) hitZone(ctx, shoe, threat, !fakes && Math.abs(threat.y - y) <= hitRadius(run) * size + (shoe.size ?? SLIPPER_RADIUS), shoe.x - distance, flightSpeed, reduced);
       }
     }
     if (chaos?.box) {
@@ -1770,12 +1776,12 @@ export function createRenderer(board) {
           break;
         case 'floor':
           squash = .55 * Math.max(.62, 1 - age);
-          y = FLOOR - 7;
+          y = FLOOR - 7 * size;
           wing = 0;
           break;
       }
-      y = Math.min(FLOOR - 7, y);
-      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic);
+      y = Math.min(FLOOR - 7 * size, y);
+      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic, 0, 0, false, false, false, 0, false, size);
       if (age < REACTION_TIME) {
         const labelY = run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60));
         const pop = reduced ? 1 : 1 - .22 * Math.exp(-age * 18) * Math.cos(age * 32);
@@ -1798,8 +1804,8 @@ export function createRenderer(board) {
         ctx.globalAlpha = reduced ? .55 : Math.floor(left * rate * 2) % 2 ? .22 : 1;
       }
       const radius = hitRadius(run);
+      const drawn = looksAt(chaos?.heavy, propTime);
       const outfit = chaos?.ghostLeft > 0 ? { ...cosmetic, colour: 'ghost' } : cosmetic;
-      const heavy = activeAt(chaos?.heavy, propTime);
       if (fakes) {
         const alpha = ctx.globalAlpha;
         if (mynah?.from !== fakes.from) mynah = { from: fakes.from, ys: [y, y], puffs: [{ y, born: fakes.from }] };
@@ -1815,20 +1821,20 @@ export function createRenderer(board) {
         for (const at of birds) {
           ctx.globalAlpha = alpha;
           pigeon(ctx, x, at, tilt, wing, squash, radius, outfit, look, chomp, afraid, grin || !!run.wanted && !afraid, grin,
-            puff, run.shield, heavy, chaos.rice);
+            puff, run.shield, drawn, chaos.rice);
           ctx.globalAlpha = 1;
           ownArrow(ctx, x, at - radius - 9);
           lettering(ctx, 'YOU', x, at - radius - 25, 14, OWN_LIME);
         }
         for (const { y: at, born } of mynah.puffs) featherPuff(ctx, x, at, propTime - born, reduced);
       } else pigeon(ctx, x, y, tilt, wing, squash, radius, outfit, look, chomp, afraid, grin || !!run.wanted && !afraid, grin,
-        puff, run.shield, heavy, chaos?.rice);
+        puff, run.shield, drawn, chaos?.rice);
       ctx.globalAlpha = 1;
     }
     if (!fakes) mynah = null;
     if (race && !fakes) { // (all the way, also through a crash)
-      ownArrow(ctx, x, y - hitRadius(run) - 9);
-      lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, OWN_LIME);
+      ownArrow(ctx, x, y - above - 9);
+      lettering(ctx, 'YOU', x, y - above - 25, 14, OWN_LIME);
     }
     if (darkness) blackout(ctx, darkness, x, y, viewLeft, viewWidth);
     if (shaking) ctx.restore();
