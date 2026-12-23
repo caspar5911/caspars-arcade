@@ -681,41 +681,83 @@ function rivalAlpha(shown, count, gap) {
 const OWN_GOLD = '#ffcf4a';
 const YOU_TAG_TIME = 5; // seconds from GO
 
-/** Behind your own pigeon in a race: a gold edge all around its shape (keep in step with pigeon()), so you find yourself
- *  in the flock at a glance. */
-function ownOutline(ctx, x, y, tilt, wing, squash, radius, cosmetic, shield = false) {
+const EDGE = 3.2;      // how wide the gold edge is, in pigeon()'s units
+const EDGE_BOX = 150;   // the square it's worked out in
+
+/** The pigeon's shape in one colour, without its dark line (keep in step with pigeon()). */
+function pigeonShape(ctx, wing, cheek) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(tilt);
-  const body = PIGEON_DRAW * radius / RADIUS;
-  ctx.scale(body * (1 + squash * .45), body * (1 - squash));
-  ctx.strokeStyle = OWN_GOLD;
-  ctx.lineWidth = 11;
-  ctx.lineJoin = ctx.lineCap = 'round';
+  ctx.fillStyle = OWN_GOLD;
   ctx.beginPath();
   ctx.moveTo(-9, 7);
   ctx.lineTo(-32, 2);
   ctx.lineTo(-26, 14);
   ctx.lineTo(-10, 12);
   ctx.closePath();
-  ctx.moveTo(22, -14);
+  ctx.moveTo(18, -16);
   ctx.lineTo(32, -10);
-  ctx.lineTo(22, -7);
+  ctx.lineTo(18, -5);
   ctx.closePath();
-  ctx.stroke();
-  line(ctx, 1, 19, 7, 19);
-  line(ctx, 11, 18, 16, 18);
-  oval(ctx, -4, 1, 21, 16, OWN_GOLD, true);
-  oval(ctx, 8, -5, 13, 15, OWN_GOLD, true);
-  oval(ctx, 12, -13, 12, 11, OWN_GOLD, true);
-  if (shield) oval(ctx, 12, -27, 13, 8, OWN_GOLD, true);
-  else if (cosmetic?.hat === 'kopi') round(ctx, 1, -41, 22, 17, 3, OWN_GOLD, true);
-  else if (cosmetic?.hat === 'chef') oval(ctx, 12, -36, 15, 10, OWN_GOLD, true);
-  else if (cosmetic?.hat === 'flower') oval(ctx, 8, -25, 8, 8, OWN_GOLD, true);
+  ctx.fill();
+  oval(ctx, -4, 1, 21, 16, OWN_GOLD);
+  oval(ctx, 8, -5, 13, 15, OWN_GOLD);
+  oval(ctx, 12, -13, 12, 11, OWN_GOLD);
+  if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, OWN_GOLD);
   ctx.translate(-6, 3);
   ctx.rotate(wing);
-  oval(ctx, -6, 0, 14, 8, OWN_GOLD, true);
+  oval(ctx, -6, 0, 14, 8, OWN_GOLD);
   ctx.restore();
+}
+
+/** Likewise what's on its head, dark line included. */
+function hatShape(ctx, hat, shield) {
+  if (shield) {
+    round(ctx, .5, -37.5, 23, 17, 5, INK);
+    oval(ctx, 23, -28, 5, 5, INK);
+    round(ctx, -1, -26, 26, 7, 3, INK);
+  } else if (hat === 'kopi') {
+    round(ctx, 0, -40, 21, 17, 3, INK);
+    oval(ctx, 10, -39, 10, 4, INK);
+  } else if (hat === 'chef') round(ctx, 2, -36, 22, 13, 2, INK);
+  else if (hat === 'flower') oval(ctx, 8, -25, 8.5, 8.5, INK);
+}
+
+let edgeLayers;
+/** Over your own pigeon in a race: a gold edge just inside its shape, so you find yourself in the flock at a glance and
+ *  it isn't any bigger. `density`: pixels to a unit. */
+function ownEdge(ctx, density, x, y, tilt, wing, squash, radius, cosmetic, shield = false) {
+  edgeLayers ??= [document.createElement('canvas'), document.createElement('canvas')];
+  const size = Math.ceil(EDGE_BOX * density);
+  const [shape, edge] = edgeLayers.map(layer => {
+    if (layer.width !== size) layer.width = layer.height = size;
+    const layerCtx = layer.getContext('2d');
+    layerCtx.setTransform(1, 0, 0, 1, 0, 0);
+    layerCtx.globalCompositeOperation = 'source-over';
+    layerCtx.clearRect(0, 0, size, size);
+    return layerCtx;
+  });
+  const body = PIGEON_DRAW * radius / RADIUS;
+  const place = layerCtx => {
+    layerCtx.setTransform(density, 0, 0, density, size / 2, size / 2);
+    layerCtx.rotate(tilt);
+    layerCtx.scale(body * (1 + squash * .45), body * (1 - squash));
+  };
+  place(shape);
+  pigeonShape(shape, wing, (radius - RADIUS) / .6);
+  // What's left of the shape when it's moved a little each way is its inside; the rest of the shape is the edge.
+  edge.drawImage(edgeLayers[0], 0, 0);
+  edge.globalCompositeOperation = 'destination-in';
+  for (let i = 0; i < 12; i++) {
+    const angle = i * Math.PI / 6;
+    edge.drawImage(edgeLayers[0], EDGE * body * density * Math.cos(angle), EDGE * body * density * Math.sin(angle));
+  }
+  edge.globalCompositeOperation = 'source-out';
+  edge.drawImage(edgeLayers[0], 0, 0);
+  edge.globalCompositeOperation = 'destination-out'; // (a hat sits on top of it)
+  place(edge);
+  hatShape(edge, cosmetic?.hat, shield);
+  const width = size / density;
+  ctx.drawImage(edgeLayers[1], x - width / 2, y - width / 2, width, width);
 }
 
 /** A small picture of your own pigeon among others, exactly as solid as they'd be in a race. */
@@ -735,8 +777,8 @@ export function drawRivalPreview(canvas, shown) {
     if (ctx.globalAlpha > 0) pigeon(ctx, own.x + dx, own.y + dy, 0, 0, 0, RADIUS, { colour });
   }
   ctx.globalAlpha = 1;
-  ownOutline(ctx, own.x, own.y, 0, 0, 0, RADIUS);
   pigeon(ctx, own.x, own.y, 0, 0, 0, RADIUS);
+  ownEdge(ctx, unit, own.x, own.y, 0, 0, 0, RADIUS);
 }
 
 export function createRenderer(board) {
@@ -1263,10 +1305,9 @@ export function createRenderer(board) {
       const puff = puffAge >= 0 && puffAge < .3 ? reduced ? .45 : 1 - puffAge / .3 : 0;
       const grin = time >= grinAt && time - grinAt < .95 && !afraid && !run.wanted;
       const shieldTime = run.shieldUntilTick * TICK;
-      if (race?.highlight) {
-        ownOutline(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic, run.shield);
-        // (at the start, and for a moment after a crash, when everybody is close together or has moved on)
-        if (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1) lettering(ctx, 'YOU', x, y - 38, 14, OWN_GOLD);
+      // (at the start, and for a moment after a crash, when everybody is close together or has moved on)
+      if (race?.highlight && (run.time < YOU_TAG_TIME || shieldTime > 0 && run.time < shieldTime + 1)) {
+        lettering(ctx, 'YOU', x, y - 38, 14, OWN_GOLD);
       }
       if (run.time < shieldTime) {
         // Safe for a moment after the cup saves you: a clear blink that speeds up just before it ends.
@@ -1276,6 +1317,7 @@ export function createRenderer(board) {
       }
       pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic,
         look, chomp, afraid, grin || !!run.wanted && !afraid, grin, puff, run.shield);
+      if (race?.highlight) ownEdge(ctx, scale * ratio, x, y, tilt, wing, squash, hitRadius(run), cosmetic, run.shield);
       ctx.globalAlpha = 1;
     }
     if (shaking) ctx.restore();
