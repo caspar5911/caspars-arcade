@@ -1714,6 +1714,11 @@ test('a flight starts at once, and the pause button stops it until another 3-2-1
   assert.equal(countdown, undefined);
   assert.equal(get('flightNote').hidden, true);
   assert.equal(typeof frame, 'function');
+  const leave = new Event('click', { cancelable: true });
+  get('back').dispatchEvent(leave);
+  assert.equal(leave.defaultPrevented, false, 'without the tabs the top-left button is still the arcade link');
+  assert.equal(get('overlay').hidden, true);
+  assert.equal(get('tabs').hidden, true);
   let now = 0;
   for (let i = 0; i < 30; i++) { const f = frame; frame = undefined; f(now); now += TICK * 1000 + .001; }
   assert.equal(get('pause').hidden, false);
@@ -1966,9 +1971,7 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   assert.ok(Number(get('best').textContent) > 0, 'with a solo best');
 });
 
-test('the back button stops the flight or race and returns to the start screen, never the arcade', async t => {
-  const page = readFileSync(new URL('../games/shoo/public/index.html', import.meta.url), 'utf8');
-  assert.doesNotMatch(page, /href="\.\.\/\.\.\/"/);
+test('with the tabs, the back button stops the flight or race and returns to the start screen, not the arcade', async t => {
   const { canvas, context } = mockRenderer(t);
   context.createLinearGradient = context.createRadialGradient = () => ({ addColorStop() {} });
   const { getElementById: get, events } = mockAppDocument(canvas);
@@ -2003,7 +2006,9 @@ test('the back button stops the flight or race and returns to the start screen, 
     }
   };
   const home = (why, tab) => {
-    click('back');
+    const press = new Event('click', { cancelable: true });
+    get('back').dispatchEvent(press);
+    assert.equal(press.defaultPrevented, true, why); // (the arcade link isn't followed)
     assert.equal(get('overlay').hidden, false, why);
     assert.equal(get('title').hidden, false, why);
     assert.equal(get('result').hidden, true, why);

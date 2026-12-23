@@ -1481,7 +1481,14 @@ ${url.href}`;
     status.textContent = 'Could not share the challenge.';
   }
 });
-backButton.addEventListener('click', () => goHome());
+// (With the tabs, the top-left button goes back to the start screen. Without them it is still the link to the arcade.)
+if (raceOffered) {
+  backButton.setAttribute('aria-label', 'Back to the start screen');
+  backButton.addEventListener('click', event => {
+    event.preventDefault();
+    goHome();
+  });
+}
 $('tabs').hidden = !raceOffered;
 document.documentElement.classList.toggle('with-tabs', raceOffered);
 for (const [name, button] of Object.entries(tabs)) button.addEventListener('click', () => goHome(name));
