@@ -4,7 +4,7 @@
 // same ones at the same places, so one can hit all who are there. A pure race has no food. Race flights never count as
 // solo scores.
 import {
-  autopilot, createRun, distanceAt, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
+  autopilot, createRun, distanceAt, GRAVITY, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 
@@ -109,7 +109,9 @@ export function startRacer(racer) {
 
 /** A tap does nothing while you're stunned, or once you're over the line. */
 export function flap(racer) {
-  return racer.finished === null && racer.run.phase === 'playing' && tap(racer.run);
+  if (racer.finished !== null || racer.run.phase !== 'playing' || !tap(racer.run)) return false;
+  if (racer.heavy) racer.run.vy *= .8;
+  return true;
 }
 
 /** Knocked down by something the engine doesn't know (after its step): from here on it's a crash like any other. */
@@ -118,7 +120,8 @@ export function knock(racer, cause) {
   racer.crashes++;
 }
 
-function revive({ run, course }) {
+export function revive(racer) {
+  const { run, course } = racer;
   const worldX = run.distance + PIGEON_X;
   let gate = course.gateAt(run.seed, run.gateIndex);
   if (worldX > gate.x + REVIVE_PAST) gate = course.gateAt(run.seed, run.gateIndex + 1);
@@ -129,6 +132,7 @@ function revive({ run, course }) {
     combo: 0, closeSeen: 0, closePending: 0, slippers: [], thrower: null, nextThrow: null, throwsLeft: 0,
     wanted: 0, wantedUntilTick: 0, wantedDuration: 0, heat: 0, escapePending: false,
   });
+  racer.previousY = run.y;
 }
 
 /** Uncle throws at a place on the course, not at anyone: whoever is there has to move. (Called after the engine's step.) */
@@ -163,12 +167,10 @@ export function stepRacer(racer) {
   racer.previousY = run.y;
   racer.ticks++;
   const flying = run.phase === 'playing';
+  if (flying && racer.heavy) run.vy += .4 * GRAVITY * (1 + .05 * run.weight) * TICK;
   step(run, course.gateAt);
   if (flying && run.phase === 'dead') racer.crashes++;
-  else if (run.phase === 'dead' && run.deadFor + TICK / 2 >= STUN_TIME) {
-    revive(racer);
-    racer.previousY = run.y;
-  }
+  else if (run.phase === 'dead' && run.deadFor + TICK / 2 >= STUN_TIME) revive(racer);
   if (flying && run.phase === 'playing') throwSlippers(racer);
   if (run.gateIndex >= FINISH_GATE) racer.finished = racer.ticks;
 }
