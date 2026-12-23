@@ -782,6 +782,22 @@ h1 {
 #pigeonRestore .row { display: flex; gap: 8px; margin-top: 6px; }
 #pigeonBring { min-height: 46px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 12px; background: #f8bb56; color: var(--ink); font: 850 .95rem system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
 #pigeonNote { flex: none; text-align: center; }
+/* 🪙 the shop */
+.coins { font-weight: 900; font-variant-numeric: tabular-nums; }
+#pigeonWear { position: relative; }
+#pigeonCoins { position: absolute; top: 8px; right: 8px; padding: 4px 11px; border: 2px solid var(--ink); border-radius: 999px; background: #ffe9a8; font-size: 1rem; }
+#pigeonWear .modes:has(#slot-bird:not([hidden])) button { min-width: 0; padding-inline: 2px; font-size: clamp(.76rem, 3.7vw, .9rem); }
+#pigeonBuy { min-height: 38px; padding: 4px 18px; border: 2px solid var(--ink); border-radius: 999px; background: #f8bb56; box-shadow: 0 3px var(--ink); color: var(--ink); font: 900 .95rem system-ui, sans-serif; cursor: pointer; }
+#pigeonBuy[hidden] { display: none; }
+#pigeonBuy[data-sure="true"] { background: #58b04c; color: #fff; }
+.tile[data-price], .tile[data-rare="true"] { background: #fffaf0; color: var(--ink); }
+.tile[data-price] canvas, .tile[data-rare="true"] canvas { opacity: 1; }
+.tile[data-price] span::before { content: none; }
+.tile small { margin-top: 2px; font-size: .8rem; font-weight: 850; }
+.tile[data-rare="true"] { border-color: #d98a1f; background: #fff3cf; }
+:is(#resultCoins, #raceCoins) { width: fit-content; margin: 8px auto 0; padding: 3px 13px; border: 2px solid var(--ink); border-radius: 999px; background: #ffe9a8; font-size: 1rem; }
+#raceCoins { margin: 0 auto 10px; }
+:is(#resultCoins, #raceCoins)[hidden] { display: none; }
 @media (max-height: 450px) { #pigeonPreview { height: 74px; } #pigeonAbout { min-height: 0; } }
 
 /* 🏮 The hawker stall look (stall.mjs) */

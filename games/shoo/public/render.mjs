@@ -1,6 +1,7 @@
 import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK } from './engine.mjs';
 import { BUFFET, looksAt, sizeAt } from './chaos.mjs';
 
+import { birdOf, drawBird, drawWing } from './birds.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail } from './looks.mjs';
 
 const INK = '#2a3543';
@@ -197,59 +198,11 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
     ctx.restore();
   }
 
-  ctx.beginPath();
-  ctx.moveTo(-9, 7);
-  ctx.lineTo(-32, 2);
-  ctx.lineTo(-26, 14);
-  ctx.lineTo(-10, 12);
-  ctx.closePath();
-  ctx.fillStyle = '#73778c';
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.strokeStyle = '#ad4d2c';
-  ctx.lineWidth = 3;
-  ctx.lineCap = 'round';
-  line(ctx, 0, 12, 1, 19);
-  line(ctx, 1, 19, 7, 19);
-  line(ctx, 9, 12, 11, 18);
-  line(ctx, 11, 18, 16, 18);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2.2;
-
-  for (let i = 0; puff > 0 && i < 4; i++) {
-    oval(ctx, -19 + i * 5, -10 - 6 * puff, 3 + 2 * puff, 3 + 3 * puff, bodyColour, true);
-  }
-  oval(ctx, -4, 1, 21, 16, bodyColour, true);
-  drawPattern(ctx, cosmetic?.colour);
-  oval(ctx, 8, -5, 13, 15, '#467660', true);
-  oval(ctx, 8, -1, 11, 8, '#6b5592');
-  oval(ctx, 10, -7, 9, 5, '#649988');
-  oval(ctx, 12, -13, 12, 11, headColour, true);
-  const cheek = (radius - RADIUS) / .6;
-  drawNeck(ctx, cosmetic?.neck, wing * .25);
-  if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, headColour, true);
-  ctx.beginPath();
-  ctx.moveTo(22, -14);
-  ctx.lineTo(32, -10);
-  ctx.lineTo(22, -7 + chomp * 7);
-  ctx.closePath();
-  ctx.fillStyle = '#f7b352';
-  ctx.fill();
-  ctx.stroke();
-  if (chomp || grin) {
-    ctx.lineWidth = 1.4;
-    line(ctx, 21, -9 + chomp * 3, 30, -10);
-    if (grin) oval(ctx, 23, -10, 3.5, 1.35, '#fff6dc');
-  }
-  const halfLid = smug && !fear;
-  const eyeY = halfLid ? -14 : -15;
-  const pupilY = eyeY + (fear || halfLid ? 0 : look);
-  const pupilX = fear ? 16 : 18;
-  oval(ctx, 16, eyeY, fear ? 7 : 5, fear ? 7.5 : halfLid ? 3 : 5.5, '#fff6dc');
-  oval(ctx, pupilX, pupilY, fear ? 1.8 : 2.4, halfLid ? 1.9 : 3, INK);
-  oval(ctx, pupilX + .6, pupilY - 1, .8, .8, '#fff');
-  line(ctx, 11, fear ? -24 : halfLid ? -17 : -19, 20, fear ? -23 : halfLid ? -17 : -21);
+  const bird = birdOf(cosmetic);
+  if (bird) {
+    drawBird(ctx, cosmetic, { sway: wing * .25, hat: shield || (cosmetic.hat ?? 'default') !== 'default', cheek: (radius - RADIUS) / .6,
+      chomp, grin, fear, sleepy: smug && !fear, look, puff, neck: () => drawNeck(ctx, cosmetic.neck, wing * .25) });
+  } else pigeonBody();
 
   if (shield) {
     shieldHelmet(ctx, 12, -29);
@@ -261,12 +214,73 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
   }
   ctx.translate(-6, 3);
   ctx.rotate(wing);
+  if (bird) {
+    drawWing(ctx, cosmetic);
+    ctx.restore();
+    return;
+  }
   oval(ctx, -6, 0, 14, 8, wingColour, true);
   ctx.strokeStyle = '#5d647b';
   ctx.lineWidth = 2;
   line(ctx, -17, -2, -10, 0);
   line(ctx, -17, 2, -10, 3);
   ctx.restore();
+
+  function pigeonBody() {
+    ctx.beginPath();
+    ctx.moveTo(-9, 7);
+    ctx.lineTo(-32, 2);
+    ctx.lineTo(-26, 14);
+    ctx.lineTo(-10, 12);
+    ctx.closePath();
+    ctx.fillStyle = '#73778c';
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ad4d2c';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    line(ctx, 0, 12, 1, 19);
+    line(ctx, 1, 19, 7, 19);
+    line(ctx, 9, 12, 11, 18);
+    line(ctx, 11, 18, 16, 18);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.2;
+
+    for (let i = 0; puff > 0 && i < 4; i++) {
+      oval(ctx, -19 + i * 5, -10 - 6 * puff, 3 + 2 * puff, 3 + 3 * puff, bodyColour, true);
+    }
+    oval(ctx, -4, 1, 21, 16, bodyColour, true);
+    drawPattern(ctx, cosmetic?.colour);
+    oval(ctx, 8, -5, 13, 15, '#467660', true);
+    oval(ctx, 8, -1, 11, 8, '#6b5592');
+    oval(ctx, 10, -7, 9, 5, '#649988');
+    oval(ctx, 12, -13, 12, 11, headColour, true);
+    const cheek = (radius - RADIUS) / .6;
+    drawNeck(ctx, cosmetic?.neck, wing * .25);
+    if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, headColour, true);
+    ctx.beginPath();
+    ctx.moveTo(22, -14);
+    ctx.lineTo(32, -10);
+    ctx.lineTo(22, -7 + chomp * 7);
+    ctx.closePath();
+    ctx.fillStyle = '#f7b352';
+    ctx.fill();
+    ctx.stroke();
+    if (chomp || grin) {
+      ctx.lineWidth = 1.4;
+      line(ctx, 21, -9 + chomp * 3, 30, -10);
+      if (grin) oval(ctx, 23, -10, 3.5, 1.35, '#fff6dc');
+    }
+    const halfLid = smug && !fear;
+    const eyeY = halfLid ? -14 : -15;
+    const pupilY = eyeY + (fear || halfLid ? 0 : look);
+    const pupilX = fear ? 16 : 18;
+    oval(ctx, 16, eyeY, fear ? 7 : 5, fear ? 7.5 : halfLid ? 3 : 5.5, '#fff6dc');
+    oval(ctx, pupilX, pupilY, fear ? 1.8 : 2.4, halfLid ? 1.9 : 3, INK);
+    oval(ctx, pupilX + .6, pupilY - 1, .8, .8, '#fff');
+    line(ctx, 11, fear ? -24 : halfLid ? -17 : -19, 20, fear ? -23 : halfLid ? -17 : -21);
+  }
 }
 
 function outlinedPart(ctx, part, color) {

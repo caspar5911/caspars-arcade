@@ -1,8 +1,10 @@
 // 🐦 My pigeon: everything it can wear, the goal behind each thing, and the record of how far you are. Looks only:
 // nothing here changes how it flies. The record lives on the phone, with a copy on the server under a private code.
-export const SLOTS = Object.freeze({ colour: 'Colour', hat: 'Hats', neck: 'Neck', trail: 'Trails' });
+import { TRIAL } from './trial.mjs';
 
-const TOTALS = ['flights', 'gates', 'meals', 'trays', 'closes', 'races', 'wins'];
+export const SLOTS = Object.freeze({ bird: 'Birds', colour: 'Colour', hat: 'Hats', neck: 'Neck', trail: 'Trails' });
+
+const TOTALS = ['flights', 'gates', 'meals', 'trays', 'closes', 'races', 'wins', 'coins'];
 const BESTS = ['score', 'gate', 'combo', 'meals', 'trays', 'closes', 'rush', 'daily'];
 const MOST = 10_000_000; // (the same limits as the server's shoo_pigeons.py)
 const MAX_PARTS = 20, MAX_DAYS = 60, MAX_ITEMS = 200;
@@ -52,7 +54,35 @@ export const ITEMS = Object.freeze([
   ['ribbon', 'trail', 'Rainbow Ribbon', 'all', 'closes', 200],
 ].map(([id, slot, name, count, what, need]) => Object.freeze({ id, slot, name, count, what, need })));
 
-const byId = new Map(ITEMS.map(item => [item.id, item]));
+// 🪙 The shop. Coins come from food: every so many points you eat, whether or not you crash. Bought things are in the
+// record's `earned` like the others, and what's left to spend is all the coins you ever got less the prices of what you
+// bought, so records can still merge in any order. So never change a price once it's out: it would change what people have left.
+const POINTS_A_COIN = 10;
+export const RACE_COINS = 100;  // for finishing a Pure Race (it has no food),
+export const WIN_COINS = 10;    // and for winning any race
+const GIFT = 10, GIFT_MOST = 300; // (coins for each meal stolen before there was a shop)
+export const SHOP = Object.freeze([
+  ['chick', 'bird', 'Chick', 50],
+  ['mynah', 'bird', 'Mynah', 400],
+  ['duckling', 'bird', 'Duckling', 1000],
+  ['penguin', 'bird', 'Penguin', 2000],
+  ['owl', 'bird', 'Owl', 3500],
+  ['lovebird', 'bird', 'Lovebird', 6000],
+  ['kingfisher', 'bird', 'Kingfisher', 9000],
+  ['hornbill', 'bird', 'Hornbill', 15000],
+  ['bunny', 'hat', 'Bunny Ears', 100],
+  ['strawberry', 'hat', 'Strawberry', 300],
+  ['frog', 'hat', 'Froggy', 600],
+  ['friedegg', 'hat', 'Fried Egg', 900],
+].map(([id, slot, name, price]) => Object.freeze({ id, slot, name, price })));
+/** Not for sale. (`birds` counts the eight above, also when more are added.) */
+export const RARES = Object.freeze([
+  ['phoenix', 'bird', 'Golden Phoenix', 'all', 'meals', 150],
+  ['merlionbird', 'bird', 'Merlion Bird', 'all', 'birds', 8],
+].map(([id, slot, name, count, what, need]) => Object.freeze({ id, slot, name, count, what, need, rare: true })));
+const FIRST_BIRDS = ['chick', 'mynah', 'duckling', 'penguin', 'owl', 'lovebird', 'kingfisher', 'hornbill'];
+
+const byId = new Map([...ITEMS, ...SHOP, ...RARES].map(item => [item.id, item]));
 export const itemOf = id => byId.get(id) ?? null;
 // (what the first eight missions gave, in their old order: whoever has them keeps them)
 const OLD_MISSIONS = ['white', 'kopi', 'crumbs', 'brown', 'flower', 'sparkles', 'chef', 'gold'];
@@ -69,13 +99,14 @@ const GOALS = {
   wins: n => `Win ${n === 1 ? 'a race' : many(n, 'race')}`,
   days: n => `Play on ${n} different days`,
   items: n => `Unlock ${n} other things`,
+  birds: n => `Collect the ${n} birds from the shop`,
   score: n => `Score ${number.format(n)}`,
   gate: n => `Reach gate ${n}`,
   combo: n => `Reach a ×${n} combo`,
   rush: () => 'Survive a Lunch Rush',
   daily: () => 'Fly today’s course',
 };
-export const goalText = ({ count, what, need }) =>
+export const goalText = ({ count, what, need, price }) => price ? 'Eat to earn coins' :
   GOALS[what](need) + (count === 'one' && ['meals', 'trays', 'closes', 'score'].includes(what) ? ' in one Endless flight' : count === 'one' ? ' in Endless' : '');
 
 const whole = value => Number.isSafeInteger(value) && value >= 0 && value <= MOST ? value : 0;
@@ -116,7 +147,7 @@ export function merge(one, two) {
 
 const KEY = 'shoo-pigeon';
 
-export function createWardrobe(storage = globalThis.localStorage) {
+export function createWardrobe(storage = globalThis.localStorage, { shop = TRIAL } = {}) {
   const read = key => { try { return object(JSON.parse(storage.getItem(key) ?? 'null')); } catch { return {}; } };
   const stored = read(KEY);
   const old = read('shoo-progress');
@@ -128,16 +159,33 @@ export function createWardrobe(storage = globalThis.localStorage) {
     dirty: stored.dirty === true, // (there's something the server doesn't have yet)
     since: Number.isSafeInteger(stored.since) && stored.since > 0 ? stored.since : Date.now(), // (when this phone began counting)
     news: whole(stored.news),     // (how many things came from the server and haven't been seen yet)
-    fresh: list(stored.fresh).filter(id => itemOf(id)), // (what was unlocked and not looked at yet, on this phone)
+    food: whole(stored.food) % POINTS_A_COIN, // (points eaten towards the next coin)
+    gift: stored.gift === true,   // (the coins for what was eaten before there was a shop have been given)
+    fresh: list(stored.fresh).filter(id => itemOf(id) && (shop || ITEMS.includes(itemOf(id)))), // (what was unlocked and not looked at yet, on this phone)
   };
   let data = tidy(stored.data);
   data.earned = unique([...data.earned, ...list(old.completed).map(id => OLD_MISSIONS[id])]);
   if (!stored.data) data.selected = { ...data.selected, ...tidy({ selected: old.selected }).selected };
+  const goals = shop ? [...ITEMS, ...RARES] : ITEMS;
+  const items = shop ? [...goals, ...SHOP] : ITEMS;
   dress();
 
   const total = what => Object.values(data.parts).reduce((sum, part) => sum + part[what], 0);
   const has = id => id === 'default' || data.earned.includes(id);
   const owned = () => ITEMS.filter(({ id }) => data.earned.includes(id));
+  const spent = () => SHOP.reduce((sum, { id, price }) => data.earned.includes(id) ? sum + price : sum, 0);
+  const coins = () => Math.max(0, total('coins') - spent());
+  const mine = () => data.parts[kept.me] ??= Object.fromEntries(TOTALS.map(what => [what, 0]));
+
+  if (shop && !kept.gift) {
+    kept.gift = true;
+    const gift = Math.min(GIFT_MOST, total('meals') * GIFT);
+    if (gift) {
+      mine().coins += gift;
+      kept.dirty = true;
+    }
+    write();
+  }
 
   function write() {
     try { storage.setItem(KEY, JSON.stringify({ ...kept, data })); } catch { /* Kept for this visit. */ }
@@ -151,16 +199,18 @@ export function createWardrobe(storage = globalThis.localStorage) {
   }
 
   function progress(item) {
-    const have = item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
+    if (item.price) return { have: has(item.id) ? item.price : Math.min(coins(), item.price), need: item.price };
+    const have = item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
       item.what === 'items' ? owned().filter(({ id }) => id !== item.id).length : total(item.what);
     return { have: has(item.id) ? item.need : Math.min(have, item.need), need: item.need };
   }
 
+  const unlockedLater = [];
   function unlock() {
     const news = [];
     for (let more = true; more;) { // (one can bring the next: the Rainbow counts the others)
       more = false;
-      for (const item of ITEMS) {
+      for (const item of goals) {
         const { have, need } = progress(item);
         if (has(item.id) || have < need) continue;
         data.earned = unique([...data.earned, item.id]);
@@ -174,14 +224,39 @@ export function createWardrobe(storage = globalThis.localStorage) {
   }
 
   return {
-    kept, has, progress,
+    kept, has, progress, items, shop, coins,
     get data() { return data; },
-    look: () => data.selected,
-    count: () => owned().length,
+    /** (what isn't out yet is only worn where it is) */
+    look: () => Object.fromEntries(Object.entries(data.selected).map(([slot, id]) => [slot, items.some(item => item.id === id) ? id : 'default'])),
+    count: () => items.filter(({ id }) => data.earned.includes(id)).length,
+    /** Food points eaten, and coins on top: how many coins that made. */
+    earn(food, extra = 0) {
+      if (!shop) return 0;
+      const points = kept.food + whole(food);
+      const more = Math.floor(points / POINTS_A_COIN) + whole(extra);
+      kept.food = points % POINTS_A_COIN;
+      mine().coins = Math.min(MOST, mine().coins + more);
+      kept.dirty ||= more > 0;
+      write();
+      return more;
+    },
+    /** Buy it and put it on. */
+    buy(id) {
+      const item = shop && SHOP.find(item => item.id === id);
+      if (!item || has(id) || coins() < item.price) return false;
+      data.earned = unique([...data.earned, id]);
+      if (data.target === id) data.target = '';
+      this.wear(item.slot, id);
+      unlockedLater.push(...unlock());
+      write();
+      return true;
+    },
+    /** What a purchase unlocked (all the birds: one more). */
+    takeUnlocked: () => unlockedLater.splice(0),
     /** Add a finished flight or race: what it adds up to, its bests (Endless only), and the day. Returns what it unlocked. */
     settle({ adds = {}, bests = {}, day }) {
-      const mine = data.parts[kept.me] ??= Object.fromEntries(TOTALS.map(what => [what, 0]));
-      for (const what of TOTALS) mine[what] = Math.min(MOST, mine[what] + whole(adds[what]));
+      const part = mine();
+      for (const what of TOTALS) part[what] = Math.min(MOST, part[what] + whole(adds[what]));
       for (const what of BESTS) data.best[what] = Math.max(data.best[what], whole(bests[what]));
       if (day && data.days.length < MAX_DAYS) data.days = unique([...data.days, day]);
       const news = unlock();
@@ -191,7 +266,7 @@ export function createWardrobe(storage = globalThis.localStorage) {
     },
     wear(slot, id) {
       if (!has(id) || id !== 'default' && itemOf(id)?.slot !== slot) return false;
-      data.selected = { ...data.selected, [slot]: id };
+      data.selected = { ...data.selected, [slot]: id, ...slot === 'colour' ? { bird: 'default' } : {} }; // (the colours are the pigeon's)
       data.worn = Math.max(Date.now(), data.worn + 1);
       kept.fresh = kept.fresh.filter(other => other !== id);
       kept.dirty = true;
@@ -214,10 +289,10 @@ export function createWardrobe(storage = globalThis.localStorage) {
     /** What to work towards: the one you picked, or else the one closest to done. */
     goal() {
       const picked = itemOf(data.target);
-      if (picked && !has(picked.id)) return picked;
+      if (picked && !has(picked.id) && items.includes(picked)) return picked;
       let next = null, best = -1;
-      for (const item of [...ITEMS].sort((a, b) => (a.what === 'items') - (b.what === 'items'))) {
-        if (has(item.id) || item.what === 'items' && next) continue; // (the one that counts the others comes last)
+      for (const item of [...goals].sort((a, b) => (a.what === 'items') - (b.what === 'items'))) {
+        if (has(item.id) || item.what === 'birds' || item.what === 'items' && next) continue; // (the one that counts the others comes last)
         const { have, need } = progress(item);
         if (have / need > best) [next, best] = [item, have / need];
       }
@@ -227,9 +302,14 @@ export function createWardrobe(storage = globalThis.localStorage) {
     learn(news) {
       const before = data.earned;
       data = merge(data, tidy(news));
+      const owed = spent() - total('coins'); // (two phones apart can spend the same coins: let it go)
+      if (shop && owed > 0) {
+        mine().coins += owed;
+        kept.dirty = true;
+      }
       unlock();
       const more = data.earned.length - before.length;
-      kept.fresh = unique([...kept.fresh, ...data.earned.filter(id => itemOf(id) && !before.includes(id))]);
+      kept.fresh = unique([...kept.fresh, ...data.earned.filter(id => items.includes(itemOf(id)) && !before.includes(id))]);
       kept.news += more;
       dress();
       write();

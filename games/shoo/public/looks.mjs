@@ -193,6 +193,59 @@ const HATS = {
     shape(ctx, [[2, -38], [4, -45], [8, -39]], '#fbfdfd');
   },
 };
+// (from the shop)
+Object.assign(HATS, {
+  bunny(ctx) {
+    for (const [x, turn] of [[5, -.22], [16, .2]]) {
+      oval(ctx, x + turn * 18, -38, 5, 14, '#fffaf2', true, turn);
+      oval(ctx, x + turn * 18, -36, 2.3, 9.5, '#ffb3c4', false, turn);
+    }
+  },
+  strawberry(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-3, -21);
+    ctx.bezierCurveTo(-5, -31, 4, -43, 11, -43);
+    ctx.bezierCurveTo(18, -43, 27, -31, 25, -21);
+    ctx.quadraticCurveTo(11, -26, -3, -21);
+    ctx.closePath();
+    ctx.fillStyle = '#ee4256';
+    ctx.fill();
+    ctx.stroke();
+    for (const [x, y] of [[3, -28], [10, -30], [18, -28], [7, -35], [14, -35.5]]) oval(ctx, x, y, 1, 1.6, '#ffe27a', false);
+    shape(ctx, [[1, -40], [7, -44], [8, -51], [12, -45], [19, -47], [17, -42], [22, -38], [13, -40], [9, -36], [7, -40]], '#58b04c');
+  },
+  frog(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-3, -13);
+    ctx.bezierCurveTo(-6, -34, 27, -36, 26, -19);
+    ctx.bezierCurveTo(17, -26, 6, -24, 3, -11);
+    ctx.closePath();
+    ctx.fillStyle = '#7ac943';
+    ctx.fill();
+    ctx.stroke();
+    for (const x of [3, 18]) {
+      oval(ctx, x, -32, 6, 6, '#7ac943');
+      oval(ctx, x + .6, -32.4, 3.7, 3.9, '#fffdf4', false);
+      oval(ctx, x + 1.4, -32, 2, 2.4, INK, false);
+    }
+    for (const x of [6.5, 15.5]) oval(ctx, x, -26.5, 1.8, 1.2, '#ff9fae', false);
+  },
+  friedegg(ctx) {
+    ctx.beginPath();
+    ctx.moveTo(-7, -23);
+    ctx.bezierCurveTo(-10, -31, 0, -30, 3, -32);
+    ctx.bezierCurveTo(9, -38, 17, -33, 22, -30);
+    ctx.bezierCurveTo(32, -28, 30, -19, 24, -21);
+    ctx.bezierCurveTo(20, -18, 16, -24, 11, -23);
+    ctx.bezierCurveTo(5, -21, 1, -17, -7, -23);
+    ctx.closePath();
+    ctx.fillStyle = '#fffdf6';
+    ctx.fill();
+    ctx.stroke();
+    oval(ctx, 11, -30, 7.4, 5.8, '#ffb52e');
+    oval(ctx, 8.6, -32.4, 2.2, 1.3, '#ffe39a', false);
+  },
+});
 /** On its head (also, in one colour, to cut the race's gold edge out from under it). */
 export function drawHat(ctx, hat) {
   HATS[hat]?.(ctx);

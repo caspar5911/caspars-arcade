@@ -89,6 +89,7 @@
         <p class="result-score"><strong id="resultScore">0</strong> · <span id="resultGate"></span></p>
         <p id="resultGateBest" class="note"></p>
         <p id="resultTarget" class="note"></p>
+        <p id="resultCoins" class="coins" hidden></p>
         <p id="unlocks" class="note"></p>
       </div>
       <p id="status" role="status">Tap to flap. Follow the crumbs!</p>
@@ -98,6 +99,7 @@
         <p id="raceSum" class="note"></p>
         <ol id="raceList"></ol>
         <p id="raceNote" class="note"></p>
+        <p id="raceCoins" class="coins" hidden></p>
         <p id="raceUnlocks" class="note"></p>
         <button id="raceAgain" class="choice" type="button"><b>Race again</b></button>
       </div>
@@ -268,13 +270,16 @@
     </header>
     <div id="pigeonWear">
       <canvas id="pigeonPreview" width="760" height="340" aria-hidden="true"></canvas>
+      <strong id="pigeonCoins" class="coins" hidden></strong>
       <div id="pigeonAbout" aria-live="polite">
         <strong id="pigeonItem"></strong><span id="pigeonState"></span>
         <small id="pigeonGoal"></small>
         <button id="pigeonAim" type="button" aria-pressed="false" hidden></button>
+        <button id="pigeonBuy" type="button" hidden></button>
         <progress id="pigeonBar" max="1" value="0" hidden></progress>
       </div>
       <div class="modes" role="group" aria-label="What to change">
+        <button id="slot-bird" type="button" hidden>Birds</button>
         <button id="slot-colour" type="button">Colour</button>
         <button id="slot-hat" type="button">Hats</button>
         <button id="slot-neck" type="button">Neck</button>

@@ -63,7 +63,7 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
   };
   const showHow = make('button', { id: 'showHow', type: 'button' });
   const showSettings = make('button', { id: 'showSettings', type: 'button' });
-  $('rooms').append(tile($('showPigeon'), 'pigeon', 'My pigeon'), tile($('showBoard'), 'board', 'Leaderboard'),
+  $('rooms').append(tile($('showPigeon'), 'pigeon', wardrobe.shop ? 'Bird shop' : 'My pigeon'), tile($('showBoard'), 'board', 'Leaderboard'),
     tile(showHow, 'how', 'How to play'), tile(showSettings, 'settings', 'Settings'));
   $('showBoard').ariaLabel = 'Leaderboard';
   showHow.dataset.news = String(newHere);

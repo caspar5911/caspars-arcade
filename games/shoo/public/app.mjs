@@ -9,7 +9,7 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
-import { createWardrobe, goalText } from './wardrobe.mjs';
+import { createWardrobe, goalText, RACE_COINS, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
@@ -270,6 +270,7 @@ let ghostScore;
 let ghostBeaten = false;
 let escapePoints = 0;
 let flightStats;
+let eaten = 0; // (food points in this flight or race)
 let countdown = 0;
 let weeklyRank;
 let currentTicket = null;
@@ -307,7 +308,7 @@ const skillGuide = rooms ? createSkillGuide() : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
-  still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); },
+  still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'),
 }) : null;
 let stall = null; // (the look of the cards; a frozen preview has none)
 const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
@@ -539,6 +540,12 @@ function showGoal() {
   else if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
 }
 
+/** 🪙 What it earned. */
+function showCoins(line, earned) {
+  line.hidden = !wardrobe.shop || !earned;
+  line.textContent = `🪙 +${formatScore.format(earned)}`;
+}
+
 /** On a result: what it unlocked, ready to wear, or else how far the goal is. */
 function showUnlocked(line, items) {
   const goal = wardrobe.goal();
@@ -574,9 +581,11 @@ function settleRace() {
   const home = me.finished !== null;
   race.settled = true;
   if (me.out || race.flaps < RACE_FLAPS || !home && !race.over) return;
+  const win = home && (!race.party || race.table !== null) && race.racers.length > 1 && won();
+  showCoins($('raceCoins'), wardrobe.earn(eaten, home ? (race.mode === 'pure' ? RACE_COINS : 0) + (win ? WIN_COINS : 0) : 0));
   const items = wardrobe.settle({ day: lb.singaporeDay(), adds: {
     gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
-    races: Number(home), wins: Number(home && (!race.party || race.table !== null) && race.racers.length > 1 && won()),
+    races: Number(home), wins: Number(win),
   } });
   showUnlocked($('raceUnlocks'), items);
   myPigeon.keep(items.length > 0);
@@ -630,7 +639,10 @@ function showResults() {
   share.textContent = sent > 0 ? `Challenge a friend: beat my ${formatScore.format(sent)}` : 'Challenge a friend';
   $('shareNote').textContent = '';
   showProgress();
-  if (wardrobe) showUnlocked($('unlocks'), flightStats.items ?? []);
+  if (wardrobe) {
+    showCoins($('resultCoins'), flightStats.coins ?? 0);
+    showUnlocked($('unlocks'), flightStats.items ?? []);
+  }
   else {
     $('unlocks').textContent = flightStats.rewards.length ? `Unlocked ${flightStats.rewards.join(', ')}!` : '';
     $('missionProgress').textContent = missionProgress(progress, run, flightStats);
@@ -702,6 +714,7 @@ function takeInput(requestedMode = mode) {
     escapePoints = 0;
     countdown = 0;
     flightStats = { rewards: [], survivedRush: false, daily: Boolean(dailyDay) }; // (today's course)
+    eaten = 0;
     if (currentTicket) run.seed = currentTicket.seed;
     else if (!debugSeed) {
       let course = null;
@@ -872,6 +885,7 @@ function beginRace(course, rivals, startAt, mode, news) {
   const kinds = !news || news.kinds === KINDS.length ? KINDS : FIRST_KINDS; // (a server that doesn't know them all yet)
   race.chaos = !news ? createChaos(course, race.racers, null, { hold: true, kinds }) : news.powers ? partyChaos(kinds) : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
+  eaten = 0;
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
   paused = slowMotion = false;
@@ -1047,7 +1061,10 @@ function fillRaceResults() {
 }
 
 function showRaceResults() {
-  if (!race.settled) $('raceUnlocks').textContent = '';
+  if (!race.settled) {
+    $('raceUnlocks').textContent = '';
+    $('raceCoins').hidden = true;
+  }
   fillRaceResults();
   if (won()) sound.play('best');
   $('raceResult').hidden = false;
@@ -1310,6 +1327,7 @@ function tick() {
   let vibration = 0;
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
+    if (item.type === 'heist' || item.type === 'fries' || item.type === 'crumb') eaten += item.points;
     if (item.type === 'heist' || item.type === 'trayReturn') bumpScore = true;
     if (item.type === 'trayReturn') renderer.rememberTrayReturns(run);
     if (item.type === 'escapeBonus') escapePoints += item.points;
@@ -1397,6 +1415,7 @@ function tick() {
     impact();
     localOnly.hidden = true;
     if (wardrobe) {
+      flightStats.coins = wardrobe.earn(eaten);
       flightStats.items = wardrobe.settle({ day: run.gateIndex > 0 ? lb.singaporeDay() : '', adds: {
         flights: 1, gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
       }, bests: {

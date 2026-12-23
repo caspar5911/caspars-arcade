@@ -1,28 +1,32 @@
 // 🐦 The My pigeon page: a big preview, everything there is to wear, and the private code that keeps it safe.
-import { goalText, itemOf, ITEMS, SLOTS } from './wardrobe.mjs';
+import { drawEgg } from './birds.mjs';
 import { drawLook } from './render.mjs';
+import { goalText, itemOf, SLOTS } from './wardrobe.mjs';
 
-const BARE = { colour: 'Grey', hat: 'No hat', neck: 'Nothing', trail: 'No trail' };
+const BARE = { bird: 'Pigeon', colour: 'Grey', hat: 'No hat', neck: 'Nothing', trail: 'No trail' };
 const SAVE_EVERY = 60_000; // (a flight that unlocks something is saved at once)
 const count = new Intl.NumberFormat('en-US');
 
+const HATCH = 1.15; // seconds an egg wobbles
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
 /** A small picture of one thing to wear (canvas 180 × 124). */
 export function drawItem(canvas, slot, id) {
-  const [x, y, size] = { colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot];
+  const [x, y, size] = { bird: [92, 72, 2.3], colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot];
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   drawLook(ctx, { [slot]: id }, x, y, size, slot === 'trail' ? .4 : null);
 }
 
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
-export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange }) {
+export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, cheer = () => {} }) {
   const dialog = $('wardrobe');
   const canvas = $('pigeonPreview');
-  let slot = 'colour';
+  let slot = wardrobe.shop ? 'bird' : 'colour';
   let trying = null; // (a locked item on the preview: never worn)
   let frame = 0;
+  let sure = false;  // (one more tap buys it)
+  let hatching = null; // (a bird just bought: when it began, and whether it's out)
   let saving = null;
   let savedAt = -Infinity;
 
@@ -63,8 +67,48 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = '#e7a788';
     ctx.fillRect(0, height * .9, width, height * .1);
-    const look = trying ? { ...wardrobe.look(), [trying.slot]: trying.id } : wardrobe.look();
-    drawLook(ctx, look, width * .52, height * .58, height / 88, still() ? null : time / 1000);
+    const look = trying ? { ...wardrobe.look(), [trying.slot]: trying.id, ...trying.slot === 'colour' ? { bird: 'default' } : {} } : wardrobe.look();
+    const [x, y, size] = [width * .52, height * .58, height / 88];
+    if (hatching) {
+      const age = (time - (hatching.at ??= time)) / 1000;
+      if (age < HATCH) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(size, size);
+        drawEgg(ctx, Math.sin(age * 26) * (.35 + age), age / HATCH);
+        ctx.restore();
+        return;
+      }
+      if (!hatching.out) {
+        hatching.out = true;
+        cheer();
+      }
+      const pop = age - HATCH;
+      if (pop > .9) hatching = null;
+      burst(ctx, x, y, size, pop);
+      const grown = 1 + .35 * Math.exp(-pop * 7) * Math.cos(pop * 22);
+      drawLook(ctx, look, x, y, size * grown, time / 1000, 'happy');
+      return;
+    }
+    drawLook(ctx, look, x, y, size, still() ? null : time / 1000);
+  }
+
+  /** Shell and sparkles flying off. */
+  function burst(ctx, x, y, size, age) {
+    if (age > .9) return;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size, size);
+    ctx.globalAlpha = 1 - age / .9;
+    for (let i = 0; i < 14; i++) {
+      const angle = i / 14 * Math.PI * 2 + i % 3 * .2;
+      const far = 16 + (60 + i % 4 * 16) * age;
+      ctx.fillStyle = ['#fff6de', '#f8bb56', '#ff8f9c', '#8fdcff'][i % 4];
+      ctx.beginPath();
+      ctx.arc(Math.cos(angle) * far, Math.sin(angle) * far * .75 + 40 * age * age, 3.2 - age * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function animate(time) {
@@ -82,14 +126,17 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     const button = document.createElement('button');
     button.type = 'button';
     const locked = !wardrobe.has(id);
-    const worn = wardrobe.look()[slot] === id;
+    const worn = wardrobe.look()[slot] === id && (slot !== 'colour' || wardrobe.look().bird === 'default');
+    const price = locked && itemOf(id).price;
     button.className = 'tile';
+    if (price) button.dataset.price = String(price);
+    if (locked && itemOf(id).rare) button.dataset.rare = 'true';
     button.dataset.locked = String(locked);
     const isNew = wardrobe.isNew(id);
     button.dataset.new = String(isNew);
     button.dataset.trying = String(trying?.id === id && locked);
     button.setAttribute('aria-pressed', String(worn));
-    button.setAttribute('aria-label', `${label}${locked ? ', locked' : worn ? ', wearing' : ''}${isNew ? ', new' : ''}`);
+    button.setAttribute('aria-label', `${label}${price ? `, ${count.format(price)} coins` : locked ? ', locked' : worn ? ', wearing' : ''}${isNew ? ', new' : ''}`);
     const picture = document.createElement('canvas');
     picture.width = 180;
     picture.height = 124;
@@ -97,11 +144,14 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     const text = document.createElement('span');
     text.textContent = label;
     button.append(picture, text);
+    if (price) button.append(Object.assign(document.createElement('small'), { textContent: `🪙 ${count.format(price)}` }));
     button.addEventListener('click', () => {
       if (wardrobe.wear(slot, id)) {
         trying = null;
         onChange();
       } else trying = itemOf(id);
+      sure = false;
+      hatching = null;
       note('');
       draw();
       restart();
@@ -111,24 +161,35 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
 
   function draw() {
     $('pigeonSafe').hidden = !$('pigeonKeep').hidden;
-    $('pigeonCount').textContent = `${wardrobe.count()} / ${ITEMS.length}`;
+    $('pigeonCount').textContent = `${wardrobe.count()} / ${wardrobe.items.length}`;
+    $('pigeonCoins').hidden = !wardrobe.shop;
+    $('pigeonCoins').textContent = `🪙 ${count.format(wardrobe.coins())}`;
     for (const name of Object.keys(SLOTS)) {
       $(`slot-${name}`).setAttribute('aria-pressed', String(name === slot));
       $(`slot-${name}`).dataset.news = String(name !== slot && wardrobe.hasNew(name));
     }
     const scrolled = $('pigeonTiles').scrollTop;
-    $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...ITEMS.filter(item => item.slot === slot).map(item => tile(item.id, item.name)));
+    $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...wardrobe.items.filter(item => item.slot === slot)
+      .sort((a, b) => Boolean(b.price) - Boolean(a.price)).map(item => tile(item.id, item.name)));
     $('pigeonTiles').scrollTop = scrolled;
     const id = trying?.id ?? wardrobe.look()[slot];
     const item = itemOf(id);
-    $('pigeonItem').textContent = item?.name ?? BARE[slot];
-    $('pigeonGoal').textContent = item ? goalText(item) : '';
+    const other = slot === 'colour' && !trying && itemOf(wardrobe.look().bird); // (the colours are the pigeon's)
+    $('pigeonItem').textContent = other ? other.name : item?.name ?? BARE[slot];
+    $('pigeonGoal').textContent = other ? 'Pick a colour to be a pigeon again' : item && !item.price ? goalText(item) : '';
     const locked = Boolean(item && !wardrobe.has(id));
     const progress = item && wardrobe.progress(item);
-    $('pigeonState').textContent = locked ? `🔒 ${progressText(progress)}` : item ? '✓ Yours' : '';
+    const price = locked ? item.price ?? 0 : 0;
+    $('pigeonState').textContent = price ? `🪙 ${count.format(price)}` : locked ? `🔒 ${progressText(progress)}` : item && !other ? '✓ Yours' : '';
     $('pigeonBar').hidden = !locked;
     if (locked) $('pigeonBar').value = progress.have / progress.need;
-    $('pigeonAim').hidden = !locked;
+    const enough = price > 0 && wardrobe.coins() >= price;
+    $('pigeonBuy').hidden = !enough;
+    $('pigeonBuy').textContent = sure ? 'Sure? Tap again' : 'Buy it!';
+    $('pigeonBuy').dataset.sure = String(sure);
+    if (price && !enough) $('pigeonGoal').textContent = `Eat to earn 🪙 ${count.format(price - wardrobe.coins())} more`;
+    else if (price) $('pigeonGoal').textContent = 'You have enough!';
+    $('pigeonAim').hidden = !locked || enough;
     const aimed = locked && wardrobe.data.target === id;
     $('pigeonAim').setAttribute('aria-pressed', String(aimed));
     $('pigeonAim').textContent = aimed ? '🎯 My goal' : '🎯 Make it my goal';
@@ -168,10 +229,34 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     if (name !== slot) wardrobe.seen(slot); // (you've had a look at those)
     slot = name;
     trying = null;
+    sure = false;
+    hatching = null;
     note('');
     draw();
     showNew();
     restart();
+  });
+  $('slot-bird').hidden = !wardrobe.shop;
+  if (wardrobe.shop) dialog.querySelector('h2').textContent = $('racePigeon').textContent = '🐦 Bird shop';
+  $('pigeonBuy').addEventListener('click', () => {
+    const item = trying;
+    if (!item) return;
+    if (!sure) {
+      sure = true;
+      draw();
+      return;
+    }
+    sure = false;
+    if (!wardrobe.buy(item.id)) return;
+    trying = null;
+    if (item.slot === 'bird' && !still()) hatching = { at: null, out: false };
+    else cheer();
+    const [more] = wardrobe.takeUnlocked();
+    note(more ? `🎁 ${more.name} unlocked too!` : `${item.name} is yours!`);
+    onChange();
+    draw();
+    restart();
+    keep(true);
   });
   $('pigeonAim').addEventListener('click', () => {
     if (!trying) return;
@@ -183,7 +268,8 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
   $('pigeonBack').addEventListener('click', () => $('pigeonKeep').hidden ? dialog.close() : safe(false));
   dialog.addEventListener('close', () => {
     cancelAnimationFrame(frame);
-    trying = null;
+    trying = hatching = null;
+    sure = false;
     wardrobe.seen(slot);
     onChange();
     keep(true);
@@ -231,7 +317,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
       $('pigeonTyped').value = '';
       await keep(true);
       onChange();
-      note(`Welcome back${got.name ? `, ${got.name}` : ''}! ${wardrobe.count()} of ${ITEMS.length} unlocked.`);
+      note(`Welcome back${got.name ? `, ${got.name}` : ''}! ${wardrobe.count()} of ${wardrobe.items.length} unlocked.`);
     } catch (error) {
       note(error.message, true);
     } finally {
