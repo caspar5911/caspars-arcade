@@ -1065,6 +1065,7 @@ function mockAppDocument(canvas) {
     if (!nodes.has(name)) nodes.set(name, element());
     return nodes.get(name);
   };
+  Object.assign(getElementById('rivalPreview'), { width: 528, height: 160, getContext: () => canvas.getContext('2d') });
   getElementById('more').hidden = true;
   getElementById('play').parentElement = element();
   const events = new EventTarget();
@@ -1935,7 +1936,7 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   assert.equal(get('tabs').hidden, false);
   click('tabRace');
   assert.equal(get('raceMenu').hidden, false);
-  assert.equal(get('rivalLook').hidden, true, 'the slider is only on the test link so far');
+  assert.equal(get('rivalLook').hidden, false);
   events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
   assert.equal(get('overlay').hidden, false, 'a tap beside the race menu starts nothing');
   assert.match(get('raceModeNote').textContent, /^Points count/, 'points count unless you choose otherwise');
@@ -2014,7 +2015,6 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   get('raceResult').hidden = true;
   get('partyName').value = '';
   get('partyCode').value = '';
-  Object.assign(get('rivalPreview'), { width: 528, height: 160, getContext: () => context });
   await import('../games/shoo/public/app.mjs?party-race');
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(resolve => setImmediate(resolve)); };
   const run = ms => {
@@ -2028,7 +2028,7 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   const say = message => line.onmessage({ data: JSON.stringify(message) });
   const of = kind => sent.filter(({ t: type }) => type === kind);
   assert.equal(get('partyEntry').hidden, false, 'a friend’s link opens the party form');
-  // (on the test link: how solid the others are drawn)
+  // (how solid the others are drawn)
   assert.equal(get('rivalLook').hidden, false);
   assert.equal(get('rivalShownValue').textContent, '40%');
   get('rivalShown').value = '0';
