@@ -4,7 +4,8 @@
 import { ENGINE_VERSION } from './engine.mjs';
 import { RACE_VERSION } from './race.mjs';
 
-export const PARTY_VERSION = `${ENGINE_VERSION}.${RACE_VERSION}`; // (everyone in a party plays by the same rules)
+export const partyVersion = race => `${ENGINE_VERSION}.${race}`;
+export const PARTY_VERSION = partyVersion(RACE_VERSION); // (everyone in a party plays by the same rules)
 export const CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 export const EMOTES = ['👋 Hello!', '👍 Ready!', '✋ Wait ah', '🏁 Go go go!', '😱 So fast!', '👏 Good race!', '🔁 Again!', '🙈 Alamak!'];
 const path = '/ai/arcade/shoo/room/';
@@ -20,7 +21,7 @@ const ENDED = [400, 403, 404, 409, 426]; // (the server says there's no way back
 export const tidyCode = value => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
 /** `address()` resolves to the server's address, or null. `on`: { state, snap, emote, error, closed, link }. */
-export function createParty({ address, on, WebSocket = globalThis.WebSocket, storage }) {
+export function createParty({ address, on, version = PARTY_VERSION, WebSocket = globalThis.WebSocket, storage }) {
   if (!storage) try { storage = globalThis.sessionStorage; } catch { /* Not allowed: the party lasts until a reload. */ }
   let seat = null;           // { code, token, you }
   let state = null;
@@ -76,7 +77,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
   }
 
   async function enter(what, body, wanted = () => true) {
-    const joined = await call(what, { ...body, v: PARTY_VERSION });
+    const joined = await call(what, { ...body, v: version });
     if (wanted()) return sit(joined);
     call('leave', { code: joined.code, token: joined.token }).catch(() => {});
     return null;
@@ -121,7 +122,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     try { ws = new WebSocket(server.replace(/^http/, 'ws') + path + 'ws'); } catch { retry(); return; }
     socket = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', code: seat.code, token: seat.token, v: PARTY_VERSION }));
+      ws.send(JSON.stringify({ t: 'hello', code: seat.code, token: seat.token, v: version }));
       samples = [];
       synced = false;
       ping();
@@ -232,7 +233,7 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     /** One of the server's times on our own clock (performance.now). */
     local: time => time - offset,
     /** `wanted()`: still, by the time the server answers? (If not, the seat is given back: resolves to null.) */
-    create: async (name, mode, wanted) => enter('create', { name, mode }, wanted),
+    create: async (name, mode, wanted, from) => enter('create', { name, mode, ...from ? { from } : {} }, wanted),
     join: async (code, name, wanted) => enter('join', { code: tidyCode(code), name }, wanted),
     /** Back to the seat from before a reload, if there was one. */
     resume() {
@@ -257,6 +258,8 @@ export function createParty({ address, on, WebSocket = globalThis.WebSocket, sto
     ai: n => send({ t: 'ai', n }),
     /** The leader: how the next race is won (see MODES in race.mjs). */
     mode: m => send({ t: 'mode', m }),
+    /** The leader: the gate the next race begins at (see START_GATES in race.mjs). */
+    from: g => send({ t: 'from', g }),
     aiPositions: message => send({ t: 'aipos', ...message }),
     emote: e => send({ t: 'emote', e }),
     /** Give up a race, for good: it isn't offered again, whatever the server still says before it hears of this. */

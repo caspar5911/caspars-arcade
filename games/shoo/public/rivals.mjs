@@ -1,8 +1,8 @@
 // 🏁 The others in a party race, as their phones last told us. Their news is a little old by the time it arrives, so
 // each pigeon is drawn where it should be by now: how far along follows exactly from its flying time (the course moves
 // the same for everyone), and its height is followed a short way ahead. Corrections are blended in, not jumped to.
-import { CEILING, distanceAt, FLOOR, GATE_REACH, GRAVITY, hitRadius, MAX_FALL, PIGEON_X, TICK } from './engine.mjs';
-import { createRacer, FINISH_GATE, startRacer, STUN_TIME } from './race.mjs';
+import { CEILING, FLOOR, GATE_REACH, GRAVITY, hitRadius, MAX_FALL, PIGEON_X, TICK } from './engine.mjs';
+import { createRacer, flownTo, flying, startRacer, STUN_TIME } from './race.mjs';
 
 export const STUN_TICKS = Math.round(STUN_TIME / TICK);
 const AHEAD = 120;    // ticks a pigeon flies on without news, then it waits
@@ -18,8 +18,8 @@ export function createRival(course, { id, name }, colour) {
   return {
     id, name, colour, course, remote: true, finished: null, out: false, settled: false,
     news: [id, 0, 0, start.run.y, start.run.vy, 0, 0, 0], offX: 0, offY: 0, seen: 0,
-    run: { distance: 0, score: 0, gateIndex: 0, time: 0 },
-    view: { name, colour, distance: 0, y: start.run.y, vy: 0, radius: hitRadius({ weight: 0 }), crashed: 0, stale: false },
+    run: { distance: course.start, score: 0, gateIndex: course.startGate, time: start.run.time },
+    view: { name, colour, distance: course.start, y: start.run.y, vy: 0, radius: hitRadius({ weight: 0 }), crashed: 0, stale: false },
   };
 }
 
@@ -31,8 +31,8 @@ function flown([, k, f, , , , stun], tick) {
 function where(rival, tick) {
   const { news, course } = rival;
   const [, k, , y, vy, weight, stun] = news;
-  if (rival.settled) return { distance: Math.min(course.length, distanceAt(news[2] * TICK)), y, vy: 0 };
-  const distance = Math.min(course.length, distanceAt(flown(news, tick) * TICK));
+  if (rival.settled) return { distance: Math.min(course.length, flownTo(course, news[2])), y, vy: 0 };
+  const distance = Math.min(course.length, flownTo(course, flown(news, tick)));
   if (stun > 0) return { distance, y, vy: 0 };
   const time = Math.max(0, Math.min(FOLLOW, tick - k)) * TICK;
   const pull = GRAVITY * (1 + .05 * weight);
@@ -68,8 +68,9 @@ export function settleRival(rival, { status, k, f, score }, tick) {
 /** For the places and the track: exactly level with you when neither has lost time. */
 export function countRival(rival, tick) {
   const { run, course, news } = rival;
-  run.time = (rival.settled ? news[2] : Math.floor(flown(news, tick))) * TICK;
-  run.distance = rival.finished !== null ? course.length : Math.min(course.length, distanceAt(run.time));
+  const ticks = rival.settled ? news[2] : Math.floor(flown(news, tick));
+  run.time = (course.startTick + ticks) * TICK;
+  run.distance = rival.finished !== null ? course.length : Math.min(course.length, flownTo(course, ticks));
   run.score = news[7];
   run.gateIndex = gateAfter(course, run.distance, run.gateIndex);
 }
@@ -77,7 +78,7 @@ export function countRival(rival, tick) {
 /** The gate being flown to after so far (`from`: a gate known to be passed or reached already). */
 export function gateAfter(course, distance, from = 0) {
   let gate = from;
-  while (gate < FINISH_GATE - 1 && distance + PIGEON_X >= course.gateAt(course.seed, gate).x + GATE_REACH) gate++;
+  while (gate < course.finishGate - 1 && distance + PIGEON_X >= course.gateAt(course.seed, gate).x + GATE_REACH) gate++;
   return gate;
 }
 
@@ -99,11 +100,12 @@ export function viewRival(rival, tick) {
 }
 
 /** What to tell the others about your own flight. */
-export function newsOf({ run, ticks }) {
-  const flying = Math.round(run.time / TICK);
-  const lost = (ticks - flying) % STUN_TICKS;
+export function newsOf(racer) {
+  const { run, ticks } = racer;
+  const flown = flying(racer);
+  const lost = (ticks - flown) % STUN_TICKS;
   return {
-    k: ticks, f: flying, y: Math.round(run.y * 10) / 10, vy: Math.round(run.vy), w: run.weight,
+    k: ticks, f: flown, y: Math.round(run.y * 10) / 10, vy: Math.round(run.vy), w: run.weight,
     stun: run.phase === 'dead' ? STUN_TICKS - lost : 0, score: run.score,
   };
 }

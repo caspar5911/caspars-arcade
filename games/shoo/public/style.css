@@ -782,7 +782,7 @@ h1 {
 .stall .room header button { white-space: nowrap; }
 /* (while a card is up, nothing of the flight peeks out from behind it) */
 .stall .hud:has(~ #overlay:not([hidden])) .flight-status { visibility: hidden; }
-.stall .hud:has(~ #overlay[data-result]:not([hidden])) #fullscreen { display: none; }
+.stall .hud:not([data-home]):has(~ #overlay:not([hidden])) #fullscreen { display: none; }
 .stall .room::before { content: ""; flex: none; height: 16px; margin: 0 -14px; border-radius: 17px 17px 0 0; background: var(--stripes) center top / 48px 16px repeat-x; }
 
 /* the sign, with your pigeon standing on its end */
@@ -933,3 +933,15 @@ h1 {
   #howRoom .demo-view { width: 150px; }
 }
 .stall.pure-race #belly { display: none; } /* (nothing to eat there) */
+/* where a race begins */
+#raceFrom:not([hidden]), #partyFrom:not([hidden]) { align-items: center; margin-top: 6px; }
+:is(#raceFrom, #partyFrom) span { flex: none; padding: 0 6px 0 8px; font-size: .85rem; font-weight: 750; white-space: nowrap; }
+:is(#raceFrom, #partyFrom) button { min-width: 0; padding-inline: 2px; }
+.stall #raceModeNote { font-size: .84rem; }
+@media (max-height: 600px) {
+  .stall #raceMenu > p { margin-block: 6px 8px; }
+  .stall #raceMenu .choice { min-height: 48px; padding-block: 5px; }
+  .stall #partyMode:not([hidden]) ~ #partyModeNote { display: none; } /* (whoever chooses has read it in the menu) */
+  .stall #partyFrom:not([hidden]) { margin-block: 4px 6px; }
+  .stall #partyRoom .modes button { min-height: 36px; }
+}

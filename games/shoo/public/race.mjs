@@ -10,7 +10,11 @@ import {
 
 export const RACE_VERSION = 3; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
-export const FINISH_GATE = 50;
+export const NEXT_RACE_VERSION = 4; // (on the test link: a start gate to choose, and a last stretch without food)
+export const FINISH_GATE = 50;  // gates in a race
+export const START_GATES = Object.freeze([1, 25, 50, 100]); // where it can begin (the first is the easy one)
+const RUN_UP = 480;             // clear air before the first gate, when that isn't the course's own first
+const SPRINT_GATES = 3;         // the last ones, without food
 export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
 export const GRACE_TIME = 15;  // seconds the others have once someone finishes
@@ -30,12 +34,12 @@ const SPACING = 250;
 const courses = new Map();
 
 /** The course's slippers: [{ release, arrives, y }] in flying ticks, between two gates and at the height people fly there. */
-function slippersOf(seed) {
+function slippersOf(seed, first, startTick) {
   const random = sharedLuck(seed, 1000);
   const slippers = [];
-  let after = FIRST_SLIPPER + random() * SLIPPER_GAP[1];
-  let tick = 0;
-  for (let i = 0; i < FINISH_GATE - 1; i++) {
+  let after = startTick * TICK + FIRST_SLIPPER + random() * SLIPPER_GAP[1];
+  let tick = startTick;
+  for (let i = first; i < first + FINISH_GATE - 1; i++) {
     const [gate, next] = [obstacleAt(seed, i), obstacleAt(seed, i + 1)];
     const middle = (gate.x + next.x) / 2 - PIGEON_X;
     while (distanceAt(tick * TICK) < middle) tick++;
@@ -48,31 +52,49 @@ function slippersOf(seed) {
   return Object.freeze(slippers);
 }
 
-/** The course as the engine reads it: the solo gates up to the finish line (in a pure race without the food), then open air. */
-export function raceCourse(seed, mode = 'score') {
+/** The course as the engine reads it: the solo gates up to the finish line (in a pure race without the food), then open
+ *  air. `from`: the gate it begins at, as players count them; `sprint`: no food at the last few gates. */
+export function raceCourse(seed, mode = 'score', { from = 1, sprint = false } = {}) {
   seed >>>= 0;
-  const key = mode + seed;
+  const key = [mode, seed, from, sprint].join();
   let course = courses.get(key);
   if (course) return course;
-  const last = obstacleAt(seed, FINISH_GATE - 1);
+  const first = from - 1;
+  const finishGate = first + FINISH_GATE;
+  const last = obstacleAt(seed, finishGate - 1);
   const open = [];
   const bare = [];
-  const solo = mode !== 'pure' ? obstacleAt : (gateSeed, index) => bare[index] ??= (gate =>
-    Object.freeze({ ...gate, items: Object.freeze(gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(gateSeed, index));
-  const gateAt = (gateSeed, index) => index < FINISH_GATE ? solo(gateSeed, index) :
-    open[index - FINISH_GATE] ??= Object.freeze({
-      x: last.x + SPACING * (index - FINISH_GATE + 1), gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null,
-      items: Object.freeze([]),
-    });
+  const air = x => Object.freeze({ x, gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null, items: Object.freeze([]) });
+  const withoutFood = index => bare[index] ??= (gate =>
+    Object.freeze({ ...gate, items: Object.freeze(gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
+  const gateAt = (gateSeed, index) => index >= finishGate ? open[index] ??= air(last.x + SPACING * (index - finishGate + 1)) :
+    index < first ? open[index] ??= air(obstacleAt(seed, index).x) :
+    mode === 'pure' || sprint && index >= finishGate - SPRINT_GATES ? withoutFood(index) : obstacleAt(gateSeed, index);
+  // Further on, a race begins at the moment a solo flight would be there, a run-up before the gate.
+  let startTick = 0;
+  if (first) while (distanceAt(startTick * TICK) < obstacleAt(seed, first).x - PIGEON_X - RUN_UP) startTick++;
+  const start = distanceAt(startTick * TICK);
+  let startGate = 0;
+  while (gateAt(seed, startGate).x < start + PIGEON_X - GATE_REACH) startGate++;
   // (the line is where the engine counts the last gate as passed)
   const finishX = last.x + GATE_REACH;
-  course = Object.freeze({ seed, mode, gateAt, finishX, length: finishX - PIGEON_X, slippers: slippersOf(seed) });
+  course = Object.freeze({ seed, mode, gateAt, finishX, length: finishX - PIGEON_X, slippers: slippersOf(seed, first, startTick),
+    from, finishGate, startTick, start, startGate });
   if (courses.size >= 4) courses.delete(courses.keys().next().value);
   courses.set(key, course);
   return course;
 }
 
+/** How far along someone is after flying for so many ticks of this race. */
+export const flownTo = (course, ticks) => distanceAt((course.startTick + ticks) * TICK);
+/** The ticks of this race someone has been flying. */
+export const flying = ({ run, course }) => Math.round(run.time / TICK) - course.startTick;
+
 export function createRacer(course, name = '', run = createRun(course.seed)) {
+  if (course.startTick) {
+    Object.assign(run, { time: course.startTick * TICK, distance: course.start, gateIndex: course.startGate,
+      itemPoints: -Math.floor(course.start / 30) }); // (everyone's points begin at 0)
+  }
   return { name, course, run, ticks: 0, crashes: 0, thrown: 0, finished: null, previousDistance: 0, previousY: 0 };
 }
 
@@ -140,17 +162,17 @@ export function stepRacer(racer) {
     racer.previousY = run.y;
   }
   if (flying && run.phase === 'playing') throwSlippers(racer);
-  if (run.gateIndex >= FINISH_GATE) racer.finished = racer.ticks;
+  if (run.gateIndex >= course.finishGate) racer.finished = racer.ticks;
 }
 
 export const progress = racer => racer.finished !== null ? 1 :
-  Math.max(0, Math.min(1, racer.run.distance / racer.course.length));
+  Math.max(0, Math.min(1, (racer.run.distance - racer.course.start) / (racer.course.length - racer.course.start)));
 
 /** What finishing this many ticks behind the first is worth. A crash costs exactly a second, so it's whole seconds. */
 export const finishBonus = behind => Math.max(0, FINISH_BONUS - BONUS_LOST * Math.floor(behind * TICK + .5));
 
 /** Ticks lost to crashes so far. (The course takes everyone equally long, so that's also how far behind they'll be.) */
-const lost = ({ run, finished }, ticks) => (finished ?? ticks) - Math.round(run.time / TICK);
+const lost = (racer, ticks) => (racer.finished ?? ticks) - flying(racer);
 
 function table(racers, bonusOf, order) {
   const entries = racers.map(racer => ({ racer, bonus: bonusOf(racer) })).sort(order);

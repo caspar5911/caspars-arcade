@@ -11,10 +11,10 @@ import { createStandings } from './standings.mjs';
 import { createWardrobe, goalText } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
-import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
+import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, NEXT_RACE_VERSION, standings, standingsNow, START_GATES, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
-import { createLobby, onMode, showMode } from './lobby.mjs';
-import { CODE, tidyCode } from './party.mjs';
+import { createLobby, onMode, showMode, createStartGates } from './lobby.mjs';
+import { CODE, partyVersion, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
@@ -332,6 +332,10 @@ let rivalShown = savedRivalShown();
 const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
+// Where races begin, and their last stretch without food: on the test link for now.
+const startGateKey = 'shoo-race-from';
+const savedFrom = () => staging && START_GATES.includes(Number(read(startGateKey))) ? Number(read(startGateKey)) : START_GATES[0];
+const rememberFrom = gate => save(startGateKey, String(gate));
 let race = null;
 let lobby = null;
 let invitePending = false;
@@ -565,7 +569,7 @@ function settleRace() {
   race.settled = true;
   if (me.out || race.flaps < RACE_FLAPS || !home && !race.over) return;
   const items = wardrobe.settle({ day: lb.singaporeDay(), adds: {
-    gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
+    gates: Math.max(0, run.gateIndex - race.course.from + 1), meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
     races: Number(home), wins: Number(home && (!race.party || race.table !== null) && race.racers.length > 1 && won()),
   } });
   showUnlocked($('raceUnlocks'), items);
@@ -745,7 +749,8 @@ function showFlap() {
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode());
+  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
+    { from: savedFrom(), sprint: staging });
   beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
@@ -768,7 +773,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode);
+    const course = raceCourse(news.seed, news.mode, { from: news.from, sprint: staging });
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -911,6 +916,7 @@ function showTab(tab) {
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
   if (tab === 'race') showMode('race', savedMode());
+  if (tab === 'race') showRaceFrom?.(savedFrom());
   $('rivalLook').hidden = tab !== 'race';
   if (tab === 'race') showRivalLook();
   lobby?.show(tab === 'race', !$('raceResult').hidden);
@@ -998,7 +1004,7 @@ function fillRaceResults() {
   $('raceList').replaceChildren(...table.map(({ racer, place, bonus, told }) => {
     // (once it's decided, everyone's card says what the server says)
     const points = told ? told.score : racer.run.score;
-    const gate = 1 + (told ? gateAfter(race.course, distanceAt(told.f * TICK)) : racer.run.gateIndex);
+    const gate = 1 + (told ? gateAfter(race.course, flownTo(race.course, told.f)) : racer.run.gateIndex);
     const li = document.createElement('li');
     if (racer === race.me) li.dataset.you = 'true';
     const time = racer.finished !== null ? `${(racer.finished * TICK).toFixed(1)} s` : racer.out ? 'out' :
@@ -1331,7 +1337,7 @@ function tick() {
 
 function draw() {
   const alpha = frozen ? 1 : availableTime / TICK;
-  const time = run.phase === 'ready' ? run.readyFor :
+  const time = run.phase === 'ready' ? run.time + run.readyFor - (run.time && RACE_COUNTDOWN / 1000) : // (a race further on: 3-2-1 up to then)
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   const y = previousY + (run.y - previousY) * alpha;
   const screenY = renderer.screenY(y);
@@ -1884,6 +1890,8 @@ for (const [name, button] of Object.entries(tabs)) button.addEventListener('clic
   lobby.open(invitedTo);
 });
 onMode('race', mode => { rememberMode(mode); showMode('race', mode); });
+const showRaceFrom = staging ? createStartGates('race', START_GATES, gate => { rememberFrom(gate); showRaceFrom(gate); }) : null;
+if (staging) $('raceMenu').querySelector('p').textContent = '50 gates. A crash costs you 1 second.';
 $('rivalShown').addEventListener('input', event => {
   rivalShown = Number(event.target.value) / 100;
   save(rivalShownKey, event.target.value);
@@ -1901,6 +1909,7 @@ if (raceOffered) {
     savedName: lb.savedName,
     rememberName: lb.rememberName,
     askOnce: staging,
+    startGates: staging ? { version: partyVersion(NEXT_RACE_VERSION), gates: START_GATES, saved: savedFrom, remember: rememberFrom } : null,
     savedMode,
     rememberMode,
     colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],

@@ -1081,7 +1081,7 @@ function mockAppDocument(canvas) {
   getElementById('play').parentElement = element();
   const events = new EventTarget();
   const { createElement } = document;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {} });
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {}, setAttribute() {} });
   Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
   return { getElementById, events };
 }

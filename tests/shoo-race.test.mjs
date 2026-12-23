@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { autopilot, createRun, distanceAt, FLOOR, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, step, tap, TICK } from '../games/shoo/public/engine.mjs';
 import {
   BOTS, createBot, createRacer, FINISH_GATE, flap, GRACE_TIME, progress, raceCourse, raceOver, SAFE_TIME,
-  PRACTICE_BOTS, sharedLuck, standings, standingsNow, startRacer, stepBot, stepRacer, STUN_TIME,
+  PRACTICE_BOTS, sharedLuck, standings, standingsNow, START_GATES, startRacer, stepBot, stepRacer, STUN_TIME,
 } from '../games/shoo/public/race.mjs';
+import { countRival, createRival, hearRival, newsOf } from '../games/shoo/public/rivals.mjs';
 
 function lcg(seed) {
   return () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) / 0x7fffffff;
@@ -173,6 +174,44 @@ test('a crash ends the chase, so no slipper is waiting after it', () => {
   assert.equal(run.itemPoints, points, 'and there is no escape bonus for crashing');
 });
 
+test('a race can begin at a later gate: a clear run-up, points from 0, 50 gates, and the last three without food', () => {
+  const food = gate => gate.items.filter(({ type }) => type !== 'shield').length;
+  for (const from of START_GATES) for (const seed of [3, 9, 2026]) {
+    const course = raceCourse(seed, 'score', { from, sprint: true });
+    const racer = createRacer(course);
+    const { run } = racer;
+    assert.equal(progress(racer), 0);
+    assert.equal(run.time, course.startTick * TICK);
+    for (let i = run.gateIndex; i < from - 1; i++) assert.ok(!course.gateAt(seed, i).top && !course.gateAt(seed, i).bottom && !food(course.gateAt(seed, i)));
+    assert.equal(course.gateAt(seed, from - 1), obstacleAt(seed, from - 1));
+    assert.ok(obstacleAt(seed, from - 1).x - run.distance - PIGEON_X > (from === 1 ? 100 : 470));
+    const last = [1, 2, 3, 4].map(n => food(course.gateAt(seed, from - 1 + FINISH_GATE - n)));
+    assert.deepEqual(last.slice(0, 3), [0, 0, 0]);
+    assert.ok(last[3] > 0);
+    assert.ok(course.slippers.length >= 6 && course.slippers[0].arrives >= course.startTick + 5 / TICK);
+    const rival = createRival(course, { id: 2, name: 'Bo' }, 'blue');
+    startRacer(racer);
+    for (let i = 0; racer.finished === null; i++) {
+      run.shieldUntilTick = Infinity;
+      pilot(racer, i);
+      stepRacer(racer);
+      if (i === 0) assert.ok(run.score <= 1);
+      if (i % 600 === 0 && racer.finished === null) {
+        const { k, f, y, vy, w, stun, score } = newsOf(racer);
+        assert.equal(k, f);
+        hearRival(rival, [2, k, f, y, vy, w, stun, score], k);
+        countRival(rival, k);
+        assert.ok(Math.abs(rival.run.distance - run.distance) < 1e-6, 'a friend who is level is shown level');
+        assert.equal(rival.run.gateIndex, run.gateIndex);
+      }
+    }
+    assert.equal(run.gateIndex, from - 1 + FINISH_GATE);
+    assert.equal(progress(racer), 1);
+    assert.ok(racer.finished > 4950 && racer.finished < 6920);
+  }
+  assert.equal(raceCourse(9).gateAt(9, FINISH_GATE - 1), obstacleAt(9, FINISH_GATE - 1), 'as before without them');
+});
+
 test('the finish line is just past gate 50, with nothing after it', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const course = raceCourse(seed);
@@ -230,7 +269,7 @@ test('the places shown during a race lead straight to the result', () => {
     assert.ok(racers.every(({ finished }) => finished !== null));
     assert.deepEqual(placed(standingsNow(racers, 'score', ticks)), placed(standings(racers, 'score')));
   }
-  const [out, home] = [{ name: 'out', out: true, finished: null, run: { time: 9, score: 900 } }, { name: 'home', finished: null, run: { time: 5, score: 1 } }];
+  const [out, home] = [{ name: 'out', out: true, finished: null, course: { startTick: 0 }, run: { time: 9, score: 900 } }, { name: 'home', finished: null, course: { startTick: 0 }, run: { time: 5, score: 1 } }];
   assert.deepEqual(placed(standingsNow([out, home], 'score', 1200)), [['home', 1, 1000], ['out', 2, 0]]);
 });
 
