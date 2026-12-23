@@ -12,7 +12,7 @@ import { createWardrobe, goalText } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
-import { CROW_LOCK, CROW_SIZE, createChaos, GHOST_ENDING } from './chaos.mjs';
+import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS } from './chaos.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
 import { CODE, tidyCode } from './party.mjs';
@@ -183,6 +183,7 @@ let featherPassedAt;
 const todaysChallenge = () => challenge?.day === lb.singaporeDay() ? challenge : null;
 
 const query = new URLSearchParams(location.search);
+const staging = query.get('race') === '1';
 const fps = $('fps');
 const frameTimes = query.get('fps') === '1' ? new Float64Array(120) : null;
 let frameSample = 0;
@@ -335,7 +336,11 @@ const rememberMode = mode => save(raceModeKey, mode);
 let race = null;
 let lobby = null;
 const skill = $('skill');
-const SKILLS = { uncle: ['🩴', 'Uncle'], crow: ['🐦‍⬛', 'Crow'], ghost: ['👻', 'Ghost'] };
+const SKILLS = {
+  uncle: ['🩴', 'Uncle'], crow: ['🐦‍⬛', 'Crow'], ghost: ['👻', 'Ghost'], rice: ['🍚', 'Rice'], mynah: ['🐦', 'Mynah'],
+  blackout: ['💡', 'Blackout'], chope: ['🧻', 'Chope!'], buffet: ['🍛', 'Buffet'], monsoon: ['🌧️', 'Monsoon'], otter: ['🦦', 'Otters'],
+};
+const nextSkill = skill.querySelector('small');
 let skillFinger = null;
 skill.dataset.kind = '';
 let invitePending = false;
@@ -751,7 +756,8 @@ function startRace() {
   sound.unlock();
   const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
     { powers: true });
-  beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
+  const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i, staging ? sharedLuck(course.seed, i) : undefined));
+  beginRace(course, bots, performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
 /** Flying on your own: the party's next race goes without you. */
@@ -818,13 +824,13 @@ function partyPositions({ r, p }) {
 }
 
 /** Everyone's power-ups in a party race. In the order of their ids, so that every phone gives them the same. */
-function partyChaos() {
+function partyChaos(kinds) {
   const { party } = lobby;
   const { party: r } = race;
   race.me.id = party.seat.you;
   return createChaos(race.course, [...race.racers].sort((a, b) => a.id - b.id), {
     me: race.me, send: message => party.power({ ...message, r }), late: () => document.hidden || race.due - race.ticks > .5 / TICK,
-  }, { hold: true });
+  }, { hold: true, kinds });
 }
 
 function sendPosition() {
@@ -860,8 +866,10 @@ function beginRace(course, rivals, startAt, mode, news) {
     startAt, at: news?.at, count: 0, hudTick: -1, dots: [], view: rivals.map((rival, i) => rival.view ?? {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
-    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0, chaos: null, say: null };
-  race.chaos = !news ? createChaos(course, race.racers, null, { hold: true }) : news.powers ? partyChaos() : null;
+    sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0,
+    chaos: null, say: null, outcomes: null };
+  const kinds = staging && (!news || news.kinds === 10) ? KINDS : FIRST_KINDS;
+  race.chaos = !news ? createChaos(course, race.racers, null, { hold: true, kinds }) : news.powers ? partyChaos(kinds) : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
   featherPassedAt = ghostY = ghostScore = undefined;
@@ -1089,32 +1097,60 @@ function raceFrame(now) {
   scheduleFrame();
 }
 
-const SAY_TIME = 1.3; // seconds
+const SAY_TIME = 1.4; // seconds
+const OWN_SKILL = {
+  uncle: 'UNCLE GOES CRAZY!', ghost: 'GHOST PIGEON!', rice: 'EXTRA RICE PACKED!', mynah: 'MYNAH MAFIA!',
+  blackout: 'LIGHTS OUT!', chope: 'CHOPE!', buffet: 'FREE BUFFET!', monsoon: 'MONSOON!', otter: 'OTTERS GOT YOU 2 MORE!',
+};
+const TIMED_SKILLS = new Set(['mynah', 'blackout', 'buffet', 'monsoon']);
+const OUTCOMES = new Set(['hit', 'dodge', 'through', 'saved']);
+const riceSaved = 'EXTRA RICE SAVED YOU!';
+const racerName = racer => racer.name.replace(/ 🤖$/, '');
+
 /** What the power-ups did this tick, as far as it's about you: a line at the top, and a sound. */
 function stepChaos() {
   race.chaos.step();
   const { me } = race;
+  let ateRice = false;
   const say = (text, colour, hits) => { race.say = { text, colour, hits, until: race.ticks + SAY_TIME / TICK }; };
   for (const { type, kind, by, to, asked } of race.chaos.events) {
-    const name = racer => racer.name.replace(' 🤖', '').toUpperCase();
+    const name = racer => racerName(racer).toUpperCase();
+    if (OUTCOMES.has(type) && by === me && to && to !== me) {
+      const born = performance.now() / 1000;
+      race.outcomes = (race.outcomes ?? []).filter(outcome => born - outcome.born < SAY_TIME);
+      race.outcomes.push({ type, name: racerName(to), colour: race.view[race.rivals.indexOf(to)]?.colour, born });
+    }
     if ((type === 'launch' || type === 'ask') && by === me) { // (in a party: at once, before the server has said who)
-      say(kind === 'uncle' ? 'UNCLE GOES CRAZY!' : kind === 'ghost' ? 'GHOST PIGEON!' : to ? `CROW AFTER ${name(to)}!` : 'ANGRY CROW!', '#7dff2a');
-      if (!asked) sound.play(kind === 'ghost' ? 'shield' : 'bell');
+      say(OWN_SKILL[kind] ?? (to ? `CROW AFTER ${name(to)}!` : 'ANGRY CROW!'), '#7dff2a');
+      if (!asked) sound.play(kind === 'ghost' || kind === 'rice' ? 'shield' : 'bell');
     } else if (type === 'launch' && to === me) {
-      say(kind === 'uncle' ? `${name(by)} CALLED UNCLE!` : `${name(by)} SENT A CROW!`, '#ff8a7a');
+      const side = kind === 'chope' && race.chaos.view(me).chope?.side;
+      const warning = {
+        uncle: 'CALLED UNCLE!', crow: 'SENT A CROW!', mynah: 'CALLED THE MYNAHS! WHICH IS YOU?',
+        blackout: 'CUT THE LIGHTS!', chope: side === 'top' ? 'CHOPED THE TOP! FLY LOW' : 'CHOPED THE BOTTOM! FLY HIGH',
+        buffet: 'TREATED YOU! TOO FAT!', monsoon: 'SENT A MONSOON! FLY HIGH',
+      }[kind];
+      if (warning) say(`${name(by)} ${warning}`, '#ff8a7a');
       sound.play(kind === 'uncle' ? 'oi' : 'slipperWarning');
+    } else if (type === 'rice' && !to.remote) {
+      renderer.emit('rice', to.run.distance + PIGEON_X - 10, to === me ? previousY : to.run.y, run.time);
+      ateRice ||= to === me;
     } else if (type === 'hit' && by === me) {
       const hits = [...race.say?.hits ?? [], name(to)];
       say(`YOU GOT ${hits.length > 2 ? hits.length : hits.join(' & ')}!`, '#7dff2a', hits);
       if (hits.length < 4) sound.play('milestone');
-    } else if (to === me && type !== 'launch' && type !== 'hit') {
-      say({ dodge: 'DODGED!', through: 'RIGHT THROUGH!', saved: 'HELMET SAVED YOU!' }[type], '#7dff2a');
+    } else if (to === me && OUTCOMES.has(type) && type !== 'hit') {
+      say({ dodge: TIMED_SKILLS.has(kind) ? 'SURVIVED!' : 'DODGED!', through: 'RIGHT THROUGH!', saved: 'HELMET SAVED YOU!' }[type], '#7dff2a');
       if (kind === 'crow') sound.play('slipperWhizz');
     } else if (type === 'held' && by === me) sound.play('shield');
-    else if (type === 'nobody') say('NOBODY TO HIT YET!', '#fff6df');
-    else if ((type === 'dodge' || type === 'through') && by === me && !race.say?.hits) {
-      say(type === 'dodge' ? `${name(to)} DODGED!` : `RIGHT THROUGH ${name(to)}!`, '#fff6df');
+    else if (type === 'nobody' && by === me) say(kind === 'rice' ? 'ALREADY GOT RICE!' : 'NOBODY TO HIT YET!', '#fff6df');
+    else if (OUTCOMES.has(type) && by === me && to && !race.say?.hits) {
+      say(type === 'dodge' ? `${name(to)} DODGED!` : type === 'through' ? `RIGHT THROUGH ${name(to)}!` : `${name(to)} WAS SAVED!`, '#fff6df');
     }
+  }
+  if (ateRice) {
+    say(riceSaved, '#7dff2a');
+    sound.play('shield');
   }
   if (race.say?.until <= race.ticks) race.say = null;
 }
@@ -1397,9 +1433,9 @@ function draw() {
 
 /** The power-ups around one racer, in seconds left, for drawing. */
 function chaosView(racer, time) {
-  const { box, ghostUntil, crow, chased } = race.chaos.view(racer);
+  const { crow, chased, ghostUntil, ...view } = race.chaos.view(racer);
   const left = crow && crow.lands * TICK - time;
-  return { box, ghostLeft: ghostUntil - time, ghostEnding: GHOST_ENDING,
+  return { ...view, ghostLeft: ghostUntil - time, ghostEnding: GHOST_ENDING,
     crow: crow && left > (chased ? -Infinity : -.6) && left < 1.85 ? { y: crow.y, left, locked: chased && left <= CROW_LOCK * TICK, size: CROW_SIZE } : null };
 }
 
@@ -1418,12 +1454,13 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
     if (race.chaos) {
-      const { ghostLeft, crow } = chaosView(rival, flight.time);
-      Object.assign(race.view[i], { ghost: ghostLeft > 0, crow, yours: race.chaos.view(rival).by === race.me, shoes: flight.slippers, time: flight.time });
+      const { ghostLeft, crow, heavy, rice, by } = chaosView(rival, flight.time);
+      Object.assign(race.view[i], { ghost: ghostLeft > 0, crow, heavy: heavy && flight.time >= heavy.from && flight.time < heavy.until,
+        rice, yours: by === race.me, shoes: flight.slippers, time: flight.time });
     }
   });
   return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, rivals: race.started ? race.view : [],
-    chaos: race.chaos && { ...chaosView(race.me, run.time), say: race.say?.text, sayColour: race.say?.colour } };
+    chaos: race.chaos && { ...chaosView(race.me, run.time), say: race.say?.text, sayColour: race.say?.colour, outcomes: race.outcomes } };
 }
 
 function startResume() {
@@ -1867,14 +1904,18 @@ async function connectLeaderboard() {
 /** The power-up in your hand: a button of its own, so any other tap still flaps. */
 function showSkill() {
   const kind = race?.started && !race.over && race.me.finished === null && !race.me.out && race.chaos?.held || null;
-  if (skill.dataset.kind === (kind ?? '')) return;
+  const next = kind && race.chaos.next || '';
+  if (skill.dataset.kind === (kind ?? '') && skill.dataset.next === next) return;
   skill.dataset.kind = kind ?? '';
+  skill.dataset.next = next;
   skill.hidden = !kind;
+  nextSkill.hidden = !next;
   if (!kind) return;
   const [icon, name] = SKILLS[kind];
   skill.querySelector('span').textContent = icon;
   skill.querySelector('b').textContent = name;
-  skill.setAttribute('aria-label', `Use ${name}`);
+  nextSkill.textContent = next ? SKILLS[next][0] : '';
+  skill.setAttribute('aria-label', next ? `Use ${name}. Next: ${SKILLS[next][1]}` : `Use ${name}`);
 }
 skill.addEventListener('pointerdown', event => {
   event.preventDefault();
@@ -1984,6 +2025,7 @@ function openInvite() {
 if (raceOffered) {
   lobby = createLobby({
     address: async () => lb.address() ?? (await lb.connect(), lb.address()),
+    staging,
     savedName: lb.savedName,
     rememberName: lb.rememberName,
     savedMode,

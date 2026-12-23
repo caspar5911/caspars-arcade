@@ -30,7 +30,7 @@ export function onMode(place, pick) {
 
 /** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
  *  positions; `onSkill(message)`: power-ups; `onEnd()`: no longer in a party. */
-export function createLobby({ address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onSkill, onEnd }) {
+export function createLobby({ address, staging, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onSkill, onEnd }) {
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
@@ -42,6 +42,7 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
 
   const party = createParty({
     address,
+    staging,
     on: {
       state: state => { render(); onRace(state); },
       snap: onSnap,
