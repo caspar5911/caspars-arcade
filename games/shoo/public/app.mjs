@@ -208,6 +208,7 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
+const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -302,7 +303,7 @@ const rooms = !frozen;
 const standingsScreen = rooms ? createStandings($) : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
-  wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
+  wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName, askOnce: staging,
   still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); },
 }) : null;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
@@ -1505,12 +1506,39 @@ function offerSave() {
     if (!tooLong && run.phase === 'dead' && run.score > 0) showNote("This run started without a leaderboard ticket and can't be saved.");
     return;
   }
+  // Once the phone knows your name, every new best of the day saves itself. (A score from an earlier day still asks:
+  // it would count for today.)
+  if (staging && toSave.day === lb.singaporeDay()) {
+    const kept = savedToday();
+    if (toSave.score <= kept) {
+      const { score: less } = toSave;
+      lb.clearPending(toSave);
+      toSave = null;
+      saveForm.hidden = true;
+      if (less < kept && !lengthNote) showNote(`Your best today: ${formatScore.format(kept)}`);
+      return;
+    }
+    if (lb.savedName()) {
+      saveForm.hidden = true;
+      if (saving.has(toSave.ticket)) showNote('Saving…');
+      else saveNow({ entry: toSave, name: lb.savedName() });
+      return;
+    }
+  }
   saveForm.hidden = false;
   saveButton.disabled = saving.has(toSave.ticket);
   saveButton.textContent = 'Save';
   nameInput.value = lb.savedName();
   if (saveButton.disabled) showNote('Saving…');
   else if (toSave.ticket !== finishedRun?.ticket) showNote(`${lengthNote ? lengthNote + ' ' : ''}You have an unsaved score of ${toSave.score} from earlier. Save it now?`);
+}
+
+const savedTodayKey = 'shoo-saved-today';
+let todaysSaved = null;
+/** This phone's best score that's on today's leaderboard already. */
+function savedToday() {
+  try { todaysSaved = JSON.parse(read(savedTodayKey)) ?? todaysSaved; } catch { /* Keep this visit's. */ }
+  return todaysSaved?.day === lb.singaporeDay() && Number.isSafeInteger(todaysSaved.score) ? todaysSaved.score : 0;
 }
 
 async function saveNow(retry) {
@@ -1545,6 +1573,10 @@ async function saveNow(retry) {
       throw error;
     }
     lb.clearPending(entry);
+    if (saveDay === lb.singaporeDay() && entry.score > savedToday()) {
+      todaysSaved = { day: saveDay, score: entry.score };
+      save(savedTodayKey, JSON.stringify(todaysSaved));
+    }
     if (lb.savedName() === name) lb.rememberName(data.name ?? name);
     const dailySave = entry.mode === 'daily' || Boolean(entry.day); // (a run on today's course: show today's rank)
     const mine = data.rank?.[dailySave ? 'daily' : 'week'];
@@ -1559,7 +1591,7 @@ async function saveNow(retry) {
     resetBoardRequest();
     toSave = null;
     saveForm.hidden = true;
-    showNote(mine ? `You're #${mine} ${dailySave ? 'today' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
+    showNote(mine ? `${staging ? '✓ Saved. ' : ''}You're #${mine} ${dailySave ? 'today' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
     if (cached && !standingsScreen) showBoard(boardData, dailySave ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
@@ -1567,7 +1599,8 @@ async function saveNow(retry) {
     saveButton.disabled = false;
     if (error.offline) {
       saveButton.textContent = 'Try again';
-      showNote("Your score is waiting to be saved. Tap Try again or wait for an automatic retry.", true);
+      showNote(saveForm.hidden ? 'Not saved yet: no connection. It saves itself once you’re back online.' :
+        "Your score is waiting to be saved. Tap Try again or wait for an automatic retry.", true);
       retryTimer = setTimeout(() => {
         if (stillShowing()) saveNow({ entry, name });
       }, 20000);
@@ -1575,13 +1608,65 @@ async function saveNow(retry) {
       if (!/name/i.test(error.message)) {
         toSave = null;
         saveForm.hidden = true;
-      }
+      } else saveForm.hidden = false; // (the name won't do: another one)
       showNote(error.message, true);
     }
   } finally {
     saving.delete(entry.ticket);
   }
 }
+
+// ---- your name: asked for once, with your first score (or party), then changed in Settings
+const nameWaitingKey = 'shoo-name-waiting'; // (changed while the server couldn't be reached)
+const nameSetting = $('nameSetting');
+nameSetting.hidden = !staging;
+function nameNote(text, bad = false) {
+  $('nameNote').textContent = text;
+  $('nameNote').dataset.bad = String(bad);
+}
+
+/** Tells the server, so the scores already saved show the new name. */
+async function sendName(name, before = '') {
+  save(nameWaitingKey, 'true');
+  try {
+    if (!lb.available() && !await lb.connect()) throw Object.assign(new Error('offline'), { offline: true });
+    const { name: clean } = await lb.rename(name);
+    if (lb.savedName() !== name) return; // (changed again meanwhile)
+    lb.rememberName(clean);
+    save(nameWaitingKey, 'false');
+    $('playerName').value = clean;
+    nameNote(`✓ Your scores now show “${clean}”.`);
+    refreshCachedBoard();
+  } catch (error) {
+    if (lb.savedName() !== name) return;
+    if (error.offline && !/too many times/.test(error.message)) {
+      nameNote('Saved on this phone. Your scores change once you’re back online.');
+      return;
+    }
+    save(nameWaitingKey, 'false');
+    if (before) lb.rememberName(before);
+    nameNote(error.message, true);
+  }
+}
+
+nameSetting.addEventListener('submit', event => {
+  event.preventDefault();
+  const name = $('playerName').value.trim();
+  const before = lb.savedName();
+  if (name.length < 2 || name.length > 16) { nameNote('Type a name (2 to 16 characters).', true); return; }
+  if (name === before && read(nameWaitingKey) !== 'true') { nameNote(`Your name is “${name}”.`); return; }
+  lb.rememberName(name);
+  $('playerName').blur?.();
+  nameNote('Changing…');
+  sendName(name, before).then(() => {
+    if (wardrobe) wardrobe.kept.dirty = true; // (the name on your pigeon's record too)
+    myPigeon?.keep(true);
+  });
+});
+settingsPanel.addEventListener('toggle', () => {
+  $('playerName').value = lb.savedName();
+  nameNote('');
+});
 
 const BOARD_TABS = ['week', 'all', 'daily'];
 
@@ -1691,6 +1776,7 @@ async function connectLeaderboard() {
     showBoardButton.hidden = false;
     if (wardrobe && !wardrobe.kept.code && flights) wardrobe.kept.dirty = true; // (what you did before it had a record counts)
     myPigeon?.keep();
+    if (staging && read(nameWaitingKey) === 'true' && lb.savedName()) sendName(lb.savedName());
     if (!overlay.hidden && !toSave) offerSave();
     refreshDailyTickets();
   } catch { /* The game and cached board can still be used. */ }
@@ -1798,6 +1884,7 @@ if (raceOffered) {
     address: async () => lb.address() ?? (await lb.connect(), lb.address()),
     savedName: lb.savedName,
     rememberName: lb.rememberName,
+    askOnce: staging,
     savedMode,
     rememberMode,
     colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],

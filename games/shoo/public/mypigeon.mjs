@@ -9,7 +9,7 @@ const count = new Intl.NumberFormat('en-US');
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
-export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange }) {
+export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, askOnce = false }) {
   const dialog = $('wardrobe');
   const canvas = $('pigeonPreview');
   let slot = 'colour';
@@ -146,6 +146,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
       return;
     }
     $('pigeonName').value = name();
+    $('pigeonName').hidden = $('pigeonNameLabel').hidden = askOnce && Boolean(name()); // (changed in Settings)
     wardrobe.kept.dirty ||= !wardrobe.kept.code;
     keep(true).then(done => { if (!done && !wardrobe.kept.code) note('Can’t reach the game server right now. Your pigeon is still safe on this phone.', true); });
     draw();

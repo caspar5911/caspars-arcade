@@ -101,6 +101,9 @@ export function save({ mode, ticket: t, seed, taps, drops, score, name }) {
   return call('score', { mode, ticket: t, seed, taps, drops, score, name, engine: ENGINE_VERSION, device: device() }, 15000);
 }
 
+/** The new name on the scores this phone has saved; returns {name}. */
+export const rename = name => call('name', { device: device(), name });
+
 /** The board: this week's and all-time top 10. */
 export function top(name = '') {
   return call('top', { ...(name ? { name } : {}), device: device() });

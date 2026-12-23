@@ -207,10 +207,13 @@ h1 {
 
 
 /* 🏆 the leaderboard */
-#save { margin: 14px 0 0; text-align: left; }
-#save label { display: block; margin-bottom: 6px; color: #54515a; font-size: .85rem; font-weight: 700; }
-#save .row { display: flex; gap: 8px; }
-#pigeonTag {
+:is(#save, #nameSetting) { margin: 14px 0 0; text-align: left; }
+#nameSetting { margin: 4px 0 10px; }
+#nameSetting .note { margin: 4px 0 0; }
+#nameSetting .note:empty { display: none; }
+:is(#save, #nameSetting) label { display: block; margin-bottom: 6px; color: #54515a; font-size: .85rem; font-weight: 700; }
+:is(#save, #nameSetting) .row { display: flex; gap: 8px; }
+#pigeonTag, #playerName {
   flex: 1;
   min-width: 0;
   min-height: 48px;
@@ -224,8 +227,8 @@ h1 {
   -webkit-user-select: text;
   user-select: text;
 }
-#pigeonTag:focus-visible { outline: 3px solid #216349; outline-offset: 1px; }
-#saveButton {
+:is(#pigeonTag, #playerName):focus-visible { outline: 3px solid #216349; outline-offset: 1px; }
+#saveButton, #nameSave {
   min-height: 48px;
   padding: 0 16px;
   border: 2px solid var(--ink);

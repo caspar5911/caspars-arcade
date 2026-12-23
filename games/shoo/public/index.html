@@ -114,7 +114,7 @@
       </div>
       <form id="partyEntry" hidden>
         <h2>Multiplayer</h2>
-        <label for="partyName">Your name</label>
+        <label id="partyNameLabel" for="partyName">Your name</label>
         <input id="partyName" name="pigeon-party-name" maxlength="16" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Name" spellcheck="false">
         <label for="partyCode">Party code from a friend</label>
         <div class="row">
@@ -204,6 +204,14 @@
       </section>
       <details id="settings">
         <summary>Settings</summary>
+        <form id="nameSetting" hidden>
+          <label for="playerName">Your name <small>(friends see it beside your score)</small></label>
+          <div class="row">
+            <input id="playerName" name="pigeon-player" maxlength="16" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" enterkeyhint="done" placeholder="Name" spellcheck="false">
+            <button id="nameSave" type="submit">Change</button>
+          </div>
+          <p id="nameNote" class="note" role="status"></p>
+        </form>
         <label><input name="reduceMotion" type="checkbox"> Reduce motion</label>
         <label><input name="music" type="checkbox"> Music</label>
         <label><input name="vibration" type="checkbox"> Vibration</label>
@@ -274,7 +282,7 @@
       <p>Your pigeon saves by itself. This private code brings it back on a new phone, or if your browser is cleared.</p>
       <strong id="pigeonCode"></strong>
       <button id="pigeonSend" class="choice" type="button"><b>Send it to myself</b></button>
-      <label for="pigeonName">Your name <small>(so it can be found if you lose the code)</small></label>
+      <label id="pigeonNameLabel" for="pigeonName">Your name <small>(so it can be found if you lose the code)</small></label>
       <input id="pigeonName" name="pigeon-owner" maxlength="16" autocomplete="off" data-1p-ignore data-lpignore="true" data-form-type="other" placeholder="Name" spellcheck="false">
       <form id="pigeonRestore">
         <label for="pigeonTyped">I have a code</label>

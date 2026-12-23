@@ -30,7 +30,7 @@ export function onMode(place, pick) {
 
 /** `savedMode()`, `rememberMode(mode)`: what this player last chose. `colours`: a dot colour for each player's id. `onRace(state)`: the party's news about a race; `onSnap(message)`:
  *  positions; `onEnd()`: no longer in a party. */
-export function createLobby({ address, savedName, rememberName, savedMode, rememberMode, colour, onRace, onSnap, onEnd }) {
+export function createLobby({ address, savedName, rememberName, askOnce = false, savedMode, rememberMode, colour, onRace, onSnap, onEnd }) {
   let entry = false;   // (choosing a name and a code)
   let after = false;   // (the race's result is on the card)
   let shown = false;   // (the Race tab is open)
@@ -251,7 +251,8 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     stopWaiting();
     entry = true;
     $('partyEntryNote').textContent = '';
-    if (!$('partyName').value) $('partyName').value = savedName();
+    if (!$('partyName').value || askOnce) $('partyName').value = savedName();
+    $('partyName').hidden = $('partyNameLabel').hidden = askOnce && Boolean(savedName()); // (changed in Settings)
     if (code) $('partyCode').value = code;
     render();
   }
