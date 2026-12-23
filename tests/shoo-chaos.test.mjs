@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FLOOR, hitRadius, PIGEON_X, TICK } from '../games/shoo/public/engine.mjs';
 import { BOTS, createBot, FINISH_GATE, flying, knock, MODES, POWER_GATES, raceCourse, raceOver, sharedLuck, startRacer, stepBot, STUN_TIME } from '../games/shoo/public/race.mjs';
 import { createRival, countRival, hearRival, newsOf } from '../games/shoo/public/rivals.mjs';
-import { createChaos } from '../games/shoo/public/chaos.mjs';
+import { createChaos, FIRST_KINDS, KINDS } from '../games/shoo/public/chaos.mjs';
 
 const STUN = STUN_TIME / TICK;
 
@@ -88,7 +88,7 @@ test('a helmet saves you from an attack, as it does from anything else', () => {
 
 /** A party race on so many phones, each with only its own pigeon, over lines with the given delays (in ticks). The server
  *  here decides like shoo_rooms.py, only simpler. */
-function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0, hold = false } = {}) {
+function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0, hold = false, kinds = FIRST_KINDS } = {}) {
   const course = raceCourse(seed, mode, { powers: true });
   const post = []; // { at, to, message }
   let tick = 0;
@@ -129,7 +129,12 @@ function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () 
       return;
     }
     if (one.boxes.has(n)) return tell('l', one.boxes.get(n), from.id);
+    if (n >= 5) assert.equal(one.boxes.get(n % 5)?.[2], 'otter', 'more only from otters');
     if (message.s === 'ghost') return ghost(one, n);
+    if (message.s === 'rice' || message.s === 'otter') {
+      one.boxes.set(n, [one.id, n, message.s, [], tick + AHEAD]);
+      return tell('l', one.boxes.get(n));
+    }
     const lost = ({ pos }) => pos.k - pos.f + pos.stun;
     let open = people.filter(other => other !== one && !other.coming && other.pos);
     if (message.s === 'crow') {
@@ -150,7 +155,7 @@ function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () 
     const bots = Array.from({ length: ai }, (_, n) => Object.assign(createBot(course, BOTS[n], n, sharedLuck(seed, 50 + n)), { id: -n - 1 }));
     const chaos = createChaos(course, [me, ...rivals, ...bots].sort((a, b) => a.id - b.id), {
       me, late: () => deaf(id), send: message => { later(delays[i], () => server(people[i], message)); },
-    }, { hold });
+    }, { hold, kinds });
     [me, ...bots].forEach(startRacer);
     return { id, me, rivals, bots, chaos };
   });
@@ -349,4 +354,19 @@ test('a power-up stays in your hand until you fire it, or reach the next one; wi
     }
   }
   assert.deepEqual(Object.keys(seen).sort(), ['fired', 'kept', 'pushed out']);
+});
+
+test('all ten power-ups with friends and computer pigeons: these fly the same race on every phone, and nothing stays open', () => {
+  const seen = {};
+  for (let seed = 1; seed <= 5; seed++) {
+    const { phones } = partyRace(seed, [4, 30, 55], { mode: MODES[seed % 2], ai: 3, kinds: KINDS, hold: seed % 2 === 0, look({ me, chaos }, tick) {
+      if (chaos.held && tick % 200 === 0) chaos.fire();
+      for (const { type, kind, to } of chaos.events) if (to === me) seen[`${type} ${kind}`] = (seen[`${type} ${kind}`] ?? 0) + 1;
+    } });
+    for (const { me, bots } of phones) for (const racer of [me, ...bots]) {
+      assert.ok(racer.finished !== null && !racer.heavy);
+      assert.equal(racer.finished - flying(racer), racer.crashes * STUN, 'a crash costs a second, and nothing else costs time');
+    }
+  }
+  for (const kind of KINDS) assert.ok(Object.keys(seen).some(key => key.endsWith(` ${kind}`)), `${kind} came up`);
 });

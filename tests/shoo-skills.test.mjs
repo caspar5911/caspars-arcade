@@ -221,6 +221,7 @@ test('a warning waits for crash safety, while an active attack reports hit or sa
   assert.equal(chaos.events.length, 0);
   for (let i = 0; i < 120; i++) stepRacer(to);
   assert.equal(to.run.phase, 'playing');
+  chaos.step();
   place(to, tickOf(delayed.from) + 1);
   knock(to, 'tray');
   chaos.step();
