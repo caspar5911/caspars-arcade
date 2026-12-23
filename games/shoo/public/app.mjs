@@ -1111,6 +1111,7 @@ function stepChaos() {
   race.chaos.step();
   const { me } = race;
   let ateRice = false;
+  let warning = null;
   const say = (text, colour, hits) => { race.say = { text, colour, hits, until: race.ticks + SAY_TIME / TICK }; };
   for (const { type, kind, by, to, asked } of race.chaos.events) {
     const name = racer => racerName(racer).toUpperCase();
@@ -1124,12 +1125,12 @@ function stepChaos() {
       if (!asked) sound.play(kind === 'ghost' || kind === 'rice' ? 'shield' : 'bell');
     } else if (type === 'launch' && to === me) {
       const side = kind === 'chope' && race.chaos.view(me).chope?.side;
-      const warning = {
+      const what = {
         uncle: 'CALLED UNCLE!', crow: 'SENT A CROW!', mynah: 'SENT THE MYNAHS!',
         blackout: 'CUT THE LIGHTS!', chope: `CHOPED! FLY ${side === 'top' ? 'LOW' : 'HIGH'}!`,
         buffet: 'MADE YOU FAT!', monsoon: 'SENT RAIN! FLY HIGH!',
       }[kind];
-      if (warning) say(`${name(by)} ${warning}`, '#ff8a7a');
+      if (what) warning = `${name(by)} ${what}`;
       sound.play(kind === 'uncle' ? 'oi' : 'slipperWarning');
     } else if (type === 'rice' && !to.remote) {
       renderer.emit('rice', to.run.distance + PIGEON_X - 10, to === me ? previousY : to.run.y, run.time);
@@ -1153,6 +1154,7 @@ function stepChaos() {
     say(riceSaved, '#7dff2a');
     sound.play('shield');
   }
+  if (warning) say(warning, '#ff8a7a'); // (before anything else there is to say)
   if (race.say?.until <= race.ticks) race.say = null;
 }
 

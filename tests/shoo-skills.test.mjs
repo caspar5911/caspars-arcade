@@ -358,3 +358,43 @@ test('Monsoon gives every gate its full nominal gap while rising and falling out
     }
   }
 });
+
+test('everyone draws their own power-ups, also a player and the computer pigeon with the opposite number', () => {
+  let same = 0;
+  let all = 0;
+  const seen = {};
+  for (let seed = 1; seed <= 200; seed++) {
+    const course = raceCourse(seed, 'pure', { powers: true });
+    const racers = [-1, 1].map((id, i) => Object.assign(createBot(course, BOTS[i], i, sharedLuck(seed, i)), { id }));
+    const chaos = createChaos(course, racers, { me: racers[1], send() {}, late: () => false }, { kinds: KINDS });
+    const [one, two] = racers.map(racer => chaos.view(racer).box.kind);
+    all++;
+    if (one === two) same++;
+    for (const kind of [one, two]) seen[kind] = (seen[kind] ?? 0) + 1;
+  }
+  assert.ok(same / all < .2, `${same} of ${all} alike`);
+  for (const kind of KINDS) assert.ok(seen[kind] > 20 && seen[kind] < 65, `${kind} ${seen[kind]} of 400`);
+});
+
+test('an attack that went off but reached nobody comes back to the hand, once', () => {
+  for (let seed = 1; ; seed++) {
+    const course = raceCourse(seed, 'pure', { powers: true });
+    const [me, foe] = [1, 2].map((id, i) => Object.assign(createBot(course, BOTS[i], i, sharedLuck(seed, i)), { id, remote: id === 2 }));
+    const chaos = createChaos(course, [me, foe], { me, send() {}, late: () => false }, { hold: true, kinds: KINDS });
+    const { kind } = chaos.view(me).box;
+    if (['ghost', 'rice', 'otter'].includes(kind)) continue;
+    startRacer(me);
+    pick(chaos, me);
+    chaos.fire();
+    chaos.step();
+    assert.equal(chaos.held, null);
+    chaos.hear({ l: [[1, 0, kind, [2], 500]], h: [] });
+    chaos.step();
+    for (let i = 0; i < 2; i++) {
+      chaos.hear({ l: [[1, 0, 'none', [], 0]], h: [] });
+      chaos.step();
+    }
+    assert.deepEqual([chaos.held, chaos.next], [kind, null]);
+    break;
+  }
+});

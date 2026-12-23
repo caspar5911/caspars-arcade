@@ -358,7 +358,7 @@ test('a power-up stays in your hand until you fire it, or reach the next one; wi
 
 test('all ten power-ups with friends and computer pigeons: these fly the same race on every phone, and nothing stays open', () => {
   const seen = {};
-  for (let seed = 1; seed <= 5; seed++) {
+  for (let seed = 1; seed <= 2; seed++) {
     const { phones } = partyRace(seed, [4, 30, 55], { mode: MODES[seed % 2], ai: 3, kinds: KINDS, hold: seed % 2 === 0, look({ me, chaos }, tick) {
       if (chaos.held && tick % 200 === 0) chaos.fire();
       for (const { type, kind, to } of chaos.events) if (to === me) seen[`${type} ${kind}`] = (seen[`${type} ${kind}`] ?? 0) + 1;

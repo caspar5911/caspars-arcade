@@ -105,7 +105,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   const spots = landings(course);
   const indexOf = racer => racer.id ?? racers.indexOf(racer);
   const draw = (racer, n, salt, by = racer) => sharedLuck(course.seed,
-    Math.imul(indexOf(racer), 0x45D9F3B) ^ Math.imul(indexOf(by), 0x119DE1F3) ^ Math.imul(n + 1, 0x27D4EB2D) ^ salt)();
+    Math.imul(indexOf(racer) + 64, 0x45D9F3B) ^ (by === racer ? 0 : Math.imul(indexOf(by) + 64, 0x119DE1F3)) ^ Math.imul(n + 1, 0x27D4EB2D) ^ salt)();
   const gates = expanded ? Array.from({ length: LAST_GATE }, (_, i) => {
     const gate = course.gateAt(course.seed, i);
     return { ...reachOf(gate), bottom: gate.gapY + gate.gapSize / 2 };
@@ -159,6 +159,8 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     return shallow;
   }
 
+  const safeUntil = ({ run }) => run.phase === 'dead' ? Math.round(run.time / TICK) + ticks(SAFE_TIME) : run.shieldUntilTick;
+
   function opening(racer, kind, by, n, past) {
     const state = states.get(racer);
     if (racer.finished !== null || racer.out || state.attack || past?.busy) return;
@@ -174,7 +176,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     }
     if (kind in TIMED) {
       const shield = (past?.ghost ?? state.ghostUntil) ? 0 :
-        Math.max(past?.shield ?? racer.run.shieldUntilTick, racer.run.phase === 'dead' ? at + ticks(SAFE_TIME) : 0);
+        past?.shield ?? safeUntil(racer);
       const starts = Math.max(at + (kind === 'monsoon' ? RISE : WARNING), shield);
       return timedSpot(kind, starts, deadline);
     }
@@ -232,9 +234,9 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     return true;
   }
 
-  function becomeGhost(racer) {
+  function becomeGhost(racer, since = clock) { // (since: heard of too late, it's over when it is on the other phones)
     const state = states.get(racer);
-    const at = now(racer);
+    const at = now(racer) - (state.crashedAt < since ? clock - since : 0);
     state.ghostUntil = racer.run.shieldUntilTick = at + GHOST;
     events.push({ type: 'launch', kind: 'ghost', by: racer, to: racer });
     if (state.attack?.starts <= at && at < state.attack.lands) settle(racer, 'through');
@@ -267,7 +269,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       if (clock < one.at) continue;
       if (clock - one.since > FRESH) {
         unanswered.delete(key);
-        if (used.get(key)?.keep) giveBack(used.get(key), one.message.n); // (no word from the server)
+        refund(used.get(key), one.message.n); // (no word from the server)
       } else {
         party.send(one.message);
         one.at = clock + ASK_AGAIN;
@@ -304,6 +306,12 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     else giveBack({ kind }, n);
   }
 
+  function refund(mine, n) {
+    if (!mine?.keep || mine.returned) return;
+    mine.returned = true;
+    giveBack(mine, n);
+  }
+
   /** It couldn't be used after all, so put it first in the hand. */
   function giveBack({ kind }, n) {
     if (expanded || !hand.length) hand.unshift({ kind, n });
@@ -320,7 +328,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     const mine = used.get(key);
     const waiting = unanswered.delete(key);
     if (kind === 'none') {
-      if (by === me && mine?.keep && (!expanded || waiting)) giveBack(mine, n);
+      if (by === me) refund(mine, n); // (also when it had gone off, but reached nobody at all)
       return;
     }
     if (kind === 'rice' || kind === 'otter') {
@@ -331,7 +339,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     if (kind === 'ghost') {
       if (by.remote) states.get(by).ghostUntil = now(by) + GHOST;
       else if (by !== me) {
-        if (!heard.has(`${key} ghost`)) planned.push({ at, id, n, act: () => { if (used.get(key)?.kind !== 'ghost' && flying(by)) becomeGhost(by); } });
+        if (!heard.has(`${key} ghost`)) planned.push({ at, id, n, act: () => { if (used.get(key)?.kind !== 'ghost' && flying(by)) becomeGhost(by, at); } });
         heard.add(`${key} ghost`); // (an answer can come twice)
       }
       else if (mine && mine.kind !== 'ghost') { // (nobody could be attacked)
@@ -354,7 +362,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
   function launch(kind, by, to, n, late, at = clock) {
     const state = states.get(to);
     const frame = at < clock && Number.isInteger(at) && state.history?.[at % HISTORY];
-    const past = frame?.clock === at && state.crashedAt < at && to.run.phase === 'playing' ? frame : undefined;
+    const past = frame?.clock === at && state.crashedAt < at ? frame : undefined;
     const spot = !late && opening(to, kind, by, n, past);
     if (spot) attack(kind, by, to, spot, n, past, at);
     else report(to, by, n, 'off');
@@ -379,6 +387,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     if (party) report(racer, by, n, type ?? 'gone');
     if (type) events.push({ type, kind, by, to: racer });
     if (kind === 'crow') state.gone = { y, lands };
+    if (!type) state.chope = null; // (called off: nothing there any more)
     if (kind in TIMED) {
       racer.heavy = false;
       if (racer.random) racer.asleep = 0;
@@ -419,7 +428,11 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
 
   function timed(racer, state, coming, at) {
     const { run } = racer;
-    if (at < coming.starts) return;
+    if (at < coming.starts) {
+      if (state.ghostUntil || run.shieldUntilTick <= coming.starts) return;
+      const next = timedSpot(coming.kind, run.shieldUntilTick, coming.deadline); // (a helmet saved them meanwhile)
+      return next ? void Object.assign(coming, next) : settle(racer);
+    }
     if (at >= coming.lands) return settle(racer, 'dodge');
     if (state.ghostUntil) return settle(racer, 'through');
     if (coming.kind === 'buffet') racer.heavy = true;
@@ -516,7 +529,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       for (const racer of local) {
         const state = states.get(racer);
         if (state.history) state.history[clock % HISTORY] = { clock, tick: now(racer), y: racer.run.y,
-          shield: racer.run.shieldUntilTick, ghost: state.ghostUntil, busy: Boolean(state.attack) };
+          shield: safeUntil(racer), ghost: state.ghostUntil, busy: Boolean(state.attack) };
       }
       for (const { act } of due) act();
       for (const racer of local) if (racer.finished === null) update(racer);

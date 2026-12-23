@@ -917,10 +917,10 @@ function outcomePortrait(ctx, x, y, { type, colour }, age, reduced) {
     round(ctx, 3, -10 + bob, 12, 7, 2, '#162138', true);
     ctx.strokeStyle = '#bfecff';
     line(ctx, 6, -8 + bob, 10, -8 + bob);
-  } else if (type === 'saved') {
-    ctx.translate(8, 10 + bob);
-    ctx.scale(.52, .52);
-    ricePacket(ctx, 0, 0);
+  } else if (type === 'saved') { // (by a helmet or by rice: only they know)
+    ctx.strokeStyle = '#2f9e44';
+    ctx.lineWidth = 3.5;
+    oval(ctx, 0, 0, 21, 21, 'transparent', true);
   }
   ctx.restore();
 }
@@ -1603,7 +1603,7 @@ export function createRenderer(board) {
     if (run.phase === 'playing') { // (under the pigeon, so you always see yourself)
       for (const shoe of run.slippers) {
         const threat = slipperThreat(shoe, run.time);
-        if (threat) hitZone(ctx, shoe, threat, Math.abs(threat.y - y) <= hitRadius(run) + (shoe.size ?? SLIPPER_RADIUS), shoe.x - distance, flightSpeed, reduced);
+        if (threat) hitZone(ctx, shoe, threat, !fakes && Math.abs(threat.y - y) <= hitRadius(run) + (shoe.size ?? SLIPPER_RADIUS), shoe.x - distance, flightSpeed, reduced);
       }
     }
     if (chaos?.box) {
@@ -1754,7 +1754,9 @@ export function createRenderer(board) {
         lettering(ctx, '!', x - 15, headY - 20, 16, '#ff5454');
         ctx.restore();
         // Also beside the pigeon's tail, where the player is looking.
-        if (run.phase === 'playing') lettering(ctx, '!', PIGEON_X - 34, y - 14, 34, '#e03131');
+        if (run.phase === 'playing') for (const offset of [0, ...fakes?.offsets ?? []]) { // (beside each of the three)
+          if (offset !== null) lettering(ctx, '!', PIGEON_X - 34, y + offset - 14, 34, '#e03131');
+        }
       } else {
         const peek = Math.max(0, 1 - age / .65);
         if (peek && x > -30) {
