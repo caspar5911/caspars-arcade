@@ -18,7 +18,7 @@ test('a race flight is the solo flight, tick for tick, but for the slippers', ()
     const racer = createRacer(raceCourse(seed));
     racer.thrown = Infinity;
     startRacer(racer);
-    const solo = createRun(seed);
+    const solo = createRacer(raceCourse(seed)).run; // (the engine alone, from the same place)
     launch(solo);
     tap(solo);
     for (let tick = 0; tick < 30 / TICK && solo.phase === 'playing' && !solo.heat; tick++) {
@@ -77,10 +77,11 @@ test('a slipper comes every few seconds, never at the start, and one can hit eve
   const [{ arrives, y }] = course.slippers;
   const racers = [0, 5, -5, 60].map(off => ({ off, racer: createRacer(course) }));
   for (const { racer } of racers) startRacer(racer);
-  for (let i = 0; i < arrives; i++) {
+  const hit = arrives - course.startTick;
+  for (let i = 0; i < hit; i++) {
     for (const { racer, off } of racers) {
-      racer.run.shieldUntilTick = i < arrives - 1 ? Infinity : 0;
-      if (i === arrives - 1) Object.assign(racer.run, { y: y + off, vy: 0 });
+      racer.run.shieldUntilTick = i < hit - 1 ? Infinity : 0;
+      if (i === hit - 1) Object.assign(racer.run, { y: y + off, vy: 0 });
       stepRacer(racer);
     }
   }
@@ -174,10 +175,10 @@ test('a crash ends the chase, so no slipper is waiting after it', () => {
   assert.equal(run.itemPoints, points, 'and there is no escape bonus for crashing');
 });
 
-test('a sprint: the first gate in sight at the start, points from 0, 50 gates, and the last three without food', () => {
+test('a race: the first gate in sight at the start, points from 0, 50 gates, and the last three without food', () => {
   const food = gate => gate.items.filter(({ type }) => type !== 'shield').length;
   for (const seed of [3, 9, 2026]) {
-    const course = raceCourse(seed, 'score', { sprint: true });
+    const course = raceCourse(seed, 'score');
     const racer = createRacer(course);
     const { run } = racer;
     assert.equal(progress(racer), 0);
@@ -209,14 +210,13 @@ test('a sprint: the first gate in sight at the start, points from 0, 50 gates, a
     assert.equal(progress(racer), 1);
     assert.ok(racer.finished > 5900 && racer.finished < 6920);
   }
-  assert.equal(raceCourse(9).gateAt(9, FINISH_GATE - 1), obstacleAt(9, FINISH_GATE - 1), 'as before without them');
 });
 
 test('the finish line is just past gate 50, with nothing after it', () => {
   for (let seed = 1; seed <= 200; seed++) {
     const course = raceCourse(seed);
     const last = course.gateAt(seed, FINISH_GATE - 1);
-    assert.equal(last, obstacleAt(seed, FINISH_GATE - 1));
+    assert.equal(last.x, obstacleAt(seed, FINISH_GATE - 1).x);
     for (const prop of [last.top, last.bottom]) if (prop) assert.ok(last.x + prop.x + prop.width + 12 < course.finishX);
     const after = course.gateAt(seed, FINISH_GATE);
     assert.ok(after.x > last.x && !after.top && !after.bottom && !after.items.length);

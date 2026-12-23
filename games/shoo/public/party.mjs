@@ -4,8 +4,7 @@
 import { ENGINE_VERSION } from './engine.mjs';
 import { RACE_VERSION } from './race.mjs';
 
-export const partyVersion = race => `${ENGINE_VERSION}.${race}`;
-export const PARTY_VERSION = partyVersion(RACE_VERSION); // (everyone in a party plays by the same rules)
+export const PARTY_VERSION = `${ENGINE_VERSION}.${RACE_VERSION}`; // (everyone in a party plays by the same rules)
 export const CODE = /^[A-HJ-NP-Z2-9]{5}$/;
 export const EMOTES = ['👋 Hello!', '👍 Ready!', '✋ Wait ah', '🏁 Go go go!', '😱 So fast!', '👏 Good race!', '🔁 Again!', '🙈 Alamak!'];
 const path = '/ai/arcade/shoo/room/';
@@ -21,7 +20,7 @@ const ENDED = [400, 403, 404, 409, 426]; // (the server says there's no way back
 export const tidyCode = value => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
 /** `address()` resolves to the server's address, or null. `on`: { state, snap, emote, error, closed, link }. */
-export function createParty({ address, on, version = PARTY_VERSION, WebSocket = globalThis.WebSocket, storage }) {
+export function createParty({ address, on, WebSocket = globalThis.WebSocket, storage }) {
   if (!storage) try { storage = globalThis.sessionStorage; } catch { /* Not allowed: the party lasts until a reload. */ }
   let seat = null;           // { code, token, you }
   let state = null;
@@ -77,7 +76,7 @@ export function createParty({ address, on, version = PARTY_VERSION, WebSocket = 
   }
 
   async function enter(what, body, wanted = () => true) {
-    const joined = await call(what, { ...body, v: version });
+    const joined = await call(what, { ...body, v: PARTY_VERSION });
     if (wanted()) return sit(joined);
     call('leave', { code: joined.code, token: joined.token }).catch(() => {});
     return null;
@@ -122,7 +121,7 @@ export function createParty({ address, on, version = PARTY_VERSION, WebSocket = 
     try { ws = new WebSocket(server.replace(/^http/, 'ws') + path + 'ws'); } catch { retry(); return; }
     socket = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({ t: 'hello', code: seat.code, token: seat.token, v: version }));
+      ws.send(JSON.stringify({ t: 'hello', code: seat.code, token: seat.token, v: PARTY_VERSION }));
       samples = [];
       synced = false;
       ping();

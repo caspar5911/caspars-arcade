@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autopilot, distanceAt, PILOT_TICKS, TICK } from '../games/shoo/public/engine.mjs';
-import { createBot, createRacer, raceCourse, standings, startRacer, stepBot, stepRacer } from '../games/shoo/public/race.mjs';
+import { autopilot, PILOT_TICKS, TICK } from '../games/shoo/public/engine.mjs';
+import { createBot, createRacer, flownTo, raceCourse, standings, startRacer, stepBot, stepRacer } from '../games/shoo/public/race.mjs';
 import { countRival, createRival, hearRival, newsOf, settleRival, STUN_TICKS, viewRival } from '../games/shoo/public/rivals.mjs';
 import { CODE, createParty, EMOTES, PARTY_VERSION, tidyCode } from '../games/shoo/public/party.mjs';
 
@@ -22,7 +22,7 @@ test('what a phone tells about its flight always adds up the way the server chec
       assert.equal((news.k - news.f + news.stun) % STUN_TICKS, 0);
       assert.ok(news.stun >= 0 && news.stun <= STUN_TICKS && news.score >= last.score && news.w >= 0 && news.w <= 5);
       assert.ok(news.f >= last.f && news.f - last.f <= news.k - last.k);
-      assert.equal(distanceAt(news.f * TICK), bot.run.distance);
+      assert.equal(flownTo(bot.course, news.f), bot.run.distance);
       last = news;
     }
     assert.ok(bot.crashes > 0);
@@ -66,13 +66,13 @@ test('a crash, silence, old news and the end', () => {
   assert.equal(rival.news[1], 600, 'older news arriving late is ignored');
   hearRival(rival, [2, 660, 600, 300, 0, 1, 60, 40], 670);
   assert.equal(viewRival(rival, 670).crashed > 0, true);
-  const waiting = distanceAt(600 * TICK);
+  const waiting = flownTo(course, 600);
   countRival(rival, 700);
   assert.equal(rival.run.distance, waiting, 'stunned pigeons stay where they are');
   countRival(rival, 730);
-  assert.equal(rival.run.distance, distanceAt(610 * TICK), 'and go on once the stun is over');
+  assert.equal(rival.run.distance, flownTo(course, 610), 'and go on once the stun is over');
   countRival(rival, 5000);
-  assert.equal(rival.run.distance, distanceAt(720 * TICK), 'but not for ever without news');
+  assert.equal(rival.run.distance, flownTo(course, 720), 'but not for ever without news');
   assert.equal(viewRival(rival, 5000).stale, true);
   const { y } = viewRival(rival, 5000);
   settleRival(rival, { status: 'finished', k: 6500, f: 6380, score: 900 }, 6510);

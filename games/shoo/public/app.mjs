@@ -11,10 +11,10 @@ import { createStandings } from './standings.mjs';
 import { createWardrobe, goalText } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
-import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, NEXT_RACE_VERSION, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
+import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
-import { CODE, partyVersion, tidyCode } from './party.mjs';
+import { CODE, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
 const $ = id => document.getElementById(id);
@@ -209,7 +209,6 @@ const previewCause = query.get('dead');
 const fastForward = seconds !== null && seconds.trim() !== '' && Number.isFinite(Number(seconds)) && Number(seconds) >= 0;
 const previewDeath = Object.hasOwn(QUIPS, previewCause);
 const frozen = fastForward || previewDeath;
-const staging = query.get('race') === '1'; // (the owner's test link: new things show there first)
 const debugSeed = seed !== null && /^-?\d+$/.test(seed);
 const run = createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32));
 // One-time reset of each phone's own best (owner's call, 2026-12-21, when the boards were cleared): best score,
@@ -294,7 +293,7 @@ let targetText = '';
 
 // 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
 // Solo is a practice race against bots; in a party everyone flies their own pigeon and hears where the others are.
-// (For everyone since build 472. New things are tried behind ?race=1 first, and come out when the owner says so.)
+// (New things are tried behind ?race=1 first, the owner's test link, and come out when they say so. Nothing is waiting there now.)
 const tabs = { endless: $('tabEndless'), race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
@@ -304,10 +303,10 @@ const rooms = !frozen;
 const standingsScreen = rooms ? createStandings($) : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
-  wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName, askOnce: staging,
+  wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
   still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); },
 }) : null;
-let stall = null; // (the test link's new look)
+let stall = null; // (the look of the cards; a frozen preview has none)
 const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
 const RACE_COUNTDOWN = 3000;
@@ -745,8 +744,7 @@ function showFlap() {
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
-    { sprint: staging });
+  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode());
   beginRace(course, BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i)), performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
@@ -769,7 +767,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode, { sprint: staging });
+    const course = raceCourse(news.seed, news.mode);
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -986,7 +984,7 @@ function updateRaceHUD() {
 // (nobody has won while others can still have more points, or, in a party, before the server's final word)
 const raceTable = () => race.table ?? standings(race.racers, race.mode);
 /** In a pure race points don't count, so there's no Lunch Rush: no banner, bell, orange air or fast music. */
-const noRush = () => staging && race?.mode === 'pure';
+const noRush = () => race?.mode === 'pure';
 const decided = () => race.over || !race.party && race.mode === 'pure';
 const won = () => race.me.finished !== null && decided() && raceTable().some(({ racer, place }) => racer === race.me && place === 1);
 
@@ -1361,7 +1359,7 @@ function raceView(alpha) {
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
     });
   });
-  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, highlight: true, steady: staging, rivals: race.started ? race.view : [] };
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, rivals: race.started ? race.view : [] };
 }
 
 function startResume() {
@@ -1524,7 +1522,7 @@ function offerSave() {
   }
   // Once the phone knows your name, every new best of the day saves itself. (A score from an earlier day still asks:
   // it would count for today.)
-  if (staging && toSave.day === lb.singaporeDay()) {
+  if (toSave.day === lb.singaporeDay()) {
     const kept = savedToday();
     if (toSave.score <= kept) {
       const { score: less } = toSave;
@@ -1607,7 +1605,7 @@ async function saveNow(retry) {
     resetBoardRequest();
     toSave = null;
     saveForm.hidden = true;
-    showNote(mine ? `${staging ? '✓ Saved. ' : ''}You're #${mine} ${dailySave ? 'today' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
+    showNote(mine ? `✓ Saved. You're #${mine} ${dailySave ? 'today' : 'this week'}${up > 0 ? ` (up ${up})` : ''}.` : 'Saved!');
     if (cached && !standingsScreen) showBoard(boardData, dailySave ? 'daily' : 'week');
   } catch (error) {
     if (!error.offline && !/name/i.test(error.message)) lb.clearPending(entry);
@@ -1635,7 +1633,6 @@ async function saveNow(retry) {
 // ---- your name: asked for once, with your first score (or party), then changed in Settings
 const nameWaitingKey = 'shoo-name-waiting'; // (changed while the server couldn't be reached)
 const nameSetting = $('nameSetting');
-nameSetting.hidden = !staging;
 function nameNote(text, bad = false) {
   $('nameNote').textContent = text;
   $('nameNote').dataset.bad = String(bad);
@@ -1793,7 +1790,7 @@ async function connectLeaderboard() {
     showBoardButton.hidden = false;
     if (wardrobe && !wardrobe.kept.code && flights) wardrobe.kept.dirty = true; // (what you did before it had a record counts)
     myPigeon?.keep();
-    if (staging && read(nameWaitingKey) === 'true' && lb.savedName()) sendName(lb.savedName());
+    if (read(nameWaitingKey) === 'true' && lb.savedName()) sendName(lb.savedName());
     if (!overlay.hidden && !toSave) offerSave();
     refreshDailyTickets();
   } catch { /* The game and cached board can still be used. */ }
@@ -1885,7 +1882,6 @@ for (const [name, button] of Object.entries(tabs)) button.addEventListener('clic
   lobby.open(invitedTo);
 });
 onMode('race', mode => { rememberMode(mode); showMode('race', mode); });
-if (staging) $('raceMenu').querySelector('p').textContent = '50 gates. A crash costs you 1 second.';
 $('rivalShown').addEventListener('input', event => {
   rivalShown = Number(event.target.value) / 100;
   save(rivalShownKey, event.target.value);
@@ -1902,8 +1898,6 @@ if (raceOffered) {
     address: async () => lb.address() ?? (await lb.connect(), lb.address()),
     savedName: lb.savedName,
     rememberName: lb.rememberName,
-    askOnce: staging,
-    version: staging ? partyVersion(NEXT_RACE_VERSION) : undefined,
     savedMode,
     rememberMode,
     colour: id => id === lobby.party.seat?.you ? OWN_DOT : RIVAL_DOTS[partyColour(id)],
@@ -2060,7 +2054,7 @@ if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[na
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
-if (staging && wardrobe) {
+if (wardrobe) {
   stall = createStall($, {
     wardrobe, onSettings: showName, newHere: flights < 3,
     sound: { on: () => !muted, toggle: toggleSound, play: sound.play },

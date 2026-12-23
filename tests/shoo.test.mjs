@@ -1662,7 +1662,7 @@ test('Daily shows best and ghost celebrations on the result card, validates once
       getElementById('pigeonTag').value = 'Shoo';
       getElementById('save').dispatchEvent(new Event('submit'));
       await new Promise(resolve => setImmediate(resolve));
-      assert.equal(getElementById('saveNote').textContent, "You're #4 today.");
+      assert.equal(getElementById('saveNote').textContent, "✓ Saved. You're #4 today.");
     });
   }
 });
@@ -2157,7 +2157,7 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   click('raceAgain');
   const start = clock;
   for (let i = 0; i < 40; i++) next(clock + 50);
-  const twin = createRacer(raceCourse(9, 'pure', { sprint: true })); // (as on the test link)
+  const twin = createRacer(raceCourse(9, 'pure'));
   startRacer(twin);
   let countdown = 0;
   while (get('raceCount').textContent !== 'GO!' && countdown++ < 5000) next(clock + 1);

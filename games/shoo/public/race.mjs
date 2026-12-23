@@ -8,9 +8,8 @@ import {
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 
-export const RACE_VERSION = 3; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = 5; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
-export const NEXT_RACE_VERSION = 5; // (on the test link: a short run-up, and a last stretch without food)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
 const SHORTEST = 5900;          // flying ticks to the finish line, at least (the server takes no finish before that)
@@ -52,11 +51,11 @@ function slippersOf(seed, startTick) {
   return Object.freeze(slippers);
 }
 
-/** The course as the engine reads it: the solo gates up to the finish line (in a pure race without the food), then open
- *  air. `sprint`: a short run-up and no food at the last few gates (the rules of NEXT_RACE_VERSION). */
-export function raceCourse(seed, mode = 'score', { sprint = false } = {}) {
+/** The course as the engine reads it: the solo gates up to the finish line (the last few, and in a pure race
+ *  all of them, without the food), then open air. */
+export function raceCourse(seed, mode = 'score') {
   seed >>>= 0;
-  const key = [mode, seed, sprint].join();
+  const key = mode + seed;
   let course = courses.get(key);
   if (course) return course;
   const last = obstacleAt(seed, FINISH_GATE - 1);
@@ -68,14 +67,14 @@ export function raceCourse(seed, mode = 'score', { sprint = false } = {}) {
   const withoutFood = index => bare[index] ??= (gate =>
     Object.freeze({ ...gate, items: Object.freeze(gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
   const gateAt = (gateSeed, index) => index >= FINISH_GATE ? open[index] ??= air(index - FINISH_GATE + 1) :
-    mode === 'pure' || sprint && index >= FINISH_GATE - SPRINT_GATES ? withoutFood(index) : obstacleAt(gateSeed, index);
+    mode === 'pure' || index >= FINISH_GATE - SPRINT_GATES ? withoutFood(index) : obstacleAt(gateSeed, index);
   // (the line is where the engine counts the last gate as passed)
   const finishX = last.x + GATE_REACH;
   const length = finishX - PIGEON_X;
   // It begins at the moment a solo flight would be there, a run-up before the first gate and level with its gap.
   const first = obstacleAt(seed, 0);
   let startTick = 0;
-  if (sprint) while (distanceAt(startTick * TICK) < first.x - PIGEON_X - RUN_UP) startTick++;
+  while (distanceAt(startTick * TICK) < first.x - PIGEON_X - RUN_UP) startTick++;
   while (startTick && distanceAt((startTick + SHORTEST) * TICK) >= length) startTick--; // (one course in thousands)
   course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: slippersOf(seed, startTick),
     startTick, start: distanceAt(startTick * TICK), startY: first.gapY });
