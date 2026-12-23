@@ -1,43 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, HEIGHT, launch, PIGEON_X, WIDTH } from '../games/shoo/public/engine.mjs';
-import { createParty } from '../games/shoo/public/party.mjs';
 import { blackoutOpacity, createRenderer } from '../games/shoo/public/render.mjs';
-
-test('normal and staging parties use their own version for entry and hello', async t => {
-  const requests = [];
-  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
-    requests.push(JSON.parse(body));
-    return { ok: true, json: async () => ({ code: 'ABCDE', token: 'seat', you: 1 }) };
-  });
-  const wire = [];
-  const sockets = [];
-  class Socket {
-    constructor() { sockets.push(this); }
-    send(message) { wire.push(JSON.parse(message)); }
-    close() {}
-  }
-  const kept = new Map();
-  const storage = {
-    getItem: key => kept.get(key),
-    setItem: (key, value) => kept.set(key, value),
-    removeItem: key => kept.delete(key),
-  };
-  for (const staging of [false, true]) {
-    const party = createParty({ address: async () => 'https://arcade.test', on: {}, staging, WebSocket: Socket, storage });
-    t.after(() => party.leave());
-    await party.join('ABCDE', 'Bo');
-    sockets.at(-1).onopen();
-  }
-  assert.deepEqual(requests.map(({ v }) => v), ['10.8', '10.9']);
-  assert.deepEqual(wire.filter(({ t }) => t === 'hello').map(({ v }) => v), ['10.8', '10.9']);
-  assert.equal(kept.size, 2);
-});
 
 test('blackout flickers only in the warning window and fades monotonically with reduced motion', () => {
   const dark = { from: 4, until: 6 };
   assert.equal(blackoutOpacity(dark, 3.35, false), 0);
-  assert.equal(blackoutOpacity(dark, 4, false), .97);
+  assert.equal(blackoutOpacity(dark, 4, false), 1);
   assert.equal(blackoutOpacity(dark, 6, false), 0);
   const warning = Array.from({ length: 6 }, (_, i) => 3.45 + .1 * i);
   const flicker = warning.map(time => blackoutOpacity(dark, time, false));

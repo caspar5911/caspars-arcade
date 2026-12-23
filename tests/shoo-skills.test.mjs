@@ -6,7 +6,7 @@ import {
   CEILING, createPose, distanceAt, FLOOR, GRAVITY, hitRadius, obstaclePose, PIGEON_X, TICK,
 } from '../games/shoo/public/engine.mjs';
 import {
-  BOTS, createBot, createRacer, flap, flying, knock, NEXT_RACE_VERSION, raceCourse, raceOver, RACE_VERSION,
+  BOTS, createBot, createRacer, flap, flying, knock, raceCourse, raceOver, RACE_VERSION,
   revive, SAFE_TIME, sharedLuck, startRacer, stepBot, stepRacer,
 } from '../games/shoo/public/race.mjs';
 
@@ -38,9 +38,8 @@ function flight(seed, mode, kinds, look, count = 3) {
   }
 }
 
-test('8 keeps the same flying ticks and 9 offers ten kinds in wire order', () => {
-  assert.equal(RACE_VERSION, 8);
-  assert.equal(NEXT_RACE_VERSION, 9);
+test('the first three kinds fly as they always did, and there are ten in wire order', () => {
+  assert.equal(RACE_VERSION, 9);
   assert.deepEqual(FIRST_KINDS, ['uncle', 'crow', 'ghost']);
   assert.deepEqual(KINDS, [...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
   for (const [seed, mode, expected] of [

@@ -183,7 +183,6 @@ let featherPassedAt;
 const todaysChallenge = () => challenge?.day === lb.singaporeDay() ? challenge : null;
 
 const query = new URLSearchParams(location.search);
-const staging = query.get('race') === '1';
 const fps = $('fps');
 const frameTimes = query.get('fps') === '1' ? new Float64Array(120) : null;
 let frameSample = 0;
@@ -756,7 +755,7 @@ function startRace() {
   sound.unlock();
   const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
     { powers: true });
-  const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i, staging ? sharedLuck(course.seed, i) : undefined));
+  const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i, sharedLuck(course.seed, i)));
   beginRace(course, bots, performance.now() + RACE_COUNTDOWN, savedMode());
 }
 
@@ -868,7 +867,7 @@ function beginRace(course, rivals, startAt, mode, news) {
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0,
     chaos: null, say: null, outcomes: null };
-  const kinds = staging && (!news || news.kinds === 10) ? KINDS : FIRST_KINDS;
+  const kinds = !news || news.kinds === KINDS.length ? KINDS : FIRST_KINDS; // (a server that doesn't know them all yet)
   race.chaos = !news ? createChaos(course, race.racers, null, { hold: true, kinds }) : news.powers ? partyChaos(kinds) : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
   ghost = feather = null;
@@ -1126,9 +1125,9 @@ function stepChaos() {
     } else if (type === 'launch' && to === me) {
       const side = kind === 'chope' && race.chaos.view(me).chope?.side;
       const warning = {
-        uncle: 'CALLED UNCLE!', crow: 'SENT A CROW!', mynah: 'CALLED THE MYNAHS! WHICH IS YOU?',
-        blackout: 'CUT THE LIGHTS!', chope: side === 'top' ? 'CHOPED THE TOP! FLY LOW' : 'CHOPED THE BOTTOM! FLY HIGH',
-        buffet: 'TREATED YOU! TOO FAT!', monsoon: 'SENT A MONSOON! FLY HIGH',
+        uncle: 'CALLED UNCLE!', crow: 'SENT A CROW!', mynah: 'SENT THE MYNAHS!',
+        blackout: 'CUT THE LIGHTS!', chope: `CHOPED! FLY ${side === 'top' ? 'LOW' : 'HIGH'}!`,
+        buffet: 'MADE YOU FAT!', monsoon: 'SENT RAIN! FLY HIGH!',
       }[kind];
       if (warning) say(`${name(by)} ${warning}`, '#ff8a7a');
       sound.play(kind === 'uncle' ? 'oi' : 'slipperWarning');
@@ -1148,6 +1147,8 @@ function stepChaos() {
       say(type === 'dodge' ? `${name(to)} DODGED!` : type === 'through' ? `RIGHT THROUGH ${name(to)}!` : `${name(to)} WAS SAVED!`, '#fff6df');
     }
   }
+  const { fakes } = race.chaos.view(me);
+  if (fakes && Math.abs(run.time - fakes.from) < TICK / 2) say('WHICH ONE IS YOU?', '#ff8a7a');
   if (ateRice) {
     say(riceSaved, '#7dff2a');
     sound.play('shield');
@@ -2025,7 +2026,6 @@ function openInvite() {
 if (raceOffered) {
   lobby = createLobby({
     address: async () => lb.address() ?? (await lb.connect(), lb.address()),
-    staging,
     savedName: lb.savedName,
     rememberName: lb.rememberName,
     savedMode,

@@ -765,45 +765,34 @@ const activeAt = (effect, time) => effect && time >= effect.from && time < effec
 
 export function blackoutOpacity(dark, time, reduced) {
   if (!dark || time >= dark.until || time <= dark.from - .6) return 0;
-  if (time >= dark.from) return .97;
+  if (time >= dark.from) return 1;
   const progress = 1 - (dark.from - time) / .6;
-  return reduced ? .97 * progress : progress * (Math.sin(progress * 34) > 0 ? .93 : .28);
+  return reduced ? progress : progress * (Math.sin(progress * 34) > 0 ? .93 : .28);
 }
 
-function blackout(ctx, opacity, x, y, left, width, run, distance, gateAt, time, pose, deviceScale) {
-  const light = ctx.createRadialGradient(x, y, 10, x, y, 93);
-  light.addColorStop(0, `rgba(6, 9, 27, ${opacity * .16})`);
-  light.addColorStop(.38, `rgba(6, 9, 27, ${opacity * .4})`);
-  light.addColorStop(1, `rgba(6, 9, 27, ${opacity})`);
+const TORCH = 125; // (about .7 s of what is coming: enough to save yourself, if you're quick)
+/** Lights out: nothing to see but what is in the light around your pigeon, which reaches a little ahead of it. */
+function blackout(ctx, opacity, x, y, left, width) {
+  const light = ctx.createRadialGradient(x + 38, y, 0, x + 38, y, TORCH);
+  light.addColorStop(0, `rgba(4, 5, 16, ${opacity * .05})`);
+  light.addColorStop(.72, `rgba(4, 5, 16, ${opacity * .3})`);
+  light.addColorStop(1, `rgba(4, 5, 16, ${opacity})`);
   box(ctx, left - 12, -12, width + 24, HEIGHT + 24, light);
-  ctx.save();
-  ctx.globalAlpha = opacity;
-  ctx.strokeStyle = '#a8ecff';
-  ctx.shadowColor = '#44c8ff';
-  ctx.shadowBlur = 10 * deviceScale;
-  ctx.lineWidth = 1.6;
-  for (let i = Math.max(0, run.gateIndex - 4); ; i++) {
-    const gate = gateAt(run.seed, i);
-    const x = gate.x - distance;
-    if (x - 110 > left + width) break;
-    if (i < run.gateIndex - 1 && x + 220 < left) continue;
-    for (const prop of [gate.top, gate.bottom]) {
-      if (!prop) continue;
-      const object = obstaclePose(prop, time, pose);
-      for (const part of object.parts) ctx.strokeRect(x + object.x + part.x, part.y, part.w, part.h);
-    }
-  }
-  ctx.restore();
 }
 
 function flyArrow(ctx, x, y, up) {
   ctx.save();
   ctx.translate(x, y);
   if (up) ctx.rotate(Math.PI);
+  ctx.beginPath();
+  for (const [dx, dy] of [[-4, -13], [4, -13], [4, -1], [12, -1], [0, 13], [-12, -1], [-4, -1]]) ctx.lineTo(dx, dy);
+  ctx.closePath();
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
-  round(ctx, -4, -13, 8, 16, 2, OWN_LIME, true);
-  ownArrow(ctx, 0, 3);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.fillStyle = OWN_LIME;
+  ctx.fill();
   ctx.restore();
 }
 
@@ -818,12 +807,18 @@ function chopeTower(ctx, { x, side, edge, width }, distance) {
   ctx.clip();
   box(ctx, centre - width / 2, start, width, height, INK);
   for (let y = start + 1; y < start + height; y += 14) tissue(ctx, centre - width / 2 + 1, y, width - 2, 14);
-  const signY = top ? edge - 29 : edge + 7;
-  ctx.strokeStyle = INK;
-  round(ctx, centre - width / 2, signY, width, 22, 2, '#fff9cf', true);
-  popLettering(ctx, 'RESERVED', centre, signY + 14, 11, '#fff9cf', .64);
   ctx.restore();
-  flyArrow(ctx, centre, edge + (top ? 20 : -20), !top);
+  const signY = top ? edge - 38 : edge + 14;
+  ctx.save();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  round(ctx, centre - 38, signY, 76, 24, 4, '#fff9cf', true); // (wider than what blocks the way: a sign to read)
+  ctx.font = fonts[11] ?? ctx.font;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#c92a2a';
+  ctx.fillText('RESERVED', centre, signY + 16);
+  ctx.restore();
+  flyArrow(ctx, centre, edge + (top ? 24 : -24), !top);
 }
 
 function chopeWarning(ctx, x, side) {
@@ -1720,7 +1715,7 @@ export function createRenderer(board) {
       ownArrow(ctx, x, y - hitRadius(run) - 9);
       lettering(ctx, 'YOU', x, y - hitRadius(run) - 25, 14, OWN_LIME);
     }
-    if (darkness) blackout(ctx, darkness, x, y, viewLeft, viewWidth, run, distance, gateAt, propTime, pose, deviceScale);
+    if (darkness) blackout(ctx, darkness, x, y, viewLeft, viewWidth);
     if (shaking) ctx.restore();
     if (deferred) for (const paint of deferred) paint();
 
