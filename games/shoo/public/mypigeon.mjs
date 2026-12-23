@@ -9,7 +9,7 @@ const count = new Intl.NumberFormat('en-US');
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
-export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange }) {
+export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, badges = false }) {
   const dialog = $('wardrobe');
   const canvas = $('pigeonPreview');
   let slot = 'colour';
@@ -77,9 +77,11 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     const worn = wardrobe.look()[slot] === id;
     button.className = 'tile';
     button.dataset.locked = String(locked);
+    const isNew = badges && wardrobe.isNew(id);
+    button.dataset.new = String(isNew);
     button.dataset.trying = String(trying?.id === id && locked);
     button.setAttribute('aria-pressed', String(worn));
-    button.setAttribute('aria-label', `${label}${locked ? ', locked' : worn ? ', wearing' : ''}`);
+    button.setAttribute('aria-label', `${label}${locked ? ', locked' : worn ? ', wearing' : ''}${isNew ? ', new' : ''}`);
     const picture = document.createElement('canvas');
     picture.width = 180;
     picture.height = 124;
@@ -103,7 +105,10 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
   function draw() {
     $('pigeonSafe').hidden = !$('pigeonKeep').hidden;
     $('pigeonCount').textContent = `${wardrobe.count()} / ${ITEMS.length}`;
-    for (const name of Object.keys(SLOTS)) $(`slot-${name}`).setAttribute('aria-pressed', String(name === slot));
+    for (const name of Object.keys(SLOTS)) {
+      $(`slot-${name}`).setAttribute('aria-pressed', String(name === slot));
+      $(`slot-${name}`).dataset.news = String(badges && name !== slot && wardrobe.hasNew(name));
+    }
     const scrolled = $('pigeonTiles').scrollTop;
     $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...ITEMS.filter(item => item.slot === slot).map(item => tile(item.id, item.name)));
     $('pigeonTiles').scrollTop = scrolled;
@@ -123,6 +128,12 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     $('pigeonSafe').dataset.unsafe = String(!wardrobe.kept.safe && wardrobe.count() > 0);
     $('pigeonCode').textContent = wardrobe.kept.code || (online() ? 'Getting your code…' : 'You get a code once you’re online');
     $('pigeonSend').disabled = !wardrobe.kept.code;
+  }
+
+  /** A tab opens at its top, or at the first new thing if that's further down. */
+  function showNew() {
+    $('pigeonTiles').scrollTop = 0;
+    if (badges) $('pigeonTiles').querySelector('[data-new="true"]')?.scrollIntoView({ block: 'nearest' });
   }
 
   function safe(open) {
@@ -146,11 +157,12 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
   }
 
   for (const name of Object.keys(SLOTS)) $(`slot-${name}`).addEventListener('click', () => {
+    if (name !== slot) wardrobe.seen(slot); // (you've had a look at those)
     slot = name;
     trying = null;
     note('');
-    $('pigeonTiles').scrollTop = 0;
     draw();
+    showNew();
     restart();
   });
   $('pigeonAim').addEventListener('click', () => {
@@ -164,6 +176,8 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
   dialog.addEventListener('close', () => {
     cancelAnimationFrame(frame);
     trying = null;
+    wardrobe.seen(slot);
+    onChange();
     keep(true);
   });
   $('pigeonName').addEventListener('change', () => {
@@ -203,6 +217,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
       Object.assign(wardrobe.kept, { code: got.code, safe: true, dirty: true });
       wardrobe.learn(got.data);
       wardrobe.kept.news = 0;
+      wardrobe.seen(); // (your own things, back again)
       if (!name() && got.name) rememberName(got.name);
       $('pigeonName').value = name();
       $('pigeonTyped').value = '';
@@ -225,6 +240,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
       trying = item && !wardrobe.has(item.id) ? item : null;
       if (!dialog.open) dialog.showModal();
       safe(false);
+      showNew();
       if (wardrobe.kept.news) {
         note(`🎁 ${wardrobe.kept.news === 1 ? '1 thing' : `${wardrobe.kept.news} things`} unlocked from your other flights!`);
         wardrobe.kept.news = 0;

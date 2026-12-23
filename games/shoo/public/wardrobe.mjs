@@ -128,6 +128,7 @@ export function createWardrobe(storage = globalThis.localStorage) {
     dirty: stored.dirty === true, // (there's something the server doesn't have yet)
     since: Number.isSafeInteger(stored.since) && stored.since > 0 ? stored.since : Date.now(), // (when this phone began counting)
     news: whole(stored.news),     // (how many things came from the server and haven't been seen yet)
+    fresh: list(stored.fresh).filter(id => itemOf(id)), // (what was unlocked and not looked at yet, on this phone)
   };
   let data = tidy(stored.data);
   data.earned = unique([...data.earned, ...list(old.completed).map(id => OLD_MISSIONS[id])]);
@@ -165,6 +166,7 @@ export function createWardrobe(storage = globalThis.localStorage) {
         data.earned = unique([...data.earned, item.id]);
         if (data.target === item.id) data.target = '';
         news.push(item);
+        kept.fresh.push(item.id);
         more = true;
       }
     }
@@ -191,9 +193,17 @@ export function createWardrobe(storage = globalThis.localStorage) {
       if (!has(id) || id !== 'default' && itemOf(id)?.slot !== slot) return false;
       data.selected = { ...data.selected, [slot]: id };
       data.worn = Math.max(Date.now(), data.worn + 1);
+      kept.fresh = kept.fresh.filter(other => other !== id);
       kept.dirty = true;
       write();
       return true;
+    },
+    isNew: id => kept.fresh.includes(id),
+    hasNew: slot => kept.fresh.some(id => !slot || itemOf(id).slot === slot),
+    /** These have been looked at: not new any more. */
+    seen(slot) {
+      kept.fresh = kept.fresh.filter(id => slot && itemOf(id).slot !== slot);
+      write();
     },
     aim(id) {
       data.target = itemOf(id) && !has(id) ? id : '';
@@ -215,10 +225,11 @@ export function createWardrobe(storage = globalThis.localStorage) {
     },
     /** What the server or another phone knows, on top of what's here. */
     learn(news) {
-      const before = data.earned.length;
+      const before = data.earned;
       data = merge(data, tidy(news));
       unlock();
-      const more = data.earned.length - before;
+      const more = data.earned.length - before.length;
+      kept.fresh = unique([...kept.fresh, ...data.earned.filter(id => itemOf(id) && !before.includes(id))]);
       kept.news += more;
       dress();
       write();

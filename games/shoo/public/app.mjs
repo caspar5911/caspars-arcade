@@ -304,7 +304,7 @@ const standingsScreen = rooms ? createStandings($) : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
-  still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); },
+  still: () => reducedMotion, onChange: () => { showGoal(); draw(); scheduleFrame(); }, badges: staging,
 }) : null;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
 const RACE_COUNTDOWN = 3000;
@@ -519,7 +519,7 @@ function placeRooms() {
 
 function showGoal() {
   const goal = wardrobe?.goal();
-  if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0);
+  if (wardrobe) $('showPigeon').dataset.news = $('racePigeon').dataset.news = String(wardrobe.kept.news > 0 || staging && wardrobe.hasNew());
   $('goalLine').hidden = !goal || !more.hidden;
   if (goal) $('goalLine').textContent = `🎯 ${goal.name}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
 }
@@ -537,6 +537,7 @@ function showUnlocked(line, items) {
       if (items.length > 1) { myPigeon.open(item); return; }
       wardrobe.wear(item.slot, item.id);
       line.textContent = `Wearing your ${item.name}.`;
+      showGoal();
       draw();
       scheduleFrame();
     });

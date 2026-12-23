@@ -82,3 +82,27 @@ test('two phones with one code: nothing lost, nothing counted twice', () => {
   assert.ok(one.has('tissue'));
   assert.ok(one.kept.news > 0, 'and it says so');
 });
+
+test('what you unlock is new until you have looked at it', () => {
+  const kept = storage();
+  const mine = createWardrobe(kept);
+  const items = mine.settle(flight);
+  assert.ok(items.length > 1);
+  assert.ok(items.every(({ id }) => mine.isNew(id)));
+  const again = createWardrobe(kept);
+  assert.deepEqual(again.kept.fresh, mine.kept.fresh, 'also after closing the game');
+  const [first] = items;
+  again.wear(first.slot, first.id);
+  assert.equal(again.isNew(first.id), false, 'wearing it is looking at it');
+  for (const { slot } of items) again.seen(slot);
+  assert.equal(again.hasNew(), false);
+  again.settle(flight);
+  assert.ok(items.every(({ id }) => !again.isNew(id)), 'and it does not come back');
+  // Another phone's things are new here, once.
+  const other = createWardrobe(storage());
+  other.learn(again.data);
+  assert.ok(items.every(({ id }) => other.isNew(id)));
+  other.seen();
+  other.learn(again.data);
+  assert.equal(other.hasNew(), false);
+});
