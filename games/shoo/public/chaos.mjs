@@ -30,7 +30,8 @@ const APART = ticks(1);          // between an attack and one of the course's ow
 const HELMET = ticks(1);        // safe for so long once it has saved you (as in the engine)
 const LEVEL_GATES = 110;        // (between two gates further apart in height there's no room to dodge a slipper)
 const NOTICED = .3;             // of the attacks on a computer's pigeon, how many it sees coming
-const KINDS = ['uncle', 'crow', 'ghost'];
+export const FIRST_KINDS = Object.freeze(['uncle', 'crow', 'ghost']);
+export const KINDS = Object.freeze([...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
 const ORDER = { uncle: 0, crow: 1, ghost: 2 };
 
 /** Where an attack can land: halfway between two gates, where there's room to get away. */
@@ -51,7 +52,7 @@ const now = ({ run }) => Math.round(run.time / TICK); // (a racer's own flying t
 /** `party`: in a race with friends, { me, send(message), late() }: this phone's own racer (everyone has an `id`, the computer's
  *  below 0), a way to the server, and whether the phone is behind the race just now (catching up, a warning would fly past). Otherwise all fly here. `hold`: the first racer, or `me`, keeps
  *  what they get until fire(). */
-export function createChaos(course, racers, party, { hold = false } = {}) {
+export function createChaos(course, racers, party, { hold = false, kinds = FIRST_KINDS } = {}) {
   const holder = hold ? party?.me ?? racers[0] : null;
   let held = null;             // { kind, n }
   let firing = false;
@@ -60,7 +61,7 @@ export function createChaos(course, racers, party, { hold = false } = {}) {
   // (what's in a box is pure luck, for everyone the same, wherever they are in the race)
   const boxes = POWER_GATES.map(number => {
     const { x, gapY } = course.gateAt(course.seed, number - 1);
-    return { x, y: gapY, kinds: racers.map(() => KINDS[Math.floor(luck() * KINDS.length)]) };
+    return { x, y: gapY, kinds: racers.map(() => kinds[Math.floor(luck() * kinds.length)]) };
   });
   const states = new Map(racers.map(racer => [racer, { box: 0, attack: null, gone: null, ghostUntil: 0, down: false }]));
   for (const racer of racers) racer.slippers = [...course.slippers]; // (thrown by race.mjs: the course's own, and Uncle's big ones)

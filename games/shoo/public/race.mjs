@@ -8,6 +8,7 @@ import {
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 
+export const NEXT_RACE_VERSION = 9; // (with all the power-ups: only behind the owner's test link so far)
 export const RACE_VERSION = 8; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
