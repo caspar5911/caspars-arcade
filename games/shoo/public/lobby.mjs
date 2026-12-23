@@ -201,6 +201,7 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     render();
   });
   function leave() {
+    unfold(null);
     party.leave();
     hush();
     entry = false;
@@ -208,11 +209,22 @@ export function createLobby({ address, savedName, rememberName, savedMode, remem
     render();
   }
   $('partyLeave').addEventListener('click', leave);
+  // (folded away until asked for, one at a time, so the whole party fits on the screen)
+  const folds = [[$('partyChat'), $('partyEmotes')], [$('partyLook'), $('rivalLook')]];
+  function unfold(wanted) {
+    for (const [button, panel] of folds) {
+      const open = button === wanted && panel.dataset.open !== 'true';
+      panel.dataset.open = String(open);
+      button.setAttribute('aria-expanded', String(open));
+      if (open) panel.scrollIntoView?.({ block: 'nearest' });
+    }
+  }
+  for (const [button] of folds) button.addEventListener('click', () => unfold(button));
   $('partyEmotes').replaceChildren(...EMOTES.map((text, e) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = text;
-    button.addEventListener('click', () => party.emote(e));
+    button.addEventListener('click', () => { party.emote(e); unfold(null); });
     return button;
   }));
   $('partyShare').addEventListener('click', async () => {

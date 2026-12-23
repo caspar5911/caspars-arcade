@@ -2045,6 +2045,15 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   say({ t: 'state', rev: 1, code: 'ABC23', host: 1, ai: 2, players, race: null });
   assert.match(get('partyNote').textContent, /Waiting for Bo to start/);
   assert.equal(get('partyGo').hidden, true);
+  // (the chat and the slider fold away, one open at a time)
+  const open = () => [get('partyEmotes').dataset.open, get('rivalLook').dataset.open];
+  const tap = name => get(name).dispatchEvent(new Event('click'));
+  tap('partyChat');
+  assert.deepEqual(open(), ['true', 'false']);
+  tap('partyLook');
+  assert.deepEqual(open(), ['false', 'true']);
+  tap('partyLook');
+  assert.deepEqual(open(), ['false', 'false']);
   say({ t: 'pong', c: clock, s: clock + 50000 });
 
   const racer = (id, status = 'flying', k = 0, f = 0, score = 0, place = 1, bonus = 0) => ({ id, name: ['', 'Bo', 'Mei'][id] ?? `AI ${-id}`, status, k, f, score, place, bonus });
