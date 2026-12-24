@@ -8,5 +8,6 @@ import { chinatown } from './scene-chinatown.mjs';
 import { mrt } from './scene-mrt.mjs';
 import { gardens } from './scene-gardens.mjs';
 import { rooftops } from './scene-rooftops.mjs';
+import { airport } from './scene-airport.mjs';
 
-export const SCENES = Object.freeze({ kopitiam, market, voiddeck, eastcoast, chinatown, mrt, gardens, rooftops });
+export const SCENES = Object.freeze({ kopitiam, market, voiddeck, eastcoast, chinatown, mrt, gardens, rooftops, airport });
