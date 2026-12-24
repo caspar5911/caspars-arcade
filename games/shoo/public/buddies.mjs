@@ -174,7 +174,10 @@ const BUDDIES = {
 };
 export const BUDDY_IDS = Object.freeze(Object.keys(BUDDIES));
 
-const LONG_TAILS = { peacock: 47, phoenix: 45, parakeet: 40, rooster: 39, dinobird: 38 };
+const LONG_TAILS = {
+  sambalfan: 50, pitter: 38, downpour: 36, thundercrest: 47, chendol: 45, icebloom: 41, fernwing: 38, canopy: 54, lampu: 38, mothlight: 38, moonfold: 43,
+  kerbau: 40, tikar: 42, batikkite: 48, lasttrain: 52, fiveplume: 52, cometdrop: 51, peacock: 47, phoenix: 45, parakeet: 40, rooster: 39, dinobird: 38,
+};
 
 // ---- what they do when something happens to you (`t` runs from 0 to 1)
 const REACT_FOR = { scare: .8, eat: .7, cheer: 1.05, ouch: 1 }; // seconds

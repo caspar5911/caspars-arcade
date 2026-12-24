@@ -5,7 +5,7 @@ import { drawBuddy, drawMystery, BUDDY_IDS, reactNext } from '../games/shoo/publ
 import { FACE_IDS } from '../games/shoo/public/faces.mjs';
 import { CRASH_IDS, CRASH_TIME, drawCrash } from '../games/shoo/public/crashes.mjs';
 import { drawCrashLook, drawLook } from '../games/shoo/public/render.mjs';
-import { createWardrobe, itemOf, ITEMS, merge, nameOf, RARES, SETS, setOf, SHOP, SLOTS, tidy, titleOf } from '../games/shoo/public/wardrobe.mjs';
+import { createWardrobe, FAMILIES, familyOf, goalText, itemOf, ITEMS, merge, nameOf, RARES, SETS, setOf, SHOP, SLOTS, tidy, titleOf } from '../games/shoo/public/wardrobe.mjs';
 
 const storage = (start = {}) => {
   const kept = new Map(Object.entries(start).map(([key, value]) => [key, JSON.stringify(value)]));
@@ -28,6 +28,7 @@ test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
     bib: 300, gingham: 600, bell: 1200, garland: 2400, tigerbow: 4000, jade: 6500,
     boba: 1000, petals: 2000, snow: 3200, embers: 5000, prisms: 8000, fireworks: 20000,
     sesame: 200, calamansi: 400, mango: 600, taro: 800, butterflypea: 1200, gula: 1800, lapis: 3000, dragonfruit: 4200, batik: 6000, nightglow: 10000,
+    kerbau: 3000, tikar: 3500, batikkite: 8000, lasttrain: 12000, chillipadi: 1500, pitter: 1500, syruppuff: 2000, seedling: 2000, lampu: 2500,
     alamak: 200, halo: 400, dizzy: 600, coconut: 800, feathers: 1200, roast: 2400, ufo: 5000, blastoff: 9000, statue: 20000,
   });
   assert.ok(ids.length <= 200, 'the server keeps 200');
@@ -160,6 +161,52 @@ test('mystery eggs hatch by flying, the same for everyone, and keep their secret
   assert.equal(wardrobe.isNew('moonbunny'), true);
   assert.equal(wardrobe.wear('buddy', 'moonbunny'), true);
   assert.equal(wardrobe.look().buddy, 'moonbunny');
+});
+
+test('birds that grow: the first is bought, the next come with all your gates, and you keep every one', () => {
+  const needs = FAMILIES.map(({ birds }) => birds.map(id => itemOf(id).price ?? itemOf(id).need));
+  assert.deepEqual(needs, [[1500, 1000, 5000], [1500, 2000, 10000], [2000, 4000, 20000], [2000, 8000, 32000], [2500, 16000, 48000]]);
+  for (const { birds } of FAMILIES) assert.deepEqual(birds.map(id => itemOf(id).after), [undefined, birds[0], birds[1]]);
+  assert.equal(familyOf('chick'), null);
+  const wardrobe = shop();
+  const grown = news => news.filter(({ slot }) => slot === 'bird').map(({ id }) => id);
+  wardrobe.earn(0, 20000);
+  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 900 } })), []);
+  assert.equal(wardrobe.buy('sambal'), false, 'not for sale');
+  assert.equal(wardrobe.missing(itemOf('sambal')).id, 'chillipadi');
+  assert.deepEqual(wardrobe.bringsAlong('chillipadi'), []);
+  assert.equal(wardrobe.buy('chillipadi'), true);
+  assert.deepEqual(wardrobe.takeUnlocked(), []);
+  assert.equal(wardrobe.missing(itemOf('sambal')), null);
+  assert.equal(goalText(itemOf('sambal')), 'Chilli Padi grows at 1,000 gates');
+  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 100 } })), ['sambal']);
+  assert.equal(wardrobe.look().bird, 'chillipadi', 'you choose when to wear it');
+  assert.ok(wardrobe.has('chillipadi') && wardrobe.wear('bird', 'sambal') && wardrobe.wear('bird', 'chillipadi'));
+  // (whoever has flown a lot gets the whole family, but never one without the one before)
+  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 10000 } })), ['sambalfan']);
+  assert.deepEqual(wardrobe.bringsAlong('pitter').map(({ id }) => id), ['downpour', 'thundercrest']);
+  wardrobe.buy('pitter');
+  assert.deepEqual(wardrobe.takeUnlocked().map(({ id }) => id), ['downpour', 'thundercrest']);
+  assert.equal(wardrobe.has('chendol'), false);
+  for (const id of ['syruppuff', 'seedling', 'lampu']) wardrobe.buy(id);
+  assert.equal(wardrobe.progress(itemOf('fiveplume')).have, 2);
+  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 40000 } })).includes('fiveplume'), true);
+  assert.equal(wardrobe.has('cometdrop'), false);
+  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 40000 } })), ['cometdrop']);
+});
+
+test('birds that grow on two phones: the gates add up once, and it grows on both', () => {
+  const [one, two] = [shop(), shop()];
+  one.earn(0, 1500);
+  one.buy('chillipadi');
+  one.settle({ adds: { gates: 600 } });
+  two.settle({ adds: { gates: 400 } });
+  one.learn(two.data);
+  assert.deepEqual([one.has('sambal'), one.isNew('sambal'), one.coins()], [true, true, 0]);
+  one.learn(two.data);
+  two.learn(one.data);
+  assert.deepEqual([two.has('sambal'), two.has('sambalfan'), two.coins()], [true, false, 0]);
+  assert.deepEqual(merge(tidy(one.data), tidy(two.data)), merge(tidy(two.data), tidy(one.data)));
 });
 
 test('sets: every piece exists, and the title comes with the last one', () => {

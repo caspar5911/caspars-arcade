@@ -1,19 +1,11 @@
 // 🐣 The other birds you can be. Looks only: each is drawn around the pigeon's own body and head (an oval around (-4, 1),
 // the head around (12, -13)), so every hat and scarf fits and the hit circle stays the same.
 import { drawFace } from './faces.mjs';
-import { INK, oval, round, shape, stroke } from './pen.mjs';
+import { FLOCK } from './flock.mjs';
+import { bill, INK, ORANGE, oval, round, shape, stroke } from './pen.mjs';
 
-const ORANGE = '#f59a2f';
 const BLUSH = '#ff8f9c';
 
-function bill(ctx, chomp, color, { tip = 32, top = -14, low = -7, y = -10 } = {}) {
-  shape(ctx, [[22, top], [tip, y], [22, low + chomp * 7]], color);
-  if (!chomp) return;
-  ctx.beginPath();
-  ctx.moveTo(22, y + chomp * 2);
-  ctx.lineTo(tip - 3, y);
-  ctx.stroke();
-}
 const fluff = (ctx, color) => { // (a few hairs standing up)
   ctx.save();
   ctx.strokeStyle = color;
@@ -29,8 +21,9 @@ const fluff = (ctx, color) => { // (a few hairs standing up)
 };
 
 // colours: [body, head, wing]; body and head: how wide and high; tail: behind everything; on: over the body, face: over the
-// head (both inside its line); crest: behind the head, not under a hat; eye: 'bead' (black and shiny) or a white one.
+// head (both inside its line); crest: behind the head, not under a hat; eye: 'bead' (black and shiny) or a white one. over: over the body and its line.
 const BIRDS = {
+  ...FLOCK,
   chick: {
     colours: ['#ffdc55', '#ffe678', '#f7bf38'], body: [19, 17], head: [14, 13], feet: ORANGE, eye: 'bead', blush: true,
     tail(ctx) { shape(ctx, [[-18, -4], [-30, -6, -28, 3], [-24, 9, -16, 7]], '#f7bf38'); },
@@ -330,15 +323,18 @@ const BIRDS = {
     feather(ctx) { for (const x of [-14, -7, 0]) oval(ctx, x, 0, 2, 2, '#ffd152'); },
   },
 };
+let beat = 0; // (seconds, for what moves by itself)
+/** Before drawing any: what time it is, or null to stand still. */
+export const birdTime = time => { beat = time ?? 0; };
 const PALE = ['#c9ecff', '#e6f7ff', '#9fd0ee'];
 export const birdOf = look => Object.hasOwn(BIRDS, look?.bird ?? '') ? BIRDS[look.bird] : null;
 
-function inside(ctx, [x, y, rx, ry], paint) {
+function inside(ctx, [x, y, rx, ry], paint) { // (its own paint, and only within its line)
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(x, y, rx - 1.1, ry - 1.1, 0, 0, Math.PI * 2);
   ctx.clip();
-  paint(ctx);
+  paint(ctx, beat);
   ctx.restore();
 }
 
@@ -352,7 +348,7 @@ export function drawBird(ctx, look, { sway, hat, cheek, chomp, grin, fear, sleep
   const body = [-4, 1, bw, bh];
   const head = [12, -13, hw, hh];
   if (ghost) ctx.globalAlpha *= .9;
-  bird.tail(ctx, sway);
+  bird.tail(ctx, sway, beat);
   ctx.save();
   ctx.lineWidth = 3;
   ctx.lineCap = 'round';
@@ -368,7 +364,8 @@ export function drawBird(ctx, look, { sway, hat, cheek, chomp, grin, fear, sleep
   for (let i = 0; puff > 0 && i < 4; i++) oval(ctx, -19 + i * 5, -10 - 6 * puff, 3 + 2 * puff, 3 + 3 * puff, bodyColour, true);
   oval(ctx, ...body, bodyColour, true);
   if (bird.on) inside(ctx, body, bird.on);
-  if (bird.crest && (!hat || bird.mane)) bird.crest(ctx);
+  bird.over?.(ctx, beat);
+  if (bird.crest && (!hat || bird.mane)) bird.crest(ctx, beat);
   oval(ctx, ...head, headColour, true);
   neck();
   if (cheek > 0) oval(ctx, 15, -6, 7 + cheek * .85, 5 + cheek * .5, headColour, true);
@@ -415,9 +412,9 @@ export function drawBird(ctx, look, { sway, hat, cheek, chomp, grin, fear, sleep
 export function drawWing(ctx, look) {
   const bird = birdOf(look);
   const color = look.colour === 'ghost' ? PALE[2] : bird.colours[2];
-  if (bird.wing) return bird.wing(ctx, color);
+  if (bird.wing) return bird.wing(ctx, color, beat);
   oval(ctx, -6, 0, 13, 7.6, color, true);
-  bird.feather?.(ctx);
+  bird.feather?.(ctx, beat);
 }
 
 /** An egg, `shake` from -1 to 1, with a crack over so much of it. */

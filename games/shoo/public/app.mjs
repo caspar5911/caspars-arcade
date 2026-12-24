@@ -10,7 +10,7 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
-import { createWardrobe, goalText, nameOf, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
+import { createWardrobe, goalText, itemOf, nameOf, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
 import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
@@ -555,11 +555,11 @@ function showUnlocked(line, items) {
   button.type = 'button';
   button.className = items.length ? 'wear' : 'aim';
   if (items.length) {
-    const item = items.find(({ egg }) => egg) ?? items[0];
-    line.textContent = item.egg ? '🥚 Your Mystery Egg is hatching! ' : items.length === 1 ? `🎁 ${item.name} unlocked! ` : `🎁 ${items.length} new things unlocked! `;
-    button.textContent = item.egg ? 'Watch it hatch' : items.length === 1 ? 'Wear it' : 'See them';
+    const item = items.find(({ egg }) => egg) ?? items.find(({ after }) => after) ?? items[0];
+    line.textContent = item.egg ? '🥚 Your Mystery Egg is hatching! ' : item.after ? `🌱 Your ${itemOf(item.after).name} is growing! ` : items.length === 1 ? `🎁 ${item.name} unlocked! ` : `🎁 ${items.length} new things unlocked! `;
+    button.textContent = item.egg ? 'Watch it hatch' : item.after ? 'Watch it grow' : items.length === 1 ? 'Wear it' : 'See them';
     button.addEventListener('click', () => {
-      if (items.length > 1 || item.egg) { myPigeon.open(item); return; }
+      if (items.length > 1 || item.egg || item.after) { myPigeon.open(item); return; }
       wardrobe.wear(item.slot, item.id);
       stall?.paint();
       line.textContent = `Wearing your ${item.name}.`;

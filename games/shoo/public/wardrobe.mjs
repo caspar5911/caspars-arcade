@@ -69,6 +69,9 @@ export const SHOP = Object.freeze(Object.entries({
     ['cockatoo', 'Cockatoo', 2, 5500], ['lovebird', 'Lovebird', 2, 6000], ['parakeet', 'Green Parakeet', 2, 7000],
     ['kingfisher', 'Kingfisher', 2, 9000], ['robobird', 'Robo Pigeon', 2, 10000], ['dinobird', 'Baby Dino', 2, 14000],
     ['hornbill', 'Hornbill', 2, 15000], ['peacock', 'Royal Peacock', 3, 25000],
+    ['kerbau', 'Kerbau', 1, 3000], ['tikar', 'Tikar', 1, 3500], ['batikkite', 'Batik Kite', 2, 8000], ['lasttrain', 'Last Train', 2, 12000],
+    ['chillipadi', 'Chilli Padi', 1, 1500], ['pitter', 'Pitter', 1, 1500], ['syruppuff', 'Syrup Puff', 1, 2000], ['seedling', 'Seedling', 1, 2000], // (these grow)
+    ['lampu', 'Lampu', 1, 2500],
   ],
   buddy: [
     ['kayatoast', 'Baby Kaya Toast', 0, 600], ['currypuff', 'Curry Puff', 0, 800], ['eggtart', 'Egg Tart', 1, 1200],
@@ -106,7 +109,18 @@ export const SHOP = Object.freeze(Object.entries({
     ['blastoff', 'Blast Off', 2, 9000], ['statue', 'Golden Statue', 3, 20000],
   ],
 }).flatMap(([slot, things]) => things.map(([id, name, tier, price]) => Object.freeze({ id, slot, name, tier, price }))));
-/** Not for sale. (`birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
+/** 🌱 Birds that grow: buy the first, and once you have passed so many gates in all (whatever you wore) the next comes
+ *  along. You keep every one. [name, icon, the three birds] */
+export const FAMILIES = Object.freeze([
+  ['Chilli', '🌶️', ['chillipadi', 'sambal', 'sambalfan']],
+  ['Storm', '⛈️', ['pitter', 'downpour', 'thundercrest']],
+  ['Ice', '🧊', ['syruppuff', 'chendol', 'icebloom']],
+  ['Garden', '🌿', ['seedling', 'fernwing', 'canopy']],
+  ['Night', '🌙', ['lampu', 'mothlight', 'moonfold']],
+].map(([name, icon, birds]) => Object.freeze({ name, icon, birds: Object.freeze(birds) })));
+export const familyOf = id => FAMILIES.find(({ birds }) => birds.includes(id)) ?? null;
+const FINALS = FAMILIES.map(({ birds }) => birds[2]);
+/** Not for sale. (`after`: the bird it grows from; `birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
  *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
   ['phoenix', 'bird', 'Golden Phoenix', 3, 'meals', 150],
@@ -114,7 +128,17 @@ export const RARES = Object.freeze([
   ['moonbunny', 'buddy', 'Moon Bunny', 1, 'gates', 2500, 'Mystery Egg'],
   ['lioncub', 'buddy', 'Merlion Cub', 2, 'gates', 9000, 'Big Mystery Egg'],
   ['tinydragon', 'buddy', 'Little Dragon', 3, 'gates', 18000, 'Golden Mystery Egg'],
-].map(([id, slot, name, tier, what, need, egg]) => Object.freeze({ id, slot, name, tier, count: 'all', what, need, rare: true, ...egg ? { egg } : {} })));
+  ['sambal', 'bird', 'Sambal', 2, 'gates', 1000], ['sambalfan', 'bird', 'Sambal Fan', 3, 'gates', 5000],
+  ['downpour', 'bird', 'Downpour', 2, 'gates', 2000], ['thundercrest', 'bird', 'Thundercrest', 3, 'gates', 10000],
+  ['chendol', 'bird', 'Chendol', 2, 'gates', 4000], ['icebloom', 'bird', 'Ice Bloom', 3, 'gates', 20000],
+  ['fernwing', 'bird', 'Fernwing', 2, 'gates', 8000], ['canopy', 'bird', 'Canopy', 3, 'gates', 32000],
+  ['mothlight', 'bird', 'Mothlight', 2, 'gates', 16000], ['moonfold', 'bird', 'Moonfold', 3, 'gates', 48000],
+  ['fiveplume', 'bird', 'Fiveplume', 3, 'finals', 5],
+  ['cometdrop', 'bird', 'Cometdrop', 3, 'gates', 90000],
+].map(([id, slot, name, tier, what, need, egg]) => {
+  const birds = familyOf(id)?.birds;
+  return Object.freeze({ id, slot, name, tier, count: 'all', what, need, rare: true, ...egg ? { egg } : {}, ...birds ? { after: birds[birds.indexOf(id) - 1] } : {} });
+}));
 /** Things that go together: wear them all for the title. */
 export const SETS = Object.freeze([
   ['Kopitiam Regular', { hat: 'kopi', neck: 'gingham', buddy: 'kayatoast' }],
@@ -159,6 +183,7 @@ const GOALS = {
   days: n => `Play on ${n} different days`,
   items: n => `Unlock ${n} other things`,
   birds: n => `Collect the ${n} birds from the shop`,
+  finals: n => `Grow all ${n} families to the end`,
   score: n => `Score ${number.format(n)}`,
   gate: n => `Reach gate ${n}`,
   combo: n => `Reach a ×${n} combo`,
@@ -167,7 +192,7 @@ const GOALS = {
 };
 /** What to call it: an egg keeps its secret. */
 export const nameOf = (item, has = true) => item.egg && !has ? item.egg : item.name;
-export const goalText = ({ count, what, need, price }) => price ? 'Eat to earn coins' :
+export const goalText = ({ count, what, need, price, after }) => price ? 'Eat to earn coins' : after ? `${itemOf(after).name} grows at ${many(need, 'gate')}` :
   GOALS[what](need) + (count === 'one' && ['meals', 'trays', 'closes', 'score'].includes(what) ? ' in one Endless flight' : count === 'one' ? ' in Endless' : '');
 
 const whole = value => Number.isSafeInteger(value) && value >= 0 && value <= MOST ? value : 0;
@@ -262,7 +287,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
 
   function progress(item) {
     if (item.price) return { have: has(item.id) ? item.price : Math.min(coins(), item.price), need: item.price };
-    const have = item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
+    const have = item.what === 'finals' ? FINALS.filter(has).length : item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
       item.what === 'items' ? owned().filter(({ id }) => id !== item.id).length : total(item.what);
     return { have: has(item.id) ? item.need : Math.min(have, item.need), need: item.need };
   }
@@ -274,7 +299,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
       more = false;
       for (const item of goals) {
         const { have, need } = progress(item);
-        if (has(item.id) || have < need) continue;
+        if (has(item.id) || have < need || item.after && !has(item.after)) continue;
         data.earned = unique([...data.earned, item.id]);
         if (data.target === item.id) data.target = '';
         news.push(item);
@@ -342,6 +367,13 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
       kept.fresh = kept.fresh.filter(id => slot && itemOf(id).slot !== slot);
       write();
     },
+    /** What a locked bird grows from, as long as you don't have that yet. */
+    missing: item => item?.after && !has(item.id) && !has(item.after) ? itemOf(item.after) : null,
+    /** What would come along at once if you bought this one: you have passed those gates already. */
+    bringsAlong(id) {
+      const birds = familyOf(id)?.birds.slice(1) ?? [];
+      return shop && !has(id) ? birds.map(itemOf).filter(({ need }) => total('gates') >= need) : [];
+    },
     aim(id) {
       data.target = itemOf(id) && !has(id) ? id : '';
       data.worn = Math.max(Date.now(), data.worn + 1);
@@ -354,7 +386,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
       if (picked && !has(picked.id) && items.some(({ id }) => id === picked.id)) return items.find(({ id }) => id === picked.id);
       let next = null, best = -1;
       for (const item of [...goals].sort((a, b) => (a.what === 'items') - (b.what === 'items'))) {
-        if (has(item.id) || item.rare || item.what === 'items' && next) continue; // (the one that counts the others comes last)
+        if (has(item.id) || item.rare && !(item.after && has(item.after)) || item.what === 'items' && next) continue; // (the one that counts the others comes last)
         const { have, need } = progress(item);
         if (have / need > best) [next, best] = [item, have / need];
       }

@@ -1,5 +1,6 @@
 // ✏️ What the shop's drawings are made with.
 export const INK = '#2a3543';
+export const ORANGE = '#f59a2f'; // (feet and beaks)
 
 export function oval(ctx, x, y, rx, ry, color, stroke = false, turn = 0) {
   ctx.beginPath();
@@ -57,3 +58,12 @@ export function heart(ctx, x, y, size, color, outline = false) {
   if (outline) ctx.stroke();
 }
 export const RAINBOW = ['#f0616d', '#f7a34b', '#ffdc5e', '#7ccb74', '#63b5ea', '#a98be0'];
+/** A beak, open so far. */
+export function bill(ctx, chomp, color, { tip = 32, top = -14, low = -7, y = -10 } = {}) {
+  shape(ctx, [[22, top], [tip, y], [22, low + chomp * 7]], color);
+  if (!chomp) return;
+  ctx.beginPath();
+  ctx.moveTo(22, y + chomp * 2);
+  ctx.lineTo(tip - 3, y);
+  ctx.stroke();
+}

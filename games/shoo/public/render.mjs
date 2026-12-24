@@ -1,7 +1,7 @@
 import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRAB_HALF_WIDTH, HEIST_SNATCH_REACH, heistPoints, TRAY_RETURN_POINTS, CLOSE_POINTS, hitRadius, createPose, obstacleAt, obstaclePose, speedAt, SLIPPER_CHIRP_TIME, SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_Y, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK } from './engine.mjs';
 import { BUFFET, looksAt, sizeAt } from './chaos.mjs';
 
-import { birdOf, drawBird, drawWing } from './birds.mjs';
+import { birdOf, birdTime, drawBird, drawWing } from './birds.mjs';
 import { drawBuddy, reactNext } from './buddies.mjs';
 import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
@@ -1096,6 +1096,7 @@ export function drawLook(ctx, look, x, y, size, time = null, mood = '', react = 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(size, size);
+  birdTime(time);
   drawTrail(ctx, look.trail, 0, bob, time ?? 0, time === null);
   drawBuddy(ctx, look.buddy, 0, 0, time, { bird: look.bird, react });
   pigeon(ctx, 0, bob, 0, wing, 0, RADIUS, look, 0, 0, false, mood === 'ouch', mood === 'happy');
@@ -1485,6 +1486,7 @@ export function createRenderer(board) {
   }
 
   function draw(run, distance, y, time, cosmetic, ghost, ghostY, wallTime = time, feather, featherPassedAt, race) {
+    birdTime(reduced ? null : time);
     const gateAt = race?.gateAt ?? obstacleAt;
     const chaos = race?.chaos;
     captionCount = 0;

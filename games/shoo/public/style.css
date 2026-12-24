@@ -758,7 +758,7 @@ h1 {
 #pigeonAim { min-height: 30px; padding: 2px 10px; border: 1.5px solid #26313d77; border-radius: 999px; background: #fff; color: var(--ink); font: 750 .78rem system-ui, sans-serif; cursor: pointer; }
 #pigeonAim[aria-pressed="true"] { border-color: var(--ink); background: #f8bb56; }
 #pigeonBar { grid-column: 1 / -1; width: 100%; height: 8px; accent-color: #d98a1f; }
-#pigeonTiles { display: grid; flex: 1; grid-template-columns: repeat(3, 1fr); align-content: start; gap: 8px; min-height: 0; margin-top: 8px; padding: 3px 3px 8px; overflow-y: auto; touch-action: pan-y; }
+#pigeonTiles { display: grid; flex: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 8px; min-height: 0; margin-top: 8px; padding: 3px 3px 8px; overflow-y: auto; touch-action: pan-y; }
 .tile { display: grid; justify-items: center; padding: 4px 2px 5px; border: 2px solid #26313d2e; border-radius: 13px; background: #fffaf0; color: var(--ink); font: 750 .78rem/1.1 system-ui, sans-serif; cursor: pointer; }
 #pigeonTiles .tile { position: relative; }
 [id^="slot-"] { position: relative; }
@@ -1121,3 +1121,16 @@ h1 {
 #pigeonShow[hidden] { display: none; }
 #pigeonWear .modes:has(#slot-crash:not([hidden])) button { font-size: clamp(.56rem, 2.6vw, .8rem); letter-spacing: -.02em; }
 @media (max-height: 450px) { #pigeonShow { top: 40px; } }
+/* 🌱 birds that grow: a row for each family */
+.flocks, .family { grid-column: 1 / -1; }
+.flocks { display: flex; gap: 6px; }
+.flocks button { position: relative; flex: 1; min-height: 38px; padding: 3px 6px; border: 2px solid var(--ink); border-radius: 12px; background: #fffdf6; color: var(--ink); font: 800 .84rem/1.1 system-ui, sans-serif; cursor: pointer; }
+.flocks button[aria-pressed="true"] { background: #f8bb56; }
+.flocks button[data-news="true"]::after { content: ""; position: absolute; top: 5px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: var(--red); }
+.family { display: flex; align-items: center; gap: 8px; margin: 3px 2px -3px; font-size: .88rem; }
+.family::after { content: ""; order: 1; flex: 1; border-top: 2px dashed #26313d33; }
+.family span { order: 2; color: #54515a; font-weight: 750; font-size: .8rem; }
+.tile[data-grows="true"]:not([data-trying="true"]) canvas { opacity: .26; filter: brightness(0); }
+.tile[data-grows="true"] span::before { content: none; }
+.tile[data-grows="true"] small { font-size: .74rem; white-space: nowrap; }
+@media (max-width: 350px) { .family ~ .tile { font-size: .65rem; letter-spacing: -.02em; } .tile[data-grows="true"] small { font-size: .62rem; } }
