@@ -334,10 +334,14 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     $('pigeonAim').textContent = aimed ? '🎯 My goal' : '🎯 Make it my goal';
     const set = item && !other && !(item.egg && locked) ? setOf(item, shown()) : null;
     const family = item && !other && familyOf(id);
-    const along = family?.birds[0] === id ? wardrobe.bringsAlong(id) : [];
+    const next = family && !locked && itemOf(family.birds.find(id => !wardrobe.has(id)));
     $('pigeonSet').hidden = !set && !family;
-    if (family) $('pigeonSet').textContent = along.length ? `🌱 You also get ${along.length > 1 ? 'both grown birds' : along[0].name}!` :
+    if (family) $('pigeonSet').textContent = next ? `🌱 ${next.name}: ${progressText(wardrobe.progress(next))} gates` : price ? '🌱 It grows when you wear it!' :
       `${family.icon} ${family.name} family: ${family.birds.filter(wardrobe.has).length} of 3`;
+    if (next) { // (how far it has grown)
+      $('pigeonBar').hidden = false;
+      $('pigeonBar').value = wardrobe.progress(next).have / wardrobe.progress(next).need;
+    }
     if (set) $('pigeonSet').textContent = `✨ ${set.title} set: ${set.have} of ${set.need}`;
     $('pigeonTier').hidden = !item || other || item.tier === undefined;
     if (item?.tier !== undefined) $('pigeonTier').textContent = $('pigeonTier').dataset.tier = TIERS[item.tier].toLowerCase();

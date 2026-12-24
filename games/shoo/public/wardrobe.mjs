@@ -6,7 +6,7 @@ export const SLOTS = Object.freeze({ bird: 'Birds', buddy: 'Pals', face: 'Faces'
 const TOTALS = ['flights', 'gates', 'meals', 'trays', 'closes', 'races', 'wins', 'coins'];
 const BESTS = ['score', 'gate', 'combo', 'meals', 'trays', 'closes', 'rush', 'daily'];
 const MOST = 10_000_000; // (the same limits as the server's shoo_pigeons.py)
-const MAX_PARTS = 20, MAX_DAYS = 60, MAX_ITEMS = 200;
+const MAX_PARTS = 20, MAX_DAYS = 60, MAX_ITEMS = 200, MAX_GROW = 40;
 
 // [id, slot, name, how it counts, what, how many]: 'all' adds up over every flight and race, 'one' is within one
 // Endless flight. Never change what an id means: records keep them.
@@ -110,8 +110,8 @@ export const SHOP = Object.freeze(Object.entries({
     ['blastoff', 'Blast Off', 2, 9000], ['statue', 'Golden Statue', 3, 20000],
   ],
 }).flatMap(([slot, things]) => things.map(([id, name, tier, price]) => Object.freeze({ id, slot, name, tier, price }))));
-/** 🌱 Birds that grow: buy the first, and once you have passed so many gates in all (whatever you wore) the next comes
- *  along. You keep every one. [name, icon, the three birds] */
+/** 🌱 Birds that grow: buy the first, and once you have passed so many gates wearing any of its family the next comes
+ *  along. You keep every one. (Those gates are kept under the first one's id: a part's `grow`.) [name, icon, the three birds] */
 export const FAMILIES = Object.freeze([
   ['Chilli', '🌶️', ['chillipadi', 'sambal', 'sambalfan']],
   ['Storm', '⛈️', ['pitter', 'downpour', 'thundercrest']],
@@ -126,7 +126,7 @@ export const FAMILIES = Object.freeze([
 ].map(([name, icon, birds]) => Object.freeze({ name, icon, birds: Object.freeze(birds) })));
 export const familyOf = id => FAMILIES.find(({ birds }) => birds.includes(id)) ?? null;
 const FINALS = FAMILIES.slice(0, 5).map(({ birds }) => birds[2]);
-/** Not for sale. (`after`: the bird it grows from; `birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
+/** Not for sale. (`after`: the bird it grows from, by the gates of its family; `birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
  *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
   ['phoenix', 'bird', 'Golden Phoenix', 3, 'meals', 150],
@@ -134,15 +134,15 @@ export const RARES = Object.freeze([
   ['moonbunny', 'buddy', 'Moon Bunny', 1, 'gates', 2500, 'Mystery Egg'],
   ['lioncub', 'buddy', 'Merlion Cub', 2, 'gates', 9000, 'Big Mystery Egg'],
   ['tinydragon', 'buddy', 'Little Dragon', 3, 'gates', 18000, 'Golden Mystery Egg'],
-  ['sambal', 'bird', 'Sambal', 2, 'gates', 1000], ['sambalfan', 'bird', 'Sambal Fan', 3, 'gates', 5000],
-  ['downpour', 'bird', 'Downpour', 2, 'gates', 2000], ['thundercrest', 'bird', 'Thundercrest', 3, 'gates', 10000],
-  ['chendol', 'bird', 'Chendol', 2, 'gates', 4000], ['icebloom', 'bird', 'Ice Bloom', 3, 'gates', 20000],
-  ['fernwing', 'bird', 'Fernwing', 2, 'gates', 8000], ['canopy', 'bird', 'Canopy', 3, 'gates', 32000],
-  ['mothlight', 'bird', 'Mothlight', 2, 'gates', 16000], ['moonfold', 'bird', 'Moonfold', 3, 'gates', 48000],
-  ['kipas', 'bird', 'Kipas', 2, 'gates', 1500], ['flamegrill', 'bird', 'Flame Grill', 3, 'gates', 7500],
-  ['ripple', 'bird', 'Ripple', 2, 'gates', 3000], ['ombak', 'bird', 'Ombak', 3, 'gates', 15000],
-  ['granite', 'bird', 'Granite', 2, 'gates', 6000], ['bukit', 'bird', 'Bukit', 3, 'gates', 25000],
-  ['drumbeat', 'bird', 'Drumbeat', 2, 'gates', 12000], ['grandlion', 'bird', 'Grand Lion', 3, 'gates', 40000],
+  ['sambal', 'bird', 'Sambal', 2, 'gates', 500], ['sambalfan', 'bird', 'Sambal Fan', 3, 'gates', 2000],
+  ['downpour', 'bird', 'Downpour', 2, 'gates', 800], ['thundercrest', 'bird', 'Thundercrest', 3, 'gates', 3000],
+  ['chendol', 'bird', 'Chendol', 2, 'gates', 1200], ['icebloom', 'bird', 'Ice Bloom', 3, 'gates', 4000],
+  ['fernwing', 'bird', 'Fernwing', 2, 'gates', 1800], ['canopy', 'bird', 'Canopy', 3, 'gates', 6000],
+  ['mothlight', 'bird', 'Mothlight', 2, 'gates', 2500], ['moonfold', 'bird', 'Moonfold', 3, 'gates', 8000],
+  ['kipas', 'bird', 'Kipas', 2, 'gates', 600], ['flamegrill', 'bird', 'Flame Grill', 3, 'gates', 2500],
+  ['ripple', 'bird', 'Ripple', 2, 'gates', 1000], ['ombak', 'bird', 'Ombak', 3, 'gates', 3500],
+  ['granite', 'bird', 'Granite', 2, 'gates', 1500], ['bukit', 'bird', 'Bukit', 3, 'gates', 5000],
+  ['drumbeat', 'bird', 'Drumbeat', 2, 'gates', 2200], ['grandlion', 'bird', 'Grand Lion', 3, 'gates', 7000],
   ['fiveplume', 'bird', 'Fiveplume', 3, 'finals', 5],
   ['cometdrop', 'bird', 'Cometdrop', 3, 'gates', 90000],
 ].map(([id, slot, name, tier, what, need, egg]) => {
@@ -202,7 +202,7 @@ const GOALS = {
 };
 /** What to call it: an egg keeps its secret. */
 export const nameOf = (item, has = true) => item.egg && !has ? item.egg : item.name;
-export const goalText = ({ count, what, need, price, after }) => price ? 'Eat to earn coins' : after ? `${itemOf(after).name} grows at ${many(need, 'gate')}` :
+export const goalText = ({ count, what, need, price, after }) => price ? 'Eat to earn coins' : after ? `${many(need, 'gate')} wearing its family` :
   GOALS[what](need) + (count === 'one' && ['meals', 'trays', 'closes', 'score'].includes(what) ? ' in one Endless flight' : count === 'one' ? ' in Endless' : '');
 
 const whole = value => Number.isSafeInteger(value) && value >= 0 && value <= MOST ? value : 0;
@@ -211,12 +211,16 @@ const object = value => value && typeof value === 'object' && !Array.isArray(val
 const list = value => Array.isArray(value) ? value : [];
 const unique = values => [...new Set(values)].filter(Boolean).sort();
 
+const blank = () => ({ ...Object.fromEntries(TOTALS.map(what => [what, 0])), grow: {} });
+const growOf = pairs => Object.fromEntries(pairs.filter(([id, gates]) => word(id) && gates > 0).sort(([a], [b]) => a < b ? -1 : 1).slice(0, MAX_GROW));
+
 /** What a record may hold and nothing else (as the server's tidy()). */
 export function tidy(data) {
   const from = object(data);
   return {
     parts: Object.fromEntries(Object.entries(object(from.parts)).filter(([key]) => /^[0-9a-f]{8}$/.test(key)).slice(0, MAX_PARTS)
-      .map(([key, part]) => [key, Object.fromEntries(TOTALS.map(what => [what, whole(object(part)[what])]))])),
+      .map(([key, part]) => [key, { ...Object.fromEntries(TOTALS.map(what => [what, whole(object(part)[what])])),
+        grow: growOf(Object.entries(object(object(part).grow)).map(([id, gates]) => [id, whole(gates)])) }])),
     best: Object.fromEntries(BESTS.map(what => [what, whole(object(from.best)[what])])),
     days: unique(list(from.days).map(day => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '')).slice(0, MAX_DAYS),
     earned: unique(list(from.earned).map(word)).slice(0, MAX_ITEMS),
@@ -230,7 +234,9 @@ export function tidy(data) {
 export function merge(one, two) {
   const parts = {};
   for (const key of unique([...Object.keys(one.parts), ...Object.keys(two.parts)]).slice(0, MAX_PARTS)) {
-    parts[key] = Object.fromEntries(TOTALS.map(what => [what, Math.max(one.parts[key]?.[what] ?? 0, two.parts[key]?.[what] ?? 0)]));
+    const [a, b] = [one.parts[key] ?? blank(), two.parts[key] ?? blank()];
+    parts[key] = { ...Object.fromEntries(TOTALS.map(what => [what, Math.max(a[what], b[what])])),
+      grow: growOf(unique([...Object.keys(a.grow), ...Object.keys(b.grow)]).map(id => [id, Math.max(a.grow[id] ?? 0, b.grow[id] ?? 0)])) };
   }
   const { selected, target, worn } = two.worn > one.worn ? two : one;
   return {
@@ -272,7 +278,11 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
   const owned = () => ITEMS.filter(({ id }) => data.earned.includes(id));
   const spent = () => SHOP.reduce((sum, { id, price }) => data.earned.includes(id) ? sum + price : sum, 0);
   const coins = () => Math.max(0, total('coins') - spent());
-  const mine = () => data.parts[kept.me] ??= Object.fromEntries(TOTALS.map(what => [what, 0]));
+  const mine = () => data.parts[kept.me] ??= blank();
+  /** Gates passed wearing any of this family. */
+  const raised = family => Object.values(data.parts).reduce((sum, part) => sum + (part.grow[family.birds[0]] ?? 0), 0);
+  /** What the bird you wear grows into next, if you don't have it yet. */
+  const growing = () => itemOf(familyOf(data.selected.bird)?.birds.find(id => !has(id)));
 
   if (shop && !kept.gift) {
     kept.gift = true;
@@ -297,7 +307,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
 
   function progress(item) {
     if (item.price) return { have: has(item.id) ? item.price : Math.min(coins(), item.price), need: item.price };
-    const have = item.what === 'finals' ? FINALS.filter(has).length : item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
+    const have = item.after ? raised(familyOf(item.id)) : item.what === 'finals' ? FINALS.filter(has).length : item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
       item.what === 'items' ? owned().filter(({ id }) => id !== item.id).length : total(item.what);
     return { have: has(item.id) ? item.need : Math.min(have, item.need), need: item.need };
   }
@@ -355,6 +365,8 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
       const part = mine();
       for (const what of TOTALS) part[what] = Math.min(MOST, part[what] + whole(adds[what]));
       for (const what of BESTS) data.best[what] = Math.max(data.best[what], whole(bests[what]));
+      const family = shop && familyOf(data.selected.bird);
+      if (family && whole(adds.gates)) part.grow[family.birds[0]] = Math.min(MOST, (part.grow[family.birds[0]] ?? 0) + whole(adds.gates));
       if (day && data.days.length < MAX_DAYS) data.days = unique([...data.days, day]);
       const news = unlock();
       kept.dirty = true;
@@ -379,24 +391,21 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
     },
     /** What a locked bird grows from, as long as you don't have that yet. */
     missing: item => item?.after && !has(item.id) && !has(item.after) ? itemOf(item.after) : null,
-    /** What would come along at once if you bought this one: you have passed those gates already. */
-    bringsAlong(id) {
-      const birds = familyOf(id)?.birds.slice(1) ?? [];
-      return shop && !has(id) ? birds.map(itemOf).filter(({ need }) => total('gates') >= need) : [];
-    },
     aim(id) {
       data.target = itemOf(id) && !has(id) ? id : '';
       data.worn = Math.max(Date.now(), data.worn + 1);
       kept.dirty = true;
       write();
     },
-    /** What to work towards: the one you picked, or else the one closest to done. */
+    growing,
+    /** What to work towards: the one you picked, or else what your bird grows into, or the one closest to done. */
     goal() {
       const picked = itemOf(data.target);
       if (picked && !has(picked.id) && items.some(({ id }) => id === picked.id)) return items.find(({ id }) => id === picked.id);
+      if (shop && growing()) return growing(); // (the one you're raising)
       let next = null, best = -1;
       for (const item of [...goals].sort((a, b) => (a.what === 'items') - (b.what === 'items'))) {
-        if (has(item.id) || item.rare && !(item.after && has(item.after)) || item.what === 'items' && next) continue; // (the one that counts the others comes last)
+        if (has(item.id) || item.rare || item.what === 'items' && next) continue; // (the one that counts the others comes last)
         const { have, need } = progress(item);
         if (have / need > best) [next, best] = [item, have / need];
       }

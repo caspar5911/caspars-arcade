@@ -164,52 +164,65 @@ test('mystery eggs hatch by flying, the same for everyone, and keep their secret
   assert.equal(wardrobe.look().buddy, 'moonbunny');
 });
 
-test('birds that grow: the first is bought, the next come with all your gates, and you keep every one', () => {
+test('birds that grow: the first is bought, the next come with the gates you pass wearing its family', () => {
   const needs = FAMILIES.map(({ birds }) => birds.map(id => itemOf(id).price ?? itemOf(id).need));
-  assert.deepEqual(needs, [[1500, 1000, 5000], [1500, 2000, 10000], [2000, 4000, 20000], [2000, 8000, 32000], [2500, 16000, 48000],
-    [1500, 1500, 7500], [1800, 3000, 15000], [2200, 6000, 25000], [2500, 12000, 40000]]);
+  assert.deepEqual(needs, [[1500, 500, 2000], [1500, 800, 3000], [2000, 1200, 4000], [2000, 1800, 6000], [2500, 2500, 8000],
+    [1500, 600, 2500], [1800, 1000, 3500], [2200, 1500, 5000], [2500, 2200, 7000]]);
   for (const { birds } of FAMILIES) assert.deepEqual(birds.map(id => itemOf(id).after), [undefined, birds[0], birds[1]]);
   assert.equal(familyOf('chick'), null);
-  const wardrobe = shop();
-  const grown = news => news.filter(({ slot }) => slot === 'bird').map(({ id }) => id);
+  const kept = storage();
+  const wardrobe = shop(kept);
+  const fly = gates => wardrobe.settle({ adds: { gates } }).filter(({ slot }) => slot === 'bird').map(({ id }) => id);
   wardrobe.earn(0, 20000);
-  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 900 } })), []);
+  assert.deepEqual(fly(9000), [], 'gates from before, or as another bird, raise none');
   assert.equal(wardrobe.buy('sambal'), false, 'not for sale');
   assert.equal(wardrobe.missing(itemOf('sambal')).id, 'chillipadi');
-  assert.deepEqual(wardrobe.bringsAlong('chillipadi'), []);
   assert.equal(wardrobe.buy('chillipadi'), true);
   assert.deepEqual(wardrobe.takeUnlocked(), []);
   assert.equal(wardrobe.missing(itemOf('sambal')), null);
-  assert.equal(goalText(itemOf('sambal')), 'Chilli Padi grows at 1,000 gates');
-  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 100 } })), ['sambal']);
-  assert.equal(wardrobe.look().bird, 'chillipadi', 'you choose when to wear it');
-  assert.ok(wardrobe.has('chillipadi') && wardrobe.wear('bird', 'sambal') && wardrobe.wear('bird', 'chillipadi'));
-  // (whoever has flown a lot gets the whole family, but never one without the one before)
-  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 10000 } })), ['sambalfan']);
-  assert.deepEqual(wardrobe.bringsAlong('pitter').map(({ id }) => id), ['downpour', 'thundercrest']);
+  assert.equal(goalText(itemOf('sambal')), '500 gates wearing its family');
+  assert.deepEqual([fly(499), wardrobe.progress(itemOf('sambal')).have, wardrobe.goal().id], [[], 499, 'sambal']);
   wardrobe.buy('pitter');
-  assert.deepEqual(wardrobe.takeUnlocked().map(({ id }) => id), ['downpour', 'thundercrest']);
-  assert.equal(wardrobe.has('chendol'), false);
-  for (const id of ['syruppuff', 'seedling', 'lampu']) wardrobe.buy(id);
-  assert.equal(wardrobe.progress(itemOf('fiveplume')).have, 2);
-  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 40000 } })).includes('fiveplume'), true);
+  assert.deepEqual([fly(300), wardrobe.progress(itemOf('sambal')).have, wardrobe.progress(itemOf('downpour')).have], [[], 499, 300]);
+  wardrobe.wear('bird', 'chillipadi');
+  assert.deepEqual(fly(1), ['sambal']);
+  assert.equal(wardrobe.look().bird, 'chillipadi', 'you choose when to wear it');
+  assert.equal(wardrobe.goal().id, 'sambalfan');
+  assert.deepEqual(fly(500), []);
+  assert.ok(wardrobe.wear('bird', 'sambal'));
+  assert.deepEqual(fly(1000), ['sambalfan'], 'any of the family counts');
+  assert.equal(wardrobe.growing(), null);
+  assert.equal(shop(kept).progress(itemOf('downpour')).have, 300, 'kept on the phone');
+  for (const { birds } of FAMILIES.slice(1, 5)) {
+    wardrobe.buy(birds[0]);
+    wardrobe.wear('bird', birds[0]);
+    fly(8000);
+  }
+  assert.deepEqual([wardrobe.has('fiveplume'), wardrobe.has('sataychick')], [true, false], 'it needs only the first five families');
   assert.equal(wardrobe.has('cometdrop'), false);
-  assert.equal(wardrobe.has('sataychick'), false, 'the Fiveplume needs only the first five families');
-  assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 40000 } })), ['cometdrop']);
+  assert.ok(fly(60000).includes('cometdrop'), 'that one counts every gate');
 });
 
-test('birds that grow on two phones: the gates add up once, and it grows on both', () => {
+test('birds that grow on two phones: the gates add up once, and an older game or server takes nothing away', () => {
   const [one, two] = [shop(), shop()];
   one.earn(0, 1500);
   one.buy('chillipadi');
-  one.settle({ adds: { gates: 600 } });
-  two.settle({ adds: { gates: 400 } });
-  one.learn(two.data);
-  assert.deepEqual([one.has('sambal'), one.isNew('sambal'), one.coins()], [true, true, 0]);
-  one.learn(two.data);
+  one.settle({ adds: { gates: 300 } });
   two.learn(one.data);
-  assert.deepEqual([two.has('sambal'), two.has('sambalfan'), two.coins()], [true, false, 0]);
+  two.wear('bird', 'chillipadi');
+  two.settle({ adds: { gates: 200 } });
+  assert.equal(two.has('sambal'), true);
+  one.learn(two.data);
+  one.learn(two.data);
+  assert.deepEqual([one.has('sambal'), one.isNew('sambal'), one.progress(itemOf('sambalfan')).have], [true, true, 500]);
   assert.deepEqual(merge(tidy(one.data), tidy(two.data)), merge(tidy(two.data), tidy(one.data)));
+  const older = structuredClone(one.data);
+  for (const part of Object.values(older.parts)) delete part.grow;
+  one.learn(older);
+  assert.equal(one.progress(itemOf('sambalfan')).have, 500);
+  // (whoever had grown one by all their gates keeps it)
+  const had = shop(storage({ 'shoo-pigeon': { data: { parts: { aaaaaaaa: { gates: 1200, coins: 1500 } }, earned: ['chillipadi', 'sambal'] } } }));
+  assert.deepEqual([had.has('sambal'), had.progress(itemOf('sambalfan')).have], [true, 0]);
 });
 
 test('sets: every piece exists, and the title comes with the last one', () => {
