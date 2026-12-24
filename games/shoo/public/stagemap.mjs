@@ -2,7 +2,7 @@
 import { drawFriend, friendName } from './stageart.mjs';
 import { SCENES } from './scenes.mjs';
 import { TILE } from './scenekit.mjs';
-import { isBoss, placeOf, PLACES, PLANNED, READY, stageCourse, STAGES_A_PLACE } from './stages.mjs';
+import { BAG, isBoss, placeOf, PLACES, PLANNED, READY, stageCourse, STAGES_A_PLACE } from './stages.mjs';
 
 const ACROSS = 5;
 const OPEN = READY / STAGES_A_PLACE; // (places)
@@ -41,6 +41,7 @@ export function createStageMap($, { progress, fly, sound }) {
   const sign = make('strong', { id: 'stageSign' });
   $('signText').append(sign);
 
+  let news = ''; // (said once, under the map)
   let shown = 0; // (the stage on the card)
   let following = 0;
   before.addEventListener('click', () => { place--; draw(); });
@@ -133,7 +134,8 @@ export function createStageMap($, { progress, fly, sound }) {
     go.dataset.n = n || '';
     go.hidden = !n;
     go.replaceChildren(make('b', { textContent: `▶ Stage ${n}` }), make('small', { textContent: n ? stageCourse(n).name : '' }));
-    more.textContent = !n ? READY < PLANNED ? `You’ve flown them all! ${COMING[OPEN - 1]} opens soon.` : 'All 200 are home. Pigeon legend!' : '';
+    more.textContent = news || !n ? news || (READY < PLANNED ? `You’ve flown them all! ${COMING[OPEN - 1]} opens soon.` : 'All 200 are home. Pigeon legend!') : '';
+    menu.dataset.told = String(Boolean(news && n));
     sign.textContent = 'Stages!';
   }
 
@@ -148,9 +150,11 @@ export function createStageMap($, { progress, fly, sound }) {
 
   return {
     open, coins, unlocks,
+    tell(text) { news = text; },
     get showing() { return !result.hidden; },
-    /** `got`: { first, gold } from progress.clear, `hoop`: this time through it. */
-    showResult(n, { first, gold, hoop, last }) {
+    /** `got`: { first, gold } from progress.clear, `hoop`: this time through it, `bag`: null or { bag, best (before) }, the gold brought home. */
+    showResult(n, { first, gold, hoop, last, bag = null, offer = false }) {
+      news = '';
       shown = n;
       following = n < READY ? n + 1 : 0;
       menu.hidden = true;
@@ -163,7 +167,7 @@ export function createStageMap($, { progress, fly, sound }) {
       sign.textContent = n === PLANNED ? 'Everybody, FLY!' : isBoss(n) ? 'You escaped!' : ['Made it lah!', 'Steady lah!', 'Home free!', 'Wah, smooth!'][n % 4];
       who.textContent = friendName(n);
       says.textContent = gold && !first ? ' turned golden!' : first ? ` joined your flock! 🐦 ${progress.flock()}` : ' says hi again!';
-      golden.textContent = hoop ? '⭐ Golden hoop!' : isGold ? '⭐ Golden already' : 'There’s a golden hoop in this one. Go again for it?';
+      golden.textContent = hoop && bag ? bag.bag === BAG ? '⭐ Bag full!' : `⭐ Bag ${bag.bag}/${BAG}${bag.best > bag.bag ? ` · best ${bag.best}` : ''}` : hoop ? '⭐ Golden hoop!' : isGold ? '⭐ Golden already' : offer ? `The golden hoop is worth up to 🪙\u00a0${BAG}. Go again for it?` : 'There’s a golden hoop in this one. Go again for it?';
       golden.dataset.got = String(hoop);
       next.replaceChildren(make('b', { textContent: following ? `Next: Stage ${following} →` : 'Back to the map' }), ...following ? [make('small', { textContent: last ? `Welcome to ${PLACES[placeOf(following)].name}!` : stageCourse(following).name })] : []);
       toMap.hidden = !following;

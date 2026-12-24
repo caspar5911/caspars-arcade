@@ -19,7 +19,7 @@ import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, G
 import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS, looksAt } from './chaos.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
-import { coasts, createFlight, isBoss, progressOf, READY, sights, stageCourse, startFlight, STAGES_A_PLACE, stepFlight } from './stages.mjs';
+import { BAG, coasts, createFlight, isBoss, progressOf, READY, sights, stageCourse, startFlight, STAGES_A_PLACE, stepFlight } from './stages.mjs';
 import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
 import { stagePainter } from './stageart.mjs';
@@ -1247,6 +1247,7 @@ function stepRace() {
 const CARD_AFTER = .95; // seconds after the finish line (a boss is worth a longer look)
 const BOSS_CARD_AFTER = 2.6;
 const HELMET_AFTER = 3; // crashes in a row
+const goldRun = TRIAL && Boolean(wardrobe?.shop); // 🪙 after the golden hoop (see BAG in stages.mjs)
 const SKIP_AFTER = 5;
 
 function showStage(n) {
@@ -1280,8 +1281,8 @@ function showStage(n) {
 function readyStage() {
   const { course } = stage;
   document.documentElement.classList.toggle('stage-won', false);
-  stage.flight = createFlight(course, run, { helmet: stage.helmet });
-  Object.assign(stage, { wonAt: 0, hoopAt: 0, trail: [], say: null, settled: false });
+  stage.flight = createFlight(course, run, { helmet: stage.helmet, gold: goldRun && wardrobe.bag(stage.n) < BAG });
+  Object.assign(stage, { wonAt: 0, hoopAt: 0, trail: [], say: null, settled: false, bag: null });
   const flock = [];
   for (let n = 1; n <= READY; n++) if (stageProgress.how(n)) flock.push([n, stageProgress.how(n) === 2]);
   stage.paint = stagePainter(Object.assign(stage.sight = { won: null, hoopAt: null, trail: stage.trail, flock }, { flight: stage.flight, scene: stage.scene }));
@@ -1339,7 +1340,8 @@ function stepStage() {
       sound.play('best');
       renderer.emit('lesson', WIDTH / 2, 205, run.time, '⭐ GOLDEN!');
       if (settings.vibration) navigator.vibrate?.(20);
-    } else if (event === 'crow') {
+    } else if (event === 'coin') sound.play('crumb', flight.caught.size);
+    else if (event === 'crow') {
       sound.play('oi');
       shout('A CROW! IT DIVES WHEN IT TURNS RED', '#fff6df', 1.6);
     } else if (event === 'finish') winStage();
@@ -1350,6 +1352,10 @@ function stepStage() {
       shout(line);
       sound.play('oi');
     }
+  }
+  if (run.phase === 'dead' && flight.bag && !flight.dropped) {
+    flight.dropped = true;
+    renderer.emit('lesson', WIDTH / 2, 205, run.time, 'Dropped the bag!');
   }
   if (stage.say?.until < run.time) stage.say = null;
   const { sight } = stage;
@@ -1383,6 +1389,10 @@ function winStage() {
   stage.wonAt = run.time;
   stage.got = stageProgress.clear(n, Boolean(flight.hoop));
   stage.crashes = 0;
+  if (flight.gold && flight.hoop) {
+    stage.bag = { bag: flight.bag, best: wardrobe.bag(n) };
+    stage.coins += wardrobe.bank(n, flight.bag);
+  }
   settleStage();
   const flock = [[n, stageProgress.how(n) === 2]];
   // (after a boss everyone comes: all twenty of the place, or at the very end the whole flock)
@@ -1399,7 +1409,7 @@ function winStage() {
 
 function showStageResult() {
   const { n, flight, got } = stage;
-  stageMap.showResult(n, { ...got, hoop: Boolean(flight.hoop), last: n % STAGES_A_PLACE === 0 });
+  stageMap.showResult(n, { ...got, hoop: Boolean(flight.hoop), bag: stage.bag, offer: flight.gold, last: n % STAGES_A_PLACE === 0 });
   stageMap.unlocks.textContent = '';
   stageMap.coins.hidden = true;
   if (wardrobe) {
@@ -1580,7 +1590,7 @@ function tick() {
       renderer.emit('escape', item.x, item.y, run.time, escapePoints, wallTime);
       escapePoints = 0;
     } else renderer.emit(item.type, item.x, item.y, run.time, item, wallTime);
-    sound.play(item.type, item.crumbChain ?? item.multiplier);
+    if (!(stage?.flight.gold && stage.flight.hoop && (item.type === 'crumb' || item.type === 'crumbJingle'))) sound.play(item.type, item.crumbChain ?? item.multiplier); // (coins have their own ding)
     if (item.type === 'comboBroken') comboMultiplier = 0;
     if (item.type === 'close' || item.type === 'fries') {
       if (item.multiplier > comboMultiplier && item.multiplier > 1) {
@@ -2485,6 +2495,11 @@ if (wardrobe) {
   });
 }
 if (stagesOffered) stageMap = createStageMap($, { progress: stageProgress, fly: showStage, sound: sound.play });
+if (goldRun && stagesOffered) {
+  const golden = Array.from({ length: READY }, (_, i) => i + 1).filter(n => stageProgress.how(n) === 2);
+  const paid = wardrobe.payStars(golden, BAG);
+  if (paid) stageMap.tell(`🪙\u00a0${formatScore.format(paid)} for your ${golden.length === 1 ? '' : `${golden.length} `}golden star${golden.length === 1 ? '' : 's'}!`);
+}
 showProgress();
 syncSound();
 updateHUD();

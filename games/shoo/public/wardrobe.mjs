@@ -263,6 +263,8 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
     news: whole(stored.news),     // (how many things came from the server and haven't been seen yet)
     food: whole(stored.food) % POINTS_A_COIN, // (points eaten towards the next coin)
     gift: stored.gift === true,   // (the coins for what was eaten before there was a shop have been given)
+    bags: Object.fromEntries(Object.entries(object(stored.bags)).filter(([n, bag]) => /^[1-9]\d{0,2}$/.test(n) && n <= 200 && Number.isInteger(bag) && bag >= 0 && bag <= 50)), // (the best bag of gold from each stage: only more than that is paid)
+    starred: stored.starred === true, // (the golden stages from before there was gold have been paid)
     fresh: list(stored.fresh).filter(id => itemOf(id) && (shop || ITEMS.some(item => item.id === id))), // (what was unlocked and not looked at yet, on this phone)
   };
   let data = tidy(stored.data);
@@ -346,6 +348,29 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
       kept.dirty ||= more > 0;
       write();
       return more;
+    },
+    /** The most gold brought home from a stage so far. */
+    bag: n => kept.bags[n] ?? 0,
+    /** Bring a bag of gold home: what it's more than the best one before is paid. In one write, so it can't be paid twice. */
+    bank(n, bag) {
+      if (!shop) return 0;
+      const paid = Math.max(0, bag - (kept.bags[n] ?? 0));
+      kept.bags[n] = Math.max(bag, kept.bags[n] ?? 0);
+      mine().coins = Math.min(MOST, mine().coins + paid);
+      kept.dirty ||= paid > 0;
+      write();
+      return paid;
+    },
+    /** Once: a full bag for every stage that was golden before there was gold. */
+    payStars(stages, bag) {
+      if (!shop || kept.starred) return 0;
+      kept.starred = true;
+      const due = stages.filter(n => !(n in kept.bags));
+      for (const n of due) kept.bags[n] = bag;
+      mine().coins = Math.min(MOST, mine().coins + due.length * bag);
+      kept.dirty ||= due.length > 0;
+      write();
+      return due.length * bag;
     },
     /** Buy it and put it on. */
     buy(id) {

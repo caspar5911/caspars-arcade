@@ -1610,7 +1610,7 @@ export function createRenderer(board) {
       if (i < run.gateIndex) continue;
       for (let j = 0; j < gate.items.length; j++) {
         const item = gate.items[j];
-        if (run.collected.has(item.key ?? item.x)) continue;
+        if (run.collected.has(item.key ?? item.x) || stage?.gilded(item)) continue;
         const itemX = item.x - distance;
         if ((FOOD_POINTS[item.type] || item.type === 'fries') && itemX >= PIGEON_X && itemX <= WIDTH) {
           const range = (itemX - PIGEON_X) ** 2 + (item.y - y) ** 2;

@@ -171,8 +171,10 @@ function fly(run, seconds, {
   }
 }
 
-test('autopilot survives 120 seconds on 60 seeds using the live simulation', () => {
-  for (let seed = 0; seed < 60; seed++) fly(createRun(seed), 120);
+// (More than a minute of work: all 60 on GitHub, where nothing is published before they pass; a sample elsewhere.)
+const LONG_FLIGHTS = process.env.CI ? 60 : 8;
+test(`autopilot survives 120 seconds on ${LONG_FLIGHTS} seeds using the live simulation`, () => {
+  for (let seed = 0; seed < LONG_FLIGHTS; seed++) fly(createRun(seed), 120);
 });
 
 function swoop(run, gate, wing) {

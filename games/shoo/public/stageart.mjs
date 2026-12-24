@@ -61,6 +61,22 @@ function hoop(ctx, { x, y }, time, got, reduced, front) {
   }
 }
 
+function coin(ctx, x, y, turn) {
+  const wide = Math.max(.25, Math.abs(Math.cos(turn)));
+  oval(ctx, x, y, 7.6 * wide + 1.2, 8.8, INK);
+  oval(ctx, x, y, 7.2 * wide, 7.2, '#ffc02e');
+  oval(ctx, x - 1 * wide, y - 1, 4.4 * wide, 4.6, '#ffe98f');
+}
+
+/** The bag your golden friend carries home: a kopitiam plastic bag that fills up. */
+function bagOfGold(ctx, x, y, bag) {
+  const size = 7 + bag * .09;
+  stroke(ctx, [[x - size * .5, y - size * .6], [x, y - size - 7], [x + size * .5, y - size * .6]], INK, 1.8);
+  oval(ctx, x, y, size + 1.6, size + 1.6, INK);
+  oval(ctx, x, y, size, size, '#e8493f');
+  oval(ctx, x, y + size * .15, size * .62, size * .62, '#ffc02e');
+}
+
 const CONFETTI = ['#f0616d', '#ffdc5e', '#7ccb74', '#63b5ea', '#f7a34b', '#a98be0'];
 function confetti(ctx, age, width, left, many) {
   for (let n = 0; n < many; n++) {
@@ -127,6 +143,8 @@ export function stagePainter(state) {
     tower: props.tower,
     diver: props.diver && ((ctx, x, y, left, reduced, age) => props.diver(ctx, x + crowAt(left, age), y, reduced ? 0 : age, left < .15)),
     dry: Boolean(scene.dry),
+    /** This crumb is a gold coin now, drawn below. */
+    gilded: ({ type, x }) => state.flight.gold && state.flight.hoop && type === 'crumb' && x >= course.gold[0]?.x,
     /** Behind the obstacles. */
     under(ctx, { time, reduced, distance }) {
       if (!boss) return;
@@ -142,6 +160,12 @@ export function stagePainter(state) {
         const x = course.hoop.x - distance;
         if (x > left - 60 && x < left + width + 60) hoop(ctx, { x, y: course.hoop.y }, time, flight.hoop, reduced, false);
       }
+      if (flight.gold && flight.hoop) {
+        for (const { x, y, key } of course.gold) {
+          if (x - distance < left - 12 || x - distance > left + width + 12 || flight.caught.has(key)) continue;
+          coin(ctx, x - distance, y, reduced ? 0 : time * 5 + x * .02);
+        }
+      }
       const x = course.finishX - distance;
       if (won === null && x < left + width + 90) { // (somebody is waiting there)
         drawFriend(ctx, course.n, false, x + 46, 300 + (reduced ? 0 : 7 * Math.sin(time * 4)), 46, reduced ? null : time);
@@ -153,7 +177,10 @@ export function stagePainter(state) {
       joined.forEach((golden, i) => {
         const back = 14 + i * 13;
         const y = state.trail[Math.max(0, state.trail.length - 1 - back)] ?? flight.run.y;
+        const dropped = flight.run.phase === 'dead';
+        if (golden && flight.bag && !dropped) bagOfGold(ctx, PIGEON_X - 41, y + 27, flight.bag);
         drawFriend(ctx, course.n, golden, PIGEON_X - 40 - i * 32, y + 2, 36, reduced ? null : time);
+        if (golden && flight.gold && !dropped) words(ctx, `🪙 ${flight.bag}`, PIGEON_X - 44, y - 24, 14, '#ffe27a', { outline: INK, weight: 900 });
       });
     },
     /** In front of it. */
@@ -169,6 +196,13 @@ export function stagePainter(state) {
         for (let n = 0; n < 9; n++) {
           const turn = n * Math.PI * 2 / 9;
           star(ctx, PIGEON_X - hoopAt * 60 + Math.cos(turn) * 90 * hoopAt, y + Math.sin(turn) * 90 * hoopAt, 7 * (1 - hoopAt), '#ffe27a', true, 5, hoopAt * 4);
+        }
+      }
+      const { run } = flight;
+      if (run.phase === 'dead' && flight.bag && !reduced && run.deadFor < 1.6) { // (there it goes)
+        const age = run.deadFor;
+        for (let n = 0; n < Math.min(14, flight.caught.size); n++) {
+          coin(ctx, PIGEON_X - 36 + (n - 6) * 26 * age, Math.min(FLOOR - 8, y - (150 + n % 4 * 55) * age + 620 * age * age), age * 9 + n);
         }
       }
       if (won !== null && !reduced) confetti(ctx, won, width, left, boss ? 90 : 46);

@@ -8,7 +8,6 @@ import {
 import { sharedLuck, throwSlippers } from './race.mjs';
 import { CROW_LOCK, CROW_SIZE, SHOE_SIZE } from './chaos.mjs';
 import { PLACES, STAGES_A_PLACE } from './places.mjs';
-import { TRIAL } from './trial.mjs';
 import { TUNING } from './tuning.mjs';
 
 export { PLACES, STAGES_A_PLACE };
@@ -18,8 +17,12 @@ export const READY = BUILT;      // how many there are to fly
 export const HOOP_RING = 44;     // how high the golden hoop is drawn, from its middle
 // How far from its middle the pigeon's middle still counts, and how long it may take: as soon as a good part of the
 // body is in the ring, anywhere on the way through. (Before: only 35, at one instant, so some clear hits were missed.)
-export const HOOP_REACH = TRIAL ? 50 : 35;
-const HOOP_DEEP = TRIAL ? 14 : 0;
+export const HOOP_REACH = 50;
+const HOOP_DEEP = 14;
+// 🪙 The Gold Run: after the hoop the crumbs still ahead are gold coins. This many coins fill the bag, and catching this
+// share of them is enough; each is caught a little easier than a crumb is eaten (above and below, and along the way).
+export const BAG = 50;
+const FILLS = .7, COIN_REACH = 42, COIN_DEEP = 8;
 const RUN_UP = 270;              // from the pigeon to the first gate
 const LEVELS = [180, 450];       // the height of levels 1 (high) and 9 (low)
 const CROW_COMES = Math.round(1.5 / TICK);
@@ -223,20 +226,23 @@ function build(n, [gap, more, spread, nudge]) {
   const open = [];
   const air = i => open[i] ??= Object.freeze({ x: last.x + 250 * (i + 1), gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null, items: Object.freeze([]) });
   const finishX = last.x + GATE_REACH;
+  const gold = Object.freeze(frozen.flatMap(({ items }) => items).filter(({ type, x }) => type === 'crumb' && x > hoop?.x + HOOP_DEEP + COIN_DEEP)
+    .sort((one, two) => one.x - two.x));
   return Object.freeze({
-    n, name, about, extra, place, count, gap, seed, gates: frozen, gateAt: (_, i) => i < count ? frozen[i] : air(i - count),
+    n, name, about, extra, gold, place, count, gap, seed, gates: frozen, gateAt: (_, i) => i < count ? frozen[i] : air(i - count),
     startTick, start, startY: gates[0].gapY, finishX, length: finishX - PIGEON_X - start, endTick: tickAt(finishX),
     slippers, crows, towers, waters, darks, hoop, words,
   });
 }
 
-/** A flight of a stage in `run` (the app's own, or a new one). `helmet`: with a kopi-cup helmet on, borrowed after some crashes. */
-export function createFlight(course, run = createRun(course.seed), { helmet = false } = {}) {
+/** A flight of a stage in `run` (the app's own, or a new one). `helmet`: with a kopi-cup helmet on, borrowed after some crashes. `gold`:
+ *  there are coins to get after the hoop. */
+export function createFlight(course, run = createRun(course.seed), { helmet = false, gold = false } = {}) {
   Object.assign(run, createRun(course.seed), {
     time: course.startTick * TICK, distance: course.start, y: course.startY, itemPoints: -Math.floor(course.start / 30),
     weight: course.extra.weight ?? 0, shield: Number(helmet),
   });
-  return { course, run, thrown: 0, crows: 0, crow: null, hoop: null, done: false, events: [] };
+  return { course, run, thrown: 0, crows: 0, crow: null, hoop: null, gold, caught: new Set(), bag: 0, done: false, events: [] };
 }
 
 export function startFlight({ run }) {
@@ -261,7 +267,7 @@ export function waterAt({ from, until, y }, time) {
   return FLOOR - (FLOOR - y) * smooth(clamp(Math.min(time - from + RISE, until + RISE - time) / RISE, 0, 1));
 }
 
-/** One tick. What happened besides the engine's own events is in flight.events: hoop, missed, crow, finish. */
+/** One tick. What happened besides the engine's own events is in flight.events: hoop, missed, coin, crow, finish. */
 export function stepFlight(flight) {
   const { run, course, events } = flight;
   events.length = 0;
@@ -280,6 +286,15 @@ export function stepFlight(flight) {
     if (Math.abs(run.y - hoop.y) <= HOOP_REACH) flight.hoop = true;
     else if (at >= hoop.x + HOOP_DEEP) flight.hoop = false;
     if (flight.hoop !== null) events.push(flight.hoop ? 'hoop' : 'missed');
+  }
+  if (flight.gold && flight.hoop) {
+    for (const { x, y, key } of course.gold) {
+      if (x > at + COIN_DEEP) break;
+      if (x < at - COIN_DEEP || flight.caught.has(key) || Math.abs(run.y - y) > COIN_REACH) continue;
+      flight.caught.add(key);
+      flight.bag = Math.min(BAG, Math.round(BAG * flight.caught.size / Math.ceil(course.gold.length * FILLS)));
+      events.push('coin');
+    }
   }
   const next = course.crows[flight.crows];
   if (next && tick >= next.lands - CROW_COMES) {
