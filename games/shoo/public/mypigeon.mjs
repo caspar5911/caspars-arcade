@@ -339,7 +339,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
   });
   $('pigeonSend').addEventListener('click', async () => {
     const { code } = wardrobe.kept;
-    const text = `🐦 My Shoo! pigeon code: ${code}\nKeep it private. On another phone: My pigeon → Keep it safe → type the code.`;
+    const text = `🐦 My Shoo! pigeon code: ${code}\nKeep it private. On another phone: Bird shop → Keep it safe → type the code.`;
     try {
       if (navigator.share) await navigator.share({ text });
       else {

@@ -1,6 +1,5 @@
 // 🐦 My pigeon: everything it can wear, the goal behind each thing, and the record of how far you are. Looks only:
 // nothing here changes how it flies. The record lives on the phone, with a copy on the server under a private code.
-import { TRIAL } from './trial.mjs';
 
 export const SLOTS = Object.freeze({ bird: 'Birds', buddy: 'Pals', face: 'Faces', hat: 'Hats', colour: 'Colour', neck: 'Neck', trail: 'Trails' });
 
@@ -137,7 +136,7 @@ const HARDER = {
 const HARD_ITEMS = Object.freeze(ITEMS.map(item => Object.freeze({ ...item, need: HARDER[item.id] ?? item.need })));
 const FIRST_BIRDS = ['chick', 'mynah', 'duckling', 'penguin', 'owl', 'lovebird', 'kingfisher', 'hornbill'];
 
-const byId = new Map([...TRIAL ? HARD_ITEMS : ITEMS, ...SHOP, ...RARES].map(item => [item.id, item]));
+const byId = new Map([...HARD_ITEMS, ...SHOP, ...RARES].map(item => [item.id, item]));
 export const itemOf = id => byId.get(id) ?? null;
 // (what the first eight missions gave, in their old order: whoever has them keeps them)
 const OLD_MISSIONS = ['white', 'kopi', 'crumbs', 'brown', 'flower', 'sparkles', 'chef', 'gold'];
@@ -204,7 +203,7 @@ export function merge(one, two) {
 
 const KEY = 'shoo-pigeon';
 
-export function createWardrobe(storage = globalThis.localStorage, { shop = TRIAL } = {}) {
+export function createWardrobe(storage = globalThis.localStorage, { shop = true } = {}) {
   const read = key => { try { return object(JSON.parse(storage.getItem(key) ?? 'null')); } catch { return {}; } };
   const stored = read(KEY);
   const old = read('shoo-progress');

@@ -26,8 +26,8 @@ test('forty things to wear, each with its own id, a goal in words and a drawing'
     else drawn = Number(['white', 'brown', 'gold'].includes(item.id) || COLOURS[item.id]?.length === 3);
     assert.ok(drawn, `${item.name} is drawn`);
   }
-  assert.equal(goalText(itemOf('durian')), 'Steal 300 meals');
-  assert.equal(goalText(itemOf('koi')), 'Score 5,000 in one Endless flight');
+  assert.equal(goalText(itemOf('durian')), 'Steal 1,250 meals');
+  assert.equal(goalText(itemOf('koi')), 'Score 15,000 in one Endless flight');
 });
 
 test('flights add up, unlock things once, and only unlocked things can be worn', () => {
@@ -36,7 +36,8 @@ test('flights add up, unlock things once, and only unlocked things can be worn',
   assert.equal(wardrobe.goal().id, 'white');
   assert.deepEqual(wardrobe.settle(flight).map(({ id }) => id), ['brown', 'chef', 'sparkles']);
   assert.deepEqual(wardrobe.settle(flight), []);
-  assert.deepEqual(wardrobe.progress(itemOf('tissue')), { have: 6, need: 10 });
+  assert.deepEqual(wardrobe.progress(itemOf('tissue')), { have: 6, need: 100 });
+  wardrobe.settle({ adds: { meals: 90 } });
   wardrobe.settle(flight);
   assert.deepEqual(wardrobe.settle(flight).map(({ id }) => id), ['tissue']);
   assert.equal(wardrobe.wear('hat', 'durian'), false);
@@ -46,10 +47,10 @@ test('flights add up, unlock things once, and only unlocked things can be worn',
   assert.equal(wardrobe.goal().id, 'durian');
   const again = createWardrobe(kept);
   assert.equal(again.look().hat, 'tissue');
-  assert.deepEqual(again.progress(itemOf('durian')), { have: 12, need: 300 });
+  assert.deepEqual(again.progress(itemOf('durian')), { have: 102, need: 1250 });
   assert.equal(again.kept.me, wardrobe.kept.me);
   // (a race: no one-flight goals)
-  assert.deepEqual(again.settle({ adds: { races: 1, wins: 1 }, day: '2026-12-23' }).map(({ id }) => id), ['hearts', 'confetti']);
+  assert.deepEqual(again.settle({ adds: { races: 1, wins: 1 }, day: '2026-12-23' }).map(({ id }) => id), ['hearts']);
   assert.equal(again.data.best.score, 640);
 });
 
@@ -77,7 +78,8 @@ test('two phones with one code: nothing lost, nothing counted twice', () => {
   assert.deepEqual(tidy(one.data), tidy(two.data));
   assert.deepEqual(merge(one.data, two.data), merge(two.data, one.data));
   // Together they reach what neither had alone.
-  two.settle(flight);
+  one.settle({ adds: { meals: 45 } });
+  two.settle({ adds: { meals: 46 } });
   assert.equal(one.learn(two.data) > 0, true);
   assert.ok(one.has('tissue'));
   assert.ok(one.kept.news > 0, 'and it says so');

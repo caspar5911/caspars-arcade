@@ -2153,7 +2153,7 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   click('raceSolo');
   for (let i = 0; i < 1200; i++) next(clock + 100);
   assert.equal(get('raceResult').hidden, false);
-  assert.equal(totals(), null, 'nobody was flying');
+  assert.deepEqual(totals(), { days: 0, best: 0 }, 'nobody was flying');
   // Now with a pilot: it flies a copy of the whole race, and every flap of its own is a tap here.
   t.mock.method(Math, 'random', () => .5); // (so the bots, and what they send, are the same in both)
   click('raceAgain');

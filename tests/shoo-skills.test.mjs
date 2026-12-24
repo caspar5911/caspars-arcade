@@ -39,8 +39,8 @@ function flight(seed, mode, kinds, look, count = 3) {
 }
 
 test('the first three kinds fly as they always did, and there are ten in wire order', () => {
-  assert.equal(RACE_VERSION, 9);
-  assert.equal(BUFFET, BUFFETS.fat);
+  assert.equal(RACE_VERSION, 10);
+  assert.equal(BUFFET, BUFFETS.giant);
   assert.deepEqual(FIRST_KINDS, ['uncle', 'crow', 'ghost']);
   assert.deepEqual(KINDS, [...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
   for (const [seed, mode, expected] of [
@@ -169,7 +169,7 @@ test('timed attacks warn in flying time, end before gate 45 and settle at the en
       assert.ok(course.slippers.every(({ arrives }) => arrives < tickOf(from) || arrives > tickOf(until) + 36));
     }
     if (kind === 'blackout' || kind === 'buffet') {
-      assert.deepEqual(initial[kind === 'blackout' ? 'dark' : 'heavy'], { from, until, ...kind === 'buffet' ? { big: 1 } : {} });
+      assert.deepEqual(initial[kind === 'blackout' ? 'dark' : 'heavy'], { from, until, ...kind === 'buffet' ? { big: BUFFET.big } : {} });
     }
 
     const start = tickOf(from);

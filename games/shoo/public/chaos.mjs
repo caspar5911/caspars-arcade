@@ -9,7 +9,6 @@ import {
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
 import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck } from './race.mjs';
-import { TRIAL } from './trial.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
@@ -40,7 +39,7 @@ const WARNING = ticks(.6);
 // What a buffet does: so many times your size (hit zone and all), so much more gravity, and flaps so strong.
 export const BUFFETS = Object.freeze({
   fat: Object.freeze({ big: 1, fall: .4, flap: .8 }), giant: Object.freeze({ big: 2, fall: .15, flap: .9 }) });
-export const BUFFET = TRIAL ? BUFFETS.giant : BUFFETS.fat;
+export const BUFFET = BUFFETS.giant;
 const SWELL = .5;               // (seconds to blow up, and to come back down at the end)
 const RISE = ticks(.8);
 const CHOPE_WIDTH = 44;
