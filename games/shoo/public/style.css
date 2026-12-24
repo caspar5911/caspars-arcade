@@ -1019,7 +1019,7 @@ h1 {
 @keyframes skill-in { from { transform: scale(.3); } 70% { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { #skill { animation: none; } }
 
-/* 🏁 The Race tab in the look of Endless (.raced: on the test link for now) */
+/* 🏁 The Race tab in the look of Endless (.raced) */
 .raced #overlay[data-tab="race"] .card { width: min(100%, 342px); }
 .raced #overlay[data-tab="race"]:not([data-race="room"]) .card > #sign { display: grid; }
 .raced #overlay[data-tab="race"]:is([data-race="menu"], [data-race="result"]) .card > #raceRooms { display: grid; }

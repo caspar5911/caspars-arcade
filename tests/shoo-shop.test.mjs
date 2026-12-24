@@ -11,7 +11,7 @@ const storage = (start = {}) => {
   const kept = new Map(Object.entries(start).map(([key, value]) => [key, JSON.stringify(value)]));
   return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
 };
-const shop = (kept = storage()) => createWardrobe(kept, { trial: true });
+const shop = (kept = storage()) => createWardrobe(kept);
 
 test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
   const ids = [...ITEMS, ...SHOP, ...RARES].map(({ id }) => id);
@@ -206,10 +206,6 @@ test('crash styles: each draws at every moment, and they stay on the test link f
   wardrobe.earn(0, 1000);
   assert.equal(wardrobe.buy('coconut'), true);
   assert.equal(wardrobe.look().crash, 'coconut');
-  const everyone = createWardrobe(kept, { trial: false });
-  assert.equal(everyone.look().crash, 'default');
-  assert.equal(everyone.buy('alamak'), false);
-  assert.equal(everyone.coins(), wardrobe.coins(), 'what was spent stays spent');
 });
 
 test('pals react to what happened; a crumb never interrupts', () => {

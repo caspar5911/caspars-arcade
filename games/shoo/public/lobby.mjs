@@ -1,7 +1,6 @@
 // 👫 The Race tab with friends: making or joining a party, who is in it, inviting, a few ready-made things to say, and
 // (for the leader) starting the race. The race itself is in app.mjs; the connection in party.mjs.
 import { CODE, createParty, EMOTES, tidyCode } from './party.mjs';
-import { TRIAL } from './trial.mjs';
 
 const $ = id => document.getElementById(id);
 const MAX_AI = 10;      // (as the server allows)
@@ -10,8 +9,7 @@ const SAID = 3;         // lines of chat shown
 const SAID_FOR = 6000;  // ms
 
 const HOW = {
-  score: TRIAL ? 'Eat for points. First home gets +1000, less 100 per second behind.' :
-    'Points count, and everyone can eat all the food. First home gets +1000, less 100 per second behind.',
+  score: 'Eat for points. First home gets +1000, less 100 per second behind.',
   pure: 'First over the line wins. There’s no food.',
 };
 

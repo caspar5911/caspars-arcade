@@ -2076,7 +2076,7 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   assert.equal(get('rivalLook').hidden, false);
   events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
   assert.equal(get('overlay').hidden, false, 'a tap beside the race menu starts nothing');
-  assert.match(get('raceModeNote').textContent, /^Points count/, 'points count unless you choose otherwise');
+  assert.match(get('raceModeNote').textContent, /^Eat for points/, 'points count unless you choose otherwise');
   click('raceModePure');
   assert.match(get('raceModeNote').textContent, /^First over the line wins/);
   assert.equal(saved('shoo-race-mode'), 'pure');

@@ -1057,11 +1057,11 @@ function fillRaceResults() {
     return li;
   }));
   const points = mine.told ? mine.told.score : run.score;
-  $('raceBig').hidden = !stall?.races || race.me.finished === null;
+  $('raceBig').hidden = !stall || race.me.finished === null;
   $('raceBigNumber').textContent = race.mode === 'score' ? formatScore.format(points + mine.bonus) : `${((race.me.finished ?? 0) * TICK).toFixed(1)} s`;
   $('raceBigPlace').textContent = decided() ? `· ${ordinal(mine.place)} of ${table.length}` : '';
   $('raceStamp').hidden = !won();
-  if (stall?.races && !overlay.hidden) feelRace();
+  if (stall && !overlay.hidden) feelRace();
   $('raceSum').textContent = race.mode !== 'score' || race.me.finished === null ? '' :
     `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus = ${formatScore.format(points + mine.bonus)}`;
   $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : race.mode !== 'score' && race.me.finished !== null &&
@@ -1091,7 +1091,7 @@ function showRaceResults() {
   const list = $('raceList');
   const place = raceTable().findIndex(({ racer }) => racer === race.me);
   list.scrollTop = place / race.racers.length * list.scrollHeight - list.clientHeight / 2; // (your own row is in sight)
-  if (stall?.races) {
+  if (stall) {
     feelRace();
     stall.top();
   }

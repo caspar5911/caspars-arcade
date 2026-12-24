@@ -1,6 +1,5 @@
 // 🐦 My pigeon: everything it can wear, the goal behind each thing, and the record of how far you are. Looks only:
 // nothing here changes how it flies. The record lives on the phone, with a copy on the server under a private code.
-import { TRIAL } from './trial.mjs';
 
 export const SLOTS = Object.freeze({ bird: 'Birds', buddy: 'Pals', face: 'Faces', hat: 'Hats', colour: 'Colour', neck: 'Neck', trail: 'Trails', crash: 'Crash' });
 
@@ -107,7 +106,6 @@ export const SHOP = Object.freeze(Object.entries({
     ['blastoff', 'Blast Off', 2, 9000], ['statue', 'Golden Statue', 3, 20000],
   ],
 }).flatMap(([slot, things]) => things.map(([id, name, tier, price]) => Object.freeze({ id, slot, name, tier, price }))));
-const ON_TRIAL = ['crash']; // (slots only on the test link)
 /** Not for sale. (`birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
  *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
@@ -210,7 +208,7 @@ export function merge(one, two) {
 
 const KEY = 'shoo-pigeon';
 
-export function createWardrobe(storage = globalThis.localStorage, { shop = true, trial = TRIAL } = {}) {
+export function createWardrobe(storage = globalThis.localStorage, { shop = true } = {}) {
   const read = key => { try { return object(JSON.parse(storage.getItem(key) ?? 'null')); } catch { return {}; } };
   const stored = read(KEY);
   const old = read('shoo-progress');
@@ -231,7 +229,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true,
   if (!stored.data) data.selected = { ...data.selected, ...tidy({ selected: old.selected }).selected };
   const first = shop ? HARD_ITEMS : ITEMS;
   const goals = shop ? [...first, ...RARES] : ITEMS;
-  const items = shop ? [...goals, ...SHOP.filter(({ slot }) => trial || !ON_TRIAL.includes(slot))] : ITEMS;
+  const items = shop ? [...goals, ...SHOP] : ITEMS;
   dress();
 
   const total = what => Object.values(data.parts).reduce((sum, part) => sum + part[what], 0);
@@ -288,7 +286,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true,
   }
 
   return {
-    kept, has, progress, items, shop, trial, coins,
+    kept, has, progress, items, shop, coins,
     get data() { return data; },
     /** (what isn't out yet is only worn where it is) */
     look: () => Object.fromEntries(Object.entries(data.selected).map(([slot, id]) => [slot, items.some(item => item.id === id) ? id : 'default'])),

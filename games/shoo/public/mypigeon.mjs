@@ -175,7 +175,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     frame = requestAnimationFrame(animate);
   }
 
-  const performs = () => wardrobe.trial && (slot === 'crash' || slot === 'buddy' && shown().buddy !== 'default' && !trying?.egg);
+  const performs = () => wardrobe.shop && (slot === 'crash' || slot === 'buddy' && shown().buddy !== 'default' && !trying?.egg);
 
   function tile(id, label) {
     const button = document.createElement('button');
@@ -316,8 +316,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     if (performs()) show();
     else restart();
   });
-  for (const name of ['bird', 'buddy', 'face']) $(`slot-${name}`).hidden = !wardrobe.shop;
-  $('slot-crash').hidden = !(wardrobe.shop && wardrobe.trial);
+  for (const name of ['bird', 'buddy', 'face', 'crash']) $(`slot-${name}`).hidden = !wardrobe.shop;
   for (const element of [$('pigeonShow'), canvas]) element.addEventListener('click', () => { if (performs()) show(); });
   dialog.dataset.shop = String(wardrobe.shop);
   if (wardrobe.shop) dialog.querySelector('h2').textContent = $('racePigeon').textContent = '🐦 Bird shop';

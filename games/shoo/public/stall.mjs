@@ -3,7 +3,6 @@
 import { drawLook } from './render.mjs';
 import { goalText, nameOf } from './wardrobe.mjs';
 import { drawItem, progressText } from './mypigeon.mjs';
-import { TRIAL } from './trial.mjs';
 
 const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ICONS = {
@@ -74,9 +73,7 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
   showHow.dataset.news = String(newHere);
 
   // ---- the Race tab, made of the same things: the sign with your pigeon, big buttons, tiles
-  if (TRIAL) raceLook();
-
-  function raceLook() {
+  {
     root.classList.add('raced');
     const raceSign = make('strong', { id: 'raceSign' });
     $('signText').append(raceSign, $('raceTitle')); // (after a race the sign says how it went)
@@ -89,7 +86,6 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
     }
     const starts = make('div', { id: 'raceStarts' }, $('raceSolo'), $('raceMulti'));
     $('raceModeNote').after(starts);
-    $('raceMenu').querySelector('p').textContent = '50 gates. A crash costs 1 second.'; // (on one line)
     const others = make('button', { id: 'raceOthers', type: 'button' });
     others.setAttribute('aria-expanded', 'false');
     const raceSettings = make('button', { id: 'raceSettings', type: 'button' });
@@ -188,7 +184,7 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
   paint();
 
   return {
-    paint, showGoal, races: TRIAL,
+    paint, showGoal,
     /** The pigeon on the card: '' at the start, after a flight 'happy' (a new best) or 'ouch'. */
     feel(next) {
       mood = next;

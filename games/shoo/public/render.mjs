@@ -6,7 +6,6 @@ import { drawBuddy, reactNext } from './buddies.mjs';
 import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
-import { TRIAL } from './trial.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -1090,7 +1089,7 @@ export function drawRivalPreview(canvas, shown) {
 /** A pigeon on its own, for the My pigeon page: at (x, y) of the canvas, `size` pixels to a unit. `time` in seconds, or
  *  null to stand still. `mood`: 'happy' (a grin) or 'ouch' (a plaster on its head). */
 export function drawLook(ctx, look, x, y, size, time = null, mood = '', react = null) {
-  if (TRIAL && time === null && mood) react = { kind: mood === 'happy' ? 'cheer' : 'ouch', age: .3 };
+  if (time === null && mood) react = { kind: mood === 'happy' ? 'cheer' : 'ouch', age: .3 };
   const age = time === null ? 1 : time % .62;
   const wing = -.85 * Math.max(0, 1 - age * 4.5) * Math.cos(age * 20);
   const bob = time === null ? 0 : Math.sin(time * Math.PI * 2 / .62) * 1.6;
@@ -1330,7 +1329,7 @@ export function createRenderer(board) {
 
   function emit(event, x, y, time, pickup, wallTime = time) {
     if (event === 'crumb' || event === 'fries' || event === 'heist') chompAt = time;
-    if (TRIAL && PAL_FEELS[event]) pal = reactNext(pal, PAL_FEELS[event], time);
+    if (PAL_FEELS[event]) pal = reactNext(pal, PAL_FEELS[event], time);
     if (event === 'crumb' || event === 'crumbJingle' || event === 'comboBroken') return;
     if (event === 'escape') grinAt = time;
     if (event === 'close') {
@@ -1795,7 +1794,7 @@ export function createRenderer(board) {
     }
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
     if (run.phase === 'dead') {
-      if (TRIAL) drawBuddy(ctx, cosmetic?.buddy, PIGEON_X, Math.min(FLOOR - 4, y), reduced ? null : time, { bird: cosmetic?.bird, react: { kind: 'ouch', age: run.deadFor } });
+      drawBuddy(ctx, cosmetic?.buddy, PIGEON_X, Math.min(FLOOR - 4, y), reduced ? null : time, { bird: cosmetic?.bird, react: { kind: 'ouch', age: run.deadFor } });
       const styled = hasCrash(cosmetic?.crash);
       const age = Math.min(REACTION_TIME, run.deadFor);
       const motion = reduced ? 0 : age;
