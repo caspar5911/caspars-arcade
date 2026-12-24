@@ -1046,7 +1046,7 @@ function updateRaceHUD() {
 // (nobody has won while others can still have more points, or, in a party, before the server's final word)
 const raceTable = () => race.table ?? standings(race.racers, race.mode);
 /** In a pure race points don't count, so there's no Lunch Rush: no banner, bell, orange air or fast music. */
-const noRush = () => Boolean(race) && race.mode !== 'score';
+const noRush = () => stage ? !stage.course.extra.rush || stage.flight.done : Boolean(race) && race.mode !== 'score';
 const decided = () => race.over || !race.party && race.mode !== 'score';
 const won = () => race.me.finished !== null && decided() && raceTable().some(({ racer, place }) => racer === race.me && place === 1);
 
@@ -1325,6 +1325,7 @@ function stepStage() {
   const gate = run.gateIndex;
   if (flight.done && coasts(flight)) tap(run);
   stepFlight(flight);
+  if (noRush()) run.rush = false;
   stage.trail.push(run.y);
   if (stage.trail.length > 90) stage.trail.shift();
   for (const event of flight.events) {

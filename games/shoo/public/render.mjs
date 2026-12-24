@@ -775,7 +775,7 @@ function powerUp(ctx, x, y, kind, time, reduced) {
 
 const CROW_BEHIND = 74; // (where it waits, behind the pigeon)
 /** How far from the pigeon's column a crow is, so many seconds before (or, below 0, after) it strikes. */
-function crowAt(left, age) { // (`age`: seconds since it was sent, which is when it flies in)
+export function crowAt(left, age) { // (`age`: seconds since it was sent, which is when it flies in)
   if (left > .15) return -CROW_BEHIND - 90 * Math.max(0, 1 - age / .25);
   return -left * CROW_BEHIND / .15;
 }
@@ -822,11 +822,21 @@ function flyArrow(ctx, x, y, up) {
   ctx.restore();
 }
 
-function chopeTower(ctx, { x, side, edge, width }, distance) {
+function chopeTower(ctx, { x, side, edge, width }, distance, dressed) {
   const centre = x - distance;
   const top = side === 'top';
   const start = top ? CEILING : edge;
   const height = (top ? edge : FLOOR) - start;
+  if (dressed) { // (a stage's own)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(centre - width, CEILING, width * 2, FLOOR - CEILING);
+    ctx.clip();
+    dressed(ctx, centre, start, width, height, side);
+    ctx.restore();
+    flyArrow(ctx, centre, edge + (top ? 24 : -24), !top);
+    return;
+  }
   ctx.save();
   ctx.beginPath();
   ctx.rect(centre - width / 2, start, width, height);
@@ -1620,7 +1630,7 @@ export function createRenderer(board) {
     if (chaos?.chope) {
       const towerX = chaos.chope.x - distance;
       if (towerX - chaos.chope.width / 2 < viewLeft + viewWidth && towerX + chaos.chope.width / 2 > viewLeft) {
-        chopeTower(ctx, chaos.chope, distance);
+        chopeTower(ctx, chaos.chope, distance, stage?.tower);
       }
     }
     for (let i = 0; i < particles.length; i++) {
@@ -1965,7 +1975,7 @@ export function createRenderer(board) {
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
       (stage?.missile ?? slipper)(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
-    if (chaos?.crow) crow(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced, chaos.crow.age);
+    if (chaos?.crow) (stage?.diver ?? crow)(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced, chaos.crow.age);
     if (shaking) ctx.restore();
     if (chaos?.chope && chaos.chope.x - distance + chaos.chope.width / 2 >= PIGEON_X - hitRadius(run)) {
       chopeWarning(ctx, viewLeft + viewWidth - 7, chaos.chope.side);

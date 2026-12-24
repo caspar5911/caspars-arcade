@@ -1,7 +1,7 @@
 // 🐦 What a stage draws on top of an ordinary flight: the golden hoop, the friend waiting at the finish, who is after you,
 // and your flock when you've made it. Only pictures: the rules are in stages.mjs.
 import { FLOOR, PIGEON_X } from './engine.mjs';
-import { drawLook } from './render.mjs';
+import { crowAt, drawLook } from './render.mjs';
 import { INK, oval, star, stroke, words } from './scenekit.mjs';
 import { HOOP_REACH, isBoss, PLACES, placeOf, STAGES_A_PLACE } from './stages.mjs';
 
@@ -124,6 +124,8 @@ export function stagePainter(state) {
     },
     missile: props.missile,
     thrower: props.thrower,
+    tower: props.tower,
+    diver: props.diver && ((ctx, x, y, left, reduced, age) => props.diver(ctx, x + crowAt(left, age), y, reduced ? 0 : age, left < .15)),
     dry: Boolean(scene.dry),
     /** Behind the obstacles. */
     under(ctx, { time, reduced, distance }) {

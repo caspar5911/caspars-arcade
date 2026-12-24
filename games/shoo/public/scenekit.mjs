@@ -57,3 +57,39 @@ export function block(ctx, x, y, w, h, color, radius = 3) {
   if (h > 5 && w > 5) round(ctx, x + 2.5, y + 2.5, w - 5, h - 5, Math.max(1, Math.min(radius, h / 2, w / 2) - 1.5), color, false);
 }
 export function eye(ctx, x, y, r = 2, color = PROP) { oval(ctx, x, y, r, r * 1.2, color); }
+/** Somebody standing in your way with something held out: exactly the shape the engine knows as "aunty". `look`: { shirt, pants,
+ *  skin, hair, apron, hat(ctx, cx, top, w, unit), chest(ctx, cx, y, w, unit), tool(ctx, part, handle, unit, time) }. */
+export function stander(look) {
+  return (ctx, { parts }, time) => {
+    const [head, body, tool, handle, legs, stool] = parts;
+    const unit = head.h / 30, cx = head.x + head.w / 2;
+    if (stool) block(ctx, stool.x, stool.y, stool.w, stool.h, look.stool ?? '#bc7148', 4);
+    block(ctx, legs.x, legs.y, legs.w, legs.h, look.pants ?? '#36536c', 4);
+    box(ctx, cx - 1, legs.y + 6 * unit, 2, 26 * unit, PROP);
+    block(ctx, body.x, body.y, body.w, body.h, look.shirt, 8);
+    if (look.apron) round(ctx, cx - body.w * .27, body.y + 9 * unit, body.w * .54, 28 * unit, 4, look.apron, false);
+    look.chest?.(ctx, cx, body.y, body.w, unit);
+    round(ctx, head.x, head.y, head.w, head.h, 9, PROP, false);
+    round(ctx, head.x + 2, head.y + 2, head.w - 4, head.h - 4, 8, look.hair ?? '#4b3240', false);
+    const face = head.y + 18 * unit;
+    oval(ctx, cx, face, head.w * .4, 10.5 * unit, look.skin ?? '#f9ad78');
+    eye(ctx, cx - 5, face - unit, 1.7); eye(ctx, cx + 4, face - unit, 1.7);
+    stroke(ctx, [[cx - 9, face - 6 * unit], [cx - 3, face - 4 * unit]], PROP, 1.8);
+    stroke(ctx, [[cx + 8, face - 6 * unit], [cx + 2, face - 4 * unit]], PROP, 1.8);
+    oval(ctx, cx - 1, face + 5 * unit, 3.4, 2.2 * unit, '#7a2734');
+    look.hat?.(ctx, cx, head.y, head.w, unit);
+    block(ctx, handle.x, handle.y, handle.w, handle.h, look.handle ?? '#d58a41', 2);
+    oval(ctx, body.x + 4, handle.y + handle.h / 2 + 2 * unit, 4, 4.5 * unit, look.skin ?? '#f9ad78');
+    look.tool(ctx, tool, handle, unit, time);
+  };
+}
+/** What stands on a pole: the pole and foot of a table, under whatever is on top. */
+export function trestle(ctx, pole, base, color) {
+  block(ctx, pole.x, pole.y, pole.w, pole.h, color, 2);
+  block(ctx, base.x, base.y, base.w, base.h, color, 4);
+}
+/** A pile of boxes filling a height exactly; `each(ctx, y, tall, n)` draws one. */
+export function pile(y, h, about, each) {
+  const rows = Math.max(1, Math.round(h / about)), tall = h / rows;
+  for (let n = 0; n < rows; n++) each(y + n * tall, tall, n, rows);
+}
