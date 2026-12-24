@@ -57,7 +57,7 @@ test('flights add up, unlock things once, and only unlocked things can be worn',
 test('what the first missions gave stays yours, and nothing unearned is worn', () => {
   const wardrobe = createWardrobe(storage({ 'shoo-progress': { completed: [0, 4, 99, null], selected: { colour: 'white', hat: 'flower', trail: 'sparkles' } } }));
   assert.deepEqual(wardrobe.data.earned, ['flower', 'white']);
-  assert.deepEqual(wardrobe.look(), { bird: 'default', buddy: 'default', face: 'default', colour: 'white', hat: 'flower', neck: 'default', trail: 'default' });
+  assert.deepEqual(wardrobe.look(), { bird: 'default', buddy: 'default', face: 'default', colour: 'white', hat: 'flower', neck: 'default', trail: 'default', crash: 'default' });
   for (const broken of ['x', 5, null, { data: { parts: { zz: 1 }, earned: 'all', selected: { hat: 'durian' } }, me: 'nope' }]) {
     const fresh = createWardrobe(storage({ 'shoo-pigeon': broken }));
     assert.equal(fresh.count(), 0);

@@ -2,9 +2,11 @@ import { CEILING, FLOOR, HEIGHT, PIGEON_X, WIDTH, RADIUS, FOOD_POINTS, HEIST_GRA
 import { BUFFET, looksAt, sizeAt } from './chaos.mjs';
 
 import { birdOf, drawBird, drawWing } from './birds.mjs';
-import { drawBuddy } from './buddies.mjs';
+import { drawBuddy, reactNext } from './buddies.mjs';
+import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
+import { TRIAL } from './trial.mjs';
 
 const INK = '#2a3543';
 const PROP_INK = '#3a2430';
@@ -1022,6 +1024,8 @@ function star(ctx, x, y, radius, color = '#ffd260') {
 }
 
 export const REACTION_TIME = .6;
+// What a little friend feels about it (only ever after it happened).
+const PAL_FEELS = { close: 'scare', shieldSaved: 'scare', crumb: 'eat', fries: 'eat', heist: 'cheer', escape: 'cheer', trickShot: 'cheer', milestone: 'cheer', challengeBeaten: 'cheer' };
 export const RIVALS_SHOWN = .22; // how solid the other pigeons in a race are, unless the player chooses otherwise
 
 /** How solid to draw another pigeon this far from your own, with this many of them in view: fainter the more there are
@@ -1085,7 +1089,8 @@ export function drawRivalPreview(canvas, shown) {
 
 /** A pigeon on its own, for the My pigeon page: at (x, y) of the canvas, `size` pixels to a unit. `time` in seconds, or
  *  null to stand still. `mood`: 'happy' (a grin) or 'ouch' (a plaster on its head). */
-export function drawLook(ctx, look, x, y, size, time = null, mood = '') {
+export function drawLook(ctx, look, x, y, size, time = null, mood = '', react = null) {
+  if (TRIAL && time === null && mood) react = { kind: mood === 'happy' ? 'cheer' : 'ouch', age: .3 };
   const age = time === null ? 1 : time % .62;
   const wing = -.85 * Math.max(0, 1 - age * 4.5) * Math.cos(age * 20);
   const bob = time === null ? 0 : Math.sin(time * Math.PI * 2 / .62) * 1.6;
@@ -1093,7 +1098,7 @@ export function drawLook(ctx, look, x, y, size, time = null, mood = '') {
   ctx.translate(x, y);
   ctx.scale(size, size);
   drawTrail(ctx, look.trail, 0, bob, time ?? 0, time === null);
-  drawBuddy(ctx, look.buddy, 0, 0, time, { bird: look.bird });
+  drawBuddy(ctx, look.buddy, 0, 0, time, { bird: look.bird, react });
   pigeon(ctx, 0, bob, 0, wing, 0, RADIUS, look, 0, 0, false, mood === 'ouch', mood === 'happy');
   if (mood === 'ouch') {
     ctx.translate(2, bob - 13);
@@ -1105,6 +1110,25 @@ export function drawLook(ctx, look, x, y, size, time = null, mood = '') {
     ctx.fillStyle = '#fff1df';
     ctx.fillRect(-2.6, -2, 5.2, 4);
   }
+  ctx.restore();
+}
+
+/** The crash `look.crash`, `age` seconds after the bump; before that (below 0) just flying along. */
+export function drawCrashLook(ctx, look, x, y, size, age, still = false) {
+  if (age < 0) return drawLook(ctx, look, x, y, size, still ? null : age + 9);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  const t = Math.min(age, .6);
+  const bird = (to = {}) => {
+    ctx.save();
+    ctx.globalAlpha *= to.alpha ?? 1;
+    pigeon(ctx, to.x ?? 0, to.y ?? 0, to.tilt ?? .5 + t, 0, 0, RADIUS, to.colour ? { ...look, colour: to.colour, bird: to.colour === 'gold' ? 'default' : look.bird } : look,
+      0, 0, false, true, false, 0, false, to.size ?? 1);
+    ctx.restore();
+  };
+  if (hasCrash(look.crash)) drawCrash(ctx, look.crash, { x: 0, y: 0, t: age, still, bird, floor: 30, sky: -62, reach: 95, label: -20, middle: 0 });
+  else bird();
   ctx.restore();
 }
 
@@ -1247,6 +1271,7 @@ export function createRenderer(board) {
   let reduced = false;
   let shakeAt = -Infinity;
   let mynah = null;
+  let pal = null; // (what your little friend is busy with)
   let backdropPattern;
   let left, top, scale, ratio, bleed;
 
@@ -1305,6 +1330,7 @@ export function createRenderer(board) {
 
   function emit(event, x, y, time, pickup, wallTime = time) {
     if (event === 'crumb' || event === 'fries' || event === 'heist') chompAt = time;
+    if (TRIAL && PAL_FEELS[event]) pal = reactNext(pal, PAL_FEELS[event], time);
     if (event === 'crumb' || event === 'crumbJingle' || event === 'comboBroken') return;
     if (event === 'escape') grinAt = time;
     if (event === 'close') {
@@ -1364,7 +1390,7 @@ export function createRenderer(board) {
     lastRewardAt = previousRewardAt = -Infinity;
     reward = undefined;
     slipperWarning = false;
-    mynah = null;
+    mynah = pal = null;
   }
 
   function rememberTrayReturns(run) {
@@ -1377,9 +1403,9 @@ export function createRenderer(board) {
     }
   }
 
-  function hasActiveEffects(run) {
+  function hasActiveEffects(run, cosmetic) {
     const time = run.time + run.deadFor;
-    return run.deadFor < REACTION_TIME ||
+    return run.deadFor < (run.phase === 'dead' && hasCrash(cosmetic?.crash) ? CRASH_TIME + .1 : REACTION_TIME) ||
       particles.some(p => p.life > 0 && time - p.born < p.life);
   }
 
@@ -1728,7 +1754,7 @@ export function createRenderer(board) {
     let wing = reduced ? 0 : -.85 * Math.max(0, 1 - run.flapAge * 6) * Math.cos(run.flapAge * 26);
     let squash = reduced ? 0 : -.23 * Math.max(0, 1 - run.flapAge / .19) ** 2 * Math.cos(run.flapAge * 32);
     if (!fakes && run.phase === 'playing') drawBuddy(ctx, cosmetic?.buddy, PIGEON_X, y, reduced ? null : time, 
-      { lag: Math.max(-7, Math.min(7, -run.vy * .012)), bird: cosmetic?.bird });
+      { lag: Math.max(-7, Math.min(7, -run.vy * .012)), bird: cosmetic?.bird, react: pal && { kind: pal.kind, age: time - pal.at } });
     if (!fakes && run.phase === 'playing' && run.combo >= 3 && !keepsTrail(cosmetic?.trail)) {
       const count = reduced ? 2 : 5;
       for (let i = 0; i < count; i++) {
@@ -1769,6 +1795,8 @@ export function createRenderer(board) {
     }
     if (run.phase === 'ready') y += reduced ? 0 : 9 * Math.sin(time * 4);
     if (run.phase === 'dead') {
+      if (TRIAL) drawBuddy(ctx, cosmetic?.buddy, PIGEON_X, Math.min(FLOOR - 4, y), reduced ? null : time, { bird: cosmetic?.bird, react: { kind: 'ouch', age: run.deadFor } });
+      const styled = hasCrash(cosmetic?.crash);
       const age = Math.min(REACTION_TIME, run.deadFor);
       const motion = reduced ? 0 : age;
       switch (run.cause) {
@@ -1803,9 +1831,17 @@ export function createRenderer(board) {
           break;
       }
       y = Math.min(FLOOR - 7 * size, y);
-      pigeon(ctx, x, y, tilt, wing, squash, hitRadius(run), cosmetic, 0, 0, false, false, false, 0, false, size);
-      if (age < REACTION_TIME) {
-        const labelY = run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60));
+      const tumble = (to = {}) => {
+        ctx.save();
+        ctx.globalAlpha *= to.alpha ?? 1;
+        pigeon(ctx, to.x ?? x, to.y ?? y, to.tilt ?? tilt, to.tilt === undefined ? wing : 0, to.tilt === undefined ? squash : 0, hitRadius(run),
+          to.colour ? { ...cosmetic, colour: to.colour, bird: to.colour === 'gold' ? 'default' : cosmetic.bird } : cosmetic, 0, 0, false, false, false, 0, false, size * (to.size ?? 1));
+        ctx.restore();
+      };
+      const labelY = run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60));
+      if (styled) drawCrash(ctx, cosmetic.crash, { x, y, t: run.deadFor, still: reduced, bird: tumble, floor: FLOOR, sky: 74, reach: 150, label: labelY, middle: 181 });
+      else tumble();
+      if (age < REACTION_TIME && cosmetic?.crash !== 'alamak') {
         const pop = reduced ? 1 : 1 - .22 * Math.exp(-age * 18) * Math.cos(age * 32);
         paintCaption(REACTIONS[run.cause], 181, labelY, 44, '#ffdc65', pop);
       }

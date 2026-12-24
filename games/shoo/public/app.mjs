@@ -4,6 +4,7 @@ import { createRenderer, drawRivalPreview, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
 import { createStall } from './stall.mjs';
 import './update.mjs'; // (offers a refresh when a newer release is live)
+import { CRASH_TIME, hasCrash } from './crashes.mjs';
 import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
@@ -308,7 +309,7 @@ const skillGuide = rooms ? createSkillGuide() : null;
 const wardrobe = rooms ? createWardrobe() : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
-  still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'),
+  still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
 }) : null;
 let stall = null; // (the look of the cards; a frozen preview has none)
 const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
@@ -681,6 +682,7 @@ function takeInput(requestedMode = mode) {
   if (!overlay.hidden && overlay.dataset.tab === 'race') return; // (choosing a race: a stray tap starts nothing)
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
+  if (starting && run.phase === 'dead' && overlay.hidden) showResults(); // (still crashing prettily: its result counts all the same)
   if (starting) discardOldDailyTickets();
   if (starting && requestedMode === 'daily') {
     if (!tickets.daily.length) {
@@ -1055,10 +1057,23 @@ function fillRaceResults() {
     return li;
   }));
   const points = mine.told ? mine.told.score : run.score;
+  $('raceBig').hidden = !stall?.races || race.me.finished === null;
+  $('raceBigNumber').textContent = race.mode === 'score' ? formatScore.format(points + mine.bonus) : `${((race.me.finished ?? 0) * TICK).toFixed(1)} s`;
+  $('raceBigPlace').textContent = decided() ? `· ${ordinal(mine.place)} of ${table.length}` : '';
+  $('raceStamp').hidden = !won();
+  if (stall?.races && !overlay.hidden) feelRace();
   $('raceSum').textContent = race.mode !== 'score' || race.me.finished === null ? '' :
     `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus = ${formatScore.format(points + mine.bonus)}`;
   $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : race.mode !== 'score' && race.me.finished !== null &&
     table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: you share the place.' : '';
+}
+
+/** The pigeon beside the result: glad when you won, sore when you didn't make it. */
+function feelRace() {
+  const mood = won() ? 'happy' : race.me.finished === null ? 'ouch' : '';
+  if (race.mood === mood) return;
+  race.mood = mood;
+  stall.feel(mood);
 }
 
 function showRaceResults() {
@@ -1073,6 +1088,13 @@ function showRaceResults() {
   $('raceAgain').hidden = Boolean(race.party); // (the party's leader has a button of their own)
   showTab('race');
   overlay.hidden = false;
+  const list = $('raceList');
+  const place = raceTable().findIndex(({ racer }) => racer === race.me);
+  list.scrollTop = place / race.racers.length * list.scrollHeight - list.clientHeight / 2; // (your own row is in sight)
+  if (stall?.races) {
+    feelRace();
+    stall.top();
+  }
 }
 
 function raceFrame(now) {
@@ -1403,6 +1425,7 @@ function tick() {
   }
   if (race && wasPlaying && run.phase === 'dead') {
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
+    if (hasCrash(wardrobe?.look().crash)) sound.play(wardrobe.look().crash);
     vibration = 40;
     impact();
   } else if (wasPlaying && run.phase === 'dead') {
@@ -1412,6 +1435,7 @@ function tick() {
       save(lastDeathKey, JSON.stringify(lastDeath));
     }
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
+    if (hasCrash(wardrobe?.look().crash)) sound.play(wardrobe.look().crash);
     vibration = 40;
     impact();
     localOnly.hidden = true;
@@ -1436,7 +1460,7 @@ function tick() {
     }, 0);
   }
   if (vibration && settings.vibration) navigator.vibrate?.(vibration);
-  if (!race && run.phase === 'dead' && run.deadFor >= RESTART_DELAY && overlay.hidden) showResults();
+  if (!race && run.phase === 'dead' && run.deadFor >= (hasCrash(wardrobe?.look().crash) ? CRASH_TIME : RESTART_DELAY) && overlay.hidden) showResults(); // (a tap doesn't wait for the picture)
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
 }
 
@@ -1556,7 +1580,7 @@ function recordFrameTime(now, elapsed) {
 
 function scheduleFrame() {
   if (!raf && !frozen && !paused && !document.hidden &&
-      (race ? !race.over || overlay.hidden : run.phase !== 'dead' || renderer.hasActiveEffects(run))) {
+      (race ? !race.over || overlay.hidden : run.phase !== 'dead' || renderer.hasActiveEffects(run, wardrobe?.look()))) {
     raf = requestAnimationFrame(frame);
   }
 }

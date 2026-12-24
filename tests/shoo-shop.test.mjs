@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { birdOf, drawBird, drawEgg, drawWing } from '../games/shoo/public/birds.mjs';
-import { drawBuddy, drawMystery, BUDDY_IDS } from '../games/shoo/public/buddies.mjs';
+import { drawBuddy, drawMystery, BUDDY_IDS, reactNext } from '../games/shoo/public/buddies.mjs';
 import { FACE_IDS } from '../games/shoo/public/faces.mjs';
-import { drawLook } from '../games/shoo/public/render.mjs';
+import { CRASH_IDS, CRASH_TIME, drawCrash } from '../games/shoo/public/crashes.mjs';
+import { drawCrashLook, drawLook } from '../games/shoo/public/render.mjs';
 import { createWardrobe, itemOf, ITEMS, merge, nameOf, RARES, SETS, setOf, SHOP, SLOTS, tidy, titleOf } from '../games/shoo/public/wardrobe.mjs';
 
 const storage = (start = {}) => {
   const kept = new Map(Object.entries(start).map(([key, value]) => [key, JSON.stringify(value)]));
   return { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
 };
-const shop = (kept = storage()) => createWardrobe(kept, { shop: true });
+const shop = (kept = storage()) => createWardrobe(kept, { trial: true });
 
 test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
   const ids = [...ITEMS, ...SHOP, ...RARES].map(({ id }) => id);
@@ -27,6 +28,7 @@ test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
     bib: 300, gingham: 600, bell: 1200, garland: 2400, tigerbow: 4000, jade: 6500,
     boba: 1000, petals: 2000, snow: 3200, embers: 5000, prisms: 8000, fireworks: 20000,
     sesame: 200, calamansi: 400, mango: 600, taro: 800, butterflypea: 1200, gula: 1800, lapis: 3000, dragonfruit: 4200, batik: 6000, nightglow: 10000,
+    alamak: 200, halo: 400, dizzy: 600, coconut: 800, feathers: 1200, roast: 2400, ufo: 5000, blastoff: 9000, statue: 20000,
   });
   assert.ok(ids.length <= 200, 'the server keeps 200');
   const ctx = new Proxy({ globalAlpha: 1 }, { get: (target, key) => key in target ? target[key] : () => {}, set: (target, key, value) => { target[key] = value; return true; } });
@@ -47,12 +49,13 @@ test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
     return JSON.stringify(seen);
   };
   const bare = strokes({});
-  const drawn = new Set([...SHOP, ...RARES].map(({ id, slot }) => {
+  const things = [...SHOP, ...RARES].filter(({ slot }) => slot !== 'crash');
+  const drawn = new Set(things.map(({ id, slot }) => {
     const picture = strokes({ [slot]: id });
     assert.notEqual(picture, bare, `${id} isn't drawn`);
     return picture;
   }));
-  assert.equal(drawn.size, SHOP.length + RARES.length);
+  assert.equal(drawn.size, things.length);
   const sold = slot => [...SHOP, ...RARES].filter(item => item.slot === slot).map(({ id }) => id).sort();
   assert.deepEqual([sold('buddy'), sold('face')], [[...BUDDY_IDS].sort(), [...FACE_IDS].sort()]);
   for (const slot of Object.keys(SLOTS)) strokes({ [slot]: 'constructor' });
@@ -111,7 +114,7 @@ test('whoever played before gets coins for their meals, once; nothing they had i
 test('rares: 150 meals, and all eight birds; the Rainbow still counts the first forty', () => {
   const wardrobe = shop();
   assert.deepEqual(wardrobe.settle({ adds: { meals: 150 } }).map(({ id }) => id).filter(id => id === 'phoenix'), ['phoenix']);
-  wardrobe.earn(0, 300000);
+  wardrobe.earn(0, 400000);
   const rainbow = () => wardrobe.progress(itemOf('rainbow')).have;
   const before = rainbow();
   for (const { id } of SHOP) assert.ok(wardrobe.buy(id), id);
@@ -185,4 +188,40 @@ test('with the shop the goals take real playing, but whoever has a thing keeps i
   const first = fresh.settle({ adds: { gates: 700, meals: 40, flights: 40 }, bests: { meals: 6, score: 900, gate: 60, combo: 9 }, day: '2026-12-23' });
   assert.ok(first.length < had.length);
   assert.ok(first.length >= 3, 'the first hour still brings something');
+});
+
+test('crash styles: each draws at every moment, and they stay on the test link for now', () => {
+  const ctx = new Proxy({ globalAlpha: 1 }, { get: (target, key) => key in target ? target[key] : key === 'measureText' ? () => ({ width: 9 }) : () => {},
+    set: (target, key, value) => { target[key] = value; return true; } });
+  assert.deepEqual(SHOP.filter(({ slot }) => slot === 'crash').map(({ id }) => id).sort(), [...CRASH_IDS].sort());
+  for (const id of [...CRASH_IDS, 'default']) for (const age of [-1, 0, .1, .3, .7, CRASH_TIME, 5]) {
+    drawCrashLook(ctx, { crash: id }, 50, 50, 1, age);
+    drawCrashLook(ctx, { crash: id, bird: 'owl' }, 50, 50, 1, age, true);
+  }
+  const seen = [];
+  drawCrash(ctx, 'halo', { t: .5, x: 1, y: 2, floor: 500, sky: 74, reach: 150, label: 90, middle: 180, bird: to => seen.push(to?.colour) });
+  assert.deepEqual(seen, [undefined, 'ghost']);
+  const kept = storage();
+  const wardrobe = shop(kept);
+  wardrobe.earn(0, 1000);
+  assert.equal(wardrobe.buy('coconut'), true);
+  assert.equal(wardrobe.look().crash, 'coconut');
+  const everyone = createWardrobe(kept, { trial: false });
+  assert.equal(everyone.look().crash, 'default');
+  assert.equal(everyone.buy('alamak'), false);
+  assert.equal(everyone.coins(), wardrobe.coins(), 'what was spent stays spent');
+});
+
+test('pals react to what happened; a crumb never interrupts', () => {
+  const ctx = new Proxy({ globalAlpha: 1 }, { get: (target, key) => key in target ? target[key] : () => {}, set: (target, key, value) => { target[key] = value; return true; } });
+  for (const id of BUDDY_IDS) for (const kind of ['scare', 'eat', 'cheer', 'ouch']) for (const age of [-1, 0, .2, .5, 2]) {
+    drawBuddy(ctx, id, 0, 0, 3, { react: { kind, age } });
+    drawBuddy(ctx, id, 0, 0, null, { react: { kind, age } });
+  }
+  const cheer = reactNext(null, 'cheer', 10);
+  assert.equal(reactNext(cheer, 'eat', 11), cheer);
+  assert.equal(reactNext(cheer, 'scare', 10.2), cheer);
+  assert.deepEqual(reactNext(cheer, 'scare', 11), { kind: 'scare', at: 11 });
+  assert.deepEqual(reactNext(reactNext(null, 'eat', 3), 'cheer', 3.1), { kind: 'cheer', at: 3.1 });
+  assert.deepEqual(reactNext({ kind: 'cheer', at: 90 }, 'eat', 2), { kind: 'eat', at: 2 }, 'a new flight');
 });

@@ -2,17 +2,31 @@
 // Never in the way: nothing can hit them, and they can't be mistaken for something to dodge.
 import { heart, INK, oval, round, shape, star, stroke } from './pen.mjs';
 
+let feeling = ''; // (while one is drawn: '', 'shut', 'happy' or 'wow')
+
+function eye(ctx, x, y, rx, ry, blink) {
+  if (feeling === 'shut') {
+    const way = x < 1 ? 1 : -1; // (squeezed tight: > <)
+    stroke(ctx, [[x - way * 1.9, y - 2.2], [x + way * 1.7, y], [x - way * 1.9, y + 2.2]], INK, 1.8);
+  } else if (feeling === 'happy') stroke(ctx, [[x - 2.3, y + 1], [x, y - 3.2, x + 2.3, y + 1]], INK, 1.9);
+  else if (blink) stroke(ctx, [[x - 1.6, y], [x, y + 1.4, x + 1.6, y]], INK, 1.7);
+  else {
+    const big = feeling === 'wow' ? 1.45 : 1;
+    oval(ctx, x, y, rx * big, ry * big, INK);
+    oval(ctx, x + .6, y - .9 * big, .75 * big, .75 * big, '#fff');
+  }
+}
+
 /** A happy little face: two shiny eyes, a mouth, pink cheeks. */
 function smile(ctx, x, y, wide = 4.6, blink = false) {
   for (const way of [-1, 1]) {
-    if (blink) stroke(ctx, [[x + way * wide - 1.6, y], [x + way * wide, y + 1.4, x + way * wide + 1.6, y]], INK, 1.7);
-    else {
-      oval(ctx, x + way * wide, y, 1.9, 2.3, INK);
-      oval(ctx, x + way * wide + .6, y - .9, .75, .75, '#fff');
-    }
+    eye(ctx, x + way * wide, y, 1.9, 2.3, blink);
     oval(ctx, x + way * (wide + 3), y + 3, 1.9, 1.2, '#ff8f9c');
   }
-  stroke(ctx, [[x - 1.8, y + 1.8], [x, y + 4, x + 1.8, y + 1.8]], INK, 1.6);
+  if (feeling === 'wow') oval(ctx, x, y + 4, 1.7, 2.2, INK);
+  else if (feeling === 'happy') shape(ctx, [[x - 2.6, y + 1.8], [x + 2.6, y + 1.8], [x + 2, y + 6, x, y + 6], [x - 2, y + 6, x - 2.6, y + 1.8]], '#c8344b', false);
+  else if (feeling === 'shut') stroke(ctx, [[x - 2.2, y + 3.4], [x - 1, y + 1.8, x, y + 3.4], [x + 1, y + 4.8, x + 2.2, y + 3.2]], INK, 1.6);
+  else stroke(ctx, [[x - 1.8, y + 1.8], [x, y + 4, x + 1.8, y + 1.8]], INK, 1.6);
 }
 const wings = (ctx, flap, color = '#fffdf6', y = -2, far = 13) => {
   for (const way of [-1, 1]) {
@@ -75,11 +89,7 @@ const BUDDIES = {
     oval(ctx, 0, 0, 12.5, 12, '#ffe45e', true);
     for (const x of [-3, 0, 3]) stroke(ctx, [[0, -11], [x, -15.5]], '#e9a92a', 1.9);
     for (const way of [-1, 1]) {
-      if (blink) stroke(ctx, [[way * 5 - 1.7, -1], [way * 5, .4, way * 5 + 1.7, -1]], INK, 1.7);
-      else {
-        oval(ctx, way * 5, -1.4, 2.1, 2.6, INK);
-        oval(ctx, way * 5 + .6, -2.4, .8, .8, '#fff');
-      }
+      eye(ctx, way * 5, -1.4, 2.1, 2.6, blink);
       oval(ctx, way * 8, 2.6, 2, 1.3, '#ff8f9c');
     }
     shape(ctx, [[-2.6, 1], [2.6, 1], [0, 5]], '#f59a2f');
@@ -97,8 +107,7 @@ const BUDDIES = {
     const swim = Math.sin(time * 3) * 1.6;
     shape(ctx, [[swim - 4, 5], [swim - 12, 0], [swim - 10.5, 5], [swim - 12, 10.5]], '#ff8a2e');
     oval(ctx, swim + 1, 5, 6.6, 4.8, '#ff8a2e', true);
-    oval(ctx, swim + 4, 4, 1.4, 1.7, INK);
-    oval(ctx, swim + 4.4, 3.4, .5, .5, '#fff');
+    eye(ctx, swim + 4, 4, 1.4, 1.7, blink);
     oval(ctx, -6, -5, 2.4, 1.4, '#fff', false, -.7);
   },
   ondeh(ctx, flap, blink) {
@@ -117,11 +126,7 @@ const BUDDIES = {
     oval(ctx, 2, -5, 10.4, 9, '#a06b46', true);
     oval(ctx, 2, -1.8, 5.8, 4.2, '#f1d3b3');
     for (const x of [-2.4, 6.4]) {
-      if (blink) stroke(ctx, [[x - 1.6, -6], [x, -4.8, x + 1.6, -6]], INK, 1.7);
-      else {
-        oval(ctx, x, -6, 1.9, 2.3, INK);
-        oval(ctx, x + .6, -7, .75, .75, '#fff');
-      }
+      eye(ctx, x, -6, 1.9, 2.3, blink);
     }
     oval(ctx, 2, -3.4, 2.2, 1.5, INK);
     heart(ctx, 4, 8, 3.6, '#ff6f8d');
@@ -170,10 +175,101 @@ const BUDDIES = {
 export const BUDDY_IDS = Object.freeze(Object.keys(BUDDIES));
 
 const LONG_TAILS = { peacock: 47, phoenix: 45, parakeet: 40, rooster: 39, dinobird: 38 };
-/** `(x, y)`: whom it follows, and what `bird` that is; `time` in seconds, or null to stand still. */
-export function drawBuddy(ctx, id, x, y, time, { lag = 0, bird = '' } = {}) {
+
+// ---- what they do when something happens to you (`t` runs from 0 to 1)
+const REACT_FOR = { scare: .8, eat: .7, cheer: 1.05, ouch: 1 }; // seconds
+const FEELING = { scare: 'shut', eat: 'happy', cheer: 'happy', ouch: 'wow' };
+/** The next thing that happens, or what's still going on: a crumb doesn't interrupt anything. */
+export const reactNext = (now, kind, at) => {
+  const rank = { eat: 0, scare: 1, cheer: 2, ouch: 3 };
+  const age = now ? at - now.at : Infinity;
+  if (age >= 0 && (kind === 'eat' ? age < 1.6 : age < .5 && rank[kind] <= rank[now.kind])) return now;
+  return { kind, at };
+};
+const up = t => Math.sin(Math.min(1, t) * Math.PI);
+/** Little things flying off from (x, y): `draw(x, y, i)` for each. */
+const spray = (count, t, x, y, far, draw) => {
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI * (.12 + .76 * i / Math.max(1, count - 1));
+    draw(x + Math.cos(angle) * far * t, y + Math.sin(angle) * far * t + 16 * t * t, i);
+  }
+};
+const drop = (ctx, x, y, color) => shape(ctx, [[x, y - 3.6], [x + 3.4, y + .6, x, y + 2.4], [x - 3.4, y + .6, x, y - 3.6]], color, false);
+const CHEERS = {
+  kayatoast(ctx, t) { // (the butter jumps)
+    ctx.save();
+    ctx.translate(.5, -12 - 19 * up(t));
+    ctx.rotate(t * Math.PI * 2);
+    round(ctx, -4.5, -3, 9, 6, 1.4, '#fff3a8');
+    ctx.restore();
+  },
+  currypuff(ctx, t) { spray(6, t, 0, -6, 26, (x, y) => oval(ctx, x, y, 1.9, 1.5, '#e2963c')); },
+  eggtart(ctx, t) {
+    for (let i = 0; i < 7; i++) {
+      const angle = -Math.PI * (.08 + i * .14), near = 17 + 5 * t;
+      stroke(ctx, [[Math.cos(angle) * near, -4 + Math.sin(angle) * near], [Math.cos(angle) * (near + 7 * up(t)), -4 + Math.sin(angle) * (near + 7 * up(t))]], '#ffd23c', 2.2);
+    }
+  },
+  angkukueh(ctx, t) { spray(5, t, 0, -8, 24, (x, y) => heart(ctx, x, y, 2.6, '#ff8a6d')); },
+  kopikid(ctx, t) { for (const [x, late] of [[-5, 0], [3, .16], [9, .3]]) if (t > late) heart(ctx, x + 3 * Math.sin(t * 9 + x), -16 - 20 * (t - late), 3.4, '#8a5232'); },
+  chicklet(ctx, t) {
+    for (const [x, late] of [[-9, 0], [10, .22]]) if (t > late) {
+      const [nx, ny] = [x + 3 * Math.sin(t * 8), -14 - 17 * (t - late)];
+      stroke(ctx, [[nx + 2, ny], [nx + 2, ny - 7], [nx + 5.4, ny - 5]], INK, 1.7);
+      oval(ctx, nx, ny, 2.4, 1.8, INK);
+    }
+  },
+  bagfish(ctx, t) { // (out for a leap)
+    ctx.save();
+    ctx.translate(-13 + 26 * t, -14 - 20 * up(t));
+    ctx.rotate(-1 + 2 * t);
+    shape(ctx, [[-4, 0], [-10, -4], [-10, 4]], '#ff8a2e');
+    oval(ctx, 0, 0, 6, 4.2, '#ff8a2e', true);
+    oval(ctx, 3, -1, 1.2, 1.4, INK);
+    ctx.restore();
+    for (const x of [-12, 12]) drop(ctx, x, -12 - 9 * up(t), '#8fdaf0');
+  },
+  ondeh(ctx, t) { spray(7, t, 0, -13, 24, (x, y) => drop(ctx, x, y, '#8a4a1e')); }, // (gula melaka!)
+  otterpup(ctx, t) { for (const [x, late] of [[-6, 0], [4, .14], [12, .28]]) if (t > late) heart(ctx, x + 2 * Math.sin(t * 10), -16 - 19 * (t - late), 3.6, '#ff6f8d'); },
+  moonbunny(ctx, t) { spray(6, t, 2, -10, 27, (x, y, i) => star(ctx, x, y, 3.6, i % 2 ? '#ffe27a' : '#fff', false, 5, t * 4)); },
+  lioncub(ctx, t) { // (what a Merlion does)
+    ctx.save();
+    ctx.globalAlpha *= .9;
+    const far = 27 * Math.min(1, t * 2.4);
+    stroke(ctx, [[6, -1], [6 + far * .5, -14, 6 + far, 7 * Math.min(1, t * 2.4)]], '#7fd2f2', 4.6 * (1 - t * .6));
+    stroke(ctx, [[6, -1], [6 + far * .5, -14, 6 + far, 7 * Math.min(1, t * 2.4)]], '#dff6ff', 1.8 * (1 - t * .6));
+    ctx.restore();
+  },
+  tinydragon(ctx, t) {
+    if (t < .5) {
+      const far = 30 * Math.min(1, t * 5) * (1 - t);
+      shape(ctx, [[9, -3], [12 + far * .6, -12, 14 + far, -2], [12 + far * .6, 6, 9, 0]], '#ff9a3c', false);
+      shape(ctx, [[9, -2.4], [11 + far * .4, -7, 11 + far * .66, -2], [11 + far * .4, 3, 9, -.6]], '#ffe27a', false);
+    } else for (const [x, y, r] of [[15, -5, 4], [21, -9, 5], [27, -13, 3.6]]) oval(ctx, x + 8 * (t - .5), y - 10 * (t - .5), r, r * .85, `rgba(120, 124, 140, ${1.5 - 1.5 * t})`);
+  },
+};
+
+function extras(ctx, id, kind, t) {
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, (1 - t) * 4);
+  if (kind === 'cheer') CHEERS[id](ctx, t);
+  else if (kind === 'scare') for (const way of [-1, 1]) drop(ctx, way * (13 + 8 * t), -13 - 5 * up(t), '#8fdaf0');
+  else if (kind === 'eat') {
+    oval(ctx, 15 - 6 * Math.min(1, t * 2), 3, 3.4 * (1 - t), 3 * (1 - t), '#e8a03c', t < .8);
+    spray(4, t, 10, 4, 11, (x, y) => oval(ctx, x, y, 1, 1, '#f3c27a'));
+  } else if (id === 'kopikid') spray(6, t, 2, -13, 25, (x, y) => drop(ctx, x, y, '#6b3c22')); // (it spills)
+  else for (const way of [-1, 1]) drop(ctx, way * (7 + 6 * t), 1 + 15 * t * t, '#8fdaf0');
+  ctx.restore();
+}
+
+/** `(x, y)`: whom it follows, and what `bird` that is; `time` in seconds, or null to stand still. `react`: what just
+ *  happened, { kind: 'scare' | 'eat' | 'cheer' | 'ouch', age } (never anything that's still to come). */
+export function drawBuddy(ctx, id, x, y, time, { lag = 0, bird = '', react = null } = {}) {
   if (!Object.hasOwn(BUDDIES, id ?? '')) return;
   const at = time ?? .4;
+  const { kind, age } = react ?? {};
+  const t = kind ? age / REACT_FOR[kind] : 1;
+  const reacting = t >= 0 && t < 1;
   ctx.save();
   ctx.translate(x - (LONG_TAILS[bird] ?? 31), y - 11 + lag + (time === null ? 0 : Math.sin(at * 3.1) * 2.4));
   if (time !== null) ctx.rotate(Math.sin(at * 2.3) * .09);
@@ -181,7 +277,22 @@ export function drawBuddy(ctx, id, x, y, time, { lag = 0, bird = '' } = {}) {
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.4;
   ctx.lineJoin = 'round';
-  BUDDIES[id](ctx, time === null ? 0 : Math.sin(at * 16), at % 3.4 > 3.24, at);
+  ctx.save();
+  if (reacting && time !== null) { // (hops, shivers and chews; standing still, only the face changes)
+    if (kind === 'scare') ctx.translate(-9 * up(t) + 1.7 * Math.sin(age * 60) * (1 - t), -5 * up(t));
+    else if (kind === 'eat') ctx.scale(1 + .09 * Math.sin(age * 27) * (1 - t), 1 - .11 * Math.sin(age * 27) * (1 - t));
+    else if (kind === 'cheer') {
+      ctx.translate(0, -15 * Math.abs(Math.sin(t * Math.PI * 2)) * (1 - t * .5));
+      if (id === 'angkukueh') ctx.rotate(Math.PI * 2 * Math.min(1, t * 1.3)); // (rolls right round)
+      else if (id === 'currypuff') ctx.scale(1 + .34 * up(t), 1 + .34 * up(t)); // (puffs up)
+      else ctx.rotate(.22 * Math.sin(t * Math.PI * 4));
+    } else ctx.rotate(.24 * Math.sin(age * 15) * (1 - t));
+  }
+  feeling = reacting ? FEELING[kind] : '';
+  BUDDIES[id](ctx, time === null ? 0 : Math.sin(at * (reacting ? 30 : 16)), at % 3.4 > 3.24, at);
+  feeling = '';
+  ctx.restore();
+  if (reacting) extras(ctx, id, kind, t);
   if (id === 'tinydragon' || id === 'lioncub') { // (a rare one twinkles)
     const turn = at * 1.6 % 1;
     star(ctx, 14 - turn * 5, -15 + turn * 4, 4.2 * Math.sin(turn * Math.PI), '#fff', false, 4);

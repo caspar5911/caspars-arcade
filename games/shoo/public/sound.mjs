@@ -233,6 +233,16 @@ export function play(event, level = 1) {
       tone('sine', 784, 784, .1, .2);
       tone('triangle', 1047, 1319, .15, .18, .08);
       break;
+    // (crash styles from the shop, on top of the crash itself)
+    case 'alamak': tone('square', 120, 60, .1, .26, .1); swish(.06, 900, 300, .3, 1, .1); break;
+    case 'halo': [784, 988, 1175, 1568].forEach((note, i) => tone('sine', note, note, .3, .13, .15 + i * .09)); break;
+    case 'dizzy': [0, .16, .32].forEach(at => tone('sine', 1900, 2500, .09, .1, .12 + at)); break;
+    case 'coconut': tone('triangle', 620, 380, .09, .42, .24); tone('sine', 300, 190, .12, .3, .245); break;
+    case 'feathers': swish(.3, 700, 2600, .2, .7, .04); break;
+    case 'roast': swish(.3, 5200, 3000, .14, .8, .14); tone('sine', 1319, 1319, .4, .2, .3); break;
+    case 'ufo': tone('sine', 420, 950, .38, .15, .1); tone('sine', 950, 480, .4, .14, .42); break;
+    case 'blastoff': tone('triangle', 500, 2100, .6, .15, .04); tone('sine', 2637, 2637, .3, .2, .68); break;
+    case 'statue': [523, 659, 784, 1047].forEach((note, i) => tone('triangle', note, note, .22, .19, .16 + i * .08)); break;
     case 'broom': swish(.19, 2200, 440, .32); // falls through to the impact
     case 'crash':
       duckMusic();

@@ -96,6 +96,7 @@
       <p id="friendNote" class="note" role="status"></p>
       <div id="raceResult" hidden>
         <h2 id="raceTitle" role="status"></h2>
+        <p id="raceBig" class="result-score" hidden><strong id="raceBigNumber"></strong> <span id="raceBigPlace"></span> <b id="raceStamp" class="stamp" hidden>WINNER!</b></p>
         <p id="raceSum" class="note"></p>
         <ol id="raceList"></ol>
         <p id="raceNote" class="note"></p>
@@ -272,6 +273,7 @@
       <canvas id="pigeonPreview" width="760" height="340" aria-hidden="true"></canvas>
       <strong id="pigeonCoins" class="coins" hidden></strong>
       <strong id="pigeonTitle" hidden></strong>
+      <button id="pigeonShow" type="button" aria-label="Show me" hidden>▶</button>
       <div id="pigeonAbout" aria-live="polite">
         <span><strong id="pigeonItem"></strong> <i id="pigeonTier" hidden></i></span><span id="pigeonState"></span>
         <small id="pigeonGoal"></small>
@@ -288,6 +290,7 @@
         <button id="slot-hat" data-icon="🎩" type="button">Hats</button>
         <button id="slot-neck" data-icon="🎀" type="button">Neck</button>
         <button id="slot-trail" data-icon="✨" type="button">Trails</button>
+        <button id="slot-crash" data-icon="💥" type="button" hidden>Crash</button>
       </div>
       <div id="pigeonTiles"></div>
     </div>

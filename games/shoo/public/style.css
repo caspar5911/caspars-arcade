@@ -1018,3 +1018,106 @@ h1 {
 #skill small[hidden] { display: none; }
 @keyframes skill-in { from { transform: scale(.3); } 70% { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { #skill { animation: none; } }
+
+/* 🏁 The Race tab in the look of Endless (.raced: on the test link for now) */
+.raced #overlay[data-tab="race"] .card { width: min(100%, 342px); }
+.raced #overlay[data-tab="race"]:not([data-race="room"]) .card > #sign { display: grid; }
+.raced #overlay[data-tab="race"]:is([data-race="menu"], [data-race="result"]) .card > #raceRooms { display: grid; }
+.raced #overlay[data-tab="race"] :is(#title, #quip), .raced #overlay:not([data-tab="race"]) :is(#raceSign, #raceTitle) { display: none; }
+.raced :is(#raceMenu, #partyEntry) h2 { display: none; }
+#raceSign { display: block; padding: 7px 8px 10px 4px; border: 2px solid var(--ink); border-radius: 12px; background: var(--red); box-shadow: 0 4px var(--ink), inset 0 0 0 3px #f8bb56; color: #fff6e1; font-size: 2.7rem; font-weight: 950; letter-spacing: -.04em; line-height: 1; text-align: center; text-shadow: 2px 3px var(--ink); transform: rotate(-2deg); }
+.raced #overlay[data-race="result"] #raceSign, .raced #overlay:not([data-race="result"]) #raceTitle { display: none; }
+.raced #raceTitle { margin: 0; font-size: 1.4rem; line-height: 1.1; text-align: left; }
+.raced #raceMenu > p:not(.note) { margin: 6px 0 10px; font-size: 1rem; }
+.raced #raceModeNote { min-height: 2.4em; margin: 7px 0 9px; line-height: 1.2; }
+#raceStarts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.raced #raceStarts .choice { display: grid; justify-items: center; align-content: center; min-height: 92px; margin: 0; padding: 6px 4px; border-radius: 16px; background: linear-gradient(#ffd27c, #f8bb56 55%); }
+#raceStarts .icon { width: 34px; height: 34px; }
+#raceStarts b { font-size: 1.12rem; font-weight: 900; }
+#raceStarts small { font-size: .78rem; }
+.raced :is(#raceAgain, #partyGo) { min-height: 56px; border-radius: 16px; background: linear-gradient(#ffd27c, #f8bb56 55%); font-size: 1.35rem; font-weight: 900; }
+.raced #raceAgain b { font-weight: 900; }
+.raced #partyGo:disabled { background: #fffdf6; font-size: 1.1rem; }
+#raceRooms { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 8px; margin: 14px 0 5px; }
+#raceOthers[aria-expanded="true"] { background: #f8bb56; }
+.raced [data-race="result"] #raceRooms { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.raced [data-race="result"] #raceRooms .action { flex-direction: column; justify-content: center; gap: 2px; padding: 5px 1px; font-size: .7rem; text-align: center; }
+.raced [data-race="result"] #raceRooms .icon { width: 26px; height: 26px; }
+/* (in a party its own buttons do it, so the whole result fits) */
+.raced #overlay[data-race="result"] .card:has(> #partyRoom:not([hidden])) > #raceRooms, .raced [data-race="result"] #partyModeNote { display: none; }
+.raced #overlay[data-tab="race"] #rivalLook:not([data-open="true"]) { display: none; }
+.raced #rivalLook { margin-top: 12px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; }
+.raced #raceBig { justify-content: center; gap: 0 6px; font-size: 1rem; }
+.raced #raceBig[hidden] { display: none; }
+#raceBig strong { font-size: 2.1rem; font-weight: 950; font-variant-numeric: tabular-nums; }
+.stamp { padding: 3px 7px; border: 2.5px solid var(--red); border-radius: 8px; color: var(--red); font-size: .76rem; font-weight: 950; transform: rotate(-7deg); animation: stamp .22s ease-in both; }
+.stamp[hidden] { display: none; }
+.reduce-motion .stamp { animation: none; }
+.raced :is(#raceSum, #raceNote) { margin: 3px 0 6px; font-size: .84rem; }
+.raced :is(#raceList, #partyPlayers) { border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; }
+.raced :is(#raceList, #partyPlayers) li { border-radius: 0; }
+.raced #raceList li { padding: 7px 10px; }
+.raced #raceList li + li, .raced #partyPlayers li + li { border-top: 1.5px dashed #26313d33; }
+.raced :is(#raceList, #partyPlayers) li:nth-child(odd) { background: none; }
+.raced #raceList li[data-you="true"] { background: #ffe3a6; outline: 0; }
+.raced #raceCoins { margin: 8px auto 0; }
+.raced #raceUnlocks { margin: 8px 0 10px; }
+.raced #raceUnlocks:not(:empty) { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 6px 8px; border-radius: 12px; background: var(--jade); }
+.raced #raceUnlocks .wear { min-height: 44px; padding-inline: 16px; border-width: 2px; box-shadow: 0 3px var(--ink); white-space: nowrap; }
+.raced #raceUnlocks .aim { width: 100%; min-height: 38px; border: 0; background: none; }
+.raced #partyInvite { margin-top: 10px; padding: 7px 10px 9px; border: 2px solid var(--ink); border-radius: 14px; background: var(--jade); }
+.raced #partyInvite .choice { background: #fffdf6; }
+.raced #partyAi { padding: 0 4px; }
+.raced #partyTools button:not(.link) { min-height: 44px; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; box-shadow: 0 3px var(--ink); }
+.raced #partyTools button[aria-expanded="true"] { background: #f8bb56; }
+.raced #partyEmotes button { border: 2px solid var(--ink); border-radius: 12px; background: #fffdf6; }
+.raced #partyEntry .choice { min-height: 62px; border-radius: 16px; background: linear-gradient(#ffd27c, #f8bb56 55%); }
+.raced #partyEntry .choice b { font-size: 1.12rem; font-weight: 900; }
+.raced #partyEntry input { border: 2px solid var(--ink); border-radius: 12px; }
+.raced #partyJoin { border-radius: 12px; box-shadow: 0 3px var(--ink); }
+.raced #partyPlayers { max-height: max(120px, 100dvh - 584px); }
+.raced .card:has([data-open="true"]) #partyPlayers { max-height: max(86px, 100dvh - 770px); }
+.raced #raceList { max-height: max(152px, calc(100dvh - 520px)); }
+.raced #partyGo { margin-top: 8px; }
+.raced #partyRoom:has(#partyEmotes[data-open="true"]) #partyModeNote { display: none; }
+@media (max-width: 350px), (max-height: 600px) {
+  #raceSign { font-size: 2.2rem; }
+  .raced #raceTitle { font-size: 1.2rem; }
+  .raced #raceMenu > p:not(.note) { margin: 4px 0 7px; font-size: .86rem; }
+  .raced #raceModeNote { margin: 5px 0 6px; font-size: .78rem; }
+  .raced #raceStarts .choice { min-height: 78px; }
+  #raceStarts .icon { width: 27px; height: 27px; }
+  #raceStarts b { font-size: 1rem; }
+  #raceStarts small { font-size: .72rem; }
+  #raceRooms { gap: 8px 6px; margin-top: 11px; }
+  .raced [data-race="result"] #raceRooms .action { font-size: .62rem; }
+  .raced :is(#raceAgain, #partyGo) { min-height: 50px; font-size: 1.2rem; }
+  .raced #raceBig { gap: 0 6px; margin-top: 0; font-size: .95rem; }
+  #raceBig strong { font-size: 1.75rem; }
+  .stamp { padding: 3px 6px; border-width: 2px; font-size: .7rem; }
+  .raced #raceList li { padding-block: 5px; font-size: .92rem; }
+  .raced #raceList { max-height: max(126px, calc(100dvh - 446px)); }
+  .raced [data-race="result"] #raceRooms { margin-top: 10px; }
+  .raced [data-race="result"] #raceRooms .icon { display: none; }
+  .raced [data-race="result"] #raceRooms .action { min-height: 40px; }
+  .raced #partyTools button { font-size: .78rem; white-space: nowrap; }
+  .raced #raceStarts .choice { min-height: 68px; padding: 3px 4px; }
+  .raced #raceRooms .action { min-height: 44px; padding: 2px 4px; }
+  .raced #raceRooms .icon { width: 23px; height: 23px; }
+  .raced #raceRooms { gap: 7px 6px; margin: 9px 0 2px; }
+  .raced #raceMode button { min-height: 34px; }
+  .raced .card:has(#partyRoom:not([hidden]) [data-open="true"], #partyRoom:not([hidden]) ~ [data-open="true"]) :is(#partyInvite, #partyCount) { display: none; }
+  .raced .card:has(#partyRoom:not([hidden]) ~ #rivalLook[data-open="true"]) #partyAi { display: none; }
+}
+@media (max-height: 450px) and (orientation: landscape) {
+  /* the sign and the tiles on the left, the rest on the right */
+  .raced #overlay[data-tab="race"]:not([data-race="room"]) .card { display: grid; width: min(78vw, 640px); }
+  .raced #overlay[data-tab="race"] .card > #raceRooms { grid-column: 1; grid-row: 3; margin-top: 6px; }
+  .raced #overlay[data-tab="race"] .card > :is(#raceMenu, #raceResult, #partyEntry) { grid-row: 2 / span 6; }
+  .raced [data-race="result"] #raceRooms { grid-template-columns: 1fr 1fr; }
+  .raced #raceStarts .choice { min-height: 64px; }
+}
+#pigeonShow { position: absolute; top: calc(clamp(104px, 21dvh, 172px) - 38px); left: 8px; width: 32px; height: 32px; padding: 0 0 0 2px; border: 2px solid var(--ink); border-radius: 50%; background: #f8bb56; color: var(--ink); font: 850 .8rem system-ui, sans-serif; cursor: pointer; }
+#pigeonShow[hidden] { display: none; }
+#pigeonWear .modes:has(#slot-crash:not([hidden])) button { font-size: clamp(.56rem, 2.6vw, .8rem); letter-spacing: -.02em; }
+@media (max-height: 450px) { #pigeonShow { top: 40px; } }

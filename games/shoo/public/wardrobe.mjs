@@ -1,7 +1,8 @@
 // 🐦 My pigeon: everything it can wear, the goal behind each thing, and the record of how far you are. Looks only:
 // nothing here changes how it flies. The record lives on the phone, with a copy on the server under a private code.
+import { TRIAL } from './trial.mjs';
 
-export const SLOTS = Object.freeze({ bird: 'Birds', buddy: 'Pals', face: 'Faces', hat: 'Hats', colour: 'Colour', neck: 'Neck', trail: 'Trails' });
+export const SLOTS = Object.freeze({ bird: 'Birds', buddy: 'Pals', face: 'Faces', hat: 'Hats', colour: 'Colour', neck: 'Neck', trail: 'Trails', crash: 'Crash' });
 
 const TOTALS = ['flights', 'gates', 'meals', 'trays', 'closes', 'races', 'wins', 'coins'];
 const BESTS = ['score', 'gate', 'combo', 'meals', 'trays', 'closes', 'rush', 'daily'];
@@ -100,7 +101,13 @@ export const SHOP = Object.freeze(Object.entries({
     ['boba', 'Boba Pearls', 1, 1000], ['petals', 'Orchid Petals', 1, 2000], ['snow', 'Snowflakes', 1, 3200],
     ['embers', 'Little Flames', 2, 5000], ['prisms', 'Rainbow Stars', 2, 8000], ['fireworks', 'Fireworks', 3, 20000],
   ],
+  crash: [ // (what it looks like when you crash)
+    ['alamak', 'ALAMAK! Stamp', 0, 200], ['halo', 'Little Angel', 0, 400], ['dizzy', 'Seeing Stars', 0, 600], ['coconut', 'Coconut Bonk', 0, 800],
+    ['feathers', 'Pillow Fight', 1, 1200], ['roast', 'Roast Chicken', 1, 2400], ['ufo', 'Taken Away', 2, 5000],
+    ['blastoff', 'Blast Off', 2, 9000], ['statue', 'Golden Statue', 3, 20000],
+  ],
 }).flatMap(([slot, things]) => things.map(([id, name, tier, price]) => Object.freeze({ id, slot, name, tier, price }))));
+const ON_TRIAL = ['crash']; // (slots only on the test link)
 /** Not for sale. (`birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
  *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
@@ -203,7 +210,7 @@ export function merge(one, two) {
 
 const KEY = 'shoo-pigeon';
 
-export function createWardrobe(storage = globalThis.localStorage, { shop = true } = {}) {
+export function createWardrobe(storage = globalThis.localStorage, { shop = true, trial = TRIAL } = {}) {
   const read = key => { try { return object(JSON.parse(storage.getItem(key) ?? 'null')); } catch { return {}; } };
   const stored = read(KEY);
   const old = read('shoo-progress');
@@ -224,7 +231,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
   if (!stored.data) data.selected = { ...data.selected, ...tidy({ selected: old.selected }).selected };
   const first = shop ? HARD_ITEMS : ITEMS;
   const goals = shop ? [...first, ...RARES] : ITEMS;
-  const items = shop ? [...goals, ...SHOP] : ITEMS;
+  const items = shop ? [...goals, ...SHOP.filter(({ slot }) => trial || !ON_TRIAL.includes(slot))] : ITEMS;
   dress();
 
   const total = what => Object.values(data.parts).reduce((sum, part) => sum + part[what], 0);
@@ -281,7 +288,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
   }
 
   return {
-    kept, has, progress, items, shop, coins,
+    kept, has, progress, items, shop, trial, coins,
     get data() { return data; },
     /** (what isn't out yet is only worn where it is) */
     look: () => Object.fromEntries(Object.entries(data.selected).map(([slot, id]) => [slot, items.some(item => item.id === id) ? id : 'default'])),
@@ -299,7 +306,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
     },
     /** Buy it and put it on. */
     buy(id) {
-      const item = shop && SHOP.find(item => item.id === id);
+      const item = shop && items.find(item => item.id === id && item.price);
       if (!item || has(id) || coins() < item.price) return false;
       data.earned = unique([...data.earned, id]);
       if (data.target === id) data.target = '';

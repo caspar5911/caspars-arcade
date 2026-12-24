@@ -3,11 +3,16 @@
 import { drawLook } from './render.mjs';
 import { goalText, nameOf } from './wardrobe.mjs';
 import { drawItem, progressText } from './mypigeon.mjs';
+import { TRIAL } from './trial.mjs';
 
 const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ICONS = {
   pigeon: svg('<path fill="#fff6e1" d="M8 20c-4-1-5-5-3-8s6-3 7-1c1-4 7-4 8 0 2-2 6-1 7 2s0 6-3 7z"/><path fill="#ab312c" d="M8 20h16v6H8z"/>'),
   board: svg('<path d="M9 8H4c0 6 2 8 6 8M23 8h5c0 6-2 8-6 8"/><path fill="#f8bb56" d="M9 5h14c0 9-1 14-7 14S9 14 9 5z"/><path fill="#ab312c" d="M14 19h4v4h4v4H10v-4h4z"/>'),
+  power: svg('<path fill="#f8bb56" d="M18 3 6 18h8l-2 11 13-16h-8z"/>'),
+  others: svg('<path fill="#d7ede1" d="M17 22c-3-1-4-4-2-6s5-2 6 0c1-3 6-3 6 1 2 0 3 5-1 5z"/><path fill="#8f8ca6" d="M5 17c-3-1-4-5-1-7s6-1 7 1c1-4 8-3 7 1 3 0 3 5-1 5z"/><path d="M4 27h24"/><circle cx="13" cy="27" r="2.6" fill="#f8bb56"/>'),
+  solo: svg('<path fill="#fff6e1" d="M7 5v23"/><path fill="#fffdf6" d="M7 5h19l-4 6 4 6H7z"/><path fill="#26313d" stroke="none" d="M8 6h5v5H8zM18 6h5l-3 5h-2zM13 11h5v5h-5z"/>'),
+  friends: svg('<circle cx="11" cy="10" r="5" fill="#fffdf6"/><circle cx="22" cy="12" r="4" fill="#fffdf6"/><path fill="#ab312c" d="M2 27c0-7 4-10 9-10s9 3 9 10z"/><path fill="#216349" d="M20 27h10c0-6-3-9-8-9l-3 1"/>'),
   how: svg('<path fill="#d7ede1" d="M3 7h26v18H3z"/><path fill="#216349" d="m13 11 8 5-8 5z"/>'),
   settings: svg('<path d="M5 9h22M5 16h22M5 23h22"/><circle cx="12" cy="9" r="3.4" fill="#f8bb56"/><circle cx="21" cy="16" r="3.4" fill="#ab312c"/><circle cx="10" cy="23" r="3.4" fill="#216349"/>'),
   sound: svg('<path fill="#f8bb56" d="M4 12h6l8-7v22l-8-7H4z"/><path d="M22 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>'),
@@ -67,6 +72,37 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
     tile(showHow, 'how', 'How to play'), tile(showSettings, 'settings', 'Settings'));
   $('showBoard').ariaLabel = 'Leaderboard';
   showHow.dataset.news = String(newHere);
+
+  // ---- the Race tab, made of the same things: the sign with your pigeon, big buttons, tiles
+  if (TRIAL) raceLook();
+
+  function raceLook() {
+    root.classList.add('raced');
+    const raceSign = make('strong', { id: 'raceSign' });
+    $('signText').append(raceSign, $('raceTitle')); // (after a race the sign says how it went)
+    const names = { menu: 'Race!', entry: 'Party!' };
+    const name = () => { raceSign.textContent = names[$('overlay').dataset.race] ?? ''; };
+    new MutationObserver(name).observe($('overlay'), { attributes: true, attributeFilter: ['data-race'] });
+    name();
+    for (const [button, picture, text, small] of [[$('raceSolo'), 'solo', 'Solo', 'Against 3 bots'], [$('raceMulti'), 'friends', 'Multiplayer', 'With your friends']]) {
+      button.replaceChildren(icon(picture), make('b', { textContent: text }), make('small', { textContent: small }));
+    }
+    const starts = make('div', { id: 'raceStarts' }, $('raceSolo'), $('raceMulti'));
+    $('raceModeNote').after(starts);
+    $('raceMenu').querySelector('p').textContent = '50 gates. A crash costs 1 second.'; // (on one line)
+    const others = make('button', { id: 'raceOthers', type: 'button' });
+    others.setAttribute('aria-expanded', 'false');
+    const raceSettings = make('button', { id: 'raceSettings', type: 'button' });
+    $('rivalLook').before(make('div', { id: 'raceRooms' }, tile($('racePigeon'), 'pigeon', 'Bird shop'), tile($('raceSkills'), 'power', 'Power-ups'),
+      tile(others, 'others', 'Other players'), tile(raceSettings, 'settings', 'Settings')));
+    raceSettings.addEventListener('click', () => showSettings.click());
+    others.addEventListener('click', () => {
+      const open = $('rivalLook').dataset.open !== 'true';
+      $('rivalLook').dataset.open = String(open);
+      others.setAttribute('aria-expanded', String(open));
+      if (open) $('rivalLook').scrollIntoView({ block: 'nearest' });
+    });
+  }
 
   // ---- the goal: a picture of what you're working towards, and how far you are
   const goalCard = $('goalLine');
@@ -152,7 +188,7 @@ export function createStall($, { wardrobe, sound, onSettings, newHere }) {
   paint();
 
   return {
-    paint, showGoal,
+    paint, showGoal, races: TRIAL,
     /** The pigeon on the card: '' at the start, after a flight 'happy' (a new best) or 'ouch'. */
     feel(next) {
       mood = next;
