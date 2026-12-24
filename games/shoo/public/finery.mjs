@@ -1,6 +1,7 @@
 // 👒 What the shop sells to wear: hats, things for the neck, trails and colours, in the same units as looks.mjs (which
 // adds them to its own).
 import { heart, INK, oval, RAINBOW, round, shape, star, stroke } from './pen.mjs';
+import { STAR_HATS, STAR_TRAILS } from './starprizes.mjs';
 
 const orchid = (ctx, x, y, size, color = '#c86bd6', middle = '#7e2f96') => {
   for (let i = 0; i < 5; i++) {
@@ -12,6 +13,7 @@ const orchid = (ctx, x, y, size, color = '#c86bd6', middle = '#7e2f96') => {
 };
 
 export const HATS = {
+  ...STAR_HATS,
   paperboat(ctx) {
     shape(ctx, [[2, -30], [11, -47], [20, -30]], '#fffdf4');
     shape(ctx, [[-8, -33], [2, -31], [20, -31], [30, -33], [23, -21], [0, -21]], '#fffdf4');
@@ -189,6 +191,7 @@ export const NECKS = {
 };
 
 export const TRAILS = {
+  ...STAR_TRAILS,
   boba(ctx, x, y, i) {
     oval(ctx, x, y, 3.6, 3.6, i % 4 ? '#4a2b20' : '#ffe6ee', true);
     oval(ctx, x - 1.1, y - 1.2, 1, 1, '#fff');

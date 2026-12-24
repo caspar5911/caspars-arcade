@@ -1166,11 +1166,11 @@ h1 {
 @media (max-width: 350px) { .family ~ .tile { font-size: .65rem; letter-spacing: -.02em; } .tile[data-grows="true"] small { font-size: .62rem; } }
 
 /* 🗺️ Stages */
-#stageMenu, #stageResult, #stageSign, #stageIntro, #stageHelp { display: none; }
+#stageMenu, #stageResult, #starShelf, #stageSign, #stageIntro, #stageHelp { display: none; }
 #overlay[data-tab="stages"] .card { display: block; width: min(100%, 342px); }
-#overlay[data-tab="stages"] .card > :not(.awning, #sign, #stageMenu, #stageResult) { display: none; }
-#overlay[data-tab="stages"][data-stage="map"] #sign, #overlay[data-tab="stages"] :is(#title, #quip, #raceSign, #raceTitle) { display: none; }
-#overlay[data-tab="stages"] :is(#stageMenu, #stageResult):not([hidden]) { display: block; }
+#overlay[data-tab="stages"] .card > :not(.awning, #sign, #stageMenu, #stageResult, #starShelf) { display: none; }
+#overlay[data-tab="stages"]:is([data-stage="map"], [data-stage="stars"]) #sign, #overlay[data-tab="stages"] :is(#title, #quip, #raceSign, #raceTitle) { display: none; }
+#overlay[data-tab="stages"] :is(#stageMenu, #stageResult, #starShelf):not([hidden]) { display: block; }
 #overlay[data-tab="stages"] #sign { grid-template-columns: 96px 1fr; min-height: 80px; }
 #overlay[data-tab="stages"] #stageSign { display: block; padding: 8px 6px 10px; border: 2px solid var(--ink); border-radius: 12px; background: var(--red); box-shadow: 0 4px var(--ink), inset 0 0 0 3px #f8bb56; color: #fff6e1; font-size: 1.65rem; font-weight: 950; letter-spacing: -.03em; line-height: 1.05; text-align: center; text-shadow: 2px 2px var(--ink); transform: rotate(-2deg); }
 #stagePlace { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 4px; margin: 6px 0 8px; text-align: center; }
@@ -1179,8 +1179,8 @@ h1 {
 #stagePlace strong { display: block; color: var(--red); font-size: 1.55rem; font-weight: 950; letter-spacing: -.03em; line-height: 1.1; }
 #stagePlace small { display: flex; flex-wrap: wrap; justify-content: center; column-gap: 8px; font-size: .82rem; font-weight: 700; line-height: 1.25; }
 #stageMap { position: relative; height: clamp(196px, calc(100dvh - 330px), 300px); overflow: hidden; border: 2px solid var(--ink); border-radius: 16px; background: #fff6df; }
-/* (a line of news under the map: room for it) */
-:where(#stageMenu[data-told=true]) #stageMap { height: clamp(196px, calc(100dvh - 376px), 300px); }
+/* (with the ticket for the stars under it) */
+:where(#stageMenu[data-stars=true]) #stageMap { height: clamp(186px, calc(100dvh - 384px), 300px); }
 #stageMap > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 #stageNodes { position: absolute; inset: 0; }
 .stage { position: absolute; display: grid; place-items: center; width: 50px; height: 46px; margin: -23px 0 0 -25px; padding: 0; border: 0; background: none; color: var(--ink); font: 900 1.02rem/1 system-ui, sans-serif; cursor: pointer; }
@@ -1199,11 +1199,34 @@ h1 {
 .stage span { position: relative; }
 .stage canvas { position: absolute; inset: 0; width: 46px; height: 46px; margin: -4px auto 0; }
 .stage canvas + span { position: absolute; right: 0; bottom: -4px; min-width: 20px; padding: 2px 4px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fffdf6; font-size: .68rem; }
+.stage i { position: absolute; top: -7px; left: 1px; font-size: .82rem; font-style: normal; filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink)); }
+.stage i[data-got="false"] { filter: grayscale(1) opacity(.55); }
 .stage:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; border-radius: 14px; }
 .stall :is(#stageGo, #stageNext) { min-height: 58px; margin-top: 10px; border-radius: 16px; background: linear-gradient(#ffd27c, #f8bb56 55%); }
 :is(#stageGo, #stageNext) b { font-size: 1.3rem; font-weight: 950; }
 #stageGo[hidden], #stageMenu .note:empty, #stageUnlocks:empty { display: none; }
 #stageMenu .note { margin: 10px 0 2px; font-weight: 800; }
+#starTicket:not([hidden]) { display: grid; grid-template-columns: 52px 1fr 18px; align-items: center; gap: 6px; width: 100%; min-height: 44px; margin: 10px 0 2px; padding: 2px 10px 2px 6px; border: 2px dashed var(--ink); border-radius: 12px; background: #ffe9a8; color: var(--ink); font: 850 .88rem/1.15 system-ui, sans-serif; text-align: left; cursor: pointer; }
+#starTicket canvas { width: 52px; height: auto; }
+#starTicket b { font-size: 1.4rem; }
+#starTop { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; margin: 6px 0; text-align: center; }
+#starTop button { height: 44px; padding: 0 0 4px; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; color: var(--ink); font: 900 1.7rem/1 system-ui, sans-serif; cursor: pointer; }
+#starTop strong { display: block; color: var(--red); font-size: 1.45rem; font-weight: 950; line-height: 1.1; }
+#starTop small { font-size: .82rem; font-weight: 700; }
+#starList { height: clamp(210px, calc(100dvh - 304px), 460px); padding: 2px 3px 6px; overflow-y: auto; touch-action: pan-y; }
+#starList .prizes, #starList .shelf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 7px; }
+#starList .shelf { grid-template-columns: 1.25fr 1fr 1fr; }
+#starList button { position: relative; min-width: 0; padding: 3px 4px 5px; border: 2px solid var(--ink); border-radius: 13px; background: #fffdf6; color: var(--ink); font: 800 .82rem/1.15 system-ui, sans-serif; cursor: pointer; }
+#starList .prize { display: grid; justify-items: center; }
+#starList .prize canvas { width: 100%; max-width: 92px; height: auto; }
+#starList .prize[data-got="false"] { border: 2px dashed #26313d66; background: #26313d0f; }
+#starList .prize[data-got="false"] canvas { opacity: .5; }
+#starList .prize[data-got="true"] { background: #ffe9a8; }
+#starList .prize[data-new="true"]::after { content: "NEW"; position: absolute; top: 3px; left: 3px; padding: 2px 6px; border-radius: 999px; background: var(--red); color: #fff; font: 850 .62rem/1.2 system-ui, sans-serif; }
+#starList .place { display: grid; align-content: center; gap: 4px; padding-inline: 7px; border-color: transparent; background: var(--jade, #d7ede1); text-align: left; }
+#starList .place b { font-weight: 900; }
+#starList progress { width: 100%; height: 9px; accent-color: #f0a92e; }
+.stall #starFind { min-height: 50px; margin-top: 8px; padding-block: 4px; }
 #stageFriend { display: grid; grid-template-columns: 118px 1fr; align-items: center; margin: 6px 0; padding: 2px 10px 2px 0; border: 2px solid var(--ink); border-radius: 16px; background: linear-gradient(var(--jade, #d7ede1), #fffdf6); text-align: left; }
 #stageFriend canvas { width: 118px; height: 107px; }
 #stageFriend p { margin: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
@@ -1220,6 +1243,7 @@ h1 {
 .staging #raceTrack i[data-you="true"] { background-color: transparent; }
 #stageIntro:not([hidden]) { position: fixed; z-index: 1; top: 21%; left: 50%; display: grid; justify-items: center; width: max-content; max-width: min(88vw, 340px); padding: 9px 20px 11px; transform: translateX(-50%); border: 2px solid var(--ink); border-radius: 16px; background: var(--paper); box-shadow: 0 4px var(--ink); color: var(--ink); font: 700 1rem/1.25 system-ui, sans-serif; text-align: center; pointer-events: none; }
 #stageIntro b { color: var(--red); font-size: .85rem; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; }
+#stageIntro small { margin-top: 5px; padding: 3px 11px 4px; border-radius: 99px; background: #ffe9a8; font-size: .85rem; font-weight: 850; }
 #stageIntro strong { font-size: 1.6rem; font-weight: 950; letter-spacing: -.03em; line-height: 1.1; }
 #stageHelp:not([hidden]) { position: fixed; z-index: 2; right: 0; bottom: calc(14% + env(safe-area-inset-bottom)); left: 0; display: flex; justify-content: center; gap: 10px; }
 #stageHelp button { min-height: 50px; padding: 6px 16px; border: 2px solid var(--ink); border-radius: 16px; background: #fffdf6; box-shadow: 0 4px var(--ink); color: var(--ink); font: 850 1rem/1.1 system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
@@ -1228,6 +1252,9 @@ h1 {
   #stagePlace { margin: 0 0 5px; }
   .stall :is(#stageGo, #stageNext) { min-height: 50px; margin-top: 8px; padding-block: 4px; }
   .stage { height: 40px; margin-top: -20px; }
+  .stage canvas + span { bottom: 1px; }
+  .stage i { top: -4px; }
+  #overlay[data-tab="stages"][data-stage="prize"] #sign { display: none; }
   #stageFriend { grid-template-columns: 96px 1fr; }
   #stageFriend canvas { width: 96px; height: 87px; }
 }
@@ -1238,8 +1265,10 @@ h1 {
   #stageMap { grid-row: 1 / span 3; height: calc(100dvh - 158px); min-height: 176px; }
   #stagePlace { grid-column: 2; grid-row: 1; }
   #stageGo { grid-column: 2; grid-row: 2; }
-  #stageMenu .note { grid-column: 2; }
+  #stageMenu .note, #starTicket { grid-column: 2; }
+  #starList { height: max(120px, calc(100dvh - 252px)); }
+  #stagePlace small span + span { display: none; }
   #stageIntro:not([hidden]) { top: 14%; }
 }
 .staging #flightNote { bottom: calc(5% + env(safe-area-inset-bottom)); }
-@media (max-width: 350px) { #overlay[data-tab="stages"] #stageSign { font-size: 1.3rem; } #stageHelp button { padding-inline: 11px; font-size: .92rem; } }
+@media (max-width: 350px) { #stagePlace strong { font-size: 1.3rem; } #overlay[data-tab="stages"] #stageSign { font-size: 1.3rem; } #stageHelp button { padding-inline: 11px; font-size: .92rem; } }

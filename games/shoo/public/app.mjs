@@ -315,10 +315,10 @@ const raceOffered = !frozen;
 const rooms = !frozen;
 const standingsScreen = rooms ? createStandings($) : null;
 const skillGuide = rooms ? createSkillGuide() : null;
-const wardrobe = rooms ? createWardrobe() : null;
+const wardrobe = rooms ? createWardrobe(undefined, { stars: TRIAL }) : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
-  still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
+  still: () => reducedMotion, onChange: () => { learnStages(); showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
 }) : null;
 let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
 const ideas = rooms && TRIAL ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
@@ -1247,7 +1247,13 @@ function stepRace() {
 const CARD_AFTER = .95; // seconds after the finish line (a boss is worth a longer look)
 const BOSS_CARD_AFTER = 2.6;
 const HELMET_AFTER = 3; // crashes in a row
-const goldRun = TRIAL && Boolean(wardrobe?.shop); // 🪙 after the golden hoop (see BAG in stages.mjs)
+const goldRun = TRIAL && Boolean(wardrobe?.shop); // ⭐ prizes for the golden hoops, and 🪙 after each (see BAG in stages.mjs)
+/** What came back with the private code: the stages made on another phone. */
+function learnStages() {
+  if (!goldRun || !stageMap) return;
+  if (stageProgress.learn(wardrobe.stage)) wardrobe.keepStages(stageProgress.how);
+  if (!stage && overlay.dataset.tab === 'stages') stageMap.refresh();
+}
 const SKIP_AFTER = 5;
 
 function showStage(n) {
@@ -1300,6 +1306,12 @@ function readyStage() {
   number.textContent = isBoss(stage.n) ? `Stage ${stage.n} · Boss` : `Stage ${stage.n}`;
   name.textContent = course.name;
   about.textContent = course.about;
+  if (goldRun) {
+    const best = wardrobe.bag(stage.n);
+    const hint = intro.children[3] ?? intro.appendChild(document.createElement('small'));
+    hint.textContent = stageProgress.how(stage.n) === 2 ? best === BAG ? '⭐ Got it! Bag full!' : `⭐ Got it! 🪙\u00a0${BAG - best} left to win` :
+      stageProgress.golden() ? `⭐ Golden hoop: a star + up to 🪙\u00a0${BAG}` : '⭐ Fly through the golden hoop, then finish: stars win you special friends!';
+  }
   intro.hidden = false;
   $('stageHelp').hidden = true;
   updateHUD();
@@ -1393,6 +1405,7 @@ function winStage() {
     stage.bag = { bag: flight.bag, best: wardrobe.bag(n) };
     stage.coins += wardrobe.bank(n, flight.bag);
   }
+  if (goldRun) stage.items.push(...wardrobe.keepStages(stageProgress.how));
   settleStage();
   const flock = [[n, stageProgress.how(n) === 2]];
   // (after a boss everyone comes: all twenty of the place, or at the very end the whole flock)
@@ -1409,13 +1422,14 @@ function winStage() {
 
 function showStageResult() {
   const { n, flight, got } = stage;
-  stageMap.showResult(n, { ...got, hoop: Boolean(flight.hoop), bag: stage.bag, offer: flight.gold, last: n % STAGES_A_PLACE === 0 });
-  stageMap.unlocks.textContent = '';
+  stageMap.showResult(n, { ...got, hoop: Boolean(flight.hoop), bag: stage.bag, last: n % STAGES_A_PLACE === 0 });
   stageMap.coins.hidden = true;
   if (wardrobe) {
     showCoins(stageMap.coins, stage.coins);
     const items = stage.items.splice(0);
     if (items.length) showUnlocked(stageMap.unlocks, items);
+    const prize = items.findLast(({ what }) => what === 'stars');
+    if (prize) stageMap.showPrize(prize);
   }
   stage.coins = 0;
   overlay.dataset.result = '';
@@ -2494,11 +2508,13 @@ if (wardrobe) {
     sound: { on: () => !muted, toggle: toggleSound, play: sound.play },
   });
 }
-if (stagesOffered) stageMap = createStageMap($, { progress: stageProgress, fly: showStage, sound: sound.play });
+if (stagesOffered) stageMap = createStageMap($, { progress: stageProgress, fly: showStage, sound: sound.play, stars: goldRun ? { wardrobe, show(item) { wardrobe.wear(item.slot, item.id); myPigeon.open(item); } } : null });
 if (goldRun && stagesOffered) {
   const golden = Array.from({ length: READY }, (_, i) => i + 1).filter(n => stageProgress.how(n) === 2);
   const paid = wardrobe.payStars(golden, BAG);
-  if (paid) stageMap.tell(`🪙\u00a0${formatScore.format(paid)} for your ${golden.length === 1 ? '' : `${golden.length} `}golden star${golden.length === 1 ? '' : 's'}!`);
+  const won = wardrobe.keepStages(stageProgress.how);
+  const gifts = won.length ? `${won.length === 1 ? won[0].name : `${won.length} prizes`}` : '';
+  if (paid || gifts) stageMap.tell(`🎁 ${[paid && `🪙\u00a0${formatScore.format(paid)}`, gifts].filter(Boolean).join(' and ')} for your stars!`);
 }
 showProgress();
 syncSound();

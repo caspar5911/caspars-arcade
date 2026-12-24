@@ -149,6 +149,23 @@ export const RARES = Object.freeze([
   const birds = familyOf(id)?.birds;
   return Object.freeze({ id, slot, name, tier, count: 'all', what, need, rare: true, ...egg ? { egg } : {}, ...birds ? { after: birds[birds.indexOf(id) - 1] } : {} });
 }));
+/** ⭐ Won with the stars from the stages (one a stage, for the golden hoop): five in a place bring its pal, all twenty the
+ *  golden edition as well. [id, name, the place (as in places.mjs)] */
+const STAR_PALS = [
+  ['runnyegg', 'Runny Egg', 'Kopitiam'], ['prawn', 'Baby Prawn', 'Wet Market'], ['slipperkit', 'Slipper Kitten', 'Void Deck'],
+  ['hermit', 'Hermit Crab', 'East Coast'], ['lanternbun', 'Lantern Bunny', 'Night Market'], ['littletrain', 'Little Train', 'MRT'],
+  ['orchidfairy', 'Orchid Fairy', 'Gardens'], ['cloudsheep', 'Cloud Sheep', 'Rooftops'], ['babyjet', 'Baby Jet', 'Airport'],
+  ['fireworklion', 'Firework Lion', 'National Day'],
+];
+export const STAR_PRIZES = Object.freeze([
+  ...STAR_PALS.map(([id, name, where], place) => [id, 'buddy', name, 1, 5, place, where]),
+  ...STAR_PALS.map(([id, name, where], place) => [`gold${id}`, 'buddy', `Golden ${name}`, 2, 20, place, where]),
+  ['starcollector', 'hat', 'Star Collector', 1, 50], ['shootingstars', 'trail', 'Shooting Stars', 2, 100], ['hawkeremperor', 'bird', 'Hawker Emperor', 3, 200],
+].map(([id, slot, name, tier, need, place = null, where = '']) => Object.freeze({ id, slot, name, tier, count: 'all', what: 'stars', need, place, where, rare: true })));
+// Which stages were made, and which with their star, are in a part's `grow` too, so the private code brings them back: a
+// number for each place, a bit for each of its twenty stages. A phone only ever adds bits, so the larger number is the later one.
+const PLACE_BITS = 20, STAGE_PLACES = 10;
+const bitsOf = (what, place) => `stage${what}${'abcdefghij'[place]}`; // (stagemadea, stagestara …)
 /** Things that go together: wear them all for the title. */
 export const SETS = Object.freeze([
   ['Kopitiam Regular', { hat: 'kopi', neck: 'gingham', buddy: 'kayatoast' }],
@@ -175,7 +192,7 @@ const HARDER = {
 const HARD_ITEMS = Object.freeze(ITEMS.map(item => Object.freeze({ ...item, need: HARDER[item.id] ?? item.need })));
 const FIRST_BIRDS = ['chick', 'mynah', 'duckling', 'penguin', 'owl', 'lovebird', 'kingfisher', 'hornbill'];
 
-const byId = new Map([...HARD_ITEMS, ...SHOP, ...RARES].map(item => [item.id, item]));
+const byId = new Map([...HARD_ITEMS, ...SHOP, ...RARES, ...STAR_PRIZES].map(item => [item.id, item]));
 export const itemOf = id => byId.get(id) ?? null;
 // (what the first eight missions gave, in their old order: whoever has them keeps them)
 const OLD_MISSIONS = ['white', 'kopi', 'crumbs', 'brown', 'flower', 'sparkles', 'chef', 'gold'];
@@ -202,7 +219,7 @@ const GOALS = {
 };
 /** What to call it: an egg keeps its secret. */
 export const nameOf = (item, has = true) => item.egg && !has ? item.egg : item.name;
-export const goalText = ({ count, what, need, price, after }) => price ? 'Eat to earn coins' : after ? `${many(need, 'gate')} wearing its family` :
+export const goalText = ({ count, what, need, price, after, where }) => what === 'stars' ? `Get ${need} ⭐ in ${where || 'the stages'}` : price ? 'Eat to earn coins' : after ? `${many(need, 'gate')} wearing its family` :
   GOALS[what](need) + (count === 'one' && ['meals', 'trays', 'closes', 'score'].includes(what) ? ' in one Endless flight' : count === 'one' ? ' in Endless' : '');
 
 const whole = value => Number.isSafeInteger(value) && value >= 0 && value <= MOST ? value : 0;
@@ -249,7 +266,8 @@ export function merge(one, two) {
 
 const KEY = 'shoo-pigeon';
 
-export function createWardrobe(storage = globalThis.localStorage, { shop = true } = {}) {
+/** `stars`: with the prizes for stars. */
+export function createWardrobe(storage = globalThis.localStorage, { shop = true, stars = false } = {}) {
   const read = key => { try { return object(JSON.parse(storage.getItem(key) ?? 'null')); } catch { return {}; } };
   const stored = read(KEY);
   const old = read('shoo-progress');
@@ -265,13 +283,13 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
     gift: stored.gift === true,   // (the coins for what was eaten before there was a shop have been given)
     bags: Object.fromEntries(Object.entries(object(stored.bags)).filter(([n, bag]) => /^[1-9]\d{0,2}$/.test(n) && n <= 200 && Number.isInteger(bag) && bag >= 0 && bag <= 50)), // (the best bag of gold from each stage: only more than that is paid)
     starred: stored.starred === true, // (the golden stages from before there was gold have been paid)
-    fresh: list(stored.fresh).filter(id => itemOf(id) && (shop || ITEMS.some(item => item.id === id))), // (what was unlocked and not looked at yet, on this phone)
+    fresh: list(stored.fresh).filter(id => itemOf(id) && (stars || itemOf(id).what !== 'stars') && (shop || ITEMS.some(item => item.id === id))), // (what was unlocked and not looked at yet, on this phone)
   };
   let data = tidy(stored.data);
   data.earned = unique([...data.earned, ...list(old.completed).map(id => OLD_MISSIONS[id])]);
   if (!stored.data) data.selected = { ...data.selected, ...tidy({ selected: old.selected }).selected };
   const first = shop ? HARD_ITEMS : ITEMS;
-  const goals = shop ? [...first, ...RARES] : ITEMS;
+  const goals = shop ? [...first, ...RARES, ...stars ? STAR_PRIZES : []] : ITEMS;
   const items = shop ? [...goals, ...SHOP] : ITEMS;
   dress();
 
@@ -283,6 +301,18 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
   const mine = () => data.parts[kept.me] ??= blank();
   /** Gates passed wearing any of this family. */
   const raised = family => Object.values(data.parts).reduce((sum, part) => sum + (part.grow[family.birds[0]] ?? 0), 0);
+  /** The bits of a place, from all phones. */
+  const bits = (what, place) => Object.values(data.parts).reduce((sum, part) => sum | (part.grow[bitsOf(what, place)] ?? 0), 0);
+  const starsIn = place => {
+    let count = 0;
+    for (let left = bits('star', place); left; left &= left - 1) count++;
+    return count;
+  };
+  /** Stage n: 0, 1 made it, 2 with its star. */
+  const stage = n => {
+    const place = Math.floor((n - 1) / PLACE_BITS), bit = 1 << (n - 1) % PLACE_BITS;
+    return bits('star', place) & bit ? 2 : bits('made', place) & bit ? 1 : 0;
+  };
   /** What the bird you wear grows into next, if you don't have it yet. */
   const growing = () => itemOf(familyOf(data.selected.bird)?.birds.find(id => !has(id)));
 
@@ -309,7 +339,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
 
   function progress(item) {
     if (item.price) return { have: has(item.id) ? item.price : Math.min(coins(), item.price), need: item.price };
-    const have = item.after ? raised(familyOf(item.id)) : item.what === 'finals' ? FINALS.filter(has).length : item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
+    const have = item.what === 'stars' ? item.place === null ? Array.from({ length: STAGE_PLACES }, (_, place) => starsIn(place)).reduce((a, b) => a + b) : starsIn(item.place) : item.after ? raised(familyOf(item.id)) : item.what === 'finals' ? FINALS.filter(has).length : item.what === 'birds' ? FIRST_BIRDS.filter(has).length : item.count === 'one' ? data.best[item.what] : item.what === 'days' ? data.days.length :
       item.what === 'items' ? owned().filter(({ id }) => id !== item.id).length : total(item.what);
     return { have: has(item.id) ? item.need : Math.min(have, item.need), need: item.need };
   }
@@ -348,6 +378,26 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
       kept.dirty ||= more > 0;
       write();
       return more;
+    },
+    /** Stage n, on any of your phones: 0, 1 made it, 2 with its star. */
+    stage,
+    /** Keep which stages this phone has made (`how(n)`: as `stage`) in the record. Returns what the stars unlocked. */
+    keepStages(how) {
+      if (!shop || !stars) return [];
+      const { grow } = mine();
+      let more = false;
+      for (let place = 0; place < STAGE_PLACES; place++) for (const [what, least] of [['made', 1], ['star', 2]]) {
+        const id = bitsOf(what, place), before = grow[id] ?? 0;
+        let now = before;
+        for (let i = 0; i < PLACE_BITS; i++) if (how(place * PLACE_BITS + i + 1) >= least) now |= 1 << i;
+        if (now === before) continue;
+        grow[id] = now;
+        more = true;
+      }
+      const news = unlock();
+      kept.dirty ||= more || news.length > 0;
+      if (more || news.length) write();
+      return news;
     },
     /** The most gold brought home from a stage so far. */
     bag: n => kept.bags[n] ?? 0,
@@ -439,7 +489,9 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true 
     /** What the server or another phone knows, on top of what's here. */
     learn(news) {
       const before = data.earned;
+      const starred = Array.from({ length: STAGE_PLACES * PLACE_BITS }, (_, i) => stage(i + 1) === 2);
       data = merge(data, tidy(news));
+      starred.forEach((had, i) => { if (!had && stage(i + 1) === 2) kept.bags[i + 1] ??= 50; }); // (its gold was paid on the other phone)
       const owed = spent() - total('coins'); // (two phones apart can spend the same coins: let it go)
       if (shop && owed > 0) {
         mine().coins += owed;

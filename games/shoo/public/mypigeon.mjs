@@ -13,12 +13,13 @@ const HATCH = 1.15; // seconds an egg wobbles
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
 /** 🌱 In the shop the young ones are small, and they grow. (In the air every bird is as big: so is what it can hit.) */
+const TALL = { starcollector: [74, 118, 2], hawkeremperor: [104, 84, 1.75] }; // (they need more room)
 const YOUNG = [.7, .86, 1];
 const grownTo = id => YOUNG[familyOf(id)?.birds.indexOf(id)] ?? 1;
 
 /** A small picture of one thing to wear (canvas 180 × 124). `secret`: only the egg it's in. */
 export function drawItem(canvas, slot, id, secret = false) {
-  const [x, y, size] = { bird: [92, 72, 2.3], buddy: [92, 72, 2.3], face: [64, 86, 3.4], colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot] ?? [90, 62, 1.7]; // (a crash has its own sizes, below)
+  const [x, y, size] = { bird: [92, 72, 2.3], buddy: [92, 72, 2.3], face: [64, 86, 3.4], colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[TALL[id] ? '' : slot] ?? TALL[id] ?? [90, 62, 1.7]; // (a crash has its own sizes, below)
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (secret) drawMystery(ctx, 90, 64, 2.9);
@@ -227,6 +228,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     button.append(picture, text);
     if (price) button.append(Object.assign(document.createElement('small'), { textContent: `🪙 ${count.format(price)}` }));
     else if (secret) button.append(Object.assign(document.createElement('small'), { textContent: locked ? `${Math.floor(wardrobe.progress(item).have / item.need * 100)}%` : 'Tap to hatch!' }));
+    else if (locked && item.what === 'stars') button.append(Object.assign(document.createElement('small'), { textContent: `⭐ ${progressText(wardrobe.progress(item))}` }));
     else if (locked && item.after) button.append(Object.assign(document.createElement('small'), { textContent: `${count.format(item.need)} gates` }));
     button.addEventListener('click', () => {
       hatching = null;
@@ -306,9 +308,13 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     }
     const scrolled = $('pigeonTiles').scrollTop;
     if (slot === 'bird') $('pigeonTiles').replaceChildren(...birds());
-    else $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...wardrobe.items.filter(item => item.slot === slot)
-      .sort((a, b) => Boolean(b.egg) - Boolean(a.egg) || Boolean(b.price) - Boolean(a.price))
-      .map(item => tile(item.id, nameOf(item, wardrobe.has(item.id) && !wardrobe.isNew(item.id)))));
+    else {
+      const all = wardrobe.items.filter(item => item.slot === slot), stars = all.filter(({ what }) => what === 'stars');
+      $('pigeonTiles').replaceChildren(tile('default', BARE[slot]), ...all.filter(({ what }) => what !== 'stars')
+        .sort((a, b) => Boolean(b.egg) - Boolean(a.egg) || Boolean(b.price) - Boolean(a.price))
+        .map(item => tile(item.id, nameOf(item, wardrobe.has(item.id) && !wardrobe.isNew(item.id)))),
+      ...stars.length ? [heading('⭐ Won with stars', `${stars.filter(({ id }) => wardrobe.has(id)).length} / ${stars.length}`), ...stars.map(item => tile(item.id, item.name))] : []);
+    }
     $('pigeonTiles').scrollTop = scrolled;
     const id = trying?.id ?? wardrobe.look()[slot];
     const item = itemOf(id);
@@ -504,6 +510,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
       safe(false);
       if (egg) item.after ? grow(item) : hatch(item);
       showNew();
+      if (item?.what === 'stars') $('pigeonTiles').querySelector('[data-trying="true"], [aria-pressed="true"].tile')?.scrollIntoView({ block: 'nearest' });
       if (wardrobe.kept.news) {
         note(`🎁 ${wardrobe.kept.news === 1 ? '1 thing' : `${wardrobe.kept.news} things`} unlocked from your other flights!`);
         wardrobe.kept.news = 0;

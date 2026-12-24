@@ -45,6 +45,25 @@ export function createProgress(storage, ready) {
       for (let n = 1; n <= ready; n++) if (open(n) && !how(n)) return n;
       return 0;
     },
+    /** What another phone has done, on top (`other(n)`: as `how`). */
+    learn(other) {
+      let more = false;
+      for (let n = 1; n <= 200; n++) {
+        if (other(n) <= how(n)) continue;
+        data.done[n] = other(n);
+        more = true;
+      }
+      if (!more) return false;
+      data.skipped = data.skipped.filter(n => !data.done[n]);
+      write();
+      return true;
+    },
+    /** A stage you can fly whose star you don't have: one you have made before one you haven't, and from here if there is one. 0: none. */
+    missing(from = 1, to = 200) {
+      const all = Array.from({ length: ready }, (_, i) => i + 1).filter(n => open(n) && how(n) < 2);
+      const here = n => n >= from && n <= to;
+      return all.find(n => here(n) && how(n)) ?? all.find(n => how(n)) ?? all.find(here) ?? all[0] ?? 0;
+    },
     at: () => data.at,
     flock: (from = 1, to = 200) => Object.keys(data.done).filter(n => n >= from && n <= to).length,
     golden: (from = 1, to = 200) => Object.entries(data.done).filter(([n, how]) => n >= from && n <= to && how === 2).length,

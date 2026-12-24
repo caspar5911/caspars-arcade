@@ -1,6 +1,7 @@
 // 🧸 Little friends from the shop (and out of the mystery eggs): they bob along behind you, about half your size.
 // Never in the way: nothing can hit them, and they can't be mistaken for something to dodge.
 import { heart, INK, oval, round, shape, star, stroke } from './pen.mjs';
+import { starPal } from './starprizes.mjs'; // (which uses smile and wings from here, once both are loaded)
 
 let feeling = ''; // (while one is drawn: '', 'shut', 'happy' or 'wow')
 
@@ -18,7 +19,7 @@ function eye(ctx, x, y, rx, ry, blink) {
 }
 
 /** A happy little face: two shiny eyes, a mouth, pink cheeks. */
-function smile(ctx, x, y, wide = 4.6, blink = false) {
+export function smile(ctx, x, y, wide = 4.6, blink = false) {
   for (const way of [-1, 1]) {
     eye(ctx, x + way * wide, y, 1.9, 2.3, blink);
     oval(ctx, x + way * (wide + 3), y + 3, 1.9, 1.2, '#ff8f9c');
@@ -28,7 +29,7 @@ function smile(ctx, x, y, wide = 4.6, blink = false) {
   else if (feeling === 'shut') stroke(ctx, [[x - 2.2, y + 3.4], [x - 1, y + 1.8, x, y + 3.4], [x + 1, y + 4.8, x + 2.2, y + 3.2]], INK, 1.6);
   else stroke(ctx, [[x - 1.8, y + 1.8], [x, y + 4, x + 1.8, y + 1.8]], INK, 1.6);
 }
-const wings = (ctx, flap, color = '#fffdf6', y = -2, far = 13) => {
+export const wings = (ctx, flap, color = '#fffdf6', y = -2, far = 13) => {
   for (const way of [-1, 1]) {
     ctx.save();
     ctx.translate(way * far, y);
@@ -177,7 +178,7 @@ export const BUDDY_IDS = Object.freeze(Object.keys(BUDDIES));
 const LONG_TAILS = {
   sambalfan: 50, pitter: 38, downpour: 36, thundercrest: 47, chendol: 45, icebloom: 41, fernwing: 38, canopy: 54, lampu: 38, mothlight: 38, moonfold: 43,
   sataychick: 45, kipas: 41, flamegrill: 53, gonggong: 45, ripple: 41, ombak: 52, pebble: 38, granite: 41, bukit: 54, poppop: 43, drumbeat: 45, grandlion: 53,
-  kerbau: 40, tikar: 42, batikkite: 48, lasttrain: 52, fiveplume: 52, cometdrop: 51, peacock: 47, phoenix: 45, parakeet: 40, rooster: 39, dinobird: 38,
+  kerbau: 40, tikar: 42, batikkite: 48, lasttrain: 52, fiveplume: 52, cometdrop: 51, hawkeremperor: 56, peacock: 47, phoenix: 45, parakeet: 40, rooster: 39, dinobird: 38,
 };
 
 // ---- what they do when something happens to you (`t` runs from 0 to 1)
@@ -253,10 +254,13 @@ const CHEERS = {
   },
 };
 
+/** The pals from the stages. */
+const starCheer = (ctx, t) => spray(6, t, 0, -9, 27, (x, y, i) => star(ctx, x, y, 3.8, ['#ffdc5e', '#fff', '#ff9fb0'][i % 3], false, 5, t * 4));
+
 function extras(ctx, id, kind, t) {
   ctx.save();
   ctx.globalAlpha *= Math.min(1, (1 - t) * 4);
-  if (kind === 'cheer') CHEERS[id](ctx, t);
+  if (kind === 'cheer') (CHEERS[id] ?? starCheer)(ctx, t);
   else if (kind === 'scare') for (const way of [-1, 1]) drop(ctx, way * (13 + 8 * t), -13 - 5 * up(t), '#8fdaf0');
   else if (kind === 'eat') {
     oval(ctx, 15 - 6 * Math.min(1, t * 2), 3, 3.4 * (1 - t), 3 * (1 - t), '#e8a03c', t < .8);
@@ -269,7 +273,8 @@ function extras(ctx, id, kind, t) {
 /** `(x, y)`: whom it follows, and what `bird` that is; `time` in seconds, or null to stand still. `react`: what just
  *  happened, { kind: 'scare' | 'eat' | 'cheer' | 'ouch', age } (never anything that's still to come). */
 export function drawBuddy(ctx, id, x, y, time, { lag = 0, bird = '', react = null } = {}) {
-  if (!Object.hasOwn(BUDDIES, id ?? '')) return;
+  const paint = Object.hasOwn(BUDDIES, id ?? '') ? BUDDIES[id] : starPal(id ?? '');
+  if (!paint) return;
   const at = time ?? .4;
   const { kind, age } = react ?? {};
   const t = kind ? age / REACT_FOR[kind] : 1;
@@ -293,7 +298,7 @@ export function drawBuddy(ctx, id, x, y, time, { lag = 0, bird = '', react = nul
     } else ctx.rotate(.24 * Math.sin(age * 15) * (1 - t));
   }
   feeling = reacting ? FEELING[kind] : '';
-  BUDDIES[id](ctx, time === null ? 0 : Math.sin(at * (reacting ? 30 : 16)), at % 3.4 > 3.24, at);
+  paint(ctx, time === null ? 0 : Math.sin(at * (reacting ? 30 : 16)), at % 3.4 > 3.24, at);
   feeling = '';
   ctx.restore();
   if (reacting) extras(ctx, id, kind, t);
