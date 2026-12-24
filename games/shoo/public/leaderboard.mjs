@@ -67,6 +67,7 @@ async function call(path, body, timeout = 8000) {
     }
     if (!r.ok) {
       const error = new Error(data?.detail ?? (r.status === 429 ? 'Too many tries. Wait a moment.' : "Can't reach the leaderboard right now."));
+      error.status = r.status;
       error.offline = r.status >= 500 || r.status === 429 || !data?.detail; // (worth trying again later)
       throw error;
     }
@@ -121,6 +122,13 @@ export async function standings(scope, day = null) {
 
 /** A pigeon's record: 'save' it (merged with what's kept) or 'load' it by its code. */
 export const pigeon = (what, body) => call('pigeon/' + what, body);
+
+/** A note for the maker: { id, kind, note, stage? } (see ideas.mjs). */
+export async function idea(note) {
+  if (!server && !await connect()) throw new Error("Can't reach the maker right now.");
+  const build = Number(document.querySelector('meta[name="shoo-build"]')?.content);
+  return call('feedback', { ...note, device: device(), build: Number.isInteger(build) ? build : 0 });
+}
 
 export function savedName() {
   try {

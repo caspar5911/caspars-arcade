@@ -917,6 +917,36 @@ h1 {
 .stall #nameSetting #nameSave { padding: 0 12px; }
 .stall #install { display: block; width: 100%; min-height: 48px; margin-top: 10px; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; color: var(--ink); text-decoration: none; }
 .stall #install[hidden] { display: none; }
+/* 💡 Ideas: two big tiles, then three small ones (the card stays as high as it was) */
+.stall #settingsIdeas { display: block; width: 100%; min-height: 48px; margin-top: 10px; border: 2px solid var(--ink); border-radius: 14px; background: var(--jade); box-shadow: 0 4px var(--ink); color: var(--ink); font: 800 1rem system-ui, sans-serif; cursor: pointer; }
+.stall #overlay:not([data-result]) #rooms:has(#showIdeas) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.stall #overlay:not([data-result]) #rooms:has(#showIdeas) .action { grid-column: span 2; flex-direction: column; justify-content: center; gap: 1px; padding: 4px 2px; font-size: .8rem; text-align: center; }
+.stall #overlay:not([data-result]) #rooms:has(#showIdeas) :is(#showPigeon, #showBoard) { grid-column: span 3; }
+.stall #overlay:not([data-result]) #rooms:has(#showBoard[hidden]) #showPigeon { grid-column: 1 / -1; }
+.stall [data-result] #showIdeas { display: none; }
+#ideaForm { text-align: left; }
+#ideaIntro { margin: 2px 0 10px; font-weight: 750; text-align: center; }
+#ideasRoom .modes button { padding-inline: 2px; white-space: nowrap; }
+.large-text #ideasRoom .modes span { display: block; }
+@media (max-width: 350px) { #ideasRoom .modes span { display: block; } }
+#ideaStarts { display: flex; flex-wrap: wrap; gap: 7px; margin: 10px 0 8px; }
+#ideaStarts button { min-height: 44px; padding: 4px 13px; border: 2px solid var(--ink); border-radius: 999px; background: #fffdf6; color: var(--ink); font: 750 .88rem system-ui, sans-serif; cursor: pointer; }
+#ideaStarts button:active { background: #f8bb56; }
+#ideaStarts #ideaStage { border-style: dashed; color: #6b6570; }
+#ideaStarts #ideaStage[aria-pressed="true"] { border-style: solid; background: var(--jade); color: var(--ink); }
+#ideaText { display: block; width: 100%; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font: 600 max(16px, 1rem)/1.35 system-ui, sans-serif; resize: none; user-select: text; -webkit-user-select: text; touch-action: pan-y; }
+#ideaText::placeholder { color: #7a747f; opacity: 1; }
+#ideaLeft { display: block; min-height: 1.2em; color: #54515a; font-size: .78rem; font-weight: 700; text-align: right; }
+.stall #ideasRoom .choice { margin-top: 2px; text-align: center; }
+.stall #ideasRoom .choice:not(:disabled) { box-shadow: 0 4px var(--ink); transition: transform .11s, box-shadow .11s; }
+.stall #ideasRoom .choice:not(:disabled):active { transform: translateY(3px); box-shadow: 0 1px var(--ink); }
+#ideaNote { min-height: 1.3em; margin: 10px 0 0; text-align: center; }
+#ideaPrivate { margin: 4px 0 0; color: #54515a; font-size: .78rem; font-weight: 600; line-height: 1.35; text-align: center; }
+#ideaThanks { padding-top: 12px; text-align: center; }
+#ideaThanks canvas { width: 168px; height: 156px; }
+#ideaThanks h3 { margin: 6px 0 2px; outline: 0; color: var(--red); font-size: 1.5rem; font-weight: 950; letter-spacing: -.02em; }
+#ideaThanks p { margin: 0 0 16px; font-weight: 700; }
+#ideaAnother { margin-top: 12px; }
 #howRoom .demo-view { width: min(100%, 300px, (100dvh - 270px) * .7); }
 #howRoom #moreTips { max-width: none; font-size: .95rem; }
 #howRoom #moreTips summary { min-height: 44px; padding-top: 10px; }

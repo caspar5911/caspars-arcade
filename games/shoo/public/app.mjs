@@ -10,6 +10,8 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
+import { createIdeas } from './ideas.mjs';
+import { TRIAL } from './trial.mjs';
 import { createWardrobe, goalText, itemOf, nameOf, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -318,6 +320,8 @@ const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
   still: () => reducedMotion, onChange: () => { showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
 }) : null;
+let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
+const ideas = rooms && TRIAL ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
 let stall = null; // (the look of the cards; a frozen preview has none)
 const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
@@ -980,6 +984,7 @@ function goHome(tab = race ? 'race' : stage ? 'stages' : 'endless') {
   if (frozen) return;
   standingsScreen?.close();
   skillGuide?.close();
+  ideas?.close();
   myPigeon?.close();
   stall?.close();
   if (stage) leaveStage();
@@ -1250,6 +1255,7 @@ function showStage(n) {
   const crashes = stage?.n === n ? stage.crashes : 0;
   if (stage) leaveStage();
   stageProgress.visit(n);
+  lastStage = n;
   const course = stageCourse(n);
   stage = { n, course, flight: null, crashes, wonAt: 0, hoopAt: 0, trail: [], say: null, helmet: false, paint: null, items: stage?.items ?? [], coins: 0,
     scene: SCENES[PLACES[course.place].id], settled: false };
@@ -2474,7 +2480,7 @@ if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[na
 
 if (wardrobe) {
   stall = createStall($, {
-    wardrobe, onSettings: showName, newHere: flights < 3,
+    wardrobe, onSettings: showName, newHere: flights < 3, onIdeas: ideas?.open,
     sound: { on: () => !muted, toggle: toggleSound, play: sound.play },
   });
 }
