@@ -318,7 +318,7 @@ const skillGuide = rooms ? createSkillGuide() : null;
 const wardrobe = rooms ? createWardrobe(undefined, { stars: TRIAL }) : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
-  still: () => reducedMotion, onChange: () => { learnStages(); showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
+  still: () => reducedMotion, onLearn: () => learnStages(), onChange: () => { if (goldRun && !stage) stageMap?.refresh(); showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
 }) : null;
 let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
 const ideas = rooms && TRIAL ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
@@ -1248,11 +1248,11 @@ const CARD_AFTER = .95; // seconds after the finish line (a boss is worth a long
 const BOSS_CARD_AFTER = 2.6;
 const HELMET_AFTER = 3; // crashes in a row
 const goldRun = TRIAL && Boolean(wardrobe?.shop); // ⭐ prizes for the golden hoops, and 🪙 after each (see BAG in stages.mjs)
-/** What came back with the private code: the stages made on another phone. */
+/** What the record knows of the stages made on another phone. */
 function learnStages() {
-  if (!goldRun || !stageMap) return;
-  if (stageProgress.learn(wardrobe.stage)) wardrobe.keepStages(stageProgress.how);
-  if (!stage && overlay.dataset.tab === 'stages') stageMap.refresh();
+  if (!goldRun || !stageMap || !stageProgress.learn(wardrobe.stage)) return;
+  wardrobe.keepStages(stageProgress.how);
+  if (!stage) stageMap.refresh();
 }
 const SKIP_AFTER = 5;
 
@@ -2515,6 +2515,7 @@ if (goldRun && stagesOffered) {
   const won = wardrobe.keepStages(stageProgress.how);
   const gifts = won.length ? `${won.length === 1 ? won[0].name : `${won.length} prizes`}` : '';
   if (paid || gifts) stageMap.tell(`🎁 ${[paid && `🪙\u00a0${formatScore.format(paid)}`, gifts].filter(Boolean).join(' and ')} for your stars!`);
+  learnStages(); // (after this phone's own stars were paid)
 }
 showProgress();
 syncSound();

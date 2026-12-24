@@ -1200,7 +1200,7 @@ h1 {
 .stage canvas { position: absolute; inset: 0; width: 46px; height: 46px; margin: -4px auto 0; }
 .stage canvas + span { position: absolute; right: 0; bottom: -4px; min-width: 20px; padding: 2px 4px; border: 1.5px solid var(--ink); border-radius: 9px; background: #fffdf6; font-size: .68rem; }
 .stage i { position: absolute; top: -7px; left: 1px; font-size: .82rem; font-style: normal; filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink)); }
-.stage i[data-got="false"] { filter: grayscale(1) opacity(.55); }
+.stage i[data-got="false"] { top: -9px; left: 0; color: #fffdf6; font: 900 1.15rem/1.2 system-ui, sans-serif; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; filter: none; }
 .stage:focus-visible { outline: 3px solid var(--ink); outline-offset: 1px; border-radius: 14px; }
 .stall :is(#stageGo, #stageNext) { min-height: 58px; margin-top: 10px; border-radius: 16px; background: linear-gradient(#ffd27c, #f8bb56 55%); }
 :is(#stageGo, #stageNext) b { font-size: 1.3rem; font-weight: 950; }

@@ -34,7 +34,7 @@ export function drawItem(canvas, slot, id, secret = false) {
 }
 
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
-export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, cheer = () => {}, hear = () => {} }) {
+export function createMyPigeon($, { wardrobe, server, online, device, name, rememberName, still, onChange, onLearn = () => {}, cheer = () => {}, hear = () => {} }) {
   const dialog = $('wardrobe');
   const canvas = $('pigeonPreview');
   let slot = wardrobe.shop ? 'bird' : 'colour';
@@ -60,7 +60,9 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
         const got = await server('save', { ...(kept.code ? { code: kept.code } : {}), name: name(), device: device(), since: kept.since, data: wardrobe.data });
         if (!/^KOPI-/.test(got?.code)) throw new Error('No code came back.');
         kept.code = got.code;
-        if (wardrobe.learn(got.data)) onChange(); // (from another phone, or flights from before the record)
+        const more = wardrobe.learn(got.data); // (from another phone, or flights from before the record)
+        onLearn();
+        if (more) onChange();
         return true;
       } catch {
         kept.dirty = true;
@@ -478,6 +480,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
       // (what this phone has is added to it: nothing on either side is lost)
       Object.assign(wardrobe.kept, { code: got.code, safe: true, dirty: true });
       wardrobe.learn(got.data);
+      onLearn();
       wardrobe.kept.news = 0;
       wardrobe.seen(); // (your own things, back again)
       if (!name() && got.name) rememberName(got.name);

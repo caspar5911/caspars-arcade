@@ -105,3 +105,17 @@ test('where the prizes are not out yet they are not shown, and what you wear is 
   plain.settle({ adds: { gates: 5 }, day: '2026-12-24' });
   assert.equal(open(storage).wardrobe.look().buddy, 'runnyegg');
 });
+
+test('two phones with one code: a star that wins nothing yet still reaches the other', () => {
+  const one = open(), two = open();
+  one.progress.clear(1, false);
+  one.wardrobe.keepStages(one.progress.how);
+  two.wardrobe.learn(one.wardrobe.data);
+  two.progress.learn(two.wardrobe.stage);
+  assert.equal(two.progress.how(1), 1);
+  one.progress.clear(1, true);
+  one.wardrobe.keepStages(one.progress.how);
+  assert.equal(two.wardrobe.learn(one.wardrobe.data), 0); // (no new thing: the stages are asked for all the same)
+  assert.equal(two.progress.learn(two.wardrobe.stage), true);
+  assert.deepEqual([two.progress.how(1), two.wardrobe.bag(1)], [2, BAG]);
+});

@@ -51,7 +51,7 @@ export function createStageMap($, { progress, fly, sound, stars = null }) {
     shelf.element.hidden = false;
     $('overlay').dataset.stage = 'stars';
     sign.textContent = 'My stars!';
-    shelf.draw(place);
+    shelf.draw(place, true);
   });
   const sign = make('strong', { id: 'stageSign' });
   $('signText').append(sign);
@@ -131,7 +131,7 @@ export function createStageMap($, { progress, fly, sound, stars = null }) {
     }
     button.append(make('span', { textContent: state === 'locked' && isBoss(n) ? '👑' : n }));
     if (how && stars) {
-      const star = make('i', { textContent: '⭐' });
+      const star = make('i', { textContent: how === 2 ? '⭐' : '★' });
       star.dataset.got = String(how === 2);
       button.append(star);
     }

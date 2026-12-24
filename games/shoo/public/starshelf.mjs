@@ -39,7 +39,9 @@ export function createStarShelf(make, { wardrobe, progress, goTo, fly, show }) {
     /** What the stars here win next, or null when they have won everything. */
     next: place => prizesOf(place).find(({ id }) => !wardrobe.has(id)) ?? null,
     stars,
-    draw(place) {
+    /** `fresh`: just opened, so from the top. */
+    draw(place, fresh = false) {
+      const { scrollTop } = list;
       from = place;
       total.textContent = `⭐ ${progress.golden()}/${PLACES.length * STAGES_A_PLACE}`;
       list.replaceChildren(make('div', { className: 'prizes' }, ...TOP.map(prize)), ...PLACES.map(({ name, icon }, i) => {
@@ -54,7 +56,7 @@ export function createStarShelf(make, { wardrobe, progress, goTo, fly, show }) {
       missing = progress.missing(place * STAGES_A_PLACE + 1, (place + 1) * STAGES_A_PLACE);
       find.hidden = !missing;
       find.replaceChildren(make('b', { textContent: 'Find a missing ⭐' }), make('small', { textContent: `Stage ${missing}` }));
-      list.scrollTop = 0;
+      list.scrollTop = fresh ? 0 : scrollTop;
     },
   };
 }
