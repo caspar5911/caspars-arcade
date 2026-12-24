@@ -176,6 +176,7 @@ export const BUDDY_IDS = Object.freeze(Object.keys(BUDDIES));
 
 const LONG_TAILS = {
   sambalfan: 50, pitter: 38, downpour: 36, thundercrest: 47, chendol: 45, icebloom: 41, fernwing: 38, canopy: 54, lampu: 38, mothlight: 38, moonfold: 43,
+  sataychick: 45, kipas: 41, flamegrill: 53, gonggong: 45, ripple: 41, ombak: 52, pebble: 38, granite: 41, bukit: 54, poppop: 43, drumbeat: 45, grandlion: 53,
   kerbau: 40, tikar: 42, batikkite: 48, lasttrain: 52, fiveplume: 52, cometdrop: 51, peacock: 47, phoenix: 45, parakeet: 40, rooster: 39, dinobird: 38,
 };
 

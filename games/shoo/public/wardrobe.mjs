@@ -71,7 +71,8 @@ export const SHOP = Object.freeze(Object.entries({
     ['hornbill', 'Hornbill', 2, 15000], ['peacock', 'Royal Peacock', 3, 25000],
     ['kerbau', 'Kerbau', 1, 3000], ['tikar', 'Tikar', 1, 3500], ['batikkite', 'Batik Kite', 2, 8000], ['lasttrain', 'Last Train', 2, 12000],
     ['chillipadi', 'Chilli Padi', 1, 1500], ['pitter', 'Pitter', 1, 1500], ['syruppuff', 'Syrup Puff', 1, 2000], ['seedling', 'Seedling', 1, 2000], // (these grow)
-    ['lampu', 'Lampu', 1, 2500],
+    ['lampu', 'Lampu', 1, 2500], ['sataychick', 'Little Satay', 1, 1500], ['gonggong', 'Gong Gong', 1, 1800], ['pebble', 'Pebble', 1, 2200],
+    ['poppop', 'Pop Pop', 1, 2500],
   ],
   buddy: [
     ['kayatoast', 'Baby Kaya Toast', 0, 600], ['currypuff', 'Curry Puff', 0, 800], ['eggtart', 'Egg Tart', 1, 1200],
@@ -117,9 +118,14 @@ export const FAMILIES = Object.freeze([
   ['Ice', '🧊', ['syruppuff', 'chendol', 'icebloom']],
   ['Garden', '🌿', ['seedling', 'fernwing', 'canopy']],
   ['Night', '🌙', ['lampu', 'mothlight', 'moonfold']],
+  // (added later: the Fiveplume is for the first five only, so its goal never gets harder)
+  ['Hawker', '🍢', ['sataychick', 'kipas', 'flamegrill']],
+  ['Sea', '🌊', ['gonggong', 'ripple', 'ombak']],
+  ['Stone', '🪨', ['pebble', 'granite', 'bukit']],
+  ['Festival', '🎆', ['poppop', 'drumbeat', 'grandlion']],
 ].map(([name, icon, birds]) => Object.freeze({ name, icon, birds: Object.freeze(birds) })));
 export const familyOf = id => FAMILIES.find(({ birds }) => birds.includes(id)) ?? null;
-const FINALS = FAMILIES.map(({ birds }) => birds[2]);
+const FINALS = FAMILIES.slice(0, 5).map(({ birds }) => birds[2]);
 /** Not for sale. (`after`: the bird it grows from; `birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
  *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
@@ -133,6 +139,10 @@ export const RARES = Object.freeze([
   ['chendol', 'bird', 'Chendol', 2, 'gates', 4000], ['icebloom', 'bird', 'Ice Bloom', 3, 'gates', 20000],
   ['fernwing', 'bird', 'Fernwing', 2, 'gates', 8000], ['canopy', 'bird', 'Canopy', 3, 'gates', 32000],
   ['mothlight', 'bird', 'Mothlight', 2, 'gates', 16000], ['moonfold', 'bird', 'Moonfold', 3, 'gates', 48000],
+  ['kipas', 'bird', 'Kipas', 2, 'gates', 1500], ['flamegrill', 'bird', 'Flame Grill', 3, 'gates', 7500],
+  ['ripple', 'bird', 'Ripple', 2, 'gates', 3000], ['ombak', 'bird', 'Ombak', 3, 'gates', 15000],
+  ['granite', 'bird', 'Granite', 2, 'gates', 6000], ['bukit', 'bird', 'Bukit', 3, 'gates', 25000],
+  ['drumbeat', 'bird', 'Drumbeat', 2, 'gates', 12000], ['grandlion', 'bird', 'Grand Lion', 3, 'gates', 40000],
   ['fiveplume', 'bird', 'Fiveplume', 3, 'finals', 5],
   ['cometdrop', 'bird', 'Cometdrop', 3, 'gates', 90000],
 ].map(([id, slot, name, tier, what, need, egg]) => {
@@ -183,7 +193,7 @@ const GOALS = {
   days: n => `Play on ${n} different days`,
   items: n => `Unlock ${n} other things`,
   birds: n => `Collect the ${n} birds from the shop`,
-  finals: n => `Grow all ${n} families to the end`,
+  finals: n => `Grow the first ${n} families to the end`,
   score: n => `Score ${number.format(n)}`,
   gate: n => `Reach gate ${n}`,
   combo: n => `Reach a ×${n} combo`,

@@ -29,6 +29,7 @@ test('the shop: new ids, fixed prices, and every bird can be drawn', () => {
     boba: 1000, petals: 2000, snow: 3200, embers: 5000, prisms: 8000, fireworks: 20000,
     sesame: 200, calamansi: 400, mango: 600, taro: 800, butterflypea: 1200, gula: 1800, lapis: 3000, dragonfruit: 4200, batik: 6000, nightglow: 10000,
     kerbau: 3000, tikar: 3500, batikkite: 8000, lasttrain: 12000, chillipadi: 1500, pitter: 1500, syruppuff: 2000, seedling: 2000, lampu: 2500,
+    sataychick: 1500, gonggong: 1800, pebble: 2200, poppop: 2500,
     alamak: 200, halo: 400, dizzy: 600, coconut: 800, feathers: 1200, roast: 2400, ufo: 5000, blastoff: 9000, statue: 20000,
   });
   assert.ok(ids.length <= 200, 'the server keeps 200');
@@ -165,7 +166,8 @@ test('mystery eggs hatch by flying, the same for everyone, and keep their secret
 
 test('birds that grow: the first is bought, the next come with all your gates, and you keep every one', () => {
   const needs = FAMILIES.map(({ birds }) => birds.map(id => itemOf(id).price ?? itemOf(id).need));
-  assert.deepEqual(needs, [[1500, 1000, 5000], [1500, 2000, 10000], [2000, 4000, 20000], [2000, 8000, 32000], [2500, 16000, 48000]]);
+  assert.deepEqual(needs, [[1500, 1000, 5000], [1500, 2000, 10000], [2000, 4000, 20000], [2000, 8000, 32000], [2500, 16000, 48000],
+    [1500, 1500, 7500], [1800, 3000, 15000], [2200, 6000, 25000], [2500, 12000, 40000]]);
   for (const { birds } of FAMILIES) assert.deepEqual(birds.map(id => itemOf(id).after), [undefined, birds[0], birds[1]]);
   assert.equal(familyOf('chick'), null);
   const wardrobe = shop();
@@ -192,6 +194,7 @@ test('birds that grow: the first is bought, the next come with all your gates, a
   assert.equal(wardrobe.progress(itemOf('fiveplume')).have, 2);
   assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 40000 } })).includes('fiveplume'), true);
   assert.equal(wardrobe.has('cometdrop'), false);
+  assert.equal(wardrobe.has('sataychick'), false, 'the Fiveplume needs only the first five families');
   assert.deepEqual(grown(wardrobe.settle({ adds: { gates: 40000 } })), ['cometdrop']);
 });
 

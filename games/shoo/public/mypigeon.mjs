@@ -12,6 +12,10 @@ const count = new Intl.NumberFormat('en-US');
 const HATCH = 1.15; // seconds an egg wobbles
 export const progressText = ({ have, need }) => `${count.format(have)} / ${count.format(need)}`;
 
+/** 🌱 In the shop the young ones are small, and they grow. (In the air every bird is as big: so is what it can hit.) */
+const YOUNG = [.7, .86, 1];
+const grownTo = id => YOUNG[familyOf(id)?.birds.indexOf(id)] ?? 1;
+
 /** A small picture of one thing to wear (canvas 180 × 124). `secret`: only the egg it's in. */
 export function drawItem(canvas, slot, id, secret = false) {
   const [x, y, size] = { bird: [92, 72, 2.3], buddy: [92, 72, 2.3], face: [64, 86, 3.4], colour: [92, 74, 2.5], hat: [70, 104, 2.5], neck: [82, 66, 2.9], trail: [128, 66, 1.8] }[slot] ?? [90, 62, 1.7]; // (a crash has its own sizes, below)
@@ -25,7 +29,7 @@ export function drawItem(canvas, slot, id, secret = false) {
     ctx.scale(4.2, 4.2);
     drawBuddy(ctx, id, 31, 11, null); // (on its own, so you can see it)
     ctx.restore();
-  } else drawLook(ctx, { [slot]: id }, x, y, size, slot === 'trail' ? .4 : null);
+  } else drawLook(ctx, { [slot]: id }, x, y + 14 * size * (1 - grownTo(id)), size * grownTo(id), slot === 'trail' ? .4 : null);
 }
 
 /** `server(what, body)` asks the game server; `name()` is the player's name; `still()`: reduced motion. */
@@ -81,7 +85,8 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     ctx.fillStyle = '#e7a788';
     ctx.fillRect(0, height * .9, width, height * .1);
     const look = shown();
-    const [x, y, size] = [width * (wardrobe.shop ? .43 : .52), height * .58, height / 88];
+    const full = height / 88, size = full * grownTo(look.bird);
+    const [x, y] = [width * (wardrobe.shop ? .43 : .52), height * .58 + 14 * (full - size)];
     const friend = [x - 34 * size, y - 9 * size]; // (where a friend flies)
     if (hatching) {
       const age = (time - (hatching.at ??= time)) / 1000 + (hatching.egg || hatching.from ? 0 : HATCH);
@@ -98,7 +103,8 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
           ctx.save();
           ctx.translate(x + Math.sin(age * 44) * 5 * far, y + 14 * size);
           ctx.scale(1 + low, 1 - low);
-          drawLook(ctx, { ...look, bird: hatching.from }, 0, -14 * size, size, null);
+          const small = size * grownTo(hatching.from);
+          drawLook(ctx, { ...look, bird: hatching.from }, 0, -14 * small, small, null);
           ctx.restore();
           return;
         }
@@ -279,7 +285,7 @@ export function createMyPigeon($, { wardrobe, server, online, device, name, reme
     }
     if (!growers) return [pick, tile('default', BARE.bird), ...all.filter(({ id }) => !inFamilies(id)).sort((a, b) => Boolean(b.price) - Boolean(a.price)).map(make)];
     const rows = FAMILIES.map(({ name, icon, birds }) => [heading(`${icon} ${name}`, `${birds.filter(wardrobe.has).length} / 3`), ...birds.map(id => make(itemOf(id)))]);
-    return [pick, ...rows.flat(), heading('👑 All five grown up', ''), make(itemOf('fiveplume'))];
+    return [pick, ...rows.slice(0, 5).flat(), heading('👑 First five all grown up', ''), make(itemOf('fiveplume')), ...rows.slice(5).flat()];
   }
 
   /** The secret is out. */

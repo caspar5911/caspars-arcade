@@ -2,6 +2,7 @@
 // the head around (12, -13)), so every hat and scarf fits and the hit circle stays the same.
 import { drawFace } from './faces.mjs';
 import { FLOCK } from './flock.mjs';
+import { FLOCK2 } from './flock2.mjs';
 import { bill, INK, ORANGE, oval, round, shape, stroke } from './pen.mjs';
 
 const BLUSH = '#ff8f9c';
@@ -23,7 +24,7 @@ const fluff = (ctx, color) => { // (a few hairs standing up)
 // colours: [body, head, wing]; body and head: how wide and high; tail: behind everything; on: over the body, face: over the
 // head (both inside its line); crest: behind the head, not under a hat; eye: 'bead' (black and shiny) or a white one. over: over the body and its line.
 const BIRDS = {
-  ...FLOCK,
+  ...FLOCK, ...FLOCK2,
   chick: {
     colours: ['#ffdc55', '#ffe678', '#f7bf38'], body: [19, 17], head: [14, 13], feet: ORANGE, eye: 'bead', blush: true,
     tail(ctx) { shape(ctx, [[-18, -4], [-30, -6, -28, 3], [-24, 9, -16, 7]], '#f7bf38'); },

@@ -4,10 +4,10 @@
 import { bill, INK, ORANGE, oval, round, shape, star, stroke } from './pen.mjs';
 
 const { PI, sin, cos, max } = Math;
-const wave = (beat, speed, phase = 0) => sin(beat * speed + phase);           // -1 to 1
-const pulse = (beat, speed, phase = 0) => .5 + .5 * wave(beat, speed, phase); // 0 to 1
+export const wave = (beat, speed, phase = 0) => sin(beat * speed + phase);           // -1 to 1
+export const pulse = (beat, speed, phase = 0) => .5 + .5 * wave(beat, speed, phase); // 0 to 1
 /** Paint around (x, y), turned and scaled. */
-function at(ctx, x, y, turn, paint, sx = 1, sy = sx) {
+export function at(ctx, x, y, turn, paint, sx = 1, sy = sx) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(turn);
@@ -527,7 +527,7 @@ export const FLOCK = {
     },
   },
 };
-function box(ctx, x, y, w, h, color) {
+export function box(ctx, x, y, w, h, color) {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
 }
