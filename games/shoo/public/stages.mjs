@@ -7,17 +7,13 @@ import {
 } from './engine.mjs';
 import { sharedLuck, throwSlippers } from './race.mjs';
 import { CROW_LOCK, CROW_SIZE, SHOE_SIZE } from './chaos.mjs';
-import { GAPS } from './gaps.mjs';
-import { HARD_TUNING } from './hardtuning.mjs';
 import { PLACES, STAGES_A_PLACE } from './places.mjs';
-import { TRIAL } from './trial.mjs';
+import { TUNING } from './tuning.mjs';
 
 export { PLACES, STAGES_A_PLACE };
 export const PLANNED = 200;
-const OUT = 6;                   // places that are out for everyone; the ones after that are on the test link only (trial.mjs)
 export const BUILT = PLACES.length * STAGES_A_PLACE;
-export const READY = TRIAL ? BUILT : Math.min(BUILT, OUT * STAGES_A_PLACE); // (how many there are to fly)
-const HARD = TRIAL;              // the harder flying: on the test link until the owner lets it out, and then GAPS and what hangs on it can go
+export const READY = BUILT;      // how many there are to fly
 export const HOOP_REACH = 35;    // how far from its middle still counts
 const RUN_UP = 270;              // from the pigeon to the first gate
 const LEVELS = [180, 450];       // the height of levels 1 (high) and 9 (low)
@@ -39,10 +35,8 @@ const WAVE = [0, 1, 2, 1, 4, 5, 3, 6, 7, 9, 4, 6, 8, 7, 10, 12, 9, 13, 15, 18];
 export const placeOf = n => Math.floor((n - 1) / STAGES_A_PLACE);
 export const hardness = n => BASE[placeOf(n)] + WAVE[(n - 1) % STAGES_A_PLACE];
 export const isBoss = n => n % 10 === 0;
-/** The harder flying is tuned to a player who does about twenty gates in Endless: how many tries out of a hundred make it. */
-export const hardAimOf = n => Math.round(96 - 88 * (hardness(n) / 100) ** .35);
-/** Of a player who does about ten gates in Endless, how many tries out of a hundred should make it. */
-export const aimOf = n => Math.round(95 - 78 * (hardness(n) / 100) ** .45);
+/** Of a player who does about twenty gates in Endless, how many first tries out of a hundred should make it. */
+export const aimOf = n => Math.round(96 - 88 * (hardness(n) / 100) ** .35);
 
 const GATE = /^([fls]?)([tya]?)(\d(?:\.5)?)([~mchwn<>+-]*)$/;
 
@@ -98,18 +92,18 @@ function longer(text, more) {
 const recipeOf = n => PLACES[placeOf(n)].stages[(n - 1) % STAGES_A_PLACE];
 const courses = new Map();
 
-/** Another height for its gates than it was tuned to, or (`more`, `spread`, `nudge`: see hardtuning.mjs), for tuning. */
-export function stageCourse(n, { hard = HARD, tuning = hard ? HARD_TUNING[n - 1] ?? [200, 0, 1, 0] : [GAPS[n - 1] ?? 240, 0, 1, 0] } = {}) {
-  const key = `${n},${hard},${tuning}`;
+/** Another height for its gates than it was tuned to, or (`more`, `spread`, `nudge`: see tuning.mjs), for tuning. */
+export function stageCourse(n, tuning = TUNING[n - 1] ?? [200, 0, 1, 0]) {
+  const key = `${n},${tuning}`;
   let course = courses.get(key);
   if (!course) {
     if (courses.size >= 24) courses.delete(courses.keys().next().value);
-    courses.set(key, course = build(n, tuning, hard));
+    courses.set(key, course = build(n, tuning));
   }
   return course;
 }
 
-function build(n, [gap, more, spread, nudge], hard) {
+function build(n, [gap, more, spread, nudge]) {
   const recipe = recipeOf(n);
   const [name, about, written, extra = {}] = recipe;
   const words = longer(written, more);
@@ -117,8 +111,8 @@ function build(n, [gap, more, spread, nudge], hard) {
   const D = hardness(n);
   const place = placeOf(n);
   // (the engine speeds up from 10 to 40 seconds, and rushes at 25, 55 …: a stage begins where it's as fast as it should be)
-  const startTime = extra.rush ? 55 - extra.rush : hard ? n <= 10 ? 8 + n * .4 : 30.2 + Math.max(0, D - 9) / 16 : place < 3 ? D / 4.5 : 30 + (D - 30) / 7;
-  const fast = hard ? n > 10 : place >= 3;
+  const startTime = extra.rush ? 55 - extra.rush : n <= 10 ? 8 + n * .4 : 30.2 + Math.max(0, D - 9) / 16;
+  const fast = n > 10;
   const startTick = Math.round(startTime / TICK);
   const start = distanceAt(startTick * TICK);
   const luck = sharedLuck(n * 7919, 0);
@@ -126,9 +120,9 @@ function build(n, [gap, more, spread, nudge], hard) {
   const gates = [];
   let x = start + PIGEON_X + (extra.runUp ?? RUN_UP);
   plan.forEach((spec, i) => {
-    const wide = spec.marks.includes('w') ? hard ? 8 : 34 : spec.marks.includes('n') ? -18 : 0;
+    const wide = spec.marks.includes('w') ? 8 : spec.marks.includes('n') ? -18 : 0;
     const single = !spec.top !== !spec.bottom;
-    const size = single ? gap * .84 : hard ? Math.max(155, gap + wide) : gap + wide;
+    const size = single ? gap * .84 : Math.max(155, gap + wide);
     let y = levelY(spec.level);
     const lean = spec.marks.includes('<') ? -1 : spec.marks.includes('>') ? 1 : 0;
     const stagger = lean * (54 + D * .4);
@@ -154,7 +148,7 @@ function build(n, [gap, more, spread, nudge], hard) {
     const previous = gates.at(-1);
     if (previous) {
       const busy = between.some(thing => thing.at === i && ['shoe', 'crow', 'tower'].includes(thing.kind));
-      const step = ((hard ? 236 : 250) - D * .4) * (spec.marks.includes('+') ? 1.36 : spec.marks.includes('-') ? .84 : 1) * (busy ? 1.32 : 1) * spread;
+      const step = (236 - D * .4) * (spec.marks.includes('+') ? 1.36 : spec.marks.includes('-') ? .84 : 1) * (busy ? 1.32 : 1) * spread;
       const climb = Math.abs(y - previous.gapY);
       // (a big climb or drop gets the time it takes, more so when it's fast)
       const room = climb > 40 ? (fast ? 84 : 62) + climb * (fast ? 1.12 : .95) * (extra.rush ? 1.12 : 1) * spread : 40;

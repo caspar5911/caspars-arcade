@@ -1,6 +1,6 @@
 // How each stage flies: [how wide its gaps are, how many gates more (upside down), how much room between gates, how much lower
-// its golden hoop hangs than written]. Made by scripts/shoo-tune-hard.mjs: don't change it by hand.
-export const HARD_TUNING = Object.freeze([
+// its golden hoop hangs than written]. Made by scripts/shoo-tune-stages.mjs: don't change it by hand.
+export const TUNING = Object.freeze([
   [218, 0, 1, 0], [212, 4, 1, 0], [184, 1, 1, 0], [185, 3, 1, 0], [182, 5, 1, 0],
   [201, 1, 1.12, 0], [183, 4, 1, 0], [209, 1, 1, -30], [195, 4, 1, 0], [190, 0, 1, 0],
   [204, 5, 1, -75], [209, 6, 1, 0], [179, 5, 1, -90], [197, 5, 1.12, 0], [177, 6, 1, 0],

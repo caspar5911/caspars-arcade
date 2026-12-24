@@ -123,9 +123,8 @@ export function createStageMap($, { progress, fly, sound }) {
     const from = place * STAGES_A_PLACE + 1, to = from + STAGES_A_PLACE - 1;
     title.textContent = `${icon} ${name}`;
     const count = `🐦 ${progress.flock(from, to)}/${STAGES_A_PLACE}${progress.golden(from, to) ? ` · ⭐ ${progress.golden(from, to)}` : ''}`;
-    // Two pieces, so a narrow screen breaks the line between them and not under the ‹. Comes out together with the last places.
-    if (READY === PLANNED) about.replaceChildren(make('span', { textContent: count }), ' ', make('span', { textContent: twist }));
-    else about.textContent = `${count} · ${twist}`;
+    // Two pieces, so a narrow screen breaks the line between them and not under the ‹.
+    about.replaceChildren(make('span', { textContent: count }), ' ', make('span', { textContent: twist }));
     before.disabled = place === 0;
     after.disabled = place === OPEN - 1;
     paintMap();
