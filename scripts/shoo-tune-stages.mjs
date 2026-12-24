@@ -18,6 +18,7 @@ for (let n = first; n <= last; n++) {
     const middle = Math.round((low + high) / 2);
     if (rate(stageCourse(n, middle), PLAYERS.typical, TRIES).share < aim) low = middle; else high = middle;
   }
+  while (high < WIDEST && rate(stageCourse(n, high), 3, 100).share < .93) high += 4; // (whoever flies with care gets there)
   gaps[n - 1] = high;
   const course = stageCourse(n, high);
   const typical = rate(course, PLAYERS.typical, TRIES);

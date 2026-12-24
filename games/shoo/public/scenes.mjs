@@ -3,5 +3,6 @@
 import { kopitiam } from './scene-kopitiam.mjs';
 import { market } from './scene-market.mjs';
 import { voiddeck } from './scene-voiddeck.mjs';
+import { eastcoast } from './scene-eastcoast.mjs';
 
-export const SCENES = Object.freeze({ kopitiam, market, voiddeck });
+export const SCENES = Object.freeze({ kopitiam, market, voiddeck, eastcoast });
