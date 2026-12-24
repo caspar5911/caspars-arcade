@@ -129,7 +129,7 @@ const FINALS = FAMILIES.slice(0, 5).map(({ birds }) => birds[2]);
 /** Not for sale. (`after`: the bird it grows from, by the gates of its family; `birds` counts the first eight that were, also when there are more.) What's in an egg stays a secret
  *  until it hatches, but everyone gets the same: there's no luck in it. */
 export const RARES = Object.freeze([
-  ['phoenix', 'bird', 'Golden Phoenix', 3, 'meals', 150],
+  ['phoenix', 'bird', 'Golden Phoenix', 3, 'meals', 1000],
   ['merlionbird', 'bird', 'Merlion Bird', 3, 'birds', 8],
   ['moonbunny', 'buddy', 'Moon Bunny', 1, 'gates', 2500, 'Mystery Egg'],
   ['lioncub', 'buddy', 'Merlion Cub', 2, 'gates', 9000, 'Big Mystery Egg'],
@@ -144,7 +144,7 @@ export const RARES = Object.freeze([
   ['granite', 'bird', 'Granite', 2, 'gates', 1500], ['bukit', 'bird', 'Bukit', 3, 'gates', 5000],
   ['drumbeat', 'bird', 'Drumbeat', 2, 'gates', 2200], ['grandlion', 'bird', 'Grand Lion', 3, 'gates', 7000],
   ['fiveplume', 'bird', 'Fiveplume', 3, 'finals', 5],
-  ['cometdrop', 'bird', 'Cometdrop', 3, 'gates', 90000],
+  ['cometdrop', 'bird', 'Cometdrop', 3, 'gates', 45000],
 ].map(([id, slot, name, tier, what, need, egg]) => {
   const birds = familyOf(id)?.birds;
   return Object.freeze({ id, slot, name, tier, count: 'all', what, need, rare: true, ...egg ? { egg } : {}, ...birds ? { after: birds[birds.indexOf(id) - 1] } : {} });

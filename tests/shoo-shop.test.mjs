@@ -113,9 +113,12 @@ test('whoever played before gets coins for their meals, once; nothing they had i
   assert.deepEqual([shop(kept).look().bird, shop(kept).coins()], ['chick', 70]);
 });
 
-test('rares: 150 meals, and all eight birds; the Rainbow still counts the first forty', () => {
+test('rares: 1,000 meals, and all eight birds; the Rainbow still counts the first forty', () => {
   const wardrobe = shop();
-  assert.deepEqual(wardrobe.settle({ adds: { meals: 150 } }).map(({ id }) => id).filter(id => id === 'phoenix'), ['phoenix']);
+  const phoenix = meals => wardrobe.settle({ adds: { meals } }).some(({ id }) => id === 'phoenix');
+  assert.deepEqual([phoenix(999), phoenix(1)], [false, true]);
+  const had = shop(storage({ 'shoo-pigeon': { data: { parts: { aaaaaaaa: { meals: 150 } }, earned: ['phoenix'], selected: { bird: 'phoenix' } } } }));
+  assert.deepEqual([had.has('phoenix'), had.look().bird], [true, 'phoenix'], 'whoever got it for 150 keeps it');
   wardrobe.earn(0, 400000);
   const rainbow = () => wardrobe.progress(itemOf('rainbow')).have;
   const before = rainbow();
