@@ -9,10 +9,13 @@ import { sharedLuck, throwSlippers } from './race.mjs';
 import { CROW_LOCK, CROW_SIZE, SHOE_SIZE } from './chaos.mjs';
 import { GAPS } from './gaps.mjs';
 import { PLACES, STAGES_A_PLACE } from './places.mjs';
+import { TRIAL } from './trial.mjs';
 
 export { PLACES, STAGES_A_PLACE };
 export const PLANNED = 200;
-export const READY = PLACES.length * STAGES_A_PLACE; // (how many there are to fly)
+const OUT = 6;                   // places that are out for everyone; the ones after that are on the test link only (trial.mjs)
+export const BUILT = PLACES.length * STAGES_A_PLACE;
+export const READY = TRIAL ? BUILT : Math.min(BUILT, OUT * STAGES_A_PLACE); // (how many there are to fly)
 export const HOOP_REACH = 35;    // how far from its middle still counts
 const RUN_UP = 270;              // from the pigeon to the first gate
 const LEVELS = [180, 450];       // the height of levels 1 (high) and 9 (low)

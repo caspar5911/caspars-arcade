@@ -5,6 +5,7 @@ import { TILE } from './scenekit.mjs';
 import { isBoss, placeOf, PLACES, PLANNED, READY, stageCourse, STAGES_A_PLACE } from './stages.mjs';
 
 const ACROSS = 5;
+const OPEN = READY / STAGES_A_PLACE; // (places)
 const COMING = ['Wet Market', 'Void Deck', 'East Coast', 'Night Market', 'MRT', 'Gardens', 'Rooftops', 'Airport', 'National Day']; // (what comes after the last one that's ready)
 
 /** `fly(n)`: start that stage; `map()`: back to the map. */
@@ -123,20 +124,20 @@ export function createStageMap($, { progress, fly, sound }) {
     title.textContent = `${icon} ${name}`;
     about.textContent = `🐦 ${progress.flock(from, to)}/${STAGES_A_PLACE}${progress.golden(from, to) ? ` · ⭐ ${progress.golden(from, to)}` : ''} · ${twist}`;
     before.disabled = place === 0;
-    after.disabled = place === PLACES.length - 1;
+    after.disabled = place === OPEN - 1;
     paintMap();
     nodes.replaceChildren(...Array.from({ length: STAGES_A_PLACE }, (_, i) => node(from + i)));
     const n = progress.next();
     go.dataset.n = n || '';
     go.hidden = !n;
     go.replaceChildren(make('b', { textContent: `▶ Stage ${n}` }), make('small', { textContent: n ? stageCourse(n).name : '' }));
-    more.textContent = !n ? READY < PLANNED ? `You’ve flown them all! ${COMING[PLACES.length - 1]} opens soon.` : 'All 200 are home. Pigeon legend!' : '';
+    more.textContent = !n ? READY < PLANNED ? `You’ve flown them all! ${COMING[OPEN - 1]} opens soon.` : 'All 200 are home. Pigeon legend!' : '';
     sign.textContent = 'Stages!';
   }
 
   /** The map, at the place where you are. */
   function open(n = progress.next() || progress.at()) {
-    place = Math.min(PLACES.length - 1, placeOf(n));
+    place = Math.min(OPEN - 1, placeOf(n));
     result.hidden = true;
     menu.hidden = false;
     $('overlay').dataset.stage = 'map';

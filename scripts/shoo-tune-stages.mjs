@@ -3,13 +3,13 @@
 //   node scripts/shoo-tune-stages.mjs [first] [last]
 import { writeFile } from 'node:fs/promises';
 import { GAPS } from '../games/shoo/public/gaps.mjs';
-import { aimOf, hardness, READY, stageCourse, strayRush } from '../games/shoo/public/stages.mjs';
+import { aimOf, hardness, BUILT, stageCourse, strayRush } from '../games/shoo/public/stages.mjs';
 import { PLAYERS, rate } from './shoo-stage-pilot.mjs';
 
 const WIDEST = 320, TRIES = 400;
 const narrowest = n => Math.max(168, Math.round(262 - hardness(n) * 1.4)); // (an easy one looks easy, too)
-const [first = 1, last = READY] = process.argv.slice(2).map(Number);
-const gaps = Array.from({ length: READY }, (_, i) => GAPS[i] ?? 240);
+const [first = 1, last = BUILT] = process.argv.slice(2).map(Number);
+const gaps = Array.from({ length: BUILT }, (_, i) => GAPS[i] ?? 240);
 const percent = share => String(Math.round(share * 100)).padStart(3);
 for (let n = first; n <= last; n++) {
   const aim = aimOf(n) / 100;

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createRun, launch, step, tap } from '../games/shoo/public/engine.mjs';
 import {
-  aimOf, createFlight, HOOP_REACH, isBoss, PLACES, readCourse, READY, stageCourse, STAGES_A_PLACE, startFlight, stepFlight, strayRush,
+  aimOf, createFlight, HOOP_REACH, BUILT, isBoss, PLACES, readCourse, READY, stageCourse, STAGES_A_PLACE, startFlight, stepFlight, strayRush,
 } from '../games/shoo/public/stages.mjs';
 import { createProgress } from '../games/shoo/public/stageprogress.mjs';
 import { friendLook, friendName } from '../games/shoo/public/stageart.mjs';
@@ -11,10 +12,10 @@ import { SCENES } from '../games/shoo/public/scenes.mjs';
 import { GAPS } from '../games/shoo/public/gaps.mjs';
 import { PLAYERS, rate, tryStage } from '../scripts/shoo-stage-pilot.mjs';
 
-const every = Array.from({ length: READY }, (_, i) => i + 1);
+const every = Array.from({ length: BUILT }, (_, i) => i + 1);
 
 test('every place is whole: twenty stages, twenty friends, a scene, two bosses', () => {
-  assert.equal(GAPS.length, READY);
+  assert.equal(GAPS.length, BUILT);
   for (const place of PLACES) {
     assert.equal(place.stages.length, STAGES_A_PLACE, place.name);
     assert.equal(place.friends.length, STAGES_A_PLACE, place.name);
@@ -26,8 +27,8 @@ test('every place is whole: twenty stages, twenty friends, a scene, two bosses',
     });
   }
   const names = PLACES.flatMap(({ stages }) => stages.map(([name]) => name));
-  assert.equal(new Set(names).size, READY);
-  assert.equal(new Set(every.map(friendName)).size, READY);
+  assert.equal(new Set(names).size, BUILT);
+  assert.equal(new Set(every.map(friendName)).size, BUILT);
 });
 
 test('no two stages are alike', () => {
@@ -43,7 +44,7 @@ test('no two stages are alike', () => {
     }
     return row[b.length] / Math.max(a.length, b.length);
   };
-  for (let a = 0; a < READY; a++) for (let b = 0; b < a; b++) {
+  for (let a = 0; a < BUILT; a++) for (let b = 0; b < a; b++) {
     const same = common(shape[a], shape[b]);
     assert.ok(same <= (a - b < 3 ? .6 : .7), `stage ${a + 1} is ${Math.round(same * 100)}% stage ${b + 1}`);
   }
@@ -138,4 +139,10 @@ test('every friend wears things that exist', () => {
     for (const [slot, id] of Object.entries(friendLook(n, false))) assert.ok(id === 'default' || itemOf(id)?.slot === slot, `${n}: ${slot} ${id}`);
   }
   assert.ok(isBoss(10) && !isBoss(11));
+});
+
+test('everyone gets whole places, and a place that isn’t out yet stays on the test link', async () => {
+  assert.ok(READY > 0 && READY % STAGES_A_PLACE === 0 && READY <= BUILT);
+  const page = await readFile(new URL('../games/shoo/public/index.html', import.meta.url), 'utf8');
+  for (const id of ['tabStages', 'stageIntro', 'stageHelp', 'stageHelmet', 'stageSkip']) assert.ok(page.includes(`id="${id}"`), id);
 });

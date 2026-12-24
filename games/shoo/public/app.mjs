@@ -17,7 +17,6 @@ import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, G
 import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS, looksAt } from './chaos.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
-import { TRIAL } from './trial.mjs';
 import { coasts, createFlight, isBoss, progressOf, READY, sights, stageCourse, startFlight, STAGES_A_PLACE, stepFlight } from './stages.mjs';
 import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
@@ -305,7 +304,7 @@ let targetText = '';
 // 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
 // Solo is a practice race against bots; in a party everyone flies their own pigeon and hears where the others are.
 // (New things are tried behind ?race=1 first, the owner's test link, and come out when they say so.)
-const stagesOffered = TRIAL && !frozen;
+const stagesOffered = !frozen;
 const tabs = { endless: $('tabEndless'), ...stagesOffered ? { stages: $('tabStages') } : {}, race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');

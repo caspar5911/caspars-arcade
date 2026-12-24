@@ -1070,7 +1070,7 @@ function mockAppDocument(canvas) {
     },
     focus() {}, classList: { toggle() {}, remove() {}, contains: () => false },
     setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
-    replaceChildren() {}, append() {}, after() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
+    replaceChildren() {}, append() {}, before() {}, after() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
   });
   const nodes = new Map([['board', canvas], ['belly', Object.assign(element(), { parentElement: element() })]]);
   const getElementById = name => {
@@ -1082,7 +1082,7 @@ function mockAppDocument(canvas) {
   getElementById('play').parentElement = element();
   const events = new EventTarget();
   const { createElement } = document;
-  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, addEventListener() {}, setAttribute() {} });
+  document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, before() {}, after() {}, replaceChildren() {}, addEventListener() {}, setAttribute() {} });
   Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
   return { getElementById, events };
 }
