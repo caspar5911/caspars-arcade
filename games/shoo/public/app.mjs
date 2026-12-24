@@ -11,7 +11,6 @@ import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
 import { createIdeas } from './ideas.mjs';
-import { TRIAL } from './trial.mjs';
 import { createWardrobe, goalText, itemOf, nameOf, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -315,13 +314,13 @@ const raceOffered = !frozen;
 const rooms = !frozen;
 const standingsScreen = rooms ? createStandings($) : null;
 const skillGuide = rooms ? createSkillGuide() : null;
-const wardrobe = rooms ? createWardrobe(undefined, { stars: TRIAL }) : null;
+const wardrobe = rooms ? createWardrobe(undefined, { stars: true }) : null;
 const myPigeon = rooms ? createMyPigeon($, {
   wardrobe, server: lb.pigeon, online: lb.available, device: lb.device, name: lb.savedName, rememberName: lb.rememberName,
   still: () => reducedMotion, onLearn: () => learnStages(), onChange: () => { if (goldRun && !stage) stageMap?.refresh(); showGoal(); stall?.paint(); draw(); scheduleFrame(); }, cheer: () => sound.play('best'), hear: sound.play,
 }) : null;
 let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
-const ideas = rooms && TRIAL ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
+const ideas = rooms ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
 let stall = null; // (the look of the cards; a frozen preview has none)
 const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
@@ -1247,7 +1246,7 @@ function stepRace() {
 const CARD_AFTER = .95; // seconds after the finish line (a boss is worth a longer look)
 const BOSS_CARD_AFTER = 2.6;
 const HELMET_AFTER = 3; // crashes in a row
-const goldRun = TRIAL && Boolean(wardrobe?.shop); // ⭐ prizes for the golden hoops, and 🪙 after each (see BAG in stages.mjs)
+const goldRun = Boolean(wardrobe?.shop); // ⭐ prizes for the golden hoops, and 🪙 after each (see BAG in stages.mjs)
 /** What the record knows of the stages made on another phone. */
 function learnStages() {
   if (!goldRun || !stageMap || !stageProgress.learn(wardrobe.stage)) return;

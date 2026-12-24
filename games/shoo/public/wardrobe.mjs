@@ -384,14 +384,13 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true,
     /** Keep which stages this phone has made (`how(n)`: as `stage`) in the record. Returns what the stars unlocked. */
     keepStages(how) {
       if (!shop || !stars) return [];
-      const { grow } = mine();
-      let more = false;
+      let more = false; // (someone who hasn't flown yet gets no part)
       for (let place = 0; place < STAGE_PLACES; place++) for (const [what, least] of [['made', 1], ['star', 2]]) {
-        const id = bitsOf(what, place), before = grow[id] ?? 0;
+        const id = bitsOf(what, place), before = data.parts[kept.me]?.grow[id] ?? 0;
         let now = before;
         for (let i = 0; i < PLACE_BITS; i++) if (how(place * PLACE_BITS + i + 1) >= least) now |= 1 << i;
         if (now === before) continue;
-        grow[id] = now;
+        mine().grow[id] = now;
         more = true;
       }
       const news = unlock();
@@ -417,7 +416,7 @@ export function createWardrobe(storage = globalThis.localStorage, { shop = true,
       kept.starred = true;
       const due = stages.filter(n => !(n in kept.bags));
       for (const n of due) kept.bags[n] = bag;
-      mine().coins = Math.min(MOST, mine().coins + due.length * bag);
+      if (due.length) mine().coins = Math.min(MOST, mine().coins + due.length * bag);
       kept.dirty ||= due.length > 0;
       write();
       return due.length * bag;
