@@ -122,7 +122,10 @@ export function createStageMap($, { progress, fly, sound }) {
     const { name, icon, about: twist } = PLACES[place];
     const from = place * STAGES_A_PLACE + 1, to = from + STAGES_A_PLACE - 1;
     title.textContent = `${icon} ${name}`;
-    about.textContent = `🐦 ${progress.flock(from, to)}/${STAGES_A_PLACE}${progress.golden(from, to) ? ` · ⭐ ${progress.golden(from, to)}` : ''} · ${twist}`;
+    const count = `🐦 ${progress.flock(from, to)}/${STAGES_A_PLACE}${progress.golden(from, to) ? ` · ⭐ ${progress.golden(from, to)}` : ''}`;
+    // Two pieces, so a narrow screen breaks the line between them and not under the ‹. Comes out together with the last places.
+    if (READY === PLANNED) about.replaceChildren(make('span', { textContent: count }), ' ', make('span', { textContent: twist }));
+    else about.textContent = `${count} · ${twist}`;
     before.disabled = place === 0;
     after.disabled = place === OPEN - 1;
     paintMap();
@@ -158,7 +161,7 @@ export function createStageMap($, { progress, fly, sound }) {
       const ctx = portrait.getContext('2d');
       ctx.clearRect(0, 0, portrait.width, portrait.height);
       drawFriend(ctx, n, isGold, 132, 130, 236, null);
-      sign.textContent = isBoss(n) ? 'You escaped!' : ['Made it lah!', 'Steady lah!', 'Home free!', 'Wah, smooth!'][n % 4];
+      sign.textContent = n === PLANNED ? 'Everybody, FLY!' : isBoss(n) ? 'You escaped!' : ['Made it lah!', 'Steady lah!', 'Home free!', 'Wah, smooth!'][n % 4];
       who.textContent = friendName(n);
       says.textContent = gold && !first ? ' turned golden!' : first ? ` joined your flock! 🐦 ${progress.flock()}` : ' says hi again!';
       golden.textContent = hoop ? '⭐ Golden hoop!' : isGold ? '⭐ Golden already' : 'There’s a golden hoop in this one. Go again for it?';
