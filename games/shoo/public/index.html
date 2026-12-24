@@ -80,6 +80,11 @@
   <p id="raceCount" role="status" hidden></p>
   <button id="skill" type="button" tabindex="-1" hidden><span></span><b></b><small hidden aria-hidden="true"></small></button>
   <p id="flightNote" role="status" hidden></p>
+  <div id="stageIntro" hidden><b></b><strong></strong><span></span></div>
+  <div id="stageHelp" hidden>
+    <button id="stageHelmet" type="button">☕ Borrow a helmet</button>
+    <button id="stageSkip" type="button">Skip it ›</button>
+  </div>
   <output id="fps" hidden></output>
   <section id="overlay" aria-label="Shoo!">
     <div class="card">
@@ -261,6 +266,7 @@
   </section>
   <nav id="tabs" aria-label="Game modes" hidden>
     <button type="button" id="tabEndless" aria-current="page"><span aria-hidden="true">🐦</span>Endless</button>
+    <button type="button" id="tabStages" hidden><span aria-hidden="true">🗺️</span>Stages</button>
     <button type="button" id="tabRace"><span aria-hidden="true">🏁</span>Race</button>
   </nav>
   <dialog id="wardrobe" class="room" aria-label="Bird shop">

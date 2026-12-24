@@ -17,6 +17,13 @@ import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, G
 import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS, looksAt } from './chaos.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
+import { TRIAL } from './trial.mjs';
+import { coasts, createFlight, isBoss, progressOf, READY, sights, stageCourse, startFlight, STAGES_A_PLACE, stepFlight } from './stages.mjs';
+import { createProgress as createStageProgress } from './stageprogress.mjs';
+import { createStageMap } from './stagemap.mjs';
+import { stagePainter } from './stageart.mjs';
+import { SCENES } from './scenes.mjs';
+import { PLACES } from './places.mjs';
 import { CODE, tidyCode } from './party.mjs';
 import { activeMissions, completeMissions, cosmetics, loadProgress, missionProgress, saveProgress, unlocked } from './missions.mjs';
 
@@ -298,7 +305,8 @@ let targetText = '';
 // 🏁 Race mode, in its own tab next to Endless: null while flying Endless. A race never touches scores, tickets, missions or bests.
 // Solo is a practice race against bots; in a party everyone flies their own pigeon and hears where the others are.
 // (New things are tried behind ?race=1 first, the owner's test link, and come out when they say so.)
-const tabs = { endless: $('tabEndless'), race: $('tabRace') };
+const stagesOffered = TRIAL && !frozen;
+const tabs = { endless: $('tabEndless'), ...stagesOffered ? { stages: $('tabStages') } : {}, race: $('tabRace') };
 const raceTrack = $('raceTrack');
 const raceCount = $('raceCount');
 const raceOffered = !frozen;
@@ -337,6 +345,10 @@ const raceModeKey = 'shoo-race-mode';
 const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
 let race = null;
+// 🗺️ The stage being flown, or null: { n, flight, crashes, … } (see stages.mjs). Like a race, it never touches scores, tickets or bests.
+let stage = null;
+let stageMap = null; // (made with the card's look: see the end)
+const stageProgress = stagesOffered ? createStageProgress({ read, save }, READY) : null;
 let lobby = null;
 const skill = $('skill');
 const SKILLS = {
@@ -347,7 +359,7 @@ const nextSkill = skill.querySelector('small');
 let skillFinger = null;
 skill.dataset.kind = '';
 let invitePending = false;
-const gateAt = index => (race?.course.gateAt ?? obstacleAt)(run.seed, index);
+const gateAt = index => (race?.course.gateAt ?? stage?.course.gateAt ?? obstacleAt)(run.seed, index);
 let shownShoeCount = 0;
 let shownShoesSpent = 0;
 
@@ -449,7 +461,7 @@ function updateHUD() {
     wanted.hidden = shownHeat === 0;
   }
   // Only promise a bigger steal when another dish can still be reached before the chase ends.
-  if (shownHeat) setHUDText(wantedLabel, nextDishWithin(run, run.wanted, race?.course.gateAt) ? WANTED_LABELS[nextHeistMultiplier(run)] : 'WANTED');
+  if (shownHeat) setHUDText(wantedLabel, nextDishWithin(run, run.wanted, race?.course.gateAt ?? stage?.course.gateAt) ? WANTED_LABELS[nextHeistMultiplier(run)] : 'WANTED');
   if (run.wanted !== shownWanted) {
     shownWanted = run.wanted;
     wantedBar.value = shownWanted ? shownWanted / run.wantedDuration : 0;
@@ -481,10 +493,11 @@ function updateHUD() {
     combo.textContent = COMBO_LABELS[shownCombo];
   }
   if (race) updateRaceHUD();
+  else if (stage) updateStageHUD();
   else updateTarget(flying, previousScore, scoreChanged);
   if (scoreChanged || flying !== hudFlight) {
     const remainingBest = bestAtStart + 1 - run.score;
-    const short = !race && flying && bestAtStart > 0 && remainingBest > 0 && run.score >= bestAtStart * .75 ? remainingBest : 0;
+    const short = !race && !stage && flying && bestAtStart > 0 && remainingBest > 0 && run.score >= bestAtStart * .75 ? remainingBest : 0;
     if (short !== hudShort) {
       setHUDText(chase, short ? `${formatScore.format(short)} to beat BEST` : '');
       hudShort = short;
@@ -496,7 +509,7 @@ function updateHUD() {
   const warning = rushes ? rushCountdown(run.time) : 0;
   if (warning !== hudWarning || Boolean(remaining) !== Boolean(hudRemaining)) {
     rushBanner.hidden = !remaining && !warning;
-    rushLabel.textContent = remaining ? 'DOUBLE FRIES!' : RUSH_LABELS[warning];
+    rushLabel.textContent = stage ? remaining ? 'EXPRESS!' : `EXPRESS IN ${warning}` : remaining ? 'DOUBLE FRIES!' : RUSH_LABELS[warning];
     rushBar.hidden = !remaining;
     hudWarning = warning;
   }
@@ -516,6 +529,7 @@ function updateFlightNote() {
   const playing = run.phase === 'playing';
   const message = race?.first ? raceDeadline() :
     paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
+    stage ? stageNote() :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
@@ -679,7 +693,8 @@ function takeInput(requestedMode = mode) {
     }
     return;
   }
-  if (!overlay.hidden && overlay.dataset.tab === 'race') return; // (choosing a race: a stray tap starts nothing)
+  if (!overlay.hidden && overlay.dataset.tab !== 'endless') return; // (choosing a race or a stage: a stray tap starts nothing)
+  if (stage && !paused) { tapStage(); return; }
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
   if (starting && run.phase === 'dead' && overlay.hidden) showResults(); // (still crashing prettily: its result counts all the same)
@@ -953,6 +968,7 @@ function showTab(tab) {
   overlay.dataset.tab = tab;
   for (const [name, button] of Object.entries(tabs)) button.setAttribute('aria-current', name === tab ? 'page' : 'false');
   $('raceMenu').hidden = tab !== 'race' || !$('raceResult').hidden;
+  if (tab === 'stages' && !stageMap.showing) stageMap.open();
   if (tab === 'race') showMode('race', savedMode());
   $('rivalLook').hidden = tab !== 'race';
   if (tab === 'race') showRivalLook();
@@ -961,12 +977,13 @@ function showTab(tab) {
 
 /** The top-left button and the tabs: stop whatever is going on and show a tab's start screen (by default the one you
  *  were in). An unfinished flight isn't a result. */
-function goHome(tab = race ? 'race' : 'endless') {
+function goHome(tab = race ? 'race' : stage ? 'stages' : 'endless') {
   if (frozen) return;
   standingsScreen?.close();
   skillGuide?.close();
   myPigeon?.close();
   stall?.close();
+  if (stage) leaveStage();
   if (race) leaveRace();
   else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   rememberBest();
@@ -1222,6 +1239,204 @@ function stepRace() {
   if (race.mode === 'score' && !overlay.hidden && won()) sound.play('best');
 }
 
+// ---- 🗺️ stages
+const CARD_AFTER = .95; // seconds after the finish line (a boss is worth a longer look)
+const BOSS_CARD_AFTER = 2.6;
+const HELMET_AFTER = 3; // crashes in a row
+const SKIP_AFTER = 5;
+
+function showStage(n) {
+  if (frozen || document.hidden) return;
+  sound.unlock();
+  const crashes = stage?.n === n ? stage.crashes : 0;
+  if (stage) leaveStage();
+  stageProgress.visit(n);
+  const course = stageCourse(n);
+  stage = { n, course, flight: null, crashes, wonAt: 0, hoopAt: 0, trail: [], say: null, helmet: false, paint: null, items: stage?.items ?? [], coins: 0,
+    scene: SCENES[PLACES[course.place].id], settled: false };
+  ghost = feather = null;
+  featherPassedAt = ghostY = ghostScore = undefined;
+  stopResume();
+  overlay.hidden = true;
+  localOnly.hidden = true;
+  delete hud.dataset.home;
+  const { classList } = document.documentElement;
+  classList.toggle('staging', true);
+  classList.toggle('stage-eats', Boolean(course.extra.weight) || course.words.includes('m '));
+  const dot = document.createElement('i');
+  dot.dataset.you = 'true';
+  raceTrack.replaceChildren(dot);
+  raceTrack.hidden = false;
+  renderer.setScene(stage.scene);
+  readyStage();
+}
+
+/** At the start of it, hovering until the first tap. */
+function readyStage() {
+  const { course } = stage;
+  document.documentElement.classList.toggle('stage-won', false);
+  stage.flight = createFlight(course, run, { helmet: stage.helmet });
+  Object.assign(stage, { wonAt: 0, hoopAt: 0, trail: [], say: null, settled: false });
+  const flock = [];
+  for (let n = 1; n <= READY; n++) if (stageProgress.how(n)) flock.push([n, stageProgress.how(n) === 2]);
+  stage.paint = stagePainter(Object.assign(stage.sight = { won: null, hoopAt: null, trail: stage.trail, flock }, { flight: stage.flight, scene: stage.scene }));
+  flightStats = { rewards: [], survivedRush: false, daily: false };
+  eaten = ticks = 0;
+  paused = slowMotion = fullBellyShown = false;
+  escapePoints = countdown = fullBellyUntil = warnedSlipper = availableTime = 0;
+  previousY = run.y;
+  previousDistance = run.distance;
+  previousFrame = undefined;
+  shownCombo = -1;
+  renderer.clear();
+  const intro = $('stageIntro');
+  const [number, name, about] = intro.children;
+  number.textContent = isBoss(stage.n) ? `Stage ${stage.n} · Boss` : `Stage ${stage.n}`;
+  name.textContent = course.name;
+  about.textContent = course.about;
+  intro.hidden = false;
+  $('stageHelp').hidden = true;
+  updateHUD();
+  updateFlightNote();
+  draw();
+  scheduleFrame();
+}
+
+function tapStage() {
+  if (stage.flight.done || !overlay.hidden) return;
+  if (run.phase === 'dead') {
+    if (run.deadFor < RESTART_DELAY) return;
+    readyStage(); // (and off at once: the tap is the first flap, as in Endless)
+  }
+  if (run.phase === 'ready') {
+    $('stageIntro').hidden = true;
+    startFlight(stage.flight);
+    previousY = run.y;
+    const { boss } = stage.course.extra;
+    if (boss?.lines[0]) shout(boss.lines[0]);
+  } else tap(run);
+  showFlap();
+}
+
+const shout = (text, colour = '#ffb3a1', seconds = 1.5) => { stage.say = { text, colour, until: run.time + seconds }; };
+
+function stepStage() {
+  const { flight, course } = stage;
+  const gate = run.gateIndex;
+  if (flight.done && coasts(flight)) tap(run);
+  stepFlight(flight);
+  stage.trail.push(run.y);
+  if (stage.trail.length > 90) stage.trail.shift();
+  for (const event of flight.events) {
+    if (event === 'hoop') {
+      stage.hoopAt = run.time;
+      sound.play('best');
+      renderer.emit('lesson', WIDTH / 2, 205, run.time, '⭐ GOLDEN!');
+      if (settings.vibration) navigator.vibrate?.(20);
+    } else if (event === 'crow') {
+      sound.play('oi');
+      shout('A CROW! IT DIVES WHEN IT TURNS RED', '#fff6df', 1.6);
+    } else if (event === 'finish') winStage();
+  }
+  if (run.gateIndex !== gate && !flight.done) {
+    const line = course.extra.boss?.lines[run.gateIndex];
+    if (line) {
+      shout(line);
+      sound.play('oi');
+    }
+  }
+  if (stage.say?.until < run.time) stage.say = null;
+  const { sight } = stage;
+  sight.won = stage.wonAt ? run.time - stage.wonAt : null;
+  sight.hoopAt = stage.hoopAt ? run.time - stage.hoopAt : null;
+  if (stage.wonAt && overlay.hidden && sight.won >= (course.extra.boss ? BOSS_CARD_AFTER : CARD_AFTER)) showStageResult();
+}
+
+/** What it adds up to: the gates (your bird grows), the food, the days. No scores and no one-flight goals. */
+function settleStage() {
+  if (stage.settled || !wardrobe) return;
+  stage.settled = true;
+  const gates = Math.min(run.gateIndex, stage.course.count);
+  stage.coins += wardrobe.earn(eaten);
+  stage.items.push(...wardrobe.settle({ day: gates ? lb.singaporeDay() : '', adds: { gates, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses } }));
+  setTimeout(() => myPigeon?.keep(), 0);
+}
+
+function crashedOnStage() {
+  stage.crashes++;
+  settleStage();
+  const { crashes, n } = stage;
+  const help = crashes >= HELMET_AFTER;
+  $('stageHelp').hidden = !help;
+  $('stageHelmet').hidden = stage.helmet;
+  $('stageSkip').hidden = crashes < SKIP_AFTER || n >= READY || stageProgress.how(n) > 0;
+}
+
+function winStage() {
+  const { n, flight, course } = stage;
+  stage.wonAt = run.time;
+  stage.got = stageProgress.clear(n, Boolean(flight.hoop));
+  stage.crashes = 0;
+  settleStage();
+  const flock = [[n, stageProgress.how(n) === 2]];
+  // (after a boss everyone comes: all twenty of the place, or at the very end the whole flock)
+  const from = n === 200 ? 1 : isBoss(n) ? course.place * STAGES_A_PLACE + 1 : n - 6;
+  for (let other = n - 1; other >= Math.max(1, from); other--) if (stageProgress.how(other)) flock.push([other, stageProgress.how(other) === 2]);
+  stage.sight.flock = flock;
+  if (course.extra.boss) {
+    shout(course.extra.boss.end, '#ffdc65', 2.4);
+    sound.play('rushSurvived');
+  }
+  sound.play('best');
+  document.documentElement.classList.toggle('stage-won', true);
+}
+
+function showStageResult() {
+  const { n, flight, got } = stage;
+  stageMap.showResult(n, { ...got, hoop: Boolean(flight.hoop), last: n % STAGES_A_PLACE === 0 });
+  stageMap.unlocks.textContent = '';
+  stageMap.coins.hidden = true;
+  if (wardrobe) {
+    showCoins(stageMap.coins, stage.coins);
+    const items = stage.items.splice(0);
+    if (items.length) showUnlocked(stageMap.unlocks, items);
+  }
+  stage.coins = 0;
+  overlay.dataset.result = '';
+  showTab('stages');
+  overlay.hidden = false;
+  stall?.feel('happy');
+  stall?.top();
+}
+
+function stageNote() {
+  if (!overlay.hidden || stage.flight.done) return '';
+  return run.phase === 'ready' ? 'Tap to fly!' : run.phase === 'dead' && run.deadFor > .3 ? 'Tap to try again' : '';
+}
+
+function updateStageHUD() {
+  setHUDText(target, `Stage ${stage.n} · ${stage.course.name}`);
+  raceTrack.firstChild.style.left = `${((stage.flight.done ? 1 : progressOf(stage.flight)) * 94).toFixed(1)}%`;
+}
+
+function stageView(time) {
+  const { course, flight, paint, say } = stage;
+  const { finishX, gateAt } = course;
+  return { gateAt, finishX, rivals: [], stage: paint,
+    chaos: { ...sights(flight, run.phase === 'ready' ? run.time : time), say: say?.text, sayColour: say?.colour } };
+}
+
+/** Back to Endless, exactly as it was. */
+function leaveStage() {
+  stage = null;
+  stageMap.hideResult();
+  $('stageIntro').hidden = $('stageHelp').hidden = raceTrack.hidden = true;
+  for (const name of ['staging', 'stage-eats', 'stage-won']) document.documentElement.classList.toggle(name, false);
+  renderer.setScene(null);
+  renderer.clear();
+  hudBoard = undefined;
+}
+
 function impact() {
   const effect = run.cause === 'lamp' || run.cause === 'sign' ? 'bonk' : run.cause;
   if (effect === 'broom' || effect === 'fan' || effect === 'bonk' || effect === 'floor' || effect === 'slipper') {
@@ -1277,7 +1492,8 @@ function tick() {
   if (race) {
     stepRace();
     previousY = race.me.previousY; // (put back in the gap after a crash: no gliding there)
-  } else step(run);
+  } else if (stage) stepStage();
+  else step(run);
   renderer.updateSlipperWarning(run);
   if (wasPlaying && ghost) {
     ghostY = ghost.run.y;
@@ -1296,7 +1512,7 @@ function tick() {
       sound.play('feather');
     }
     const gate = gateAt(run.gateIndex);
-    if (!taughtTable && run.gateIndex <= 2) {
+    if (!stage && !taughtTable && run.gateIndex <= 2) {
       const table = gateAt(2);
       if (table.x - run.distance <= WIDTH - 26) {
         const food = table.items.find(item => item.type === 'wing');
@@ -1340,12 +1556,12 @@ function tick() {
   const milestone = Math.floor(run.score / MILESTONE_STEP);
   const reachedMilestone = milestone > Math.floor(previousScore / MILESTONE_STEP);
   const wallTime = previousFrame / 1000;
-  if (reachedMilestone) {
+  if (reachedMilestone && !stage) {
     renderer.emit('milestone', WIDTH / 2, 145, run.time, MILESTONES[(milestone - 1) % MILESTONES.length], wallTime);
     sound.play('milestone');
   }
-  if (!race && run.score > best) best = run.score;
-  let bumpScore = reachedMilestone;
+  if (!race && !stage && run.score > best) best = run.score;
+  let bumpScore = reachedMilestone && !stage;
   let heistPop = false;
   let vibration = 0;
   for (let i = 0; i < run.pickups.length; i++) {
@@ -1372,7 +1588,7 @@ function tick() {
       heistPop = true;
       vibration = 25;
       if (run.heists === 1 && !race) { // (in a race nobody is chased for it)
-        const uncle = obstacleAt(run.seed, Number(item.key.slice(6))).uncle;
+        const uncle = gateAt(Number(item.key.slice(6))).uncle;
         const throwerX = run.distance + PIGEON_X + distanceAt(run.nextThrow) - distanceAt(run.time) + SLIPPER_ORIGIN_X;
         renderer.emit('oi', (uncle?.x ?? throwerX) + 30, (uncle?.y ?? SLIPPER_ORIGIN_Y) - 76,
           run.time, 'OI! My satay!', wallTime);
@@ -1386,7 +1602,7 @@ function tick() {
     }
     if (item.type === 'rushSurvived') flightStats.survivedRush = true;
   }
-  const friend = !race && wasPlaying && todaysChallenge();
+  const friend = !race && !stage && wasPlaying && todaysChallenge();
   if (friend && !challengeBeaten && run.score > friend.score) {
     challengeBeaten = true;
     if (run.phase === 'playing') {
@@ -1423,11 +1639,12 @@ function tick() {
     score.classList.toggle('bump-b', alternate);
     score.classList.toggle('heist-pop', heistPop);
   }
-  if (race && wasPlaying && run.phase === 'dead') {
+  if ((race || stage) && wasPlaying && run.phase === 'dead') {
     sound.play(run.cause === 'broom' || run.cause === 'slipper' ? run.cause : 'crash');
     if (hasCrash(wardrobe?.look().crash)) sound.play(wardrobe.look().crash);
     vibration = 40;
     impact();
+    if (stage) crashedOnStage();
   } else if (wasPlaying && run.phase === 'dead') {
     recordResultGate();
     if (courseDay === lb.singaporeDay()) {
@@ -1460,13 +1677,13 @@ function tick() {
     }, 0);
   }
   if (vibration && settings.vibration) navigator.vibrate?.(vibration);
-  if (!race && run.phase === 'dead' && run.deadFor >= (hasCrash(wardrobe?.look().crash) ? CRASH_TIME : RESTART_DELAY) && overlay.hidden) showResults(); // (a tap doesn't wait for the picture)
+  if (!race && !stage && run.phase === 'dead' && run.deadFor >= (hasCrash(wardrobe?.look().crash) ? CRASH_TIME : RESTART_DELAY) && overlay.hidden) showResults(); // (a tap doesn't wait for the picture)
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
 }
 
 function draw() {
   const alpha = frozen ? 1 : availableTime / TICK;
-  const time = run.phase === 'ready' ? run.time + run.readyFor - (run.time && RACE_COUNTDOWN / 1000) : // (a race with a short run-up: 3-2-1 up to then)
+  const time = run.phase === 'ready' ? run.time + run.readyFor - (run.time && !stage && RACE_COUNTDOWN / 1000) : // (a race with a short run-up: 3-2-1 up to then)
     run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
   const y = previousY + (run.y - previousY) * alpha;
   const screenY = renderer.screenY(y);
@@ -1478,7 +1695,7 @@ function draw() {
   renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
     y, time, look(),
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0,
-    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race && raceView(alpha));
+    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race ? raceView(alpha) : stage && stageView(time));
 }
 
 /** The power-ups around one racer, in seconds left, for drawing. */
@@ -1580,7 +1797,7 @@ function recordFrameTime(now, elapsed) {
 
 function scheduleFrame() {
   if (!raf && !frozen && !paused && !document.hidden &&
-      (race ? !race.over || overlay.hidden : run.phase !== 'dead' || renderer.hasActiveEffects(run, wardrobe?.look()))) {
+      (stage?.wonAt ? overlay.hidden || run.time - stage.wonAt < 9 : race ? !race.over || overlay.hidden : run.phase !== 'dead' || renderer.hasActiveEffects(run, wardrobe?.look()))) {
     raf = requestAnimationFrame(frame);
   }
 }
@@ -2051,6 +2268,7 @@ if (raceOffered) {
     goHome();
   });
 }
+if (stagesOffered) tabs.stages.hidden = false;
 $('tabs').hidden = !raceOffered;
 document.documentElement.classList.toggle('with-tabs', raceOffered);
 for (const [name, button] of Object.entries(tabs)) button.addEventListener('click', () => {
@@ -2124,6 +2342,18 @@ window.addEventListener('keydown', event => {
   scheduleFrame();
 });
 pauseButton.addEventListener('click', () => pauseFlight());
+$('stageHelmet').addEventListener('click', () => {
+  if (run.phase !== 'dead' || !stage) return;
+  stage.helmet = true;
+  sound.play('shield');
+  readyStage();
+});
+$('stageSkip').addEventListener('click', () => {
+  if (run.phase !== 'dead' || !stage) return;
+  const { n } = stage;
+  stageProgress.skip(n);
+  showStage(n + 1);
+});
 // Full screen where the browser allows it (not iPhone Safari): the same button enters and exits.
 function syncFullscreen() {
   const on = Boolean(document.fullscreenElement);
@@ -2248,6 +2478,7 @@ if (wardrobe) {
     sound: { on: () => !muted, toggle: toggleSound, play: sound.play },
   });
 }
+if (stagesOffered) stageMap = createStageMap($, { progress: stageProgress, fly: showStage, sound: sound.play });
 showProgress();
 syncSound();
 updateHUD();

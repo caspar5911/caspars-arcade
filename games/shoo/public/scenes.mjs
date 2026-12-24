@@ -1,0 +1,5 @@
+// 🏙️ How each place of the stages looks: its backdrop, what hangs and stands in your way (always exactly as big as what the
+// engine lets you bump into), what gets thrown, and who is after you.
+import { kopitiam } from './scene-kopitiam.mjs';
+
+export const SCENES = Object.freeze({ kopitiam });

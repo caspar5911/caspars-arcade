@@ -135,7 +135,7 @@ export function revive(racer) {
 }
 
 /** Uncle throws at a place on the course, not at anyone: whoever is there has to move. (Called after the engine's step.) */
-function throwSlippers(racer) {
+export function throwSlippers(racer) {
   const { run, course } = racer;
   // (no chase after a steal)
   if (run.heat) Object.assign(run, { heat: 0, wanted: 0, wantedUntilTick: 0, wantedDuration: 0, nextThrow: null, throwsLeft: 0 });

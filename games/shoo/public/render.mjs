@@ -860,7 +860,7 @@ function chopeWarning(ctx, x, side) {
   ctx.restore();
 }
 
-function monsoon(ctx, { y }, left, width, time, reduced) {
+function monsoon(ctx, { y }, left, width, time, reduced, dry = false) {
   if (y < FLOOR) {
     ctx.save();
     ctx.beginPath();
@@ -885,6 +885,7 @@ function monsoon(ctx, { y }, left, width, time, reduced) {
     oval(ctx, duck + 12, y - 8, 3, 1.5, '#ef9742');
     oval(ctx, duck + 8, y - 10, 1, 1, INK);
   }
+  if (dry) return; // (the tide: no rain)
   ctx.strokeStyle = '#c3f0ffa6';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
@@ -1274,6 +1275,7 @@ export function createRenderer(board) {
   let pal = null; // (what your little friend is busy with)
   let backdropPattern;
   let left, top, scale, ratio, bleed;
+  let scene = null; // (a stage's place, or nothing for the hawker centre)
 
   function setReducedMotion(value) {
     if (value && !reduced) {
@@ -1299,9 +1301,15 @@ export function createRenderer(board) {
     tile.width = Math.round(TILE_WIDTH * density);
     tile.height = Math.round(tileHeight * density);
     backdrop.setTransform(tile.width / TILE_WIDTH, 0, 0, tile.height / tileHeight, 0, bleed * tile.height / tileHeight);
-    paintBackdrop(backdrop, TILE_WIDTH, tileHeight, bleed);
+    (scene?.paint ?? paintBackdrop)(backdrop, TILE_WIDTH, tileHeight, bleed);
     backdropPattern = ctx.createPattern(tile, 'repeat-x');
     backdropPattern.setTransform(new DOMMatrix([TILE_WIDTH / tile.width, 0, 0, tileHeight / tile.height, 0, -bleed]));
+  }
+
+  function setScene(next = null) {
+    if (scene === next) return;
+    scene = next;
+    if (ratio) resize();
   }
 
   function whizz(time) {
@@ -1489,6 +1497,7 @@ export function createRenderer(board) {
     birdTime(reduced ? null : time);
     const gateAt = race?.gateAt ?? obstacleAt;
     const chaos = race?.chaos;
+    const stage = race?.stage; // (a stage: see stageart.mjs)
     captionCount = 0;
     updateSlipperWarning(run);
     rememberTrayReturns(run);
@@ -1553,6 +1562,8 @@ export function createRenderer(board) {
       }
     }
 
+    const sight = stage && { distance, y, time, reduced, left: viewLeft, width: viewWidth };
+    stage?.under(ctx, sight);
     for (let i = Math.max(0, run.gateIndex - 4); ; i++) {
       const gate = gateAt(run.seed, i);
       const x = gate.x - distance;
@@ -1566,11 +1577,12 @@ export function createRenderer(board) {
         const object = obstaclePose(prop, propTime, pose);
         ctx.save();
         ctx.translate(x + object.x, 0);
-        if (side === 0) {
+        if (stage && object.kind !== 'tray' && stage.prop(ctx, object, reduced ? 0 : time)) { /* (dressed for the place) */ }
+        else if (side === 0) {
           const lampLit = gate.pattern === 'lamp staircase' ? worldX >= gate.x : undefined;
           hanging(ctx, object, reduced ? 0 : time, lampLit);
         } else {
-          standing(ctx, object, reduced ? 0 : time);
+          if (!stage?.prop(ctx, object, reduced ? 0 : time)) standing(ctx, object, reduced ? 0 : time);
           if (object.kind === 'tray' && run.weight >= 1 && !returnedTrays.has(i)) {
             const lip = object.parts[0];
             ctx.globalAlpha = reduced ? .25 : .25 + .09 * Math.cos(time * 2 * Math.PI / 1.2);
@@ -1604,7 +1616,7 @@ export function createRenderer(board) {
       }
     }
 
-    if (chaos?.water) monsoon(ctx, chaos.water, viewLeft, viewWidth, propTime, reduced);
+    if (chaos?.water) monsoon(ctx, chaos.water, viewLeft, viewWidth, propTime, reduced, stage?.dry);
     if (chaos?.chope) {
       const towerX = chaos.chope.x - distance;
       if (towerX - chaos.chope.width / 2 < viewLeft + viewWidth && towerX + chaos.chope.width / 2 > viewLeft) {
@@ -1686,6 +1698,7 @@ export function createRenderer(board) {
       }
     }
     ctx.globalAlpha = 1;
+    stage?.behind(ctx, sight);
 
     if (race) {
       const lineX = race.finishX - distance;
@@ -1891,10 +1904,11 @@ export function createRenderer(board) {
       ctx.globalAlpha = 1;
     }
     if (!fakes) mynah = null;
-    if (race && !fakes) { // (all the way, also through a crash)
+    if (race && !stage && !fakes) { // (all the way, also through a crash)
       ownArrow(ctx, x, y - above - 9);
       lettering(ctx, 'YOU', x, y - above - 25, 14, OWN_LIME);
     }
+    stage?.front(ctx, sight);
     if (darkness) blackout(ctx, darkness, x, y, viewLeft, viewWidth);
     if (shaking) ctx.restore();
     if (deferred) for (const paint of deferred) paint();
@@ -1928,9 +1942,9 @@ export function createRenderer(board) {
         ctx.beginPath();
         ctx.rect(viewLeft, 0, viewWidth, FLOOR);
         ctx.clip();
-        uncleHead(ctx, x - 15, headY);
+        (stage?.thrower ?? uncleHead)(ctx, x - 15, headY);
         oval(ctx, x, SLIPPER_ORIGIN_Y + rise + 5, 7, 7, '#edaa77', true);
-        slipper(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
+        (stage?.missile ?? slipper)(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
         lettering(ctx, '!', x - 15, headY - 20, 16, '#ff5454');
         ctx.restore();
         // Also beside the pigeon's tail, where the player is looking.
@@ -1940,7 +1954,7 @@ export function createRenderer(board) {
       } else {
         const peek = Math.max(0, 1 - age / .65);
         if (peek && x > -30) {
-          uncleHead(ctx, x - 15, FLOOR - (reduced ? 15 : 9 + 6 * peek));
+          (stage?.thrower ?? uncleHead)(ctx, x - 15, FLOOR - (reduced ? 15 : 9 + 6 * peek));
           const fistY = SLIPPER_ORIGIN_Y + 5 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
           oval(ctx, x, fistY, 7, 7, '#edaa77', true);
         }
@@ -1949,7 +1963,7 @@ export function createRenderer(board) {
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
-      slipper(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
+      (stage?.missile ?? slipper)(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
     if (chaos?.crow) crow(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced, chaos.crow.age);
     if (shaking) ctx.restore();
@@ -1962,5 +1976,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, updateSlipperWarning, whizz, screenY: y => top + y * scale };
+  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, setScene, updateSlipperWarning, whizz, screenY: y => top + y * scale };
 }
