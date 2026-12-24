@@ -110,3 +110,6 @@ export function rate(course, sloppy, tries, options) {
   }
   return { share: done / tries, golden: golden / tries, falls };
 }
+
+/** How often somebody who flies with care makes it. (Two of them: the very steady one can be too stiff for a steep climb.) */
+export const careful = (course, tries) => Math.max(...[3, 6].map(sloppy => rate(course, sloppy, tries).share));

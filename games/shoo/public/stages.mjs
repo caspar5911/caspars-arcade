@@ -8,6 +8,7 @@ import {
 import { sharedLuck, throwSlippers } from './race.mjs';
 import { CROW_LOCK, CROW_SIZE, SHOE_SIZE } from './chaos.mjs';
 import { GAPS } from './gaps.mjs';
+import { HARD_TUNING } from './hardtuning.mjs';
 import { PLACES, STAGES_A_PLACE } from './places.mjs';
 import { TRIAL } from './trial.mjs';
 
@@ -16,6 +17,7 @@ export const PLANNED = 200;
 const OUT = 6;                   // places that are out for everyone; the ones after that are on the test link only (trial.mjs)
 export const BUILT = PLACES.length * STAGES_A_PLACE;
 export const READY = TRIAL ? BUILT : Math.min(BUILT, OUT * STAGES_A_PLACE); // (how many there are to fly)
+const HARD = TRIAL;              // the harder flying: on the test link until the owner lets it out, and then GAPS and what hangs on it can go
 export const HOOP_REACH = 35;    // how far from its middle still counts
 const RUN_UP = 270;              // from the pigeon to the first gate
 const LEVELS = [180, 450];       // the height of levels 1 (high) and 9 (low)
@@ -37,6 +39,8 @@ const WAVE = [0, 1, 2, 1, 4, 5, 3, 6, 7, 9, 4, 6, 8, 7, 10, 12, 9, 13, 15, 18];
 export const placeOf = n => Math.floor((n - 1) / STAGES_A_PLACE);
 export const hardness = n => BASE[placeOf(n)] + WAVE[(n - 1) % STAGES_A_PLACE];
 export const isBoss = n => n % 10 === 0;
+/** The harder flying is tuned to a player who does about twenty gates in Endless: how many tries out of a hundred make it. */
+export const hardAimOf = n => Math.round(96 - 88 * (hardness(n) / 100) ** .35);
 /** Of a player who does about ten gates in Endless, how many tries out of a hundred should make it. */
 export const aimOf = n => Math.round(95 - 78 * (hardness(n) / 100) ** .45);
 
@@ -65,28 +69,56 @@ export function readCourse(text) {
   return { gates, between };
 }
 
+// The same course upside down, for the second half of a longer stage: what stood hangs, and what was high is low.
+const FLIPPED = { f: 'y', l: 't', s: 'y', t: 'l', y: 's', a: 'f' };
+const flip = level => String(10 - Number(level));
+function upsideDown(text) {
+  return text.split(/\s+/).filter(word => !/^[oOWD]/.test(word)).map(word => {
+    if (/^@@?[v^]$|^C[v^]$/.test(word)) return word.replace(/[v^]/, side => side === 'v' ? '^' : 'v');
+    const open = /^_(\d(?:\.5)?)/.exec(word);
+    if (open) return `_${flip(open[1])}`;
+    const gate = GATE.exec(word);
+    if (!gate) return word;
+    const [, top, bottom, level, marks] = gate;
+    return `${FLIPPED[bottom] ?? ''}${FLIPPED[top] ?? ''}${flip(level)}${marks.replace(/[mhc]/g, '').replace(/[<>]/, side => side === '<' ? '>' : '<')}`;
+  });
+}
+/** A course's words with its first `more` gates again, upside down. */
+function longer(text, more) {
+  const words = [text];
+  for (const word of more ? upsideDown(text) : []) {
+    const isGate = !/^[@KC]/.test(word);
+    if (isGate && more-- <= 0) break;
+    words.push(word);
+  }
+  while (/^[@KC]/.test(words.at(-1))) words.pop(); // (nothing is thrown after the last gate)
+  return words.join(' ');
+}
+
 const recipeOf = n => PLACES[placeOf(n)].stages[(n - 1) % STAGES_A_PLACE];
 const courses = new Map();
 
-/** `gap`: another height for its gates than the one it was tuned to (for tuning). */
-export function stageCourse(n, gap = GAPS[n - 1] ?? 240) {
-  const key = `${n},${gap}`;
+/** Another height for its gates than it was tuned to, or (`more`, `spread`, `nudge`: see hardtuning.mjs), for tuning. */
+export function stageCourse(n, { hard = HARD, tuning = hard ? HARD_TUNING[n - 1] ?? [200, 0, 1, 0] : [GAPS[n - 1] ?? 240, 0, 1, 0] } = {}) {
+  const key = `${n},${hard},${tuning}`;
   let course = courses.get(key);
   if (!course) {
     if (courses.size >= 24) courses.delete(courses.keys().next().value);
-    courses.set(key, course = build(n, gap));
+    courses.set(key, course = build(n, tuning, hard));
   }
   return course;
 }
 
-function build(n, gap) {
+function build(n, [gap, more, spread, nudge], hard) {
   const recipe = recipeOf(n);
-  const [name, about, words, extra = {}] = recipe;
+  const [name, about, written, extra = {}] = recipe;
+  const words = longer(written, more);
   const { gates: plan, between } = readCourse(words);
   const D = hardness(n);
   const place = placeOf(n);
   // (the engine speeds up from 10 to 40 seconds, and rushes at 25, 55 …: a stage begins where it's as fast as it should be)
-  const startTime = extra.start ?? (extra.rush ? 55 - extra.rush : place < 3 ? D / 4.5 : 30 + (D - 30) / 7);
+  const startTime = extra.rush ? 55 - extra.rush : hard ? n <= 10 ? 8 + n * .4 : 30.2 + Math.max(0, D - 9) / 16 : place < 3 ? D / 4.5 : 30 + (D - 30) / 7;
+  const fast = hard ? n > 10 : place >= 3;
   const startTick = Math.round(startTime / TICK);
   const start = distanceAt(startTick * TICK);
   const luck = sharedLuck(n * 7919, 0);
@@ -94,9 +126,9 @@ function build(n, gap) {
   const gates = [];
   let x = start + PIGEON_X + (extra.runUp ?? RUN_UP);
   plan.forEach((spec, i) => {
-    const wide = spec.marks.includes('w') ? 34 : spec.marks.includes('n') ? -18 : 0;
+    const wide = spec.marks.includes('w') ? hard ? 8 : 34 : spec.marks.includes('n') ? -18 : 0;
     const single = !spec.top !== !spec.bottom;
-    const size = single ? gap * .84 : gap + wide;
+    const size = single ? gap * .84 : hard ? Math.max(155, gap + wide) : gap + wide;
     let y = levelY(spec.level);
     const lean = spec.marks.includes('<') ? -1 : spec.marks.includes('>') ? 1 : 0;
     const stagger = lean * (54 + D * .4);
@@ -122,10 +154,10 @@ function build(n, gap) {
     const previous = gates.at(-1);
     if (previous) {
       const busy = between.some(thing => thing.at === i && ['shoe', 'crow', 'tower'].includes(thing.kind));
-      const step = (250 - D * .4) * (spec.marks.includes('+') ? 1.36 : spec.marks.includes('-') ? .84 : 1) * (busy ? 1.32 : 1);
+      const step = ((hard ? 236 : 250) - D * .4) * (spec.marks.includes('+') ? 1.36 : spec.marks.includes('-') ? .84 : 1) * (busy ? 1.32 : 1) * spread;
       const climb = Math.abs(y - previous.gapY);
       // (a big climb or drop gets the time it takes, more so when it's fast)
-      const room = climb > 40 ? (place < 3 ? 62 : 84) + climb * (place < 3 ? .95 : 1.12) * (extra.rush ? 1.12 : 1) : 40;
+      const room = climb > 40 ? (fast ? 84 : 62) + climb * (fast ? 1.12 : .95) * (extra.rush ? 1.12 : 1) * spread : 40;
       x = Math.max(previous.x + step, previous.x + previous.right + room - reach(-1));
     }
     gates.push({ x, gapY: y, gapSize: size, top, bottom, right: reach(1), left: reach(-1), marks: spec.marks, uncle: null, items: [] });
@@ -173,7 +205,7 @@ function build(n, gap) {
     const { x: middle, y } = spot(thing.at);
     if (thing.kind === 'hoop') {
       const inside = thing.inside && gates[thing.at];
-      hoop = Object.freeze({ x: inside ? inside.x : middle, y: levelY(thing.level) });
+      hoop = Object.freeze({ x: inside ? inside.x : middle, y: levelY(thing.level) + nudge });
     } else if (thing.kind === 'shoe') {
       const arrives = tickAt(middle);
       slippers.push(Object.freeze({ release: arrives - Math.round(SLIPPER_FLIGHT / TICK), arrives, size: thing.big ? SHOE_SIZE : undefined,

@@ -3,14 +3,15 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { createRun, launch, step, tap } from '../games/shoo/public/engine.mjs';
 import {
-  aimOf, createFlight, HOOP_REACH, BUILT, isBoss, PLACES, readCourse, READY, stageCourse, STAGES_A_PLACE, startFlight, stepFlight, strayRush,
+  aimOf, createFlight, hardAimOf, hardness, HOOP_REACH, BUILT, isBoss, PLACES, readCourse, READY, stageCourse, STAGES_A_PLACE, startFlight, stepFlight, strayRush,
 } from '../games/shoo/public/stages.mjs';
 import { createProgress } from '../games/shoo/public/stageprogress.mjs';
 import { friendLook, friendName } from '../games/shoo/public/stageart.mjs';
 import { itemOf } from '../games/shoo/public/wardrobe.mjs';
 import { SCENES } from '../games/shoo/public/scenes.mjs';
 import { GAPS } from '../games/shoo/public/gaps.mjs';
-import { PLAYERS, rate, tryStage } from '../scripts/shoo-stage-pilot.mjs';
+import { HARD_TUNING } from '../games/shoo/public/hardtuning.mjs';
+import { careful, PLAYERS, rate, tryStage } from '../scripts/shoo-stage-pilot.mjs';
 
 const every = Array.from({ length: BUILT }, (_, i) => i + 1);
 
@@ -51,8 +52,8 @@ test('no two stages are alike', () => {
 });
 
 test('a stage is fair: long enough to be one, no Rush by accident, nothing thrown at once', () => {
-  for (const n of every) {
-    const course = stageCourse(n);
+  for (const hard of [false, true]) for (const n of every) {
+    const course = stageCourse(n, { hard });
     const seconds = (course.endTick - course.startTick) / 120;
     assert.ok(seconds >= 4 && seconds <= 22, `${n}: ${seconds}s`);
     assert.ok(!strayRush(course), `${n} meets a Rush`);
@@ -75,6 +76,23 @@ test('everybody can make it, and as often as was meant', () => {
     for (let seed = 1; seed <= 40 && !golden; seed++) { const got = tryStage(course, 5, seed, { golden: true }); golden = got.done && got.hoop; }
     assert.ok(golden, `${n}: nobody gets the golden hoop`);
   }
+});
+
+test('the harder flying: somebody who flies with care still makes it, it is harder than before, and its hoop can be had', () => {
+  assert.equal(HARD_TUNING.length, BUILT);
+  let before = 0, now = 0;
+  for (const n of every) {
+    const course = stageCourse(n, { hard: true });
+    assert.ok(careful(course, 40) >= .5, `${n}: a careful player makes it ${careful(course, 40)}`);
+    const regular = rate(course, PLAYERS.regular, 80).share;
+    assert.ok(regular >= hardAimOf(n) / 100 - .2 && regular > 0, `${n}: a regular player makes it ${regular}, meant ${hardAimOf(n)}%`);
+    now += regular;
+    before += rate(stageCourse(n), PLAYERS.regular, 80).share;
+    assert.ok([3, 8, 5].some(sloppy => rate(course, sloppy, 60, { golden: true }).golden > 0), `${n}: nobody gets the golden hoop`);
+    assert.ok(course.gates.length >= stageCourse(n).gates.length, String(n));
+  }
+  assert.ok(now < before * .75, `${now} of ${before}`);
+  assert.ok(hardness(200) > hardness(20));
 });
 
 test('the same taps fly the same stage, and the hoop is only for who goes through it', () => {

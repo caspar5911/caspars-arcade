@@ -16,11 +16,11 @@ for (let n = first; n <= last; n++) {
   let low = narrowest(n), high = WIDEST;
   while (high - low > 2) {
     const middle = Math.round((low + high) / 2);
-    if (rate(stageCourse(n, middle), PLAYERS.typical, TRIES).share < aim) low = middle; else high = middle;
+    if (rate(stageCourse(n, { hard: false, tuning: [middle, 0, 1, 0] }), PLAYERS.typical, TRIES).share < aim) low = middle; else high = middle;
   }
-  while (high < WIDEST && rate(stageCourse(n, high), 3, 100).share < .93) high += 4; // (whoever flies with care gets there)
+  while (high < WIDEST && rate(stageCourse(n, { hard: false, tuning: [high, 0, 1, 0] }), 3, 100).share < .93) high += 4; // (whoever flies with care gets there)
   gaps[n - 1] = high;
-  const course = stageCourse(n, high);
+  const course = stageCourse(n, { hard: false, tuning: [high, 0, 1, 0] });
   const typical = rate(course, PLAYERS.typical, TRIES);
   const [worst] = Object.entries(typical.falls).sort((a, b) => b[1] - a[1]);
   console.log(`${String(n).padStart(3)} ${course.name.padEnd(24)} gap ${high} aim${percent(aim)} typical${percent(typical.share)} beginner${percent(rate(course, PLAYERS.beginner, TRIES).share)}` +
