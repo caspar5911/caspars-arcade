@@ -8,13 +8,18 @@ import {
 import { sharedLuck, throwSlippers } from './race.mjs';
 import { CROW_LOCK, CROW_SIZE, SHOE_SIZE } from './chaos.mjs';
 import { PLACES, STAGES_A_PLACE } from './places.mjs';
+import { TRIAL } from './trial.mjs';
 import { TUNING } from './tuning.mjs';
 
 export { PLACES, STAGES_A_PLACE };
 export const PLANNED = 200;
 export const BUILT = PLACES.length * STAGES_A_PLACE;
 export const READY = BUILT;      // how many there are to fly
-export const HOOP_REACH = 35;    // how far from its middle still counts
+export const HOOP_RING = 44;     // how high the golden hoop is drawn, from its middle
+// How far from its middle the pigeon's middle still counts, and how long it may take: as soon as a good part of the
+// body is in the ring, anywhere on the way through. (Before: only 35, at one instant, so some clear hits were missed.)
+export const HOOP_REACH = TRIAL ? 50 : 35;
+const HOOP_DEEP = TRIAL ? 14 : 0;
 const RUN_UP = 270;              // from the pigeon to the first gate
 const LEVELS = [180, 450];       // the height of levels 1 (high) and 9 (low)
 const CROW_COMES = Math.round(1.5 / TICK);
@@ -271,9 +276,10 @@ export function stepFlight(flight) {
   const at = run.distance + PIGEON_X;
   const radius = hitRadius(run);
   const { hoop } = course;
-  if (hoop && flight.hoop === null && at >= hoop.x) {
-    flight.hoop = Math.abs(run.y - hoop.y) <= HOOP_REACH;
-    events.push(flight.hoop ? 'hoop' : 'missed');
+  if (hoop && flight.hoop === null && at >= hoop.x - HOOP_DEEP) {
+    if (Math.abs(run.y - hoop.y) <= HOOP_REACH) flight.hoop = true;
+    else if (at >= hoop.x + HOOP_DEEP) flight.hoop = false;
+    if (flight.hoop !== null) events.push(flight.hoop ? 'hoop' : 'missed');
   }
   const next = course.crows[flight.crows];
   if (next && tick >= next.lands - CROW_COMES) {

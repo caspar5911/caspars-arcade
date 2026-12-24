@@ -3,7 +3,7 @@
 import { FLOOR, PIGEON_X } from './engine.mjs';
 import { crowAt, drawLook } from './render.mjs';
 import { INK, oval, star, stroke, words } from './scenekit.mjs';
-import { HOOP_REACH, isBoss, PLACES, placeOf, STAGES_A_PLACE } from './stages.mjs';
+import { HOOP_RING, isBoss, PLACES, placeOf, STAGES_A_PLACE } from './stages.mjs';
 
 const COLOURS = ['white', 'brown', 'pandan', 'bandung', 'tehtarik', 'sky', 'watermelon', 'midnight', 'koi'];
 const HATS = [['flower', 'straw'], ['bucket', 'pandanroll'], ['redcap', 'tissue'], ['straw', 'paperboat'], ['icegem', 'bunny'],
@@ -41,7 +41,7 @@ function hoop(ctx, { x, y }, time, got, reduced, front) {
   ctx.translate(x, y);
   ctx.scale(1, got ? 1.12 : 1);
   ctx.beginPath();
-  ctx.ellipse(0, 0, 13 + 2 * swing, HOOP_REACH + 9, 0, front ? -Math.PI / 2 : Math.PI / 2, front ? Math.PI / 2 : Math.PI * 1.5);
+  ctx.ellipse(0, 0, 13 + 2 * swing, HOOP_RING, 0, front ? -Math.PI / 2 : Math.PI / 2, front ? Math.PI / 2 : Math.PI * 1.5);
   ctx.strokeStyle = INK;
   ctx.lineWidth = 11;
   ctx.stroke();
@@ -57,7 +57,7 @@ function hoop(ctx, { x, y }, time, got, reduced, front) {
   ctx.lineWidth = 1;
   for (let n = 0; n < 4; n++) {
     const turn = time * 1.6 + n * Math.PI / 2;
-    star(ctx, x + Math.cos(turn) * 26, y + Math.sin(turn) * (HOOP_REACH + 18), 4 + 1.5 * Math.sin(time * 6 + n), '#ffe27a', true, 4);
+    star(ctx, x + Math.cos(turn) * 26, y + Math.sin(turn) * (HOOP_RING + 9), 4 + 1.5 * Math.sin(time * 6 + n), '#ffe27a', true, 4);
   }
 }
 
