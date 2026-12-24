@@ -6,5 +6,7 @@ import { voiddeck } from './scene-voiddeck.mjs';
 import { eastcoast } from './scene-eastcoast.mjs';
 import { chinatown } from './scene-chinatown.mjs';
 import { mrt } from './scene-mrt.mjs';
+import { gardens } from './scene-gardens.mjs';
+import { rooftops } from './scene-rooftops.mjs';
 
-export const SCENES = Object.freeze({ kopitiam, market, voiddeck, eastcoast, chinatown, mrt });
+export const SCENES = Object.freeze({ kopitiam, market, voiddeck, eastcoast, chinatown, mrt, gardens, rooftops });
