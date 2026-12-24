@@ -693,7 +693,7 @@ function takeInput(requestedMode = mode) {
     }
     return;
   }
-  if (!overlay.hidden && overlay.dataset.tab !== 'endless') return; // (choosing a race or a stage: a stray tap starts nothing)
+  if (!overlay.hidden && ['race', 'stages'].includes(overlay.dataset.tab)) return; // (choosing a race or a stage: a stray tap starts nothing)
   if (stage && !paused) { tapStage(); return; }
   const starting = run.phase !== 'playing';
   if (starting && run.phase === 'dead' && run.deadFor < RESTART_DELAY) return;
