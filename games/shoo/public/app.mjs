@@ -23,6 +23,7 @@ import { BAG, coasts, createFlight, isBoss, progressOf, READY, sights, stageCour
 import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
 import { dressOf, stagePainter } from './stageart.mjs';
+import { placeAt, signAt, stopOfGate, whereabouts } from './journey.mjs';
 import { againText, chaseText, endText, LAST_GATES, lastGates, nearest, shortName } from './duel.mjs';
 import { SCENES } from './scenes.mjs';
 import { PLACES } from './places.mjs';
@@ -105,6 +106,7 @@ const SLOW_MOTION_SCALE = .35;
 const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10}%`);
 const RUSH_LABELS = ['', 'LUNCH RUSH IN 1', 'LUNCH RUSH IN 2', 'LUNCH RUSH IN 3'];
 const renderer = createRenderer(board);
+renderer.setJourney({ placeAt, stopOfGate, whereabouts }); // (Endless travels)
 
 const MILESTONE_STEP = 500;
 const MILESTONES = ['Steady lah!', 'Power!', 'Wah, not bad!', 'Siao liao!', 'Pigeon king!'];
@@ -536,7 +538,8 @@ function updateFlightNote() {
     paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
     stage ? stageNote() :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
-    playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
+    playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP :
+    playing && !race ? signAt(run, run.distance) : '';
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);

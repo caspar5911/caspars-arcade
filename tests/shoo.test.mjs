@@ -1039,6 +1039,7 @@ function mockRenderer(t) {
   const labels = new Map();
   const context = new Proxy({
     createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
     createPattern: () => ({ setTransform() {} }),
     fillText: (label, x, y) => labels.set(label, { x, y }),
     measureText: label => ({ width: label.length * 12 }),
