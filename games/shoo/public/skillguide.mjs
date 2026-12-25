@@ -13,7 +13,7 @@ const ATTACKS = [
 ];
 // (not a power-up: always kopi, in other places every race, and nothing to hold or press)
 const ON_THE_MAP = [
-  ['kopi', 'Kopi Boost', 'Touch it and you fly faster for 2 seconds. No button to tap.', 'Only in solo races for now. A crash spills it.'],
+  ['kopi', 'Kopi Boost', 'Touch it and you fly faster for 2 seconds. No button to tap.', 'A crash spills it.'],
 ];
 const HELP = [
   ['ghost', 'Ghost Pigeon', 'Fly through everything for 3 seconds. Attacks go right through you too.', 'The floor still counts!'],
