@@ -39,7 +39,7 @@ function flight(seed, mode, kinds, look, count = 3) {
 }
 
 test('the first three kinds fly the same races as before, and there are ten in wire order', () => {
-  assert.equal(RACE_VERSION, 14);
+  assert.equal(RACE_VERSION, 15);
   assert.equal(BUFFET, BUFFETS.giant);
   assert.deepEqual(FIRST_KINDS, ['uncle', 'crow', 'ghost']);
   assert.deepEqual(KINDS, [...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);

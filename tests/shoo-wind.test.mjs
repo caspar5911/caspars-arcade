@@ -64,7 +64,7 @@ test('it gathers speed in the wind, loses it outside, and a crash ends it', () =
   assert.ok(step(0) > 0 && racer.wind < .1);
   for (let i = 0; i < 60; i++) step(0);
   assert.equal(racer.wind, 1);
-  assert.equal(racer.rate, 1.25);
+  assert.equal(racer.rate, 1.5);
   assert.ok(step(60) < 1);
   for (let i = 0; i < 30; i++) step(60);
   assert.ok(racer.wind > .4 && racer.wind < .7);

@@ -11,8 +11,8 @@ const { partyRace } = await import('./shoo-chaos-flights.mjs');
 const course = seed => raceCourse(seed, 'pure', { powers: true, kopi: true, wind: true });
 const wire = (id, { k, f, y, vy, w, stun, score, g, b, u }) => [id, k, f, y, vy, w, stun, score, g, b, u];
 
-test('what a phone tells is what the server allows (WIND_RULES, WIND_TICKS and WIND_EVERY in shoo_rooms.py)', () => {
-  assert.equal(RACE_VERSION, 14);
+test('what a phone tells is what the server allows (WIND_RULES, WIND_TICKS and WIND_MOST in shoo_rooms.py)', () => {
+  assert.equal(RACE_VERSION, 15);
   let most = 0;
   for (let seed = 1; seed <= 12; seed++) {
     const bot = createBot(course(seed), { ...BOTS[1], lapse: 0 }, seed % 4, sharedLuck(seed, 1));
@@ -27,12 +27,12 @@ test('what a phone tells is what the server allows (WIND_RULES, WIND_TICKS and W
       assert.ok(news.stun >= 0 && news.stun <= STUN_TICKS && news.u >= 0 && news.u <= 1);
       if (bot.ticks % every) continue;
       const [dk, df, dg] = [news.k - last.k, news.f - last.f, news.g - last.g];
-      assert.ok(dg >= 0 && df - dg >= 0 && df - dg <= dk && dg * 2 < dk + 2, `${dg} in ${dk}`);
+      assert.ok(dg >= 0 && df - dg >= 0 && df - dg <= dk && dg * 4 < dk * 3 + 4, `${dg} in ${dk}`);
       last = news;
     }
     most = Math.max(most, bot.gained);
   }
-  assert.ok(most > 200 && most <= 240 + 330, `${most}`);
+  assert.ok(most > 200 && most <= 240 + 550, `${most}`);
 });
 
 test('a rival in the wind is drawn where they are although the news is late', () => {
@@ -66,7 +66,7 @@ test('a rival in the wind is drawn where they are although the news is late', ()
     }
   }
   assert.ok(blown > 200, `${blown}`);
-  assert.ok(worst <= 3, `${worst} ticks off`);
+  assert.ok(worst <= 4, `${worst} ticks off`);
 });
 
 for (const seeds of [[1, 2], [3, 4], [5, 6]]) {

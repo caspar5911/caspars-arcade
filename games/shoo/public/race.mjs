@@ -8,7 +8,7 @@ import {
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 
-export const RACE_VERSION = 14; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = 15; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
@@ -40,7 +40,7 @@ const WIND_TALL = 76;           // (a flap goes up 65)
 const WIND_OFF = 18;            // from the edge it follows: over the tables, or under what hangs
 const WIND_SLOPE = [60, 90];    // from one gate to the next: at least so far along, and at most so far up or down
 const WIND_TOP = 125;           // its middle is never higher than this
-export const WIND = .25;        // how many more flying ticks there are at its fastest,
+export const WIND = .5;        // how many more flying ticks there are at its fastest,
 export const WIND_UP = Math.round(.4 / TICK);   // the race ticks to get there
 export const WIND_DOWN = Math.round(.6 / TICK); // and back
 export const FINISH_BONUS = 1000; // for the first over the line, in 'score'
@@ -377,10 +377,10 @@ export function standings(racers, mode = 'pure', ticks) {
   return table(racers, racer => scored && racer.finished !== null ? finishBonus(racer.finished - first) : 0, (a, b) => {
     const [one, two] = [a.racer, b.racer];
     if ((one.finished === null) !== (two.finished === null)) return one.finished === null ? 1 : -1;
-    // (☕ during a race with kopi a rival's place is a guess of a tick or two, in the wind three: side by side is level)
+    // (☕ during a race with kopi a rival's place is a guess of a tick or two, in the wind four: side by side is level)
     if (one.finished === null && ticks && one.course.cups) {
       const gap = lost(one, ticks) - lost(two, ticks);
-      return Math.abs(gap) <= (one.course.winds ? 3 : 2) ? 0 : gap;
+      return Math.abs(gap) <= (one.course.winds ? 4 : 2) ? 0 : gap;
     }
     if (one.finished === null) return two.run.distance - one.run.distance || (scored ? two.run.score - one.run.score : 0);
     return (scored ? two.run.score + b.bonus - one.run.score - a.bonus : 0) || one.finished - two.finished;
