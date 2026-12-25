@@ -4,11 +4,12 @@
 // same ones at the same places, so one can hit all who are there. A pure race has no food. Race flights never count as
 // solo scores.
 import {
-  autopilot, CEILING, createRun, distanceAt, FLOOR, GRAVITY, GATE_REACH, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
+  autopilot, CEILING, createRun, distanceAt, FLOOR, GRAVITY, GATE_REACH, hitRadius, launch, MAX_FALL, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
+import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = 15; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = TRIAL ? 16 : 15; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
@@ -342,11 +343,24 @@ export function shown({ run, trail, lead, rate }, alpha) {
   return { distance: from.distance + (to.distance - from.distance) * mix, y: from.y + (to.y - from.y) * mix, back };
 }
 
+/** A tick for someone who flies faster (☕ 🌀): only forwards. They fall and flap as fast as ever, so there's less of that in each
+ *  of their ticks. `pull`: what the engine adds to `vy` in a tick; `own`: what they should fall faster by in a tick of the race. */
+function glide(run, course, rate, pull, own) {
+  const vy = Math.min(MAX_FALL, run.vy + own / rate);
+  run.vy = vy / rate - pull;
+  step(run, course.gateAt);
+  if (run.vy !== 0) run.vy = vy; // (not when it has just hit the ceiling)
+}
+
 function fly(racer) {
   const { run, course } = racer;
   const flying = run.phase === 'playing';
-  if (flying && racer.heavy) run.vy += racer.heavy.fall * GRAVITY * (1 + .05 * run.weight) * TICK;
-  step(run, course.gateAt);
+  const pull = GRAVITY * (1 + .05 * run.weight) * TICK;
+  if (TRIAL && flying && racer.rate > 1) glide(run, course, racer.rate, pull, pull * (1 + (racer.heavy?.fall ?? 0)));
+  else {
+    if (flying && racer.heavy) run.vy += racer.heavy.fall * pull;
+    step(run, course.gateAt);
+  }
   if (flying && run.phase === 'dead') racer.crashes++;
   else if (run.phase === 'dead' && run.deadFor + TICK / 2 >= STUN_TIME) revive(racer);
   if (flying && run.phase === 'playing') throwSlippers(racer);

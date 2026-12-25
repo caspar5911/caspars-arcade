@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-const { BOTS, createBot, createRacer, flying, knock, POWER_GATES, raceCourse, raceOver, revive, sharedLuck, shown, startRacer, stepAgain, stepBot, stepRacer, WIND_GATES, windY } =
+globalThis.location = { search: '?race=1' }; // (as on the test link: before anything is loaded)
+const { BOTS, createBot, createRacer, flap, flying, knock, POWER_GATES, raceCourse, raceOver, revive, sharedLuck, shown, startRacer, stepAgain, stepBot, stepRacer, WIND_GATES, windY } =
   await import('../games/shoo/public/race.mjs');
 const { createChaos, KINDS } = await import('../games/shoo/public/chaos.mjs');
 const { hitRadius, obstacleEdge, obstacleX, PIGEON_X } = await import('../games/shoo/public/engine.mjs');
@@ -75,6 +76,33 @@ test('it gathers speed in the wind, loses it outside, and a crash ends it', () =
   knock(racer, 'crow');
   revive(racer);
   assert.equal(racer.wind, 0);
+});
+
+test('faster only forwards: falling and flapping are as ever, with kopi, wind or both', () => {
+  const fly = (boost, wind, heavy) => { // (in the run-up, where there's nothing in the way; 48 ticks of the race)
+    const racer = createRacer(raceCourse(3, 'pure', solo));
+    startRacer(racer);
+    racer.heavy = heavy;
+    const heights = [];
+    const from = racer.run.distance;
+    for (let tick = 0; tick < 48; tick++) {
+      Object.assign(racer, { boost, wind });
+      if (tick === 30) flap(racer);
+      stepRacer(racer);
+      while (stepAgain(racer));
+      heights.push(shown(racer, 1).y);
+    }
+    assert.equal(racer.run.phase, 'playing');
+    return { heights, far: racer.run.distance - from };
+  };
+  for (const heavy of [undefined, { fall: .3, flap: .9 }]) {
+    const plain = fly(0, 0, heavy);
+    for (const [boost, wind, rate] of [[99, 0, 1.25], [0, 1, 1.5], [99, 1, 1.75]]) {
+      const { heights, far } = fly(boost, wind, heavy);
+      heights.forEach((y, i) => assert.ok(Math.abs(y - plain.heights[i]) < 6, `${y - plain.heights[i]} at ${i}, ${rate}`));
+      assert.ok(Math.abs(far / plain.far - rate) < .06, `${far / plain.far} for ${rate}`);
+    }
+  }
 });
 
 for (const seed of [3, 12, 31]) {
