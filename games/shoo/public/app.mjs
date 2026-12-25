@@ -22,7 +22,7 @@ import { BAG, coasts, createFlight, isBoss, progressOf, READY, sights, stageCour
 import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
 import { dressOf, stagePainter } from './stageart.mjs';
-import { againText, chaseText, endText, LAST_GATES, lastGates, nearest, plainName } from './duel.mjs';
+import { againText, chaseText, endText, LAST_GATES, lastGates, nearest, shortName } from './duel.mjs';
 import { TRIAL } from './trial.mjs';
 import { SCENES } from './scenes.mjs';
 import { PLACES } from './places.mjs';
@@ -966,6 +966,7 @@ function setPlace() {
   const [name, line] = $('racePlace').children;
   name.textContent = `${place.icon} ${place.name}`;
   line.textContent = again >= 0 ? againText(rivalry) : '';
+  rivalry = null; // (this race makes the next one)
   $('racePlace').hidden = false;
 }
 
@@ -1134,7 +1135,7 @@ function fillRaceResults() {
     `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus = ${formatScore.format(points + mine.bonus)}`;
   const duel = duelNow();
   $('raceDuel').textContent = duel ? endText(duel) : '';
-  if (duel) rivalry = { key: rivalKey(duel.other.racer), name: plainName(duel.other.racer), won: duel.gap < 0 };
+  if (duel) rivalry = { key: rivalKey(duel.other.racer), name: shortName(duel.other.racer), won: duel.gap < 0 };
   $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : !duel && race.mode !== 'score' && race.me.finished !== null &&
     table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: you share the place.' : '';
 }

@@ -5,7 +5,9 @@ import { TICK } from './engine.mjs';
 
 export const LAST_GATES = 5; // the end of the race, when it's said all the time
 const points = value => Math.round(value).toLocaleString('en-US');
-export const plainName = ({ name }) => name.replace(/ 🤖$/, '');
+const plainName = ({ name }) => name.replace(/ 🤖$/, '');
+/** (the rest of the line has to fit as well) */
+export const shortName = racer => (name => name.length > 10 ? `${name.slice(0, 9)}…` : name)(plainName(racer));
 const seconds = ticks => Math.max(1, Math.round(ticks * TICK)); // (a crash costs a whole one, also while it's being slept off)
 
 /** Whether someone is flying the last gates now. */
@@ -43,14 +45,13 @@ const amount = ({ gap, unit }) => {
 
 /** In the last gates: "Kopi 1 s ahead". */
 export function chaseText(duel) {
-  const whole = plainName(duel.other.racer);
-  const name = whole.length > 10 ? `${whole.slice(0, 9)}…` : whole; // (the number has to fit as well)
+  const name = shortName(duel.other.racer);
   return duel.gap ? `${name} ${amount(duel)} ${duel.gap > 0 ? 'ahead' : 'behind'}` : `level with ${name}`;
 }
 
 /** Afterwards: "Kopi beat you by 1 s 😤". */
 export function endText(duel) {
-  const name = plainName(duel.other.racer);
+  const name = shortName(duel.other.racer);
   return !duel.gap ? `Draw with ${name}!` : duel.gap > 0 ? `${name} beat you by ${amount(duel)} 😤` : `You beat ${name} by ${amount(duel)}!`;
 }
 

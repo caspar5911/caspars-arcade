@@ -519,6 +519,11 @@ h1 {
 #raceNote, #raceSum, #raceDuel { margin: 0 0 10px; }
 #raceSum { font-weight: 750; }
 .card #raceDuel { font-size: 1rem; font-weight: 850; }
+@media (max-height: 620px) { /* (on a small phone Race again has to stay in sight) */
+  #raceSum:has(~ #raceDuel:not(:empty)) { display: none; }
+  .card #raceDuel { margin: 2px 0 0; font-size: .85rem; }
+  .card #raceDuel:not(:empty) ~ #raceCoins { margin-block: 3px; padding-block: 1px; }
+}
 :is(#raceNote, #raceSum, #raceDuel):empty { display: none; }
 /* 👫 a race party */
 #partyEntry { text-align: left; }
