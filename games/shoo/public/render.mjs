@@ -2009,5 +2009,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, setScene, updateSlipperWarning, whizz, screenY: y => top + y * scale };
+  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, setScene, updateSlipperWarning, whizz, screenX: x => left + x * scale, screenY: y => top + y * scale };
 }

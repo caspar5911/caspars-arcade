@@ -10,6 +10,7 @@ import * as sound from './sound.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
+import { addSkillPlace } from './skillplace.mjs';
 import { createIdeas } from './ideas.mjs';
 import { createWardrobe, goalText, POINTS_A_COIN, itemOf, nameOf, HOME_COINS, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
@@ -833,7 +834,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true });
+    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true, kopi: TRIAL && news.kopi === true });
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -907,8 +908,8 @@ function sendAI() {
   if (race.ticks - race.toldAI.ticks < 1 / TICK && home === race.toldAI.home && last === race.toldAI.last) return;
   race.toldAI = { ticks: race.ticks, home, last };
   lobby.party.aiPositions({ r: race.party, p: ai.map(bot => {
-    const { k, f, score: points } = newsOf(bot);
-    return [-bot.id, k, f, points, bot.finished !== null];
+    const { k, f, score: points, g } = newsOf(bot);
+    return [-bot.id, k, f, points, bot.finished !== null, ...g === undefined ? [] : [g]];
   }) });
 }
 
@@ -1308,8 +1309,8 @@ function stepRace() {
     Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });
     sound.setMood('calm');
     if (race.party) {
-      const { k, f, score: points } = newsOf(race.me);
-      lobby.party.finish({ r: race.party, k, f, score: points });
+      const { k, f, score: points, g } = newsOf(race.me);
+      lobby.party.finish({ r: race.party, k, f, score: points, ...g === undefined ? {} : { g } });
     }
   }
   if (race.party || !raceOver(race.racers, race.ticks)) return; // (a party's race ends when the server says so)
@@ -2543,6 +2544,7 @@ motion.addEventListener('change', () => {
 const hudObserver = new ResizeObserver(measureFlightStatus);
 hudObserver.observe(flightStatus);
 applySettings();
+if (TRIAL && raceOffered) addSkillPlace(settingsPanel.querySelector('.rows') ?? settingsPanel, { read, save, tick: () => sound.play('crumb'), pigeonAt: () => renderer.screenX(PIGEON_X) });
 
 function stageCrash(cause) {
   const kind = cause === 'broom' ? 'aunty' : cause;

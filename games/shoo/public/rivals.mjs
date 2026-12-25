@@ -2,7 +2,7 @@
 // each pigeon is drawn where it should be by now: how far along follows exactly from its flying time (the course moves
 // the same for everyone), and its height is followed a short way ahead. Corrections are blended in, not jumped to.
 import { CEILING, FLOOR, GATE_REACH, GRAVITY, hitRadius, MAX_FALL, PIGEON_X, TICK } from './engine.mjs';
-import { createRacer, FINISH_GATE, flownTo, flying, startRacer, STUN_TIME } from './race.mjs';
+import { BOOST, createRacer, FINISH_GATE, flownTo, flying, startRacer, STUN_TIME } from './race.mjs';
 
 export const STUN_TICKS = Math.round(STUN_TIME / TICK);
 const AHEAD = 120;    // ticks a pigeon flies on without news, then it waits
@@ -11,7 +11,8 @@ const BLEND = 9.6;    // ticks a correction takes to (mostly) disappear
 const JUMP = 160;     // (further off than this: not worth blending)
 const STALE = 180;    // ticks without news before it fades
 
-/** `news`: [id, race ticks, flying ticks, y, vy, weight, stun ticks left, score], as the server passes it on. */
+/** `news`: [id, race ticks, flying ticks, y, vy, weight, stun ticks left, score], as the server passes it
+ *  on, and with kopi also: [extra ticks flown so far, ticks the boost still lasts]. */
 export function createRival(course, { id, name }, colour) {
   const start = createRacer(course);
   startRacer(start); // (at GO everyone makes the same first flap)
@@ -24,8 +25,9 @@ export function createRival(course, { id, name }, colour) {
 }
 
 /** Flying ticks by this race tick, as far as the news allows. */
-function flown([, k, f, , , , stun], tick) {
-  return f + Math.max(0, Math.min(AHEAD, tick - k - stun));
+function flown([, k, f, , , , stun, , , boost = 0], tick) {
+  const since = Math.max(0, Math.min(AHEAD, tick - k - stun));
+  return f + since + BOOST * Math.min(since, boost);
 }
 
 function where(rival, tick) {
@@ -95,6 +97,7 @@ export function viewRival(rival, tick) {
   view.vy = place.vy;
   view.radius = hitRadius({ weight: news[5] });
   view.crashed = news[6] > 0 ? Math.min(STUN_TICKS, STUN_TICKS - news[6] + Math.max(0, tick - news[1])) * TICK || TICK : 0;
+  view.boosted = !rival.settled && news[9] > tick - news[1];
   view.stale = rival.settled ? rival.finished === null : tick - news[1] > STALE;
   return view;
 }
@@ -103,9 +106,11 @@ export function viewRival(rival, tick) {
 export function newsOf(racer) {
   const { run, ticks } = racer;
   const flown = flying(racer);
-  const lost = (ticks - flown) % STUN_TICKS;
+  const { cups } = racer.course;
+  const lost = (ticks - flown + (cups ? racer.gained : 0)) % STUN_TICKS;
   return {
     k: ticks, f: flown, y: Math.round(run.y * 10) / 10, vy: Math.round(run.vy), w: run.weight,
     stun: run.phase === 'dead' ? STUN_TICKS - lost : 0, score: run.score,
+    ...cups ? { g: racer.gained, b: racer.boost } : {},
   };
 }

@@ -214,7 +214,10 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     if (kind === 'crow' && past) {
       for (let tick = at; tick < clock; tick++) {
         const frame = state.history[tick % HISTORY];
-        if (frame?.clock === tick && frame.tick < coming.lands - CROW_LOCK) coming.y += (frame.y - coming.y) * FOLLOW;
+        if (frame?.clock !== tick) continue;
+        for (const { tick: then, y: seen } of [frame, ...frame.more ? [frame.more] : []]) {
+          if (then < coming.lands - CROW_LOCK) coming.y += (seen - coming.y) * FOLLOW;
+        }
       }
     }
     if (kind === 'uncle') {
@@ -249,7 +252,8 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
 
   function becomeGhost(racer, since = clock) { // (since: heard of too late, it's over when it is on the other phones)
     const state = states.get(racer);
-    const at = now(racer) - (state.crashedAt < since ? clock - since : 0);
+    const then = since < clock && state.history?.[since % HISTORY]; // (☕ they may have flown more ticks than went by)
+    const at = state.crashedAt >= since ? now(racer) : then?.clock === since ? then.tick : now(racer) - (clock - since);
     state.ghostUntil = racer.run.shieldUntilTick = at + GHOST;
     events.push({ type: 'launch', kind: 'ghost', by: racer, to: racer });
     if (state.attack?.starts <= at && at < state.attack.lands) settle(racer, 'through');
@@ -602,6 +606,8 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       };
       for (const racer of local) look(racer);
       for (const racer of local) if (stepAgain(racer)) { // (☕ everything goes by flying ticks: none may be missed)
+        const frame = states.get(racer).history?.[clock % HISTORY];
+        if (frame) frame.more = { tick: now(racer), y: racer.run.y };
         if (racer.finished === null) update(racer);
         look(racer);
       }

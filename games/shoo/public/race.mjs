@@ -9,7 +9,7 @@ import {
 } from './engine.mjs';
 import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = TRIAL ? 12 : 10; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = TRIAL ? 13 : 10; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
@@ -23,7 +23,7 @@ export const MODES = Object.freeze(['score', 'pure']); // points and a finish bo
 // 🏁 One Race: first over the line wins, and the food on the way is worth coins. Race + Score is only hidden: with `false`
 // here there are two modes to choose from again, as before.
 export const ONE_RACE = TRIAL;
-// ☕ Kopi Boost (for now only on your own: the server knows no one who flies faster). The same cups for everyone, one
+// ☕ Kopi Boost (with friends only if the server says so: an older one knows no one who flies faster). The same cups for everyone, one
 // somewhere in each of these stretches of gates: low above a table, right under something that hangs, or in the open air
 // between two gates, high or low. It always takes a detour to get one.
 const CUP_GATES = [[9, 13], [18, 22], [27, 31], [43, 47]];
@@ -295,12 +295,17 @@ function table(racers, bonusOf, order) {
 
 /** The result: [{ racer, place, bonus }], level on everything sharing a place. 'pure': finishers by time, then the others
  *  by how far they got. 'score': finishers by points and bonus (then time), the others by how far they got (then points). */
-export function standings(racers, mode = 'pure') {
+export function standings(racers, mode = 'pure', ticks) {
   const scored = mode === 'score';
   const first = Math.min(...racers.map(racer => racer.finished ?? Infinity));
   return table(racers, racer => scored && racer.finished !== null ? finishBonus(racer.finished - first) : 0, (a, b) => {
     const [one, two] = [a.racer, b.racer];
     if ((one.finished === null) !== (two.finished === null)) return one.finished === null ? 1 : -1;
+    // (☕ during a race with kopi a rival's place is a guess of a tick or two: side by side is level)
+    if (one.finished === null && ticks && one.course.cups) {
+      const gap = lost(one, ticks) - lost(two, ticks);
+      return Math.abs(gap) <= 2 ? 0 : gap;
+    }
     if (one.finished === null) return two.run.distance - one.run.distance || (scored ? two.run.score - one.run.score : 0);
     return (scored ? two.run.score + b.bonus - one.run.score - a.bonus : 0) || one.finished - two.finished;
   });
@@ -308,7 +313,7 @@ export function standings(racers, mode = 'pure') {
 
 /** The same during the race, `ticks` in, as if everyone got home without another crash. */
 export function standingsNow(racers, mode, ticks) {
-  if (mode !== 'score') return standings(racers, mode);
+  if (mode !== 'score') return standings(racers, mode, ticks);
   const flying = racers.filter(racer => !racer.out);
   const least = Math.min(...flying.map(racer => lost(racer, ticks)));
   return table(racers, racer => racer.out ? 0 : finishBonus(lost(racer, ticks) - least), (a, b) =>

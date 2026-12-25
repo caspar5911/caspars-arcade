@@ -1301,3 +1301,30 @@ h1 {
 }
 .staging #flightNote { bottom: calc(5% + env(safe-area-inset-bottom)); }
 @media (max-width: 350px) { #stagePlace strong { font-size: 1.3rem; } #overlay[data-tab="stages"] #stageSign { font-size: 1.3rem; } #stageHelp button { padding-inline: 11px; font-size: .92rem; } }
+
+/* 👍 Where that button is, if you moved it (skillplace.mjs), and the screen to do it on. */
+:root[data-skill="moved"] :is(#skill, #skillKnob) { right: auto; bottom: auto; left: calc(var(--skill-x) * 100% - var(--skill-size) / 2); top: calc(var(--skill-y) * 100% - var(--skill-size) / 2); }
+:root[style*="--skill-size"] :is(#skill, #skillKnob) { width: var(--skill-size); height: var(--skill-size); }
+:root[style*="--skill-size"] :is(#skill, #skillKnob) > span { font-size: calc(var(--skill-size) * .4); }
+:root[style*="--skill-size"] :is(#skill, #skillKnob) > b { font-size: calc(var(--skill-size) * .168); }
+#skillPlace { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 4px 2px; border-top: 1.5px dashed #26313d33; }
+#skillPlace :is(b, small) { display: block; }
+#skillPlace b { font-weight: 800; }
+#skillPlace small { color: #54515a; font-size: .8rem; font-weight: 600; }
+:is(#skillPlace, #skillMover div) button { min-width: 76px; min-height: 44px; padding: 0 14px; border: 3px solid var(--ink); border-radius: 14px; background: #f8bb56; box-shadow: 0 4px var(--ink); color: var(--ink); font: 800 1rem system-ui, sans-serif; cursor: pointer; }
+#skillMover { width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: linear-gradient(#cfe6ee 0 88%, #8fa0ad 88%); color: var(--ink); touch-action: none; user-select: none; -webkit-user-select: none; }
+#skillMover p { margin: 0; padding: max(18px, env(safe-area-inset-top)) 16px 10px; text-align: center; font: 850 1.05rem system-ui, sans-serif; }
+#skillMover div { display: flex; justify-content: center; gap: 12px; }
+#skillMover div button:first-child { background: #fffdf6; }
+#skillMover label { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 44px; margin-bottom: 8px; font: 750 .95rem system-ui, sans-serif; }
+#skillMover input { width: 170px; accent-color: #3f9a6f; touch-action: none; }
+#skillMover :is(label, div) { position: relative; z-index: 1; }
+#skillMover i { position: absolute; top: 130px; bottom: 12%; width: 52px; margin-left: -26px; border: 3px dashed #26313d66; border-width: 0 3px; }
+#skillMover i span { position: absolute; top: 50%; left: 50%; width: 180px; margin: -.7em 0 0 -90px; transform: rotate(-90deg); text-align: center; font: 750 .9rem system-ui, sans-serif; opacity: .7; }
+#skillKnob {
+  position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 2; display: grid; place-content: center; justify-items: center; padding: 0; border: 3px solid var(--ink); border-radius: 50%;
+  background: #ffe08a; box-shadow: 0 5px var(--ink); color: var(--ink); font: inherit; cursor: grab; touch-action: none;
+}
+#skillKnob span { line-height: 1; }
+#skillKnob b { font-weight: 850; line-height: 1.2; }

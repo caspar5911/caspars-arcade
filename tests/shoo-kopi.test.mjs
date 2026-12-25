@@ -35,7 +35,7 @@ test('the cups: the same for everyone, high, low and in the open air, never insi
   assert.deepEqual(raceCourse(7, 'pure', solo).cups, again);
 });
 
-test('a party has no kopi, and its course is not mixed up with the other', () => {
+test('a party on an older server has no kopi, and its course is not mixed up with the other', () => {
   const [party, own] = [raceCourse(9, 'pure', { powers: true }), raceCourse(9, 'pure', solo)];
   assert.equal(party.cups, null);
   assert.ok(own.cups.length);
