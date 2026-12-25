@@ -1328,3 +1328,18 @@ h1 {
 }
 #skillKnob span { line-height: 1; }
 #skillKnob b { font-weight: 850; line-height: 1.2; }
+/* 📨 Invite, also on a race's result: beside Race again, or beside who is being waited for */
+#partyShareCode { display: none; }
+#partyRoom[data-invites="true"]:not([hidden]) { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; }
+#partyRoom[data-invites="true"] > * { grid-column: 1 / -1; min-width: 0; }
+#partyRoom[data-invites="true"] > #partyAi { grid-row: 1; }
+#partyRoom[data-invites="true"] > #partyGo { grid-area: 2 / 1; width: 100%; }
+#partyRoom[data-invites="true"] > #partyNote { grid-row: 3; }
+#partyRoom[data-invites="true"] > #partyGo[hidden] ~ #partyNote { grid-area: 2 / 1; align-self: center; margin: 0; }
+#partyRoom[data-invites="true"] > #partySaid { grid-row: 4; }
+#partyRoom[data-invites="true"] > #partyEmotes { grid-row: 5; }
+#partyRoom[data-invites="true"] > #partyTools { grid-row: 6; }
+#partyRoom[data-invites="true"] > #partyInvite { display: block; grid-area: 2 / 2; margin: 8px 0 0; padding: 0; border: 0; background: none; }
+#partyRoom[data-invites="true"] > #partyInvite > :not(#partyShare) { display: none; }
+#partyRoom[data-invites="true"] #partyShare { min-height: 50px; height: 100%; padding: 2px 14px; border-radius: 16px; line-height: 1.1; }
+#partyRoom[data-invites="true"] #partyShareCode { display: block; margin: 0; color: var(--red); font: 900 .86rem/1.1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .08em; }

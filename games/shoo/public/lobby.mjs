@@ -2,6 +2,7 @@
 // (for the leader) starting the race. The race itself is in app.mjs; the connection in party.mjs.
 import { CODE, createParty, EMOTES, tidyCode } from './party.mjs';
 import { ONE_RACE } from './race.mjs';
+import { TRIAL } from './trial.mjs';
 
 const $ = id => document.getElementById(id);
 const MAX_AI = 10;      // (as the server allows)
@@ -137,9 +138,10 @@ export function createLobby({ showSkills, address, savedName, rememberName, save
     $('partyRoom').hidden = !shown || !seat;
     $('raceMenu').hidden = !shown || Boolean(seat) || entry || after;
     $('partyRoom').dataset.after = String(after);
+    $('partyRoom').dataset.invites = String(after && TRIAL);
     $('overlay').dataset.race = after ? 'result' : seat ? 'room' : entry ? 'entry' : 'menu';
     if (!seat) return;
-    $('partyCodeShow').textContent = seat.code;
+    $('partyCodeShow').textContent = $('partyShareCode').textContent = seat.code;
     const players = state?.players ?? [];
     $('partyCount').textContent = players.length === 1 ? 'Just you so far' : players.length ? `${players.length} players` : '';
     $('partyPlayers').replaceChildren(...players.map(row));
@@ -248,6 +250,10 @@ export function createLobby({ showSkills, address, savedName, rememberName, save
       }
       await navigator.clipboard.writeText(text);
       $('partyNote').textContent = 'Copied! Paste it to your friends.';
+      if ($('partyRoom').dataset.invites !== 'true') return;
+      const word = $('partyShare').querySelector('b'); // (the note may be out of sight there)
+      word.textContent = 'Copied!';
+      setTimeout(() => { word.textContent = 'Invite'; }, 2000);
     } catch {
       $('partyNote').textContent = `Tell your friends the code: ${party.seat.code}`;
     }
