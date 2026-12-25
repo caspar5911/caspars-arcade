@@ -4,12 +4,12 @@
 // same ones at the same places, so one can hit all who are there. A pure race has no food. Race flights never count as
 // solo scores.
 import {
-  autopilot, createRun, distanceAt, GRAVITY, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
+  autopilot, CEILING, createRun, distanceAt, GRAVITY, GATE_REACH, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = TRIAL ? 11 : 10; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = TRIAL ? 12 : 10; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
@@ -20,6 +20,16 @@ export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
 export const GRACE_TIME = 15;  // seconds the others have once someone finishes
 export const MODES = Object.freeze(['score', 'pure']); // points and a finish bonus, or first over the line
+// 🏁 One Race: first over the line wins, and the food on the way is worth coins. Race + Score is only hidden: with `false`
+// here there are two modes to choose from again, as before.
+export const ONE_RACE = TRIAL;
+// ☕ Kopi Boost (for now only on your own: the server knows no one who flies faster). The same cups for everyone, low above a
+// table, one somewhere in each of these stretches of gates. It takes a dive to get one.
+const CUP_GATES = [[9, 13], [18, 22], [27, 31], [43, 47]];
+const CUP_ABOVE = 24;          // its middle, above the table's edge
+const CUP_REACH = 10;          // how far beyond the pigeon's own size it is drunk
+export const BOOST_TICKS = 240; // race ticks one lasts,
+export const BOOST = .25;      // and how many more flying ticks there are in each: half a second won, all in all
 export const FINISH_BONUS = 1000; // for the first over the line, in 'score'
 export const BONUS_LOST = 100;    // of that, for each second behind the first; never below nothing
 export const RACE_LIMIT = 150; // seconds, whatever happens
@@ -56,9 +66,9 @@ function slippersOf(seed, startTick) {
 /** The course as the engine reads it: the solo gates up to the finish line (the last few, and in a pure race
  *  all of them, without the food), then open air. `powers`: with power-ups (chaos.mjs), and nothing else in the gaps they
  *  wait in. */
-export function raceCourse(seed, mode = 'score', { powers = false } = {}) {
+export function raceCourse(seed, mode = 'score', { powers = false, kopi = false } = {}) {
   seed >>>= 0;
-  const key = [mode, seed, powers].join();
+  const key = [mode, seed, powers, kopi].join();
   let course = courses.get(key);
   if (course) return course;
   const last = obstacleAt(seed, FINISH_GATE - 1);
@@ -67,11 +77,15 @@ export function raceCourse(seed, mode = 'score', { powers = false } = {}) {
   const air = n => Object.freeze({
     x: last.x + SPACING * n, gapY: 300, gapSize: 400, top: null, bottom: null, uncle: null, items: Object.freeze([]),
   });
+  const eats = mode === 'score' || ONE_RACE;
+  const cups = kopi ? cupsOf(seed) : null;
+  const cupped = new Set(cups?.map(({ index }) => index));
   const powered = new Set(powers ? POWER_GATES.map(number => number - 1) : []);
   const withoutFood = index => bare[index] ??= (gate =>
     Object.freeze({ ...gate, items: Object.freeze(powered.has(index) ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
+  const empty = index => bare[index] ??= Object.freeze({ ...obstacleAt(seed, index), items: Object.freeze([]) });
   const gateAt = (gateSeed, index) => index >= FINISH_GATE ? open[index] ??= air(index - FINISH_GATE + 1) :
-    mode !== 'score' || index >= FINISH_GATE - SPRINT_GATES || powered.has(index) ? withoutFood(index) : obstacleAt(gateSeed, index);
+    cupped.has(index) ? empty(index) : !eats || index >= FINISH_GATE - SPRINT_GATES || powered.has(index) ? withoutFood(index) : obstacleAt(gateSeed, index);
   // (the line is where the engine counts the last gate as passed)
   const finishX = last.x + GATE_REACH;
   const length = finishX - PIGEON_X;
@@ -81,10 +95,28 @@ export function raceCourse(seed, mode = 'score', { powers = false } = {}) {
   while (distanceAt(startTick * TICK) < first.x - PIGEON_X - RUN_UP) startTick++;
   while (startTick && distanceAt((startTick + SHORTEST) * TICK) >= length) startTick--; // (one course in thousands)
   course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: slippersOf(seed, startTick),
-    startTick, start: distanceAt(startTick * TICK), startY: first.gapY });
+    startTick, start: distanceAt(startTick * TICK), startY: first.gapY, cups });
   if (courses.size >= 4) courses.delete(courses.keys().next().value);
   courses.set(key, course);
   return course;
+}
+
+/** Where the cups are: { index, x, y }, by gate. */
+function cupsOf(seed) {
+  return Object.freeze(CUP_GATES.flatMap(([from, to], n) => {
+    const gates = Array.from({ length: to - from + 1 }, (_, i) => from - 1 + i).filter(index => {
+      const { bottom } = obstacleAt(seed, index);
+      return !POWER_GATES.includes(index + 1) && (bottom?.kind === 'table' || bottom?.kind === 'tray'); // (they stand still)
+    });
+    // (best where the way on isn't steeply up, and nobody loses a helmet)
+    const good = gates.filter(index => obstacleAt(seed, index + 1).gapY >= obstacleAt(seed, index).gapY - 50 &&
+      obstacleAt(seed, index).items.every(({ type }) => type !== 'shield'));
+    const choice = good.length ? good : gates;
+    if (!choice.length) return [];
+    const index = choice[Math.floor(sharedLuck(seed, 4000 + n)() * choice.length)];
+    const { x, bottom } = obstacleAt(seed, index);
+    return [Object.freeze({ index, x: x + bottom.x + bottom.width / 2, y: bottom.edge - CUP_ABOVE })];
+  }));
 }
 
 /** How far along someone is after flying for so many ticks of this race. */
@@ -97,7 +129,8 @@ export function createRacer(course, name = '', run = createRun(course.seed)) {
     Object.assign(run, { time: course.startTick * TICK, distance: course.start, y: course.startY,
       itemPoints: -Math.floor(course.start / 30) }); // (everyone's points begin at 0)
   }
-  return { name, course, run, ticks: 0, crashes: 0, thrown: 0, finished: null, previousDistance: 0, previousY: 0 };
+  return { name, course, run, ticks: 0, crashes: 0, thrown: 0, finished: null, previousDistance: 0, previousY: 0,
+    ...course.cups ? { cup: 0, sips: 0, boost: 0, lead: 0, rate: 1, gained: 0, trail: [] } : {} };
 }
 
 /** Off at GO: everyone's first flap is the same one. */
@@ -133,6 +166,7 @@ export function revive(racer) {
     wanted: 0, wantedUntilTick: 0, wantedDuration: 0, heat: 0, escapePending: false,
   });
   racer.previousY = run.y;
+  if (racer.trail) racer.trail.length = 0; // (put back, not glided there)
 }
 
 /** Uncle throws at a place on the course, not at anyone: whoever is there has to move. (Called after the engine's step.) */
@@ -162,10 +196,61 @@ export function throwSlippers(racer) {
 /** One tick of the race clock, which also runs while a crash is being slept off (the course does not). */
 export function stepRacer(racer) {
   if (racer.finished !== null) return;
-  const { run, course } = racer;
-  racer.previousDistance = run.distance;
-  racer.previousY = run.y;
+  racer.previousDistance = racer.run.distance;
+  racer.previousY = racer.run.y;
   racer.ticks++;
+  if (racer.course.cups) {
+    racer.rate = racer.boost > 0 ? 1 + BOOST : 1;
+    if (racer.boost > 0) {
+      racer.boost--;
+      racer.lead += BOOST;
+    }
+  }
+  fly(racer);
+}
+
+/** ☕ The extra ticks of a boost: true if there was one now. Everything on the course goes by flying time, so it simply all
+ *  comes faster. (Called after everything else has looked at the ordinary one; not while a crash is being slept off.) */
+export function stepAgain(racer) {
+  if (!(racer.lead > 0) || racer.finished !== null || racer.run.phase !== 'playing') return false;
+  const before = [...racer.run.pickups]; // (both ticks' count)
+  racer.lead--;
+  racer.gained++;
+  fly(racer);
+  racer.run.pickups.unshift(...before);
+  return true;
+}
+
+function sip(racer) {
+  const { run, course: { cups } } = racer;
+  if (run.phase !== 'playing') Object.assign(racer, { boost: 0, lead: 0 }); // (spilt)
+  else {
+    const cup = cups[racer.cup];
+    const dx = cup && run.distance + PIGEON_X - cup.x;
+    const reach = hitRadius(run) + CUP_REACH;
+    if (dx > reach) racer.cup++;
+    else if (cup && Math.hypot(dx, run.y - cup.y) <= reach) {
+      racer.cup++;
+      racer.sips++;
+      racer.boost = BOOST_TICKS;
+    }
+  }
+  racer.trail.push({ distance: run.distance, y: run.y });
+  if (racer.trail.length > 5) racer.trail.shift();
+}
+
+/** Where to draw someone `alpha` of the way through the last race tick, smoothly also while they fly faster: { distance, y,
+ *  back } with how many flying ticks ago that was. */
+export function shown({ run, trail, lead, rate }, alpha) {
+  const back = Math.max(0, (1 - alpha) * rate - lead);
+  const at = Math.max(0, trail.length - 1 - back);
+  const [from, to] = [trail[Math.floor(at)] ?? run, trail[Math.ceil(at)] ?? run];
+  const mix = at - Math.floor(at);
+  return { distance: from.distance + (to.distance - from.distance) * mix, y: from.y + (to.y - from.y) * mix, back };
+}
+
+function fly(racer) {
+  const { run, course } = racer;
   const flying = run.phase === 'playing';
   if (flying && racer.heavy) run.vy += racer.heavy.fall * GRAVITY * (1 + .05 * run.weight) * TICK;
   step(run, course.gateAt);
@@ -173,6 +258,7 @@ export function stepRacer(racer) {
   else if (run.phase === 'dead' && run.deadFor + TICK / 2 >= STUN_TIME) revive(racer);
   if (flying && run.phase === 'playing') throwSlippers(racer);
   if (run.gateIndex >= FINISH_GATE) racer.finished = racer.ticks;
+  if (course.cups) sip(racer);
 }
 
 export const progress = racer => racer.finished !== null ? 1 :
@@ -229,8 +315,24 @@ export const BOTS = Object.freeze([
 ]);
 export const PRACTICE_BOTS = 3;
 
+const BOTS_TRY = .5;            // of the cups, how many a computer's pigeon goes for
+const DIVE = 104;               // (then it flies as if there were no more room than this above the table)
+/** The course as a computer's pigeon sees it: a low ceiling where it wants the kopi. It still has to fly through it. */
+function wayOf(course, index) {
+  const wanted = new Set(course.cups.filter((_, n) => sharedLuck(course.seed, 4100 + n * 100 + index)() < BOTS_TRY).map(cup => cup.index));
+  const dives = [];
+  return { ...course, gateAt: (seed, i) => {
+    const gate = course.gateAt(seed, i);
+    if (!wanted.has(i)) return gate;
+    const { x, width, edge } = gate.bottom;
+    const low = edge - DIVE;
+    return gate.top?.edge >= low ? gate : dives[i] ??= { ...gate, top: { kind: 'dive', x, width, edge: low, amplitude: 0,
+      parts: [{ x: 0, y: CEILING, w: width, h: low - CEILING }] } };
+  } };
+}
+
 export function createBot(course, { name, lapse }, index = 0, random = Math.random) {
-  return Object.assign(createRacer(course, name), { lapse, random, offset: index * 2, asleep: 0 });
+  return Object.assign(createRacer(course, name), course.cups ? { way: wayOf(course, index) } : {}, { lapse, random, offset: index * 2, asleep: 0 });
 }
 
 /** The same luck on every phone, so everyone in a party sees this pigeon fly the same race. */

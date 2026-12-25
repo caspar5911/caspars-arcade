@@ -1,6 +1,7 @@
 // 👫 The Race tab with friends: making or joining a party, who is in it, inviting, a few ready-made things to say, and
 // (for the leader) starting the race. The race itself is in app.mjs; the connection in party.mjs.
 import { CODE, createParty, EMOTES, tidyCode } from './party.mjs';
+import { ONE_RACE } from './race.mjs';
 
 const $ = id => document.getElementById(id);
 const MAX_AI = 10;      // (as the server allows)
@@ -10,17 +11,18 @@ const SAID_FOR = 6000;  // ms
 
 const HOW = {
   score: 'Eat for points. First home gets +1000, less 100 per second behind.',
-  pure: 'First over the line wins. There’s no food.',
+  pure: ONE_RACE ? 'First home wins. Food is coins!' : 'First over the line wins. There’s no food.',
 };
 
 /** Shows a mode in one of the two places it can be chosen ('race', the menu; 'party'). */
 export function showMode(place, mode, { choice = true, disabled = false } = {}) {
+  if (ONE_RACE) choice = false;
   $(`${place}Mode`).hidden = !choice;
   for (const [button, value] of [[$(`${place}ModeScore`), 'score'], [$(`${place}ModePure`), 'pure']]) {
     button.setAttribute('aria-pressed', String(value === mode));
     button.disabled = disabled;
   }
-  $(`${place}ModeNote`).textContent = (choice ? '' : mode === 'pure' ? 'Pure Race: ' : 'Race + Score: ') + HOW[mode];
+  $(`${place}ModeNote`).textContent = (choice || ONE_RACE ? '' : mode === 'pure' ? 'Pure Race: ' : 'Race + Score: ') + HOW[mode];
 }
 
 export function onMode(place, pick) {

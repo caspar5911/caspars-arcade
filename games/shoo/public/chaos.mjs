@@ -8,7 +8,7 @@ import {
   autopilot, CEILING, createPose, distanceAt, FLOOR, GATE_REACH, hitRadius, obstaclePose, PIGEON_X, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
-import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck } from './race.mjs';
+import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck, stepAgain } from './race.mjs';
 import { TRIAL } from './trial.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
@@ -578,10 +578,10 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
       for (const racer of local) if (racer.finished === null) update(racer);
       const taken = [];
       let pickup;
-      for (const racer of local) {
+      const look = racer => {
         const state = states.get(racer);
         const box = boxes[state.box];
-        if (!box || !flying(racer)) continue;
+        if (!box || !flying(racer)) return;
         const reach = hitRadius(racer.run) + POWER_REACH;
         const dx = racer.run.distance + PIGEON_X - box.x;
         if (dx > reach) state.box++;
@@ -599,6 +599,11 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
             events.push({ type: 'held', kind, by: racer });
           }
         }
+      };
+      for (const racer of local) look(racer);
+      for (const racer of local) if (stepAgain(racer)) { // (☕ everything goes by flying ticks: none may be missed)
+        if (racer.finished === null) update(racer);
+        look(racer);
       }
       taken.sort(([a], [b]) => KINDS.indexOf(a) - KINDS.indexOf(b));
       const picked = () => {
@@ -624,6 +629,7 @@ export function createChaos(course, racers, party, { hold = false, kinds = FIRST
     pilot(racer) {
       const { attack: coming } = states.get(racer);
       const { run } = racer;
+      const course = racer.way ?? racer.course; // (☕ where it wants to go)
       const shoes = run.slippers;
       run.slippers = shoes.filter(({ size }) => !size || coming?.noticed);
       if (coming?.kind === 'crow' && coming.noticed && now(racer) >= coming.lands - CROW_LOCK) run.slippers.push(crowAsShoe(run, coming));

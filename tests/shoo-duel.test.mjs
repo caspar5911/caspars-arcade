@@ -12,7 +12,7 @@ const { PLACES } = await import('../games/shoo/public/places.mjs');
 const { SCENES } = await import('../games/shoo/public/scenes.mjs');
 
 test('the test link has its own race rules: five power-ups as before, the last one later', () => {
-  assert.equal(RACE_VERSION, 11); // (nobody with the ordinary rules can be in the same party)
+  assert.equal(RACE_VERSION, 12); // (nobody with the ordinary rules can be in the same party)
   assert.deepEqual(POWER_GATES, [6, 15, 24, 33, 41]);
 });
 
@@ -34,7 +34,7 @@ for (const [seed, mode] of [[3, 'pure'], [12, 'score'], [31, 'pure'], [58, 'scor
       }
       if (tick % 60 === 0 && lastGates(racers[0])) {
         const duel = nearest(standingsNow(racers, mode, tick), racers[0], mode, tick);
-        assert.match(chaseText(duel), /^(level with [A-Z][\w ]+|[A-Z][\w ]+ [\d,]+ (s|pts) (ahead|behind))$/);
+        assert.match(chaseText(duel), /^(level with [A-Z][\w ]+|[A-Z][\w ]+ [\d,.]+ (s|pts) (ahead|behind))$/);
         duels++;
       }
     }
@@ -43,7 +43,7 @@ for (const [seed, mode] of [[3, 'pure'], [12, 'score'], [31, 'pure'], [58, 'scor
     assert.ok(racers.some(({ finished }) => finished !== null));
     for (const racer of racers) {
       assert.match(endText(nearest(standings(racers, mode), racer, mode, null)),
-        /^(Draw with .+!|.+ beat you by [\d,]+ (s|pts|gates?) 😤|You beat .+ by [\d,]+ (s|pts|gates?)!)$/);
+        /^(Draw with .+!|.+ beat you by [\d,.]+ (s|pts|gates?) 😤|You beat .+ by [\d,.]+ (s|pts|gates?)!)$/);
     }
   });
 }

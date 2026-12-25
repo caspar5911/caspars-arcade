@@ -8,7 +8,8 @@ const points = value => Math.round(value).toLocaleString('en-US');
 const plainName = ({ name }) => name.replace(/ 🤖$/, '');
 /** (the rest of the line has to fit as well) */
 export const shortName = racer => (name => name.length > 10 ? `${name.slice(0, 9)}…` : name)(plainName(racer));
-const seconds = ticks => Math.max(1, Math.round(ticks * TICK)); // (a crash costs a whole one, also while it's being slept off)
+// (a crash costs a whole second, but a Kopi Boost wins part of one: to the half while flying, to a tenth at the end)
+const seconds = (ticks, parts) => Math.max(1, Math.round(ticks * TICK * parts)) / parts;
 
 /** Whether someone is flying the last gates now. */
 export const lastGates = ({ run, finished }) => finished === null && run.gateIndex >= FINISH_GATE - LAST_GATES;
@@ -35,7 +36,7 @@ export function nearest(table, me, mode, ticks) {
   }
   const spent = racer => (racer.finished ?? ticks) - flying(racer);
   const gap = me.finished !== null && other.racer.finished !== null ? other.racer.finished - me.finished : spent(other.racer) - spent(me);
-  return { mine, other, gap: ahead * seconds(Math.abs(gap)), unit: 'second' };
+  return { mine, other, gap: ahead * seconds(Math.abs(gap), ticks === null ? 10 : 2), unit: 'second' };
 }
 
 const amount = ({ gap, unit }) => {

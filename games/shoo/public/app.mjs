@@ -11,10 +11,10 @@ import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
 import { createIdeas } from './ideas.mjs';
-import { createWardrobe, goalText, itemOf, nameOf, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
+import { createWardrobe, goalText, POINTS_A_COIN, itemOf, nameOf, HOME_COINS, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
-import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, progress as raceProgress, raceCourse, raceOver, flownTo, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
+import { BOTS, MODES, PRACTICE_BOTS, sharedLuck, createBot, createRacer, flap, GRACE_TIME, ONE_RACE, progress as raceProgress, raceCourse, raceOver, flownTo, shown, standings, standingsNow, startRacer, stepBot, stepRacer } from './race.mjs';
 import { CROW_LOCK, CROW_SIZE, createChaos, FIRST_KINDS, GHOST_ENDING, KINDS, looksAt } from './chaos.mjs';
 import { countRival, createRival, gateAfter, hearRival, newsOf, settleRival, viewRival } from './rivals.mjs';
 import { createLobby, onMode, showMode } from './lobby.mjs';
@@ -346,7 +346,7 @@ function savedRivalShown() {
 }
 let rivalShown = savedRivalShown();
 const raceModeKey = 'shoo-race-mode';
-const savedMode = () => MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
+const savedMode = () => ONE_RACE ? 'pure' : MODES.includes(read(raceModeKey)) ? read(raceModeKey) : MODES[0];
 const rememberMode = mode => save(raceModeKey, mode);
 let race = null;
 // 🗺️ The stage being flown, or null: { n, flight, crashes, … } (see stages.mjs). Like a race, it never touches scores, tickets or bests.
@@ -480,9 +480,10 @@ function updateHUD() {
     bellyMultiplier.textContent = `×${+(1 + .25 * shownWeight).toFixed(2)}`;
   }
   const previousScore = shownScore;
-  const scoreChanged = run.score !== previousScore;
+  const counted = race?.coins ? coinsSoFar() : run.score;
+  const scoreChanged = counted !== previousScore;
   if (scoreChanged) {
-    shownScore = run.score;
+    shownScore = counted;
     score.textContent = shownScore;
   }
   const flying = run.phase === 'playing';
@@ -559,6 +560,15 @@ function showGoal() {
   else if (goal) $('goalLine').textContent = `🎯 ${nameOf(goal, false)}: ${goalText(goal)} (${progressText(wardrobe.progress(goal))})`;
 }
 
+/** 🪙 In the one Race food is worth coins, and those are counted instead of points. */
+const coinsSoFar = () => Math.floor((race.food + eaten) / POINTS_A_COIN);
+/** What a pickup says there: only what it's worth in coins (`before`: what had been counted before it). */
+function coinLabel(type, before) {
+  const more = coinsSoFar() - before;
+  return type === 'heist' || type === 'fries' ? more ? `+${more} 🪙` : '' : type === 'close' ? 'CLOSE!' : type === 'trickShot' ? 'TRICK SHOT!' :
+    type === 'shieldSaved' ? undefined : '';
+}
+
 /** 🪙 What it earned. */
 function showCoins(line, earned) {
   line.hidden = !wardrobe.shop || !earned;
@@ -602,7 +612,7 @@ function settleRace() {
   race.settled = true;
   if (me.out || race.flaps < RACE_FLAPS || !home && !race.over) return;
   const win = home && (!race.party || race.table !== null) && race.racers.length > 1 && won();
-  showCoins($('raceCoins'), wardrobe.earn(eaten, home ? (race.mode === 'pure' ? RACE_COINS : 0) + (win ? WIN_COINS : 0) : 0));
+  showCoins($('raceCoins'), wardrobe.earn(eaten, home ? (ONE_RACE ? HOME_COINS : race.mode === 'pure' ? RACE_COINS : 0) + (win ? WIN_COINS : 0) : 0));
   const items = wardrobe.settle({ day: lb.singaporeDay(), adds: {
     gates: run.gateIndex, meals: run.heists, trays: run.trayReturns, closes: run.nearMisses,
     races: Number(home), wins: Number(win),
@@ -799,7 +809,7 @@ function startRace() {
   sound.unlock();
   let luck = debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32);
   while (TRIAL && !debugSeed && placeOfRace(luck) === lastPlace) luck = Math.floor(Math.random() * 2 ** 32); // (somewhere else each time)
-  const course = raceCourse(luck, savedMode(), { powers: true });
+  const course = raceCourse(luck, savedMode(), { powers: true, kopi: TRIAL });
   const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i, sharedLuck(course.seed, i)));
   beginRace(course, bots, performance.now() + RACE_COUNTDOWN, savedMode());
 }
@@ -911,7 +921,9 @@ function beginRace(course, rivals, startAt, mode, news) {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0,
-    chaos: null, say: null, outcomes: null, place: placeOfRace(course.seed), dress: null, last: false };
+    chaos: null, say: null, outcomes: null, place: placeOfRace(course.seed), dress: null, last: false,
+    coins: ONE_RACE && Boolean(wardrobe?.shop), food: wardrobe?.kept.food ?? 0, sips: 0, cups: course.cups?.slice(), fakes: null };
+  if (race.coins) score.previousSibling.data = '🪙 ';
   const kinds = !news || news.kinds === KINDS.length ? KINDS : FIRST_KINDS; // (a server that doesn't know them all yet)
   race.chaos = !news ? createChaos(course, race.racers, null, { hold: true, kinds }) : news.powers ? partyChaos(kinds) : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
@@ -933,7 +945,7 @@ function beginRace(course, rivals, startAt, mode, news) {
   overlay.hidden = true;
   delete hud.dataset.home;
   document.documentElement.classList.toggle('racing', true);
-  document.documentElement.classList.toggle('pure-race', mode !== 'score');
+  document.documentElement.classList.toggle('pure-race', mode !== 'score' && !race.coins);
   document.documentElement.classList.toggle('race-done', false);
   race.dots = race.racers.map((racer, i) => {
     const dot = document.createElement('i');
@@ -965,7 +977,7 @@ function setPlace() {
   }
   const [name, line] = $('racePlace').children;
   name.textContent = `${place.icon} ${place.name}`;
-  line.textContent = again >= 0 ? againText(rivalry) : '';
+  line.textContent = again >= 0 ? againText(rivalry) : race.course.cups ? 'Dive for ☕ to fly faster!' : '';
   rivalry = null; // (this race makes the next one)
   $('racePlace').hidden = false;
 }
@@ -985,6 +997,7 @@ function leaveRace() {
   settleRace();
   $('racePlace').hidden = true;
   if (race.dress) renderer.setScene(null);
+  if (race.coins) score.previousSibling.data = 'Score ';
   if (race.party && !race.over) lobby.party.quit(race.party);
   race = null;
   showSkill();
@@ -1203,7 +1216,7 @@ function raceFrame(now) {
       if (overlay.hidden && (stopped || now >= race.cardAt)) showRaceResults();
     } else if (overlay.hidden && (race.over || race.me.finished !== null &&
         (race.ticks - race.me.finished) * TICK >= RACE_CARD_DELAY)) showRaceResults();
-    if (race.over && !overlay.hidden) settleRace();
+    if ((race.over || ONE_RACE && decided() && race.me.finished !== null) && !overlay.hidden) settleRace();
   }
   showSkill();
   updateHUD();
@@ -1265,7 +1278,10 @@ function stepChaos() {
     }
   }
   const { fakes } = race.chaos.view(me);
-  if (fakes && Math.abs(run.time - fakes.from) < TICK / 2) say('WHICH ONE IS YOU?', '#ff8a7a');
+  if (fakes && race.fakes !== fakes.from && run.time > fakes.from - TICK / 2) { // (☕ two ticks at once may pass that moment)
+    race.fakes = fakes.from;
+    if (run.time < fakes.from + 1.5 * TICK) say('WHICH ONE IS YOU?', '#ff8a7a');
+  }
   if (ateRice) {
     say(riceSaved, '#7dff2a');
     sound.play('shield');
@@ -1278,9 +1294,15 @@ function stepChaos() {
 function stepRace() {
   race.ticks++;
   if (!race.me.out && race.ticks <= race.cutoff) stepRacer(race.me);
-  if (noRush()) run.rush = false;
   if (race.ticks <= race.cutoff) for (const rival of race.rivals) if (!rival.remote) stepBot(rival, race.chaos && (() => race.chaos.pilot(rival)) || undefined);
   if (race.chaos && race.ticks <= race.cutoff) stepChaos();
+  if (noRush()) run.rush = false;
+  if (race.me.sips > race.sips) { // ☕
+    race.sips = race.me.sips;
+    race.cups = race.cups.filter(cup => cup !== race.course.cups[race.me.cup - 1]);
+    race.say = { text: 'KOPI BOOST!', colour: '#ffdc65', until: race.ticks + SAY_TIME / TICK };
+    sound.play('kopi');
+  }
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
     Object.assign(run, { slippers: [], thrower: null, nextThrow: null, wanted: 0, heat: 0 });
@@ -1569,6 +1591,7 @@ function tick() {
   const previousScore = run.score;
   const previousThrower = run.thrower;
   const previousThrows = run.throws;
+  const previousGained = race?.me.gained;
   const slipperHitRange = hitRadius(run) + SLIPPER_RADIUS;
   let comboMultiplier = Math.min(3, run.combo);
   if (race) {
@@ -1598,7 +1621,7 @@ function tick() {
       const table = gateAt(2);
       if (table.x - run.distance <= WIDTH - 26) {
         const food = table.items.find(item => item.type === 'wing');
-        if (food) renderer.emit('lesson', WIDTH - 98, food.y, run.time, `Swoop for +${heistPoints(run, food.type)}!`);
+        if (food) renderer.emit('lesson', WIDTH - 98, food.y, run.time, race?.coins ? 'Swoop for coins!' : `Swoop for +${heistPoints(run, food.type)}!`);
         taughtTable = true;
         save(tableLessonKey, 'true');
       }
@@ -1648,14 +1671,15 @@ function tick() {
   let vibration = 0;
   for (let i = 0; i < run.pickups.length; i++) {
     const item = run.pickups[i];
+    const before = race?.coins ? coinsSoFar() : 0;
     if (item.type === 'heist' || item.type === 'fries' || item.type === 'crumb') eaten += item.points;
     if (item.type === 'heist' || item.type === 'trayReturn') bumpScore = true;
     if (item.type === 'trayReturn') renderer.rememberTrayReturns(run);
     if (item.type === 'escapeBonus') escapePoints += item.points;
     else if (item.type === 'escape') {
-      renderer.emit('escape', item.x, item.y, run.time, escapePoints, wallTime);
+      renderer.emit('escape', item.x, item.y, run.time, race?.coins ? 0 : escapePoints, wallTime);
       escapePoints = 0;
-    } else renderer.emit(item.type, item.x, item.y, run.time, item, wallTime);
+    } else renderer.emit(item.type, item.x, item.y, run.time, race?.coins ? { ...item, label: coinLabel(item.type, before) } : item, wallTime);
     if (!(stage?.flight.gold && stage.flight.hoop && (item.type === 'crumb' || item.type === 'crumbJingle'))) sound.play(item.type, item.crumbChain ?? item.multiplier); // (coins have their own ding)
     if (item.type === 'comboBroken') comboMultiplier = 0;
     if (item.type === 'close' || item.type === 'fries') {
@@ -1699,7 +1723,8 @@ function tick() {
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       // Use the same crossing tick as the engine, after it has resolved contact.
-      if (Math.abs(shoe.arrives - run.time) < TICK / 2) {
+      const past = run.time - shoe.arrives;
+      if (past > -TICK / 2 && past < (race && race.me.gained !== previousGained ? 1.5 : .5) * TICK) {
         const clearance = Math.abs(shoe.y - run.y) - slipperHitRange - (shoe.size ?? SLIPPER_RADIUS) + SLIPPER_RADIUS;
         if (clearance > 0 && clearance <= 14) {
           startSlowMotion();
@@ -1763,21 +1788,25 @@ function tick() {
   sound.setMood(run.phase !== 'playing' ? 'calm' : run.rush ? 'rush' : 'play');
 }
 
+/** Where someone in a race with kopi is seen now: they may fly two ticks in one. */
+const seenNow = (racer, alpha) => shown(racer, racer.finished !== null && racer.finished < race.ticks ? 1 : alpha);
+
 function draw() {
   const alpha = frozen ? 1 : availableTime / TICK;
+  const seen = race?.course.cups && race.started ? seenNow(race.me, alpha) : null;
   const time = run.phase === 'ready' ? run.time + run.readyFor - (run.time && !stage && RACE_COUNTDOWN / 1000) : // (a race with a short run-up: 3-2-1 up to then)
-    run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (1 - alpha) * TICK);
-  const y = previousY + (run.y - previousY) * alpha;
+    run.phase === 'dead' ? run.time + run.deadFor : Math.max(0, run.time - (seen ? seen.back : 1 - alpha) * TICK);
+  const y = seen ? seen.y : previousY + (run.y - previousY) * alpha;
   const screenY = renderer.screenY(y);
   const near = screenY >= statusTop - 60 && screenY <= statusBottom + 60;
   if (near !== nearPigeon) {
     nearPigeon = near;
     flightStatus.classList.toggle('near-pigeon', near);
   }
-  renderer.draw(run, previousDistance + (run.distance - previousDistance) * alpha,
+  renderer.draw(run, seen ? seen.distance : previousDistance + (run.distance - previousDistance) * alpha,
     y, time, look(),
     run.phase === 'playing' && ghost?.run, ghost ? ghostY + (ghost.run.y - ghostY) * alpha : 0,
-    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race ? raceView(alpha) : stage && stageView(time));
+    performance.now() / 1000, run.phase === 'playing' && feather, featherPassedAt, race ? raceView(alpha, seen) : stage && stageView(time));
 }
 
 /** The power-ups around one racer, in seconds left, for drawing. */
@@ -1788,7 +1817,7 @@ function chaosView(racer, time) {
     crow: crow && left > (chased ? -Infinity : -.6) ? { y: crow.y, left, age: time - crow.since * TICK, locked: chased && left <= CROW_LOCK * TICK, size: CROW_SIZE } : null };
 }
 
-function raceView(alpha) {
+function raceView(alpha, seen) {
   race.rivals.forEach((rival, i) => {
     if (rival.remote) {
       viewRival(rival, Math.max(0, race.ticks - 1 + alpha));
@@ -1803,7 +1832,7 @@ function raceView(alpha) {
       distance: rival.previousDistance + (flight.distance - rival.previousDistance) * between,
       y: rival.previousY + (flight.y - rival.previousY) * between,
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
-    });
+    }, race.course.cups && race.started ? { ...seenNow(rival, alpha), boosted: rival.boost > 0 } : {});
     if (race.chaos) {
       const { ghostLeft, crow, heavy, fell, rice, by } = chaosView(rival, flight.time);
       Object.assign(race.view[i], { ghost: ghostLeft > 0, crow, size: flight.phase === 'dead' ? fell : looksAt(heavy, flight.time),
@@ -1811,6 +1840,8 @@ function raceView(alpha) {
     }
   });
   return { gateAt: race.course.gateAt, finishX: race.course.finishX, dress: race.dress, shown: rivalShown, rivals: race.started ? race.view : [],
+    cups: race.cups, boosted: race.me.boost > 0, late: seen ? Math.max(0, seen.back - 1 + alpha) * TICK : 0,
+    purse: race.coins ? (race.food + eaten) % POINTS_A_COIN : undefined,
     chaos: race.chaos && { ...chaosView(race.me, run.time), say: race.say?.text, sayColour: race.say?.colour, outcomes: race.outcomes } };
 }
 
@@ -2371,6 +2402,7 @@ $('rivalShown').addEventListener('input', event => {
 });
 $('raceSolo').addEventListener('click', startRace);
 $('raceAgain').addEventListener('click', startRace);
+if (TRIAL) $('raceSolo').querySelector('small').textContent = 'Kopi ☕ and power-ups, 3 bots';
 function openInvite() {
   goHome('race');
   lobby.open(invitedTo);

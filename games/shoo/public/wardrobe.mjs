@@ -56,8 +56,9 @@ export const ITEMS = Object.freeze([
 // 🪙 The shop. Coins come from food: every so many points you eat, whether or not you crash. Bought things are in the
 // record's `earned` like the others, and what's left to spend is all the coins you ever got less the prices of what you
 // bought, so records can still merge in any order. So never change a price once it's out: it would change what people have left.
-const POINTS_A_COIN = 10;
+export const POINTS_A_COIN = 10;
 export const RACE_COINS = 100;  // for finishing a Pure Race (it has no food),
+export const HOME_COINS = 30;   // for finishing the one Race, where the food counts too (see ONE_RACE in race.mjs),
 export const WIN_COINS = 10;    // and for winning any race
 const GIFT = 10, GIFT_MOST = 300; // (coins for each meal stolen before there was a shop)
 export const TIERS = Object.freeze(['Common', 'Rare', 'Epic', 'Legendary']);

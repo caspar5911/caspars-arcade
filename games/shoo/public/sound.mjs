@@ -155,6 +155,11 @@ export function play(event, level = 1) {
       tone('triangle', 1047, 1047, .16, .25);
       tone('sine', 1568, 1568, .25, .24, .055);
       break;
+    case 'kopi': // (a slurp, and off you go)
+      swish(.16, 700, 2600, .3, 3);
+      tone('triangle', 392, 1175, .3, .3, .12);
+      tone('sine', 1568, 2093, .16, .16, .36);
+      break;
     case 'shieldSaved':
       duckMusic();
       swish(.065, 4100, 780, .4, 1.6);

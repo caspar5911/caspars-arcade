@@ -5,6 +5,7 @@ import { birdOf, birdTime, drawBird, drawWing } from './birds.mjs';
 import { drawBuddy, reactNext } from './buddies.mjs';
 import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
+import { drawDash, drawKopi } from './kopi.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
 
 const INK = '#2a3543';
@@ -439,7 +440,8 @@ function standing(ctx, object, time) {
   }
 }
 
-function drawItem(ctx, x, y, type, time, run) {
+/** `purse`: in a race where food is worth coins, the points towards the next one. */
+function drawItem(ctx, x, y, type, time, run, purse) {
   if (type === 'crumb') {
     oval(ctx, x, y, 4.7, 3.8, '#9d5029');
     oval(ctx, x - .7, y - .9, 3.3, 2.6, '#ffbf44');
@@ -463,7 +465,7 @@ function drawItem(ctx, x, y, type, time, run) {
   } else {
     ctx.save();
     ctx.translate(x, y);
-    lettering(ctx, heistLabels[type][run.heat][run.weight * 2], 0, -27, 14, '#fff1ad');
+    lettering(ctx, purse === undefined ? heistLabels[type][run.heat][run.weight * 2] : `+${Math.floor((purse + heistPoints(run, type)) / 10)} 🪙`, 0, -27, 14, '#fff1ad');
     ctx.scale(1.35, 1.65);
     drawFood(ctx, type);
     ctx.restore();
@@ -1369,13 +1371,13 @@ export function createRenderer(board) {
       p.wallBorn = wallTime;
       p.type = event === 'heist' && i > 0 ? 'heistSpark' : event;
       if (event === 'heist') p.radius = pickup.radius;
-      p.label = event === 'lesson' || event === 'milestone' || event === 'passedName' ? pickup :
+      p.label = pickup?.label ?? (event === 'lesson' || event === 'milestone' || event === 'passedName' ? pickup :
         event === 'oi' ? pickup ?? EFFECT_LABELS.oi :
         event === 'close' ? CLOSE_POPS[pickup.multiplier] :
         event === 'heist' ? heistPops[pickup.points] :
         event === 'fries' ? friesPops[pickup.multiplier ?? 1][pickup.points] :
         event === 'escape' ? pickup ? `ESCAPED +${pickup}` : 'ESCAPED!' :
-        event === 'trickShot' ? pickup.points ? '+5 TRICK SHOT' : '' : EFFECT_LABELS[event];
+        event === 'trickShot' ? pickup.points ? '+5 TRICK SHOT' : '' : EFFECT_LABELS[event]);
       if (event === 'trickShot') p.target = pickup.target;
       if (event === 'escape' || event === 'rushSurvived') p.y -= 28;
       p.vx = count === 1 ? 0 : event === 'flap' || event === 'fanFeathers' ? -24 - 17 * i : Math.cos(i * 2.4) * 95;
@@ -1562,6 +1564,7 @@ export function createRenderer(board) {
     let afraid = false;
     const worldX = distance + PIGEON_X;
     const flightSpeed = speedAt(run.time);
+    const late = race?.late ?? 0; // (☕ drawn so many seconds behind, to stay smooth between two extra ticks)
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       const threat = slipperThreat(shoe, run.time);
@@ -1624,7 +1627,7 @@ export function createRenderer(board) {
         if (FOOD_POINTS[item.type]) {
           snatchColumn(ctx, snatchGlow, itemX, item.y, hitRadius(run), reduced ? 0 : time, 1);
         }
-        drawItem(ctx, itemX, item.y, item.type, reduced ? 0 : time, run);
+        drawItem(ctx, itemX, item.y, item.type, reduced ? 0 : time, run, race?.purse);
       }
     }
 
@@ -1711,6 +1714,10 @@ export function createRenderer(board) {
     }
     ctx.globalAlpha = 1;
     stage?.behind(ctx, sight);
+    for (const cup of race?.cups ?? []) {
+      const cupX = cup.x - distance;
+      if (cupX > viewLeft - 40 && cupX < viewLeft + viewWidth + 40) drawKopi(ctx, cupX, cup.y, reduced ? null : time);
+    }
 
     if (race) {
       const lineX = race.finishX - distance;
@@ -1737,6 +1744,7 @@ export function createRenderer(board) {
           oval(ctx, rivalX, rival.y, rival.radius * (rival.size ?? 1), rival.radius * (rival.size ?? 1) * .8, plumage[rival.colour]?.[0] ?? grey[0]);
           return;
         }
+        if (rival.boosted && !rival.crashed) drawDash(ctx, rivalX, rival.y, reduced ? null : time, .75);
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
         pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.ghost ? 'ghost' : rival.colour },
           0, 0, false, false, false, 0, false, rival.size, rival.rice);
@@ -1795,10 +1803,11 @@ export function createRenderer(board) {
       }
       ctx.globalAlpha = 1;
     } else if (!fakes && run.phase === 'playing') drawTrail(ctx, cosmetic?.trail, PIGEON_X, y, time, reduced);
+    if (race?.boosted && run.phase === 'playing' && !fakes) drawDash(ctx, PIGEON_X, y, reduced ? null : time);
     if (run.phase === 'playing') { // (under the pigeon, so you always see yourself)
       for (const shoe of run.slippers) {
         const threat = slipperThreat(shoe, run.time);
-        if (threat) hitZone(ctx, shoe, threat, !fakes && Math.abs(threat.y - y) <= hitRadius(run) * size + (shoe.size ?? SLIPPER_RADIUS), shoe.x - distance, flightSpeed, reduced);
+        if (threat) hitZone(ctx, shoe, threat, !fakes && Math.abs(threat.y - y) <= hitRadius(run) * size + (shoe.size ?? SLIPPER_RADIUS), shoe.x - shoe.vx * late - distance, flightSpeed, reduced);
       }
     }
     if (chaos?.box) {
@@ -1974,8 +1983,8 @@ export function createRenderer(board) {
     }
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
-      if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
-      (thrown(shoe.size)?.missile ?? slipper)(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
+      if (!reduced) slipperTrail(ctx, shoe.x - shoe.vx * late - distance, shoe.y - shoe.vy * late, shoe.vx - flightSpeed, shoe.vy);
+      (thrown(shoe.size)?.missile ?? slipper)(ctx, shoe.x - shoe.vx * late - distance, shoe.y - shoe.vy * late, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
     if (chaos?.crow) (stage?.diver ?? crow)(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced, chaos.crow.age);
     if (shaking) ctx.restore();
