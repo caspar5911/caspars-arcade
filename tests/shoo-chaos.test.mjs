@@ -22,7 +22,7 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
     const pending = new Map();
     const down = new Map();
     const racers = race(seed, count, mode, (chaos, all, course) => {
-      const lastGate = course.gateAt(seed, 44).x - PIGEON_X;
+      const lastGate = course.gateAt(seed, 47).x - PIGEON_X;
       for (const { type, kind, by, to } of chaos.events) {
         seen[`${type} ${kind}`] = (seen[`${type} ${kind}`] ?? 0) + 1;
         if (type === 'launch' && kind !== 'ghost') {
@@ -36,7 +36,7 @@ for (const mode of MODES) test(`${mode}: races with power-ups keep their promise
         } else if (type !== 'launch') {
           assert.equal(pending.get(to), kind);
           pending.delete(to);
-          assert.ok(to.run.distance < lastGate, 'nothing lands after gate 45');
+          assert.ok(to.run.distance < lastGate, 'nothing lands after gate 48');
           assert.equal(to.run.phase, type === 'hit' ? 'dead' : 'playing');
         }
       }

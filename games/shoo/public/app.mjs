@@ -24,7 +24,6 @@ import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
 import { dressOf, stagePainter } from './stageart.mjs';
 import { againText, chaseText, endText, LAST_GATES, lastGates, nearest, shortName } from './duel.mjs';
-import { TRIAL } from './trial.mjs';
 import { SCENES } from './scenes.mjs';
 import { PLACES } from './places.mjs';
 import { CODE, tidyCode } from './party.mjs';
@@ -799,7 +798,7 @@ function showFlap() {
 }
 
 // 📍 Every race is somewhere in Singapore, the same place for everyone in it: only how it looks.
-const placeOfRace = seed => TRIAL ? PLACES[Math.floor(sharedLuck(seed, 3000)() * PLACES.length)] : null;
+const placeOfRace = seed => PLACES[Math.floor(sharedLuck(seed, 3000)() * PLACES.length)];
 let lastPlace = null;
 // 😤 Who was nearest to you in the last race: { key, name, won } (they get a mark in the next one).
 let rivalry = null;
@@ -809,8 +808,8 @@ function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
   let luck = debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32);
-  while (TRIAL && !debugSeed && placeOfRace(luck) === lastPlace) luck = Math.floor(Math.random() * 2 ** 32); // (somewhere else each time)
-  const course = raceCourse(luck, savedMode(), { powers: true, kopi: TRIAL });
+  while (!debugSeed && placeOfRace(luck) === lastPlace) luck = Math.floor(Math.random() * 2 ** 32); // (somewhere else each time)
+  const course = raceCourse(luck, savedMode(), { powers: true, kopi: true, wind: true });
   const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i, sharedLuck(course.seed, i)));
   beginRace(course, bots, performance.now() + RACE_COUNTDOWN, savedMode());
 }
@@ -834,7 +833,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true, kopi: TRIAL && news.kopi === true });
+    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true, kopi: news.kopi === true });
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);
@@ -978,14 +977,14 @@ function setPlace() {
   }
   const [name, line] = $('racePlace').children;
   name.textContent = `${place.icon} ${place.name}`;
-  line.textContent = again >= 0 ? againText(rivalry) : race.course.cups ? 'Grab the ☕ to fly faster!' : '';
+  line.textContent = again >= 0 ? againText(rivalry) : race.course.cups ? race.course.winds ? 'Look for ☕ and 🌀 to go faster!' : 'Grab the ☕ to fly faster!' : '';
   rivalry = null; // (this race makes the next one)
   $('racePlace').hidden = false;
 }
 
 /** How it stands (or ended) between you and whoever is nearest, or null while that can still change. */
 function duelNow() {
-  if (!TRIAL || race.me.out || !race.started) return null;
+  if (race.me.out || !race.started) return null;
   // (in a pure race whoever is home stays where they are; points wait for the end, and a party for the server's word)
   const settled = race.over || race.mode !== 'score' && !race.party && race.me.finished !== null;
   if (!settled) return null;
@@ -1097,7 +1096,7 @@ function updateRaceHUD() {
   for (const rival of race.rivals) if (rival.remote) countRival(rival, race.ticks);
   race.racers.forEach((racer, i) => { race.dots[i].style.left = `${(raceProgress(racer) * 94).toFixed(1)}%`; });
   const { place, bonus } = standingsNow(race.racers, race.mode, race.ticks).find(entry => entry.racer === race.me);
-  const last = TRIAL && !race.over && lastGates(race.me);
+  const last = !race.over && lastGates(race.me);
   if (last && !race.last && !race.say) { // (a warning goes first)
     race.last = true;
     race.say = { text: `LAST ${LAST_GATES}!`, colour: '#ffdc65', until: race.ticks + SAY_TIME / TICK };
@@ -1145,8 +1144,7 @@ function fillRaceResults() {
   $('raceStamp').hidden = !won();
   if (stall && !overlay.hidden) feelRace();
   $('raceSum').textContent = race.mode !== 'score' || race.me.finished === null ? '' :
-    TRIAL ? `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus` : // (the sum is right above)
-    `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus = ${formatScore.format(points + mine.bonus)}`;
+    `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus`; // (the sum is right above)
   const duel = duelNow();
   $('raceDuel').textContent = duel ? endText(duel) : '';
   if (duel) rivalry = { key: rivalKey(duel.other.racer), name: shortName(duel.other.racer), won: duel.gap < 0 };
@@ -1303,6 +1301,14 @@ function stepRace() {
     race.cups = race.cups.filter(cup => cup !== race.course.cups[race.me.cup - 1]);
     race.say = { text: 'KOPI BOOST!', colour: '#ffdc65', until: race.ticks + SAY_TIME / TICK };
     sound.play('kopi');
+  }
+  if (race.me.wind > .25) { // 🌀 (once for each)
+    const fan = race.course.winds.findLast(({ from }) => run.distance + PIGEON_X >= from);
+    if (fan !== race.fan) {
+      race.fan = fan;
+      race.say = { text: 'FAN WIND!', colour: '#8fe3ff', until: race.ticks + SAY_TIME / TICK };
+      sound.play('wind');
+    }
   }
   for (const racer of race.racers) if (racer.finished === race.ticks) race.first ??= racer;
   if (race.me.finished === race.ticks) {
@@ -1833,7 +1839,7 @@ function raceView(alpha, seen) {
       distance: rival.previousDistance + (flight.distance - rival.previousDistance) * between,
       y: rival.previousY + (flight.y - rival.previousY) * between,
       vy: flight.vy, radius: hitRadius(flight), crashed: flight.phase === 'dead' ? flight.deadFor : 0,
-    }, race.course.cups && race.started ? { ...seenNow(rival, alpha), boosted: rival.boost > 0 } : {});
+    }, race.course.cups && race.started ? { ...seenNow(rival, alpha), boosted: rival.boost > 0, wind: rival.finished === null ? rival.wind : 0 } : {});
     if (race.chaos) {
       const { ghostLeft, crow, heavy, fell, rice, by } = chaosView(rival, flight.time);
       Object.assign(race.view[i], { ghost: ghostLeft > 0, crow, size: flight.phase === 'dead' ? fell : looksAt(heavy, flight.time),
@@ -1841,7 +1847,7 @@ function raceView(alpha, seen) {
     }
   });
   return { gateAt: race.course.gateAt, finishX: race.course.finishX, dress: race.dress, shown: rivalShown, rivals: race.started ? race.view : [],
-    cups: race.cups, boosted: race.me.boost > 0, late: seen ? Math.max(0, seen.back - 1 + alpha) * TICK : 0,
+    cups: race.cups, boosted: race.me.boost > 0, winds: race.course.winds, wind: race.me.finished === null ? race.me.wind : 0, late: seen ? Math.max(0, seen.back - 1 + alpha) * TICK : 0,
     purse: race.coins ? (race.food + eaten) % POINTS_A_COIN : undefined,
     chaos: race.chaos && { ...chaosView(race.me, run.time), say: race.say?.text, sayColour: race.say?.colour, outcomes: race.outcomes } };
 }
@@ -2403,7 +2409,6 @@ $('rivalShown').addEventListener('input', event => {
 });
 $('raceSolo').addEventListener('click', startRace);
 $('raceAgain').addEventListener('click', startRace);
-if (TRIAL) $('raceSolo').querySelector('small').textContent = 'Kopi ☕ and power-ups, 3 bots';
 function openInvite() {
   goHome('race');
   lobby.open(invitedTo);
@@ -2544,7 +2549,7 @@ motion.addEventListener('change', () => {
 const hudObserver = new ResizeObserver(measureFlightStatus);
 hudObserver.observe(flightStatus);
 applySettings();
-if (TRIAL && raceOffered) addSkillPlace(settingsPanel.querySelector('.rows') ?? settingsPanel, { read, save, tick: () => sound.play('crumb'), pigeonAt: () => renderer.screenX(PIGEON_X) });
+if (raceOffered) addSkillPlace(settingsPanel.querySelector('.rows') ?? settingsPanel, { read, save, tick: () => sound.play('crumb'), pigeonAt: () => renderer.screenX(PIGEON_X) });
 
 function stageCrash(cause) {
   const kind = cause === 'broom' ? 'aunty' : cause;

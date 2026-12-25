@@ -1,8 +1,7 @@
-// 🧪 Races on the test link: Kopi Boost on your own, and one Race with food worth coins.
+// 🏁 Races: Kopi Boost on your own, and one Race with food worth coins.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-globalThis.location = { search: '?race=1' }; // (as on the test link: before anything is loaded)
 const { BOOST_TICKS, BOTS, createBot, createRacer, FINISH_GATE, flownTo, flying, ONE_RACE, POWER_GATES, raceCourse, raceOver, sharedLuck, shown, startRacer, stepAgain, stepBot, stepRacer } =
   await import('../games/shoo/public/race.mjs');
 const { createChaos, KINDS } = await import('../games/shoo/public/chaos.mjs');

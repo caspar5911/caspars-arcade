@@ -106,18 +106,19 @@ test('stealing brings points and weight in a race, but no chase', () => {
   assert.ok(racer.run.heists > 0 && paid > 0);
 });
 
-test('a pure race has no food at all, only the helmets', () => {
-  let helmets = 0;
+test('a race has the solo food (worth coins) but none in the last three gates', () => {
+  let food = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const course = raceCourse(seed, 'pure');
     for (let i = 0; i < FINISH_GATE; i++) {
       const [gate, solo] = [course.gateAt(seed, i), obstacleAt(seed, i)];
-      assert.ok(gate.items.every(({ type }) => type === 'shield'));
-      helmets += gate.items.length;
+      const wanted = solo.items.filter(({ type }) => i < FINISH_GATE - 3 || type === 'shield');
+      assert.deepEqual(gate.items, wanted);
+      food += wanted.length;
       assert.deepEqual({ ...gate, items: null }, { ...solo, items: null }, 'the obstacles are the same');
     }
   }
-  assert.ok(helmets > 0);
+  assert.ok(food > 0);
 });
 
 test('racers keep their own food: what one takes is still there for another', () => {

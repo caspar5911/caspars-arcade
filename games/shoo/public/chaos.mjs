@@ -9,13 +9,12 @@ import {
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_RADIUS, SLIPPER_WINDUP, TICK,
 } from './engine.mjs';
 import { knock, POWER_GATES, revive, SAFE_TIME, sharedLuck, stepAgain } from './race.mjs';
-import { TRIAL } from './trial.mjs';
 
 const ticks = seconds => Math.round(seconds / TICK);
 export const POWER_REACH = 26;  // how far beyond the pigeon's own size a power-up is picked up
 export const SHOE_SIZE = 15;    // Uncle's big slipper (an ordinary one is 9)
 export const CROW_SIZE = 16;    // (it's half as big again as a pigeon)
-const LAST_GATE = TRIAL ? 48 : 45;           // nothing lands after it: the finish is a flying race
+const LAST_GATE = 48;           // nothing lands after it: the finish is a flying race
 const GHOST = ticks(3);
 export const GHOST_ENDING = .7; // seconds of flashing before it's over
 export const CROW_LOCK = ticks(.6);         // the crow stops following this long before it strikes,

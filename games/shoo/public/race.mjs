@@ -7,14 +7,13 @@ import {
   autopilot, CEILING, createRun, distanceAt, FLOOR, GRAVITY, GATE_REACH, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
-import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = TRIAL ? 13 : 10; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = 13; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
 const SHORTEST = 5900;          // flying ticks to the finish line, at least (the server takes no finish before that)
-export const POWER_GATES = Object.freeze(TRIAL ? [6, 15, 24, 33, 41] : [6, 14, 22, 30, 38]); // where the power-ups are (see chaos.mjs), as players count them
+export const POWER_GATES = Object.freeze([6, 15, 24, 33, 41]); // where the power-ups are (see chaos.mjs), as players count them
 const SPRINT_GATES = 3;         // the last ones, without food
 export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
@@ -22,7 +21,7 @@ export const GRACE_TIME = 15;  // seconds the others have once someone finishes
 export const MODES = Object.freeze(['score', 'pure']); // points and a finish bonus, or first over the line
 // 🏁 One Race: first over the line wins, and the food on the way is worth coins. Race + Score is only hidden: with `false`
 // here there are two modes to choose from again, as before.
-export const ONE_RACE = TRIAL;
+export const ONE_RACE = true;
 // ☕ Kopi Boost (with friends only if the server says so: an older one knows no one who flies faster). The same cups for everyone, one
 // somewhere in each of these stretches of gates: low above a table, right under something that hangs, or in the open air
 // between two gates, high or low. It always takes a detour to get one.
@@ -33,6 +32,17 @@ const CUP_AWAY = [70, 130];    // in the open air: how far from the straight way
 const CUP_REACH = 24;          // how far beyond the pigeon's own size it is drunk
 export const BOOST_TICKS = 240; // race ticks one lasts,
 export const BOOST = .25;      // and how many more flying ticks there are in each: half a second won, all in all
+// 🌀 Fan Wind (on your own only, for now): a big fan blows along the way through a few gates. In the wind you gather speed, out
+// of it you lose it again. The same for everyone, between the power-ups and away from the kopi.
+export const WIND_GATES = 3;    // how many gates one blows through
+const WINDS = 3;                // in a race
+const WIND_TALL = 76;           // (a flap goes up 65)
+const WIND_OFF = 18;            // from the edge it follows: over the tables, or under what hangs
+const WIND_SLOPE = [60, 90];    // from one gate to the next: at least so far along, and at most so far up or down
+const WIND_TOP = 125;           // its middle is never higher than this
+export const WIND = .25;        // how many more flying ticks there are at its fastest,
+const WIND_UP = Math.round(.4 / TICK);   // the race ticks to get there
+const WIND_DOWN = Math.round(.6 / TICK); // and back
 export const FINISH_BONUS = 1000; // for the first over the line, in 'score'
 export const BONUS_LOST = 100;    // of that, for each second behind the first; never below nothing
 export const RACE_LIMIT = 150; // seconds, whatever happens
@@ -69,9 +79,9 @@ function slippersOf(seed, startTick) {
 /** The course as the engine reads it: the solo gates up to the finish line (the last few, and in a pure race
  *  all of them, without the food), then open air. `powers`: with power-ups (chaos.mjs), and nothing else in the gaps they
  *  wait in. */
-export function raceCourse(seed, mode = 'score', { powers = false, kopi = false } = {}) {
+export function raceCourse(seed, mode = 'score', { powers = false, kopi = false, wind = false } = {}) {
   seed >>>= 0;
-  const key = [mode, seed, powers, kopi].join();
+  const key = [mode, seed, powers, kopi, wind].join();
   let course = courses.get(key);
   if (course) return course;
   const last = obstacleAt(seed, FINISH_GATE - 1);
@@ -98,7 +108,7 @@ export function raceCourse(seed, mode = 'score', { powers = false, kopi = false 
   while (distanceAt(startTick * TICK) < first.x - PIGEON_X - RUN_UP) startTick++;
   while (startTick && distanceAt((startTick + SHORTEST) * TICK) >= length) startTick--; // (one course in thousands)
   course = Object.freeze({ seed, mode, gateAt, finishX, length, slippers: slippersOf(seed, startTick),
-    startTick, start: distanceAt(startTick * TICK), startY: first.gapY, cups });
+    startTick, start: distanceAt(startTick * TICK), startY: first.gapY, cups, winds: wind && cups ? windsOf(seed, cups) : null });
   if (courses.size >= 4) courses.delete(courses.keys().next().value);
   courses.set(key, course);
   return course;
@@ -136,6 +146,64 @@ function cupsOf(seed) {
   }));
 }
 
+/** The winds: { index, side, from, to, way, tall }, from the gate with this index, over the tables ('low') or under the tops
+ *  ('high'). `way`: [x, y] of its middle, level past everything that stands or hangs there and slanting only in the open. */
+function windsOf(seed, cups) {
+  const luck = sharedLuck(seed, 5000);
+  const taken = new Set(cups.flatMap(({ index, spot }) => spot === 'air' ? [index, index + 1] : [index]));
+  const stretches = POWER_GATES.slice(1).map((next, n) => {
+    const ways = [];
+    for (let index = POWER_GATES[n]; index + WIND_GATES < next; index++) {
+      if (Array.from({ length: WIND_GATES }, (_, i) => index + i).some(i => taken.has(i))) continue;
+      for (const side of ['low', 'high']) {
+        const wind = windOf(seed, index, side);
+        if (wind) ways.push(wind);
+      }
+    }
+    return { ways, luck: luck(), pick: luck() };
+  });
+  return Object.freeze(stretches.filter(({ ways }) => ways.length).sort((a, b) => a.luck - b.luck).slice(0, WINDS)
+    .map(({ ways, pick }) => ways[Math.floor(pick * ways.length)]).sort((a, b) => a.from - b.from));
+}
+
+/** From where to where there's something in the way at a gate, for all of a pigeon. */
+function extent({ x, top, bottom }) {
+  const things = [top, bottom].filter(Boolean);
+  const sway = thing => thing.kind === 'lamp' || thing.kind === 'sign' ? thing.amplitude : 0;
+  return [x + Math.min(...things.map(thing => thing.x - sway(thing))) - 20, x + Math.max(...things.map(thing => thing.x + thing.width + sway(thing))) + 20];
+}
+
+function windOf(seed, index, side) {
+  const way = [];
+  for (let i = index; i < index + WIND_GATES; i++) {
+    const gate = obstacleAt(seed, i);
+    const along = side === 'low' ? gate.bottom : gate.top;
+    if (!along) return null;
+    const y = along.edge + (side === 'low' ? -1 : 1) * (WIND_OFF + WIND_TALL / 2); // (what moves only moves away from here)
+    const [left, right] = extent(gate);
+    const before = way.at(-1);
+    if (y < WIND_TOP || before && (left - before[0] < WIND_SLOPE[0] || Math.abs(y - before[1]) > WIND_SLOPE[1])) return null;
+    way.push([left, y], [right, y]);
+  }
+  const from = Math.max(way[0][0] - 60, extent(obstacleAt(seed, index - 1))[1]);
+  return Object.freeze({ index, side, from, to: way.at(-1)[0] + 30, way: Object.freeze(way), tall: WIND_TALL });
+}
+
+/** The height of a wind's middle at this place. */
+export function windY({ way }, x) {
+  const next = way.findIndex(([at]) => at >= x);
+  if (next <= 0) return next ? way.at(-1)[1] : way[0][1];
+  const [[fromX, from], [toX, to]] = [way[next - 1], way[next]];
+  const part = (x - fromX) / (toX - fromX);
+  return from + (to - from) * part * part * (3 - 2 * part);
+}
+
+function inWind({ run, course }) {
+  const x = run.distance + PIGEON_X;
+  const wind = course.winds.find(({ from, to }) => x >= from && x <= to);
+  return Boolean(wind) && Math.abs(run.y - windY(wind, x)) <= wind.tall / 2;
+}
+
 /** How far along someone is after flying for so many ticks of this race. */
 export const flownTo = (course, ticks) => distanceAt((course.startTick + ticks) * TICK);
 /** The ticks of this race someone has been flying. */
@@ -147,7 +215,7 @@ export function createRacer(course, name = '', run = createRun(course.seed)) {
       itemPoints: -Math.floor(course.start / 30) }); // (everyone's points begin at 0)
   }
   return { name, course, run, ticks: 0, crashes: 0, thrown: 0, finished: null, previousDistance: 0, previousY: 0,
-    ...course.cups ? { cup: 0, sips: 0, boost: 0, lead: 0, rate: 1, gained: 0, trail: [] } : {} };
+    ...course.cups ? { cup: 0, sips: 0, boost: 0, lead: 0, rate: 1, gained: 0, trail: [] } : {}, ...course.winds ? { wind: 0 } : {} };
 }
 
 /** Off at GO: everyone's first flap is the same one. */
@@ -183,6 +251,7 @@ export function revive(racer) {
     wanted: 0, wantedUntilTick: 0, wantedDuration: 0, heat: 0, escapePending: false,
   });
   racer.previousY = run.y;
+  if (racer.wind) racer.wind = 0;
   if (racer.trail) racer.trail.length = 0; // (put back, not glided there)
 }
 
@@ -222,6 +291,11 @@ export function stepRacer(racer) {
       racer.boost--;
       racer.lead += BOOST;
     }
+    if (racer.course.winds && racer.run.phase === 'playing') {
+      racer.wind = inWind(racer) ? Math.min(1, racer.wind + 1 / WIND_UP) : Math.max(0, racer.wind - 1 / WIND_DOWN);
+      racer.rate += WIND * racer.wind;
+      racer.lead += WIND * racer.wind;
+    }
   }
   fly(racer);
 }
@@ -240,8 +314,10 @@ export function stepAgain(racer) {
 
 function sip(racer) {
   const { run, course: { cups } } = racer;
-  if (run.phase !== 'playing') Object.assign(racer, { boost: 0, lead: 0 }); // (spilt)
-  else {
+  if (run.phase !== 'playing') {
+    Object.assign(racer, { boost: 0, lead: 0 }); // (spilt)
+    if (racer.wind) racer.wind = 0;
+  } else {
     const cup = cups[racer.cup];
     const dx = cup && run.distance + PIGEON_X - cup.x;
     const reach = hitRadius(run) + CUP_REACH;
@@ -355,11 +431,26 @@ function wayOf(course, index, run) {
     }
     return [at, { x, gapY: y, gapSize: DIVE, top: block(-15, 30, CEILING, y - DIVE / 2), bottom: block(-15, 30, y + DIVE / 2, FLOOR), uncle: null, items: [] }];
   }));
+  // (and lower or higher where it wants to stay in the wind)
+  course.winds?.forEach((wind, n) => {
+    if (sharedLuck(course.seed, 6100 + n * 100 + index)() >= BOTS_TRY) return;
+    for (let at = wind.index; at < wind.index + WIND_GATES; at++) {
+      const gate = course.gateAt(course.seed, at);
+      const room = Math.max(DIVE, WIND_OFF + WIND_TALL);
+      if (wind.side === 'low') {
+        const low = gate.bottom.edge - room;
+        if (!(gate.top?.edge >= low)) lids.set(at, { ...gate, top: block(gate.bottom.x, gate.bottom.width, CEILING, low) });
+      } else {
+        const high = gate.top.edge + room;
+        if (!(gate.bottom?.edge <= high)) lids.set(at, { ...gate, bottom: block(gate.top.x, gate.top.width, high, FLOOR) });
+      }
+    }
+  });
   return { ...course, gateAt: (seed, i) => {
     // (one in the open air is a gate more, until it's behind)
     const air = wanted.find(({ spot, index: at, x }) => spot === 'air' && i > at && i <= at + 4 && run.gateIndex <= at + 1 && run.distance + PIGEON_X < x);
     if (air) return i === air.index + 1 ? lids.get(air.index) : course.gateAt(seed, i - 1);
-    return wanted.some(({ spot, index: at }) => spot !== 'air' && at === i) ? lids.get(i) : course.gateAt(seed, i);
+    return lids.has(i) && !wanted.some(({ spot, index: at }) => spot === 'air' && at === i) ? lids.get(i) : course.gateAt(seed, i);
   } };
 }
 

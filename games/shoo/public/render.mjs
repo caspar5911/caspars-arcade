@@ -6,6 +6,8 @@ import { drawBuddy, reactNext } from './buddies.mjs';
 import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
 import { drawDash, drawKopi } from './kopi.mjs';
+import { drawGust, drawWind } from './wind.mjs';
+import { windY } from './race.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
 
 const INK = '#2a3543';
@@ -1255,6 +1257,13 @@ export function drawSkill(canvas, kind) {
       drawDash(ctx, 62, 62, null, .8);
       own(62, 62, { grin: true });
       break;
+    case 'wind': {
+      const middle = x => 62 - 14 * Math.sin((x - 20) / 48);
+      drawWind(ctx, { from: 24, to: 230, tall: 62 }, middle, 0, null, 0, 160);
+      drawGust(ctx, 100, middle(100), null, 1, .8);
+      own(100, middle(100), { grin: true });
+      break;
+    }
     case 'otter':
       ctx.save();
       ctx.scale(1.7, 1.7);
@@ -1591,6 +1600,8 @@ export function createRenderer(board) {
 
     const sight = stage && { distance, y, time, reduced, left: viewLeft, width: viewWidth };
     stage?.under(ctx, sight);
+    for (const wind of race?.winds ?? []) drawWind(ctx, wind, x => windY(wind, x), distance, reduced ? null : time, viewLeft, viewLeft + viewWidth);
+    if (race?.winds) ctx.globalAlpha = 1;
     for (let i = Math.max(0, run.gateIndex - 4); ; i++) {
       const gate = gateAt(run.seed, i);
       const x = gate.x - distance;
@@ -1756,6 +1767,7 @@ export function createRenderer(board) {
           oval(ctx, rivalX, rival.y, rival.radius * (rival.size ?? 1), rival.radius * (rival.size ?? 1) * .8, plumage[rival.colour]?.[0] ?? grey[0]);
           return;
         }
+        if (rival.wind > 0 && !rival.crashed) drawGust(ctx, rivalX, rival.y, reduced ? null : time, rival.wind, .75);
         if (rival.boosted && !rival.crashed) drawDash(ctx, rivalX, rival.y, reduced ? null : time, .75);
         const spin = rival.crashed ? reduced ? .6 : rival.crashed * 9 : Math.max(-.48, Math.min(.78, rival.vy / 940));
         pigeon(ctx, rivalX, rival.y, spin, 0, 0, rival.radius, { colour: rival.ghost ? 'ghost' : rival.colour },
@@ -1815,6 +1827,7 @@ export function createRenderer(board) {
       }
       ctx.globalAlpha = 1;
     } else if (!fakes && run.phase === 'playing') drawTrail(ctx, cosmetic?.trail, PIGEON_X, y, time, reduced);
+    if (race?.wind > 0 && run.phase === 'playing' && !fakes) drawGust(ctx, PIGEON_X, y, reduced ? null : time, race.wind);
     if (race?.boosted && run.phase === 'playing' && !fakes) drawDash(ctx, PIGEON_X, y, reduced ? null : time);
     if (run.phase === 'playing') { // (under the pigeon, so you always see yourself)
       for (const shoe of run.slippers) {

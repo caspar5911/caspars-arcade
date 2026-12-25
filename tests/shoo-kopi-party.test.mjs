@@ -1,8 +1,7 @@
-// 🧪 Kopi Boost with friends, on the test link: everyone's news adds up, and the computer's pigeons are the same everywhere.
+// 🏁 Kopi Boost with friends: everyone's news adds up, and the computer's pigeons are the same everywhere.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-globalThis.location = { search: '?race=1' }; // (as on the test link: before anything is loaded)
 const { BOOST_TICKS, BOTS, createBot, flying, raceCourse, sharedLuck, standingsNow, startRacer, stepAgain, stepBot } = await import('../games/shoo/public/race.mjs');
 const { countRival, createRival, hearRival, newsOf, STUN_TICKS, viewRival } = await import('../games/shoo/public/rivals.mjs');
 const { KINDS } = await import('../games/shoo/public/chaos.mjs');

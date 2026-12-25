@@ -160,6 +160,10 @@ export function play(event, level = 1) {
       tone('triangle', 392, 1175, .3, .3, .12);
       tone('sine', 1568, 2093, .16, .16, .36);
       break;
+    case 'wind': // (whoosh)
+      swish(.55, 300, 1500, .3, 1.1);
+      swish(.5, 1500, 500, .2, 1.1, .5);
+      break;
     case 'shieldSaved':
       duckMusic();
       swish(.065, 4100, 780, .4, 1.6);

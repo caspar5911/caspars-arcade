@@ -38,15 +38,15 @@ function flight(seed, mode, kinds, look, count = 3) {
   }
 }
 
-test('the first three kinds fly as they always did, and there are ten in wire order', () => {
-  assert.equal(RACE_VERSION, 10);
+test('the first three kinds fly the same races as before, and there are ten in wire order', () => {
+  assert.equal(RACE_VERSION, 13);
   assert.equal(BUFFET, BUFFETS.giant);
   assert.deepEqual(FIRST_KINDS, ['uncle', 'crow', 'ghost']);
   assert.deepEqual(KINDS, [...FIRST_KINDS, 'rice', 'mynah', 'blackout', 'chope', 'buffet', 'monsoon', 'otter']);
   for (const [seed, mode, expected] of [
-    [1, 'pure', 'da41ceb34e373132fd0b83b7fe2aac0c91e8cdb448b88652d885fcf0039e58ea'],
-    [7, 'score', 'd55339f25d9df9f1ecd2b3cae503f07bdf7bc2062e7c8b58d42c7718dd17cff4'],
-    [24, 'pure', 'f110d479c1add3bbc47c393a76a30658a7da1baf42d35be7ffba1e75ac4e2272'],
+    [1, 'pure', '6f29267bd50b441b3f57e12e1195b82003e9f239e5f4626d1fb91396e5bbc1bf'],
+    [7, 'score', '8c5c618276fce551401e0de359311b35775553f999a82d30c43571f1aa059e80'],
+    [24, 'pure', 'd58e990da6aed123962f506cd13f47d6d9794d865ab0ee5265fcc46083402f55'],
   ]) {
     const hash = createHash('sha256');
     flight(seed, mode, FIRST_KINDS, (chaos, racers) => {

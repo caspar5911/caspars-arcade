@@ -1071,7 +1071,7 @@ function mockAppDocument(canvas) {
       removeProperty(name) { delete this[name]; },
     },
     focus() {}, classList: { toggle() {}, remove() {}, contains: () => false },
-    setAttribute() {}, querySelector: () => ({}), querySelectorAll: () => [],
+    setAttribute() {}, querySelector: () => ({ append() {} }), querySelectorAll: () => [],
     replaceChildren() {}, append() {}, before() {}, after() {}, getBoundingClientRect: () => ({ top: 0, bottom: 20 }),
   });
   const nodes = new Map([['board', canvas], ['belly', Object.assign(element(), { parentElement: element() })]]);
@@ -1081,11 +1081,13 @@ function mockAppDocument(canvas) {
   };
   Object.assign(getElementById('rivalPreview'), { width: 528, height: 160, getContext: () => canvas.getContext('2d') });
   getElementById('more').hidden = true;
+  getElementById('score').previousSibling = { data: '' };
+  getElementById('racePlace').children = [element(), element()];
   getElementById('play').parentElement = element();
   const events = new EventTarget();
   const { createElement } = document;
   document.createElement = name => Object.assign(createElement(name) ?? {}, { style: {}, dataset: {}, append() {}, before() {}, after() {}, replaceChildren() {}, addEventListener() {}, setAttribute() {} });
-  Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element() });
+  Object.assign(document, { getElementById, addEventListener: events.addEventListener.bind(events), documentElement: element(), body: element() });
   return { getElementById, events };
 }
 
@@ -2078,21 +2080,17 @@ test('Race sits beside Endless: it runs on its own clock, never pauses, and leav
   assert.equal(get('rivalLook').hidden, false);
   events.dispatchEvent(Object.assign(new Event('pointerdown'), { isPrimary: true, button: 0 }));
   assert.equal(get('overlay').hidden, false, 'a tap beside the race menu starts nothing');
-  assert.match(get('raceModeNote').textContent, /^Eat for points/, 'points count unless you choose otherwise');
-  click('raceModePure');
-  assert.match(get('raceModeNote').textContent, /^First over the line wins/);
-  assert.equal(saved('shoo-race-mode'), 'pure');
+  assert.match(get('raceModeNote').textContent, /^First home wins/, 'one Race, nothing to choose');
   click('raceSolo');
   run(3500);
   assert.match(get('target').textContent, /^\d(st|nd|rd|th) of 4$/);
   click('back');
-  click('raceModeScore');
   click('raceSolo');
   run(200);
   assert.equal(get('raceCount').textContent, '3');
   run(3000);
   assert.equal(get('raceCount').textContent, 'GO!');
-  assert.match(get('target').textContent, /^\d(st|nd|rd|th) of 4 · bonus \d+$/);
+  assert.match(get('target').textContent, /^\d(st|nd|rd|th) of 4$/);
   assert.equal(get('pause').hidden, true);
   window.dispatchEvent(Object.assign(new Event('keydown'), { code: 'Escape' }));
   assert.equal(typeof frame, 'function', 'Escape does not stop a race');
@@ -2151,7 +2149,6 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   };
   events.closest = () => null;
   click('tabRace');
-  click('raceModePure');
   click('raceSolo');
   for (let i = 0; i < 1200; i++) next(clock + 100);
   assert.equal(get('raceResult').hidden, false);
@@ -2161,7 +2158,7 @@ test('a race flown to the line counts once towards My pigeon, and one nobody fle
   click('raceAgain');
   const start = clock;
   for (let i = 0; i < 40; i++) next(clock + 50);
-  const course = raceCourse(9, 'pure', { powers: true });
+  const course = raceCourse(9, 'pure', { powers: true, kopi: true, wind: true });
   const twin = createRacer(course);
   const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, n) => createBot(course, config, n, sharedLuck(course.seed, n)));
   const chaos = createChaos(course, [twin, ...bots], null, { hold: true, kinds: KINDS });
@@ -2268,13 +2265,13 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   say({ t: 'pong', c: clock, s: clock + 50000 });
 
   const racer = (id, status = 'flying', k = 0, f = 0, score = 0, place = 1, bonus = 0) => ({ id, name: ['', 'Bo', 'Mei'][id] ?? `AI ${-id}`, status, k, f, score, place, bonus });
-  const race = { id: 1, mode: 'score', seed: 9, at: clock + 50000 + 4000, over: false, cutoff: 18000, hz: 10, racers: [1, 2, -1, -2].map(id => racer(id)) };
+  const race = { id: 1, mode: 'pure', seed: 9, at: clock + 50000 + 4000, over: false, cutoff: 18000, hz: 10, racers: [1, 2, -1, -2].map(id => racer(id)) };
   say({ t: 'state', rev: 2, code: 'ABC23', host: 1, ai: 2, players, race });
   assert.equal(get('overlay').hidden, true, 'off we go');
   run(3950);
   assert.equal(of('pos').length, 0);
   run(5050);
-  assert.match(get('target').textContent, /of 4 · bonus \d+$/);
+  assert.match(get('target').textContent, /of 4$/);
   assert.ok(of('pos').length >= 40 && of('pos').length <= 60, String(of('pos').length));
   assert.deepEqual(Object.keys(of('pos')[0]), ['t', 'r', 'k', 'f', 'y', 'vy', 'w', 'stun', 'score']);
   assert.ok(of('aipos').length >= 4 && of('aipos').every(({ r, p }) => r === 1 && p.length === 2));
@@ -2303,15 +2300,10 @@ test('a party race: joined with a code, flown with a friend and two computer pig
   // (the card says what the server says, also about this phone and the computer's pigeons)
   assert.equal(get('raceTitle').textContent, 'Time’s up!');
 
-  // (the leader chooses how the next one is won; shown at once, and kept until the server has heard)
-  assert.equal(get('partyMode').hidden, false);
-  say({ t: 'state', rev: 4, code: 'ABC23', host: 2, ai: 2, mode: 'score', players, race: null });
-  get('partyModePure').dispatchEvent(new Event('click'));
-  assert.deepEqual(of('mode'), [{ t: 'mode', m: 'pure' }]);
-  assert.match(get('partyModeNote').textContent, /^First over the line wins/);
-  say({ t: 'state', rev: 4, code: 'ABC23', host: 1, ai: 2, mode: 'pure', players, race: null });
-  assert.equal(get('partyMode').hidden, true, 'the others only see it');
-  assert.match(get('partyModeNote').textContent, /^Pure Race: First over the line wins/);
+  // (one Race: nothing to choose)
+  say({ t: 'state', rev: 4, code: 'ABC23', host: 2, ai: 2, mode: 'pure', players, race: null });
+  assert.equal(get('partyMode').hidden, true);
+  assert.match(get('partyModeNote').textContent, /^First home wins/);
 
   // back in the lobby: the next race starts, the line drops, and it's another race by the time it's back
   const mid = { ...race, id: 5, seed: 12, at: clock + 54000 };
