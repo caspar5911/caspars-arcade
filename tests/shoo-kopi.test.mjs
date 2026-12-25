@@ -22,7 +22,7 @@ test('the cups: the same for everyone, high, low and in the open air, never insi
       const gates = [course.gateAt(seed, index), course.gateAt(seed, index + 1)];
       for (const gate of gates) for (const [object, side] of [[gate.top, 1], [gate.bottom, -1]]) {
         if (!object || x < gate.x + object.x - 15 || x > gate.x + object.x + object.width + 15) continue;
-        assert.ok((y - object.edge) * side > 23.9, `${spot} at gate ${index + 1} of ${seed}`);
+        assert.ok((y - object.edge) * side > 29.9, `${spot} at gate ${index + 1} of ${seed}`);
       }
       if (spot === 'air') assert.ok(x > gates[0].x + 45 && x < gates[1].x - 45);
       else assert.ok(!POWER_GATES.includes(index + 1) && !gates[0].items.length);
@@ -102,7 +102,7 @@ test('it is drunk where it hangs, once', () => {
     Object.assign(racer.run, { time: (course.startTick + flown + i) * TICK, distance: flownTo(course, flown + i), gateIndex: cup.index, y: cup.y, vy: 0, slippers: [] });
     const [before, dx] = [racer.sips, Math.abs(racer.run.distance + PIGEON_X - cup.x)];
     stepRacer(racer);
-    if (racer.sips > before) assert.ok(dx < hitRadius(racer.run) + 14);
+    if (racer.sips > before) assert.ok(dx < hitRadius(racer.run) + 28);
   }
   assert.equal(racer.sips, 1);
   assert.equal(racer.cup, 1);

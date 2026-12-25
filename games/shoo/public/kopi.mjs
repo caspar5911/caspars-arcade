@@ -2,17 +2,23 @@
 // you look. The rules are in race.mjs.
 import { INK, oval, shape, stroke } from './pen.mjs';
 
-/** The bag, hanging in the air at (x, y), its middle. `time`: null to keep it still. */
+/** Like a power-up: a bubble at (x, y) (its name is added in render.mjs), with a glow. `time`: null to keep it still. */
 export function drawKopi(ctx, x, y, time) {
-  const sway = time === null ? 0 : Math.sin(time * 3.2 + x * .01) * .1;
   ctx.save();
   ctx.translate(x, y);
-  const glow = ctx.createRadialGradient(0, 2, 6, 0, 2, 31);
-  glow.addColorStop(0, 'rgba(255, 240, 170, .95)');
+  const glow = ctx.createRadialGradient(0, 0, 22, 0, 0, 40);
+  glow.addColorStop(0, 'rgba(255, 232, 130, .95)');
   glow.addColorStop(1, 'rgba(255, 205, 90, 0)');
-  oval(ctx, 0, 2, 31, 31, glow);
-  ctx.rotate(sway);
-  ctx.scale(1.2, 1.2);
+  oval(ctx, 0, 0, 40, 40, glow);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 3;
+  oval(ctx, 0, 0, 25, 25, '#7fe0c3', true);
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  oval(ctx, 0, 0, 21, 21, 'transparent', true);
+  ctx.translate(-1, 3);
+  ctx.rotate(time === null ? 0 : Math.sin(time * 3.2 + x * .01) * .1);
+  ctx.scale(.82, .82);
   ctx.lineJoin = 'round';
   stroke(ctx, [[3, -9], [8, -26]], INK, 6); // (the straw)
   stroke(ctx, [[3, -9], [8, -26]], '#ff5d5d', 3.2);

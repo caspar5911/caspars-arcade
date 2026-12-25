@@ -775,6 +775,13 @@ function powerUp(ctx, x, y, kind, time, reduced) {
   lettering(ctx, label, x, y + 41, 14, '#fff');
 }
 
+/** ☕ `time`: null to keep it still; `over`: its name goes above it (there's a table right below). */
+function kopi(ctx, x, y, time, over = false) {
+  y += time === null ? 0 : 2.5 * Math.sin(time * 4);
+  drawKopi(ctx, x, y, time);
+  lettering(ctx, 'KOPI', x, over ? y - 32 : y + 41, 14, '#fff');
+}
+
 const CROW_BEHIND = 74; // (where it waits, behind the pigeon)
 /** How far from the pigeon's column a crow is, so many seconds before (or, below 0, after) it strikes. */
 export function crowAt(left, age) { // (`age`: seconds since it was sent, which is when it flies in)
@@ -1242,6 +1249,11 @@ export function drawSkill(canvas, kind) {
     case 'monsoon':
       world(high, () => monsoon(ctx, { y: 520 }, 0, wide, 1.3, true));
       own(52, 48, { fear: true });
+      break;
+    case 'kopi':
+      kopi(ctx, 122, 52, null);
+      drawDash(ctx, 62, 62, null, .8);
+      own(62, 62, { grin: true });
       break;
     case 'otter':
       ctx.save();
@@ -1716,7 +1728,7 @@ export function createRenderer(board) {
     stage?.behind(ctx, sight);
     for (const cup of race?.cups ?? []) {
       const cupX = cup.x - distance;
-      if (cupX > viewLeft - 40 && cupX < viewLeft + viewWidth + 40) drawKopi(ctx, cupX, cup.y, reduced ? null : time);
+      if (cupX > viewLeft - 40 && cupX < viewLeft + viewWidth + 40) kopi(ctx, cupX, cup.y, reduced ? null : time, cup.spot === 'low');
     }
 
     if (race) {

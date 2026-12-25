@@ -27,10 +27,10 @@ export const ONE_RACE = TRIAL;
 // somewhere in each of these stretches of gates: low above a table, right under something that hangs, or in the open air
 // between two gates, high or low. It always takes a detour to get one.
 const CUP_GATES = [[9, 13], [18, 22], [27, 31], [43, 47]];
-const CUP_ABOVE = 24;          // its middle, from the edge of what it's over or under
+const CUP_ABOVE = 30;          // its middle, from the edge of what it's over or under
 const CUP_TOP = 135;           // never higher than this: it would be behind the counters
 const CUP_AWAY = [70, 130];    // in the open air: how far from the straight way between the two gaps
-const CUP_REACH = 10;          // how far beyond the pigeon's own size it is drunk
+const CUP_REACH = 24;          // how far beyond the pigeon's own size it is drunk
 export const BOOST_TICKS = 240; // race ticks one lasts,
 export const BOOST = .25;      // and how many more flying ticks there are in each: half a second won, all in all
 export const FINISH_BONUS = 1000; // for the first over the line, in 'score'

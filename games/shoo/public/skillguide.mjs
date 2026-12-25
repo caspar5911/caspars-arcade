@@ -12,6 +12,7 @@ const ATTACKS = [
   ['monsoon', 'Monsoon', 'Water rises under everyone else for 4 seconds. Touching it is a crash.', 'Fly high.'],
 ];
 const HELP = [
+  ...TRIAL ? [['kopi', 'Kopi Boost', 'Fly faster for 2 seconds. It works at once: no button to tap.', 'Only in solo races for now. A crash spills it.']] : [],
   ['ghost', 'Ghost Pigeon', 'Fly through everything for 3 seconds. Attacks go right through you too.', 'The floor still counts!'],
   ['rice', 'Extra Rice', 'Carry a packet of rice. Your next crash costs you no time.', 'One packet at a time.'],
   ['otter', 'Otter Gang', 'Otters bring you 2 more power-ups.', 'Use them one after the other.'],
@@ -45,7 +46,6 @@ function build() {
       make('li', { textContent: 'Tap the round button (or X) to use it.' }),
       make('li', { textContent: 'Pick up another one and the first goes off by itself.' })),
     make('p', { className: 'note', textContent: 'It’s pure luck, and the same luck for everyone.' }),
-    ...TRIAL ? [make('p', { className: 'note', textContent: '☕ Racing solo? Go for the kopi, high or low: you fly faster for 2 seconds.' })] : [],
     make('h3', { textContent: '⚔️ Attack the others' }), list(ATTACKS, 'If it hits you:'),
     make('h3', { textContent: '💪 Help yourself' }), list(HELP, 'Good to know:'));
   const dialog = make('dialog', { id: 'skillsRoom', className: 'room', ariaLabel: 'Power-ups' },
