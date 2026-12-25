@@ -833,7 +833,7 @@ function partyRace(news) {
       return;
     }
     goHome('race');
-    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true, kopi: news.kopi === true });
+    const course = raceCourse(news.seed, news.mode, { powers: news.powers === true, kopi: news.kopi === true, wind: news.wind === true });
     // (ids below 0 are the computer's: every phone flies those itself, with the same luck)
     const rivals = news.racers.filter(racer => racer !== mine).sort((a, b) => b.id - a.id).map(racer => {
       if (racer.id > 0) return createRival(course, racer, RIVAL_COLOURS[partyColour(racer.id)]);

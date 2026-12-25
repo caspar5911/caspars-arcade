@@ -2,7 +2,7 @@
 // each pigeon is drawn where it should be by now: how far along follows exactly from its flying time (the course moves
 // the same for everyone), and its height is followed a short way ahead. Corrections are blended in, not jumped to.
 import { CEILING, FLOOR, GATE_REACH, GRAVITY, hitRadius, MAX_FALL, PIGEON_X, TICK } from './engine.mjs';
-import { BOOST, createRacer, FINISH_GATE, flownTo, flying, startRacer, STUN_TIME } from './race.mjs';
+import { BOOST, createRacer, FINISH_GATE, flownTo, flying, inWind, startRacer, STUN_TIME, WIND, WIND_DOWN, WIND_UP } from './race.mjs';
 
 export const STUN_TICKS = Math.round(STUN_TIME / TICK);
 const AHEAD = 120;    // ticks a pigeon flies on without news, then it waits
@@ -12,29 +12,38 @@ const JUMP = 160;     // (further off than this: not worth blending)
 const STALE = 180;    // ticks without news before it fades
 
 /** `news`: [id, race ticks, flying ticks, y, vy, weight, stun ticks left, score], as the server passes it
- *  on, and with kopi also: [extra ticks flown so far, ticks the boost still lasts]. */
+ *  on, with kopi also: [extra ticks flown so far, ticks the boost still lasts], and with winds: how much of its speed they
+ *  have, 0 to 1. */
 export function createRival(course, { id, name }, colour) {
   const start = createRacer(course);
   startRacer(start); // (at GO everyone makes the same first flap)
   return {
     id, name, colour, course, remote: true, finished: null, out: false, settled: false,
-    news: [id, 0, 0, start.run.y, start.run.vy, 0, 0, 0], offX: 0, offY: 0, seen: 0,
+    news: [id, 0, 0, start.run.y, start.run.vy, 0, 0, 0], blown: false, offX: 0, offY: 0, seen: 0,
     run: { distance: course.start, score: 0, gateIndex: 0, time: start.run.time },
     view: { name, colour, distance: course.start, y: start.run.y, vy: 0, radius: hitRadius({ weight: 0 }), crashed: 0, stale: false },
   };
 }
 
 /** Flying ticks by this race tick, as far as the news allows. */
-function flown([, k, f, , , , stun, , , boost = 0], tick) {
+function flown({ news, blown }, tick) {
+  const [, k, f, , , , stun, , , boost = 0, wind = 0] = news;
   const since = Math.max(0, Math.min(AHEAD, tick - k - stun));
-  return f + since + BOOST * Math.min(since, boost);
+  return f + since + BOOST * Math.min(since, boost) + (stun ? 0 : WIND * breeze(wind, blown, since).sum);
+}
+
+/** 🌀 So many ticks after the news: how much wind they have now, and all of it since then. (It goes on as it was: in or out.) */
+function breeze(wind, blown, since) {
+  const change = Math.min(since, blown ? (1 - wind) * WIND_UP : wind * WIND_DOWN);
+  const now = wind + (blown ? change / WIND_UP : -change / WIND_DOWN);
+  return { now, sum: change * (wind + now) / 2 + (since - change) * now };
 }
 
 function where(rival, tick) {
   const { news, course } = rival;
   const [, k, , y, vy, weight, stun] = news;
   if (rival.settled) return { distance: Math.min(course.length, flownTo(course, news[2])), y, vy: 0 };
-  const distance = Math.min(course.length, flownTo(course, flown(news, tick)));
+  const distance = Math.min(course.length, flownTo(course, flown(rival, tick)));
   if (stun > 0) return { distance, y, vy: 0 };
   const time = Math.max(0, Math.min(FOLLOW, tick - k)) * TICK;
   const pull = GRAVITY * (1 + .05 * weight);
@@ -49,6 +58,7 @@ export function hearRival(rival, news, tick) {
   const before = where(rival, tick);
   const wasStunned = rival.news[6] > 0;
   rival.news = news;
+  rival.blown = Boolean(rival.course.winds) && inWind({ course: rival.course, run: { distance: flownTo(rival.course, news[2]), y: news[3] } });
   const now = where(rival, tick);
   rival.offX += before.distance - now.distance;
   rival.offY += before.y - now.y;
@@ -70,7 +80,7 @@ export function settleRival(rival, { status, k, f, score }, tick) {
 /** For the places and the track: exactly level with you when neither has lost time. */
 export function countRival(rival, tick) {
   const { run, course, news } = rival;
-  const ticks = rival.settled ? news[2] : Math.floor(flown(news, tick));
+  const ticks = rival.settled ? news[2] : Math.floor(flown(rival, tick));
   run.time = (course.startTick + ticks) * TICK;
   run.distance = rival.finished !== null ? course.length : Math.min(course.length, flownTo(course, ticks));
   run.score = news[7];
@@ -98,6 +108,7 @@ export function viewRival(rival, tick) {
   view.radius = hitRadius({ weight: news[5] });
   view.crashed = news[6] > 0 ? Math.min(STUN_TICKS, STUN_TICKS - news[6] + Math.max(0, tick - news[1])) * TICK || TICK : 0;
   view.boosted = !rival.settled && news[9] > tick - news[1];
+  view.wind = rival.settled || news[6] > 0 ? 0 : breeze(news[10] ?? 0, rival.blown, Math.max(0, Math.min(AHEAD, tick - news[1]))).now;
   view.stale = rival.settled ? rival.finished === null : tick - news[1] > STALE;
   return view;
 }
@@ -106,11 +117,12 @@ export function viewRival(rival, tick) {
 export function newsOf(racer) {
   const { run, ticks } = racer;
   const flown = flying(racer);
-  const { cups } = racer.course;
+  const { cups, winds } = racer.course;
   const lost = (ticks - flown + (cups ? racer.gained : 0)) % STUN_TICKS;
   return {
     k: ticks, f: flown, y: Math.round(run.y * 10) / 10, vy: Math.round(run.vy), w: run.weight,
     stun: run.phase === 'dead' ? STUN_TICKS - lost : 0, score: run.score,
     ...cups ? { g: racer.gained, b: racer.boost } : {},
+    ...winds ? { u: Math.round(racer.wind * 100) / 100 } : {},
   };
 }

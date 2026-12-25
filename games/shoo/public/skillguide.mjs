@@ -13,7 +13,7 @@ const ATTACKS = [
 // (not power-ups: always the same, in other places every race, and nothing to hold or press)
 const ON_THE_MAP = [
   ['kopi', 'Kopi Boost', 'Touch it and you fly faster for 2 seconds. No button to tap.', 'A crash spills it.'],
-  ['wind', 'Fan Wind', 'Stay in the blue wind and you go faster and faster. Leave it and you slow down again.', 'It blows close to the tables or signs, so watch out. Only in solo races for now.'],
+  ['wind', 'Fan Wind', 'Stay in the blue wind and you go faster and faster. Leave it and you slow down again.', 'It blows close to the tables or signs, so watch out.'],
 ];
 const HELP = [
   ['ghost', 'Ghost Pigeon', 'Fly through everything for 3 seconds. Attacks go right through you too.', 'The floor still counts!'],

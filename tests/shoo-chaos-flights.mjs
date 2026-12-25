@@ -22,8 +22,8 @@ export function race(seed, count, mode, look) {
 
 /** A party race on so many phones, each with only its own pigeon, over lines with the given delays (in ticks). The server
  *  here decides like shoo_rooms.py, only simpler. */
-export function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0, hold = false, kinds = FIRST_KINDS, kopi = false } = {}) {
-  const course = raceCourse(seed, mode, { powers: true, kopi });
+export function partyRace(seed, delays, { mode = 'pure', deaf = () => false, look = () => {}, ai = 0, hold = false, kinds = FIRST_KINDS, kopi = false, wind = false } = {}) {
+  const course = raceCourse(seed, mode, { powers: true, kopi, wind });
   const post = []; // { at, to, message }
   let tick = 0;
   const later = (delay, act) => post.push({ at: tick + delay, act });
@@ -103,12 +103,12 @@ export function partyRace(seed, delays, { mode = 'pure', deaf = () => false, loo
       chaos.step();
       look(phone, tick);
       if (tick % 12 || me.finished !== null) continue;
-      const { k, f, y, vy, w, stun, score, g, b } = newsOf(me);
+      const { k, f, y, vy, w, stun, score, g, b, u } = newsOf(me);
       later(delays[id - 1], () => {
         const one = people[id - 1];
         one.pos = { k, f, stun };
         for (const other of phones) if (other !== phone) {
-          later(delays[other.id - 1], () => hearRival(other.rivals.find(rival => rival.id === id), [id, k, f, y, vy, w, stun, score, ...kopi ? [g, b] : []], tick));
+          later(delays[other.id - 1], () => hearRival(other.rivals.find(rival => rival.id === id), [id, k, f, y, vy, w, stun, score, ...kopi ? [g, b] : [], ...wind ? [u] : []], tick));
         }
       });
     }

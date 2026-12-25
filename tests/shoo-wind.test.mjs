@@ -1,4 +1,4 @@
-// 🌀 Fan Wind in races on your own.
+// 🌀 Fan Wind.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -43,7 +43,7 @@ test('the winds: the same for everyone, away from power-ups and kopi, never thro
   assert.deepEqual(raceCourse(7, 'pure', solo).winds, again);
 });
 
-test('a party has none', () => {
+test('a party on an older server has none', () => {
   const course = raceCourse(9, 'pure', { powers: true, kopi: true });
   assert.equal(course.winds, null);
   assert.equal(createRacer(course).wind, undefined);
