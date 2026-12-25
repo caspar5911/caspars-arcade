@@ -21,7 +21,9 @@ import { createLobby, onMode, showMode } from './lobby.mjs';
 import { BAG, coasts, createFlight, isBoss, progressOf, READY, sights, stageCourse, startFlight, STAGES_A_PLACE, stepFlight } from './stages.mjs';
 import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
-import { stagePainter } from './stageart.mjs';
+import { dressOf, stagePainter } from './stageart.mjs';
+import { againText, chaseText, endText, LAST_GATES, lastGates, nearest, plainName } from './duel.mjs';
+import { TRIAL } from './trial.mjs';
 import { SCENES } from './scenes.mjs';
 import { PLACES } from './places.mjs';
 import { CODE, tidyCode } from './party.mjs';
@@ -785,11 +787,19 @@ function showFlap() {
   sound.play('flap');
 }
 
+// 📍 Every race is somewhere in Singapore, the same place for everyone in it: only how it looks.
+const placeOfRace = seed => TRIAL ? PLACES[Math.floor(sharedLuck(seed, 3000)() * PLACES.length)] : null;
+let lastPlace = null;
+// 😤 Who was nearest to you in the last race: { key, name, won } (they get a mark in the next one).
+let rivalry = null;
+const rivalKey = racer => race.party ? `${lobby.party.seat?.code} ${racer.id}` : racer.name;
+
 function startRace() {
   if (frozen || document.hidden) return;
   sound.unlock();
-  const course = raceCourse(debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32), savedMode(),
-    { powers: true });
+  let luck = debugSeed ? Number(query.get('seed')) >>> 0 : Math.floor(Math.random() * 2 ** 32);
+  while (TRIAL && !debugSeed && placeOfRace(luck) === lastPlace) luck = Math.floor(Math.random() * 2 ** 32); // (somewhere else each time)
+  const course = raceCourse(luck, savedMode(), { powers: true });
   const bots = BOTS.slice(0, PRACTICE_BOTS).map((config, i) => createBot(course, config, i, sharedLuck(course.seed, i)));
   beginRace(course, bots, performance.now() + RACE_COUNTDOWN, savedMode());
 }
@@ -901,7 +911,7 @@ function beginRace(course, rivals, startAt, mode, news) {
       name: rival.name, colour: news ? 'ai' : RIVAL_COLOURS[i], distance: 0, y: run.y, vy: 0, radius: RADIUS, crashed: 0 }),
     party: news?.id ?? 0, hz: news?.hz, cutoff: news?.cutoff ?? Infinity, cardAt: Infinity,
     sent: { ticks: -Infinity, flapped: false }, toldAI: { ticks: 0, home: 0, last: false }, flaps: 0, settled: false, due: 0,
-    chaos: null, say: null, outcomes: null };
+    chaos: null, say: null, outcomes: null, place: placeOfRace(course.seed), dress: null, last: false };
   const kinds = !news || news.kinds === KINDS.length ? KINDS : FIRST_KINDS; // (a server that doesn't know them all yet)
   race.chaos = !news ? createChaos(course, race.racers, null, { hold: true, kinds }) : news.powers ? partyChaos(kinds) : null;
   flightStats = { rewards: [], survivedRush: false, daily: false };
@@ -934,6 +944,7 @@ function beginRace(course, rivals, startAt, mode, news) {
     }
     return dot;
   });
+  if (race.place) setPlace();
   raceTrack.replaceChildren(...race.dots);
   raceTrack.hidden = false;
   updateHUD();
@@ -941,9 +952,38 @@ function beginRace(course, rivals, startAt, mode, news) {
   scheduleFrame();
 }
 
+/** 📍 Where it is, said until GO, and who to get even with if they're in it again. */
+function setPlace() {
+  const { place } = race;
+  lastPlace = place;
+  race.dress = dressOf(SCENES[place.id]);
+  renderer.setScene(SCENES[place.id]);
+  const again = rivalry ? race.rivals.findIndex(rival => rivalKey(rival) === rivalry.key) : -1;
+  if (again >= 0) {
+    race.view[again].name = `😤 ${race.view[again].name}`;
+    race.dots[again + 1].dataset.rival = 'true';
+  }
+  const [name, line] = $('racePlace').children;
+  name.textContent = `${place.icon} ${place.name}`;
+  line.textContent = again >= 0 ? againText(rivalry) : '';
+  $('racePlace').hidden = false;
+}
+
+/** How it stands (or ended) between you and whoever is nearest, or null while that can still change. */
+function duelNow() {
+  if (!TRIAL || race.me.out || !race.started) return null;
+  // (in a pure race whoever is home stays where they are; points wait for the end, and a party for the server's word)
+  const settled = race.over || race.mode !== 'score' && !race.party && race.me.finished !== null;
+  if (!settled) return null;
+  const duel = nearest(raceTable(), race.me, race.mode, null);
+  return duel && (race.over || duel.other.racer.finished !== null) ? duel : null;
+}
+
 /** Back to Endless, exactly as it was before the race. */
 function leaveRace() {
   settleRace();
+  $('racePlace').hidden = true;
+  if (race.dress) renderer.setScene(null);
   if (race.party && !race.over) lobby.party.quit(race.party);
   race = null;
   showSkill();
@@ -1042,7 +1082,14 @@ function updateRaceHUD() {
   for (const rival of race.rivals) if (rival.remote) countRival(rival, race.ticks);
   race.racers.forEach((racer, i) => { race.dots[i].style.left = `${(raceProgress(racer) * 94).toFixed(1)}%`; });
   const { place, bonus } = standingsNow(race.racers, race.mode, race.ticks).find(entry => entry.racer === race.me);
-  setHUDText(target, race.started ? `${ordinal(place)} of ${race.racers.length}${race.mode === 'score' ? ` · bonus ${bonus}` : ''}` : '');
+  const last = TRIAL && !race.over && lastGates(race.me);
+  if (last && !race.last && !race.say) { // (a warning goes first)
+    race.last = true;
+    race.say = { text: `LAST ${LAST_GATES}!`, colour: '#ffdc65', until: race.ticks + SAY_TIME / TICK };
+    sound.play('bell');
+  }
+  const duel = last && nearest(standingsNow(race.racers, race.mode, race.ticks), race.me, race.mode, race.ticks);
+  setHUDText(target, duel ? `${ordinal(place)} · ${chaseText(duel)}` : race.started ? `${ordinal(place)} of ${race.racers.length}${race.mode === 'score' ? ` · bonus ${bonus}` : ''}` : '');
   if (!overlay.hidden) fillRaceResults();
 }
 
@@ -1083,8 +1130,12 @@ function fillRaceResults() {
   $('raceStamp').hidden = !won();
   if (stall && !overlay.hidden) feelRace();
   $('raceSum').textContent = race.mode !== 'score' || race.me.finished === null ? '' :
+    TRIAL ? `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus` : // (the sum is right above)
     `${formatScore.format(points)} points + ${formatScore.format(mine.bonus)} finish bonus = ${formatScore.format(points + mine.bonus)}`;
-  $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : race.mode !== 'score' && race.me.finished !== null &&
+  const duel = duelNow();
+  $('raceDuel').textContent = duel ? endText(duel) : '';
+  if (duel) rivalry = { key: rivalKey(duel.other.racer), name: plainName(duel.other.racer), won: duel.gap < 0 };
+  $('raceNote').textContent = waiting && race.first ? `${raceTimeLeft()} s left for the others` : !duel && race.mode !== 'score' && race.me.finished !== null &&
     table.some(({ racer }) => racer !== race.me && racer.finished === race.me.finished) ? 'Level finish: you share the place.' : '';
 }
 
@@ -1137,6 +1188,7 @@ function raceFrame(now) {
       showFlap();
       sound.play('milestone');
       raceCount.textContent = 'GO!';
+      $('racePlace').hidden = true;
     }
     if (!raceCount.hidden && elapsed > .7) raceCount.hidden = true;
     const due = race.due = elapsed / TICK;
@@ -1757,7 +1809,7 @@ function raceView(alpha) {
         rice, yours: by === race.me, shoes: flight.slippers, time: flight.time });
     }
   });
-  return { gateAt: race.course.gateAt, finishX: race.course.finishX, shown: rivalShown, rivals: race.started ? race.view : [],
+  return { gateAt: race.course.gateAt, finishX: race.course.finishX, dress: race.dress, shown: rivalShown, rivals: race.started ? race.view : [],
     chaos: race.chaos && { ...chaosView(race.me, run.time), say: race.say?.text, sayColour: race.say?.colour, outcomes: race.outcomes } };
 }
 

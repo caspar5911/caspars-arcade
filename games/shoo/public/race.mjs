@@ -7,13 +7,14 @@ import {
   autopilot, createRun, distanceAt, GRAVITY, GATE_REACH, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
+import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = 10; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = TRIAL ? 11 : 10; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
 const SHORTEST = 5900;          // flying ticks to the finish line, at least (the server takes no finish before that)
-export const POWER_GATES = Object.freeze([6, 14, 22, 30, 38]); // where the power-ups are (see chaos.mjs), as players count them
+export const POWER_GATES = Object.freeze(TRIAL ? [6, 15, 24, 33, 41] : [6, 14, 22, 30, 38]); // where the power-ups are (see chaos.mjs), as players count them
 const SPRINT_GATES = 3;         // the last ones, without food
 export const STUN_TIME = 1;    // seconds a crash costs
 export const SAFE_TIME = 1;    // seconds nothing can hit you after it (as after the kopi cup saves you)
@@ -145,7 +146,7 @@ export function throwSlippers(racer) {
   if (tick < next.release - Math.round(SLIPPER_WINDUP / TICK)) return;
   const x = run.distance + PIGEON_X + SLIPPER_ORIGIN_X;
   if (run.thrower?.release !== next.release * TICK) {
-    run.thrower = { x: x + distanceAt(next.release * TICK) - distanceAt(run.time), release: next.release * TICK };
+    run.thrower = { x: x + distanceAt(next.release * TICK) - distanceAt(run.time), release: next.release * TICK, size: next.size };
   }
   if (tick < next.release) return;
   racer.thrown++;

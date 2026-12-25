@@ -1508,6 +1508,8 @@ export function createRenderer(board) {
     const gateAt = race?.gateAt ?? obstacleAt;
     const chaos = race?.chaos;
     const stage = race?.stage; // (a stage: see stageart.mjs)
+    const dress = stage ?? race?.dress; // (a race somewhere else than the hawker centre: only how things look there)
+    const thrown = size => !stage && size ? null : dress; // (what a power-up sends looks the same everywhere)
     captionCount = 0;
     updateSlipperWarning(run);
     rememberTrayReturns(run);
@@ -1587,12 +1589,12 @@ export function createRenderer(board) {
         const object = obstaclePose(prop, propTime, pose);
         ctx.save();
         ctx.translate(x + object.x, 0);
-        if (stage && object.kind !== 'tray' && stage.prop(ctx, object, reduced ? 0 : time)) { /* (dressed for the place) */ }
+        if (dress && object.kind !== 'tray' && dress.prop(ctx, object, reduced ? 0 : time)) { /* (dressed for the place) */ }
         else if (side === 0) {
           const lampLit = gate.pattern === 'lamp staircase' ? worldX >= gate.x : undefined;
           hanging(ctx, object, reduced ? 0 : time, lampLit);
         } else {
-          if (!stage?.prop(ctx, object, reduced ? 0 : time)) standing(ctx, object, reduced ? 0 : time);
+          if (!dress?.prop(ctx, object, reduced ? 0 : time)) standing(ctx, object, reduced ? 0 : time);
           if (object.kind === 'tray' && run.weight >= 1 && !returnedTrays.has(i)) {
             const lip = object.parts[0];
             ctx.globalAlpha = reduced ? .25 : .25 + .09 * Math.cos(time * 2 * Math.PI / 1.2);
@@ -1626,7 +1628,7 @@ export function createRenderer(board) {
       }
     }
 
-    if (chaos?.water) monsoon(ctx, chaos.water, viewLeft, viewWidth, propTime, reduced, stage?.dry);
+    if (chaos?.water) monsoon(ctx, chaos.water, viewLeft, viewWidth, propTime, reduced, dress?.dry);
     if (chaos?.chope) {
       const towerX = chaos.chope.x - distance;
       if (towerX - chaos.chope.width / 2 < viewLeft + viewWidth && towerX + chaos.chope.width / 2 > viewLeft) {
@@ -1952,9 +1954,9 @@ export function createRenderer(board) {
         ctx.beginPath();
         ctx.rect(viewLeft, 0, viewWidth, FLOOR);
         ctx.clip();
-        (stage?.thrower ?? uncleHead)(ctx, x - 15, headY);
+        (thrown(run.thrower.size)?.thrower ?? uncleHead)(ctx, x - 15, headY);
         oval(ctx, x, SLIPPER_ORIGIN_Y + rise + 5, 7, 7, '#edaa77', true);
-        (stage?.missile ?? slipper)(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
+        (thrown(run.thrower.size)?.missile ?? slipper)(ctx, x, SLIPPER_ORIGIN_Y + rise, -.7, false);
         lettering(ctx, '!', x - 15, headY - 20, 16, '#ff5454');
         ctx.restore();
         // Also beside the pigeon's tail, where the player is looking.
@@ -1964,7 +1966,7 @@ export function createRenderer(board) {
       } else {
         const peek = Math.max(0, 1 - age / .65);
         if (peek && x > -30) {
-          (stage?.thrower ?? uncleHead)(ctx, x - 15, FLOOR - (reduced ? 15 : 9 + 6 * peek));
+          (thrown(run.thrower.size)?.thrower ?? uncleHead)(ctx, x - 15, FLOOR - (reduced ? 15 : 9 + 6 * peek));
           const fistY = SLIPPER_ORIGIN_Y + 5 - (reduced ? 0 : Math.sin(age * 42) * 6 * peek);
           oval(ctx, x, fistY, 7, 7, '#edaa77', true);
         }
@@ -1973,7 +1975,7 @@ export function createRenderer(board) {
     for (let i = 0; i < run.slippers.length; i++) {
       const shoe = run.slippers[i];
       if (!reduced) slipperTrail(ctx, shoe.x - distance, shoe.y, shoe.vx - flightSpeed, shoe.vy);
-      (stage?.missile ?? slipper)(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
+      (thrown(shoe.size)?.missile ?? slipper)(ctx, shoe.x - distance, shoe.y, reduced ? -.4 : (propTime - shoe.born) * 19, !run.wanted, shoe.size);
     }
     if (chaos?.crow) (stage?.diver ?? crow)(ctx, PIGEON_X, chaos.crow.y, chaos.crow.left, reduced, chaos.crow.age);
     if (shaking) ctx.restore();

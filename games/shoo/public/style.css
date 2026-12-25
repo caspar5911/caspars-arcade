@@ -516,9 +516,10 @@ h1 {
 #raceList .time { color: #874326; font-weight: 850; font-variant-numeric: tabular-nums; }
 #raceList .time:not(:last-child) { color: #54515a; font-size: .8em; font-weight: 700; } /* (the total decides) */
 #raceList .points { min-width: 3.2em; color: #874326; font-weight: 850; text-align: right; font-variant-numeric: tabular-nums; }
-#raceNote, #raceSum { margin: 0 0 10px; }
+#raceNote, #raceSum, #raceDuel { margin: 0 0 10px; }
 #raceSum { font-weight: 750; }
-:is(#raceNote, #raceSum):empty { display: none; }
+.card #raceDuel { font-size: 1rem; font-weight: 850; }
+:is(#raceNote, #raceSum, #raceDuel):empty { display: none; }
 /* 👫 a race party */
 #partyEntry { text-align: left; }
 #partyEntry h2, #partyEntry > .link { text-align: center; }
@@ -631,6 +632,29 @@ h1 {
   border-radius: 50%;
 }
 #raceTrack i[data-you="true"] { width: 16px; height: 16px; margin: -8px 0 0 -8px; z-index: 1; }
+#racePlace:not([hidden]) { /* 📍 where this race is, and who to get even with */
+  position: fixed;
+  z-index: 1;
+  top: 20%;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: min(88vw, 340px);
+  padding: 8px 18px 10px;
+  transform: translateX(-50%);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 4px 0 var(--ink);
+  text-align: center;
+  pointer-events: none;
+}
+#racePlace b { font-size: 1.35rem; font-weight: 950; line-height: 1.1; }
+#racePlace span { padding: 3px 11px 4px; border-radius: 99px; background: #ffe9a8; font-size: .85rem; font-weight: 850; overflow-wrap: anywhere; }
+#racePlace span:empty { display: none; }
+#raceTrack i[data-rival="true"] { box-shadow: 0 0 0 2.5px #ff5454; }
 #raceCount {
   position: fixed;
   z-index: 2;
@@ -1083,7 +1107,7 @@ h1 {
 .stamp { padding: 3px 7px; border: 2.5px solid var(--red); border-radius: 8px; color: var(--red); font-size: .76rem; font-weight: 950; transform: rotate(-7deg); animation: stamp .22s ease-in both; }
 .stamp[hidden] { display: none; }
 .reduce-motion .stamp { animation: none; }
-.raced :is(#raceSum, #raceNote) { margin: 3px 0 6px; font-size: .84rem; }
+.raced :is(#raceSum, #raceNote, #raceDuel) { margin: 3px 0 6px; font-size: .84rem; }
 .raced :is(#raceList, #partyPlayers) { border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; }
 .raced :is(#raceList, #partyPlayers) li { border-radius: 0; }
 .raced #raceList li { padding: 7px 10px; }

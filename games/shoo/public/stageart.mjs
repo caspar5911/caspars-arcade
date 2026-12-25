@@ -110,12 +110,8 @@ function flypast(ctx, flock, age, left, width, reduced, time) {
   });
 }
 
-/** What the renderer calls while a stage is flown. `state`: { flight, scene, golden (already), won (seconds since the finish
- *  line or null), flock, hoopAt (seconds since the hoop or null), trail (heights the pigeon was at) }. */
-export function stagePainter(state) {
-  const { course } = state.flight;
-  const { scene } = state;
-  const boss = course.extra.boss;
+/** How a place dresses what every course has: its obstacles, and what gets thrown there by whom. */
+export function dressOf(scene) {
   const { props } = scene;
   return {
     /** An obstacle in this place's own clothes; false: the ordinary one will do. */
@@ -143,6 +139,17 @@ export function stagePainter(state) {
     tower: props.tower,
     diver: props.diver && ((ctx, x, y, left, reduced, age) => props.diver(ctx, x + crowAt(left, age), y, reduced ? 0 : age, left < .15)),
     dry: Boolean(scene.dry),
+  };
+}
+
+/** What the renderer calls while a stage is flown. `state`: { flight, scene, golden (already), won (seconds since the finish
+ *  line or null), flock, hoopAt (seconds since the hoop or null), trail (heights the pigeon was at) }. */
+export function stagePainter(state) {
+  const { course } = state.flight;
+  const { scene } = state;
+  const boss = course.extra.boss;
+  return {
+    ...dressOf(scene),
     /** This crumb is a gold coin now, drawn below. */
     gilded: ({ type, x }) => state.flight.gold && state.flight.hoop && type === 'crumb' && x >= course.gold[0]?.x,
     /** Behind the obstacles. */
