@@ -11,7 +11,7 @@ const { PLACES } = await import('../games/shoo/public/places.mjs');
 const { SCENES } = await import('../games/shoo/public/scenes.mjs');
 
 test('the test link has its own race rules: five power-ups as before, the last one later', () => {
-  assert.equal(RACE_VERSION, 15); // (nobody with older rules can be in the same party)
+  assert.equal(RACE_VERSION, 16); // (nobody with older rules can be in the same party)
   assert.deepEqual(POWER_GATES, [6, 15, 24, 33, 41]);
 });
 

@@ -7,9 +7,8 @@ import {
   autopilot, CEILING, createRun, distanceAt, FLOOR, GRAVITY, GATE_REACH, hitRadius, launch, MAX_FALL, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
-import { TRIAL } from './trial.mjs';
 
-export const RACE_VERSION = TRIAL ? 16 : 15; // raise it when these rules change: everyone in a party must have the same (and see
+export const RACE_VERSION = 16; // raise it when these rules change: everyone in a party must have the same (and see
                                // RACE_RULES in the server's shoo_rooms.py, which decides a party's results the same way)
 export const FINISH_GATE = 50;  // gates in a race
 const RUN_UP = 200;             // from the pigeon to the first gate's middle: that gate is in sight during the 3-2-1
@@ -356,7 +355,7 @@ function fly(racer) {
   const { run, course } = racer;
   const flying = run.phase === 'playing';
   const pull = GRAVITY * (1 + .05 * run.weight) * TICK;
-  if (TRIAL && flying && racer.rate > 1) glide(run, course, racer.rate, pull, pull * (1 + (racer.heavy?.fall ?? 0)));
+  if (flying && racer.rate > 1) glide(run, course, racer.rate, pull, pull * (1 + (racer.heavy?.fall ?? 0)));
   else {
     if (flying && racer.heavy) run.vy += racer.heavy.fall * pull;
     step(run, course.gateAt);

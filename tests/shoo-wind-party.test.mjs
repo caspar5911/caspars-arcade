@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-globalThis.location = { search: '?race=1' }; // (as on the test link: before anything is loaded)
 const { BOTS, createBot, flying, RACE_VERSION, raceCourse, sharedLuck, startRacer, stepAgain, stepBot } = await import('../games/shoo/public/race.mjs');
 const { countRival, createRival, hearRival, newsOf, STUN_TICKS, viewRival } = await import('../games/shoo/public/rivals.mjs');
 const { KINDS } = await import('../games/shoo/public/chaos.mjs');

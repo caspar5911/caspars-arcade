@@ -2,7 +2,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-globalThis.location = { search: '?race=1' }; // (as on the test link: before anything is loaded)
 const { BOTS, createBot, createRacer, flap, flying, knock, POWER_GATES, raceCourse, raceOver, revive, sharedLuck, shown, startRacer, stepAgain, stepBot, stepRacer, WIND_GATES, windY } =
   await import('../games/shoo/public/race.mjs');
 const { createChaos, KINDS } = await import('../games/shoo/public/chaos.mjs');
