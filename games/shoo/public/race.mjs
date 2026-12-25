@@ -4,7 +4,7 @@
 // same ones at the same places, so one can hit all who are there. A pure race has no food. Race flights never count as
 // solo scores.
 import {
-  autopilot, CEILING, createRun, distanceAt, GRAVITY, GATE_REACH, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
+  autopilot, CEILING, createRun, distanceAt, FLOOR, GRAVITY, GATE_REACH, hitRadius, launch, obstacleAt, PIGEON_X, PILOT_TICKS, SLIPPER_AIM_MAX, SLIPPER_AIM_MIN,
   SLIPPER_FLIGHT, SLIPPER_GRAVITY, SLIPPER_ORIGIN_X, SLIPPER_ORIGIN_Y, SLIPPER_WINDUP, step, tap, TICK,
 } from './engine.mjs';
 import { TRIAL } from './trial.mjs';
@@ -23,10 +23,13 @@ export const MODES = Object.freeze(['score', 'pure']); // points and a finish bo
 // 🏁 One Race: first over the line wins, and the food on the way is worth coins. Race + Score is only hidden: with `false`
 // here there are two modes to choose from again, as before.
 export const ONE_RACE = TRIAL;
-// ☕ Kopi Boost (for now only on your own: the server knows no one who flies faster). The same cups for everyone, low above a
-// table, one somewhere in each of these stretches of gates. It takes a dive to get one.
+// ☕ Kopi Boost (for now only on your own: the server knows no one who flies faster). The same cups for everyone, one
+// somewhere in each of these stretches of gates: low above a table, right under something that hangs, or in the open air
+// between two gates, high or low. It always takes a detour to get one.
 const CUP_GATES = [[9, 13], [18, 22], [27, 31], [43, 47]];
-const CUP_ABOVE = 24;          // its middle, above the table's edge
+const CUP_ABOVE = 24;          // its middle, from the edge of what it's over or under
+const CUP_TOP = 135;           // never higher than this: it would be behind the counters
+const CUP_AWAY = [70, 130];    // in the open air: how far from the straight way between the two gaps
 const CUP_REACH = 10;          // how far beyond the pigeon's own size it is drunk
 export const BOOST_TICKS = 240; // race ticks one lasts,
 export const BOOST = .25;      // and how many more flying ticks there are in each: half a second won, all in all
@@ -79,7 +82,7 @@ export function raceCourse(seed, mode = 'score', { powers = false, kopi = false 
   });
   const eats = mode === 'score' || ONE_RACE;
   const cups = kopi ? cupsOf(seed) : null;
-  const cupped = new Set(cups?.map(({ index }) => index));
+  const cupped = new Set(cups?.filter(({ spot }) => spot !== 'air').map(({ index }) => index));
   const powered = new Set(powers ? POWER_GATES.map(number => number - 1) : []);
   const withoutFood = index => bare[index] ??= (gate =>
     Object.freeze({ ...gate, items: Object.freeze(powered.has(index) ? [] : gate.items.filter(({ type }) => type === 'shield')) }))(obstacleAt(seed, index));
@@ -101,21 +104,35 @@ export function raceCourse(seed, mode = 'score', { powers = false, kopi = false 
   return course;
 }
 
-/** Where the cups are: { index, x, y }, by gate. */
+/** Where the cups are: { index, spot, x, y }: over the table ('low') or under the top ('high') of the gate with this index, or
+ *  between it and the next one ('air'). */
 function cupsOf(seed) {
   return Object.freeze(CUP_GATES.flatMap(([from, to], n) => {
-    const gates = Array.from({ length: to - from + 1 }, (_, i) => from - 1 + i).filter(index => {
-      const { bottom } = obstacleAt(seed, index);
-      return !POWER_GATES.includes(index + 1) && (bottom?.kind === 'table' || bottom?.kind === 'tray'); // (they stand still)
-    });
-    // (best where the way on isn't steeply up, and nobody loses a helmet)
-    const good = gates.filter(index => obstacleAt(seed, index + 1).gapY >= obstacleAt(seed, index).gapY - 50 &&
-      obstacleAt(seed, index).items.every(({ type }) => type !== 'shield'));
-    const choice = good.length ? good : gates;
-    if (!choice.length) return [];
-    const index = choice[Math.floor(sharedLuck(seed, 4000 + n)() * choice.length)];
-    const { x, bottom } = obstacleAt(seed, index);
-    return [Object.freeze({ index, x: x + bottom.x + bottom.width / 2, y: bottom.edge - CUP_ABOVE })];
+    const luck = sharedLuck(seed, 4000 + n);
+    const spots = { low: [], high: [], air: [] };
+    for (let index = from - 1; index < to; index++) {
+      const [gate, next] = [obstacleAt(seed, index), obstacleAt(seed, index + 1)];
+      const { top, bottom } = gate;
+      const up = gate.gapY - next.gapY; // (how much higher the way goes on)
+      if (!POWER_GATES.includes(index + 1) && gate.items.every(({ type }) => type !== 'shield')) { // (nobody loses a helmet)
+        if (up <= 50 && (bottom?.kind === 'table' || bottom?.kind === 'tray')) { // (they stand still)
+          spots.low.push({ index, x: gate.x + bottom.x + bottom.width / 2, y: bottom.edge - CUP_ABOVE });
+        }
+        const under = top && top.edge + (top.amplitude ?? 0) + CUP_ABOVE;
+        if (up >= -50 && under >= CUP_TOP) spots.high.push({ index, x: gate.x + top.x + top.width / 2, y: under });
+      }
+      const right = gate.x + Math.max(...[top, bottom].map(object => object ? object.x + object.width : 0));
+      const left = next.x + Math.min(...[next.top, next.bottom].map(object => object ? object.x : 0));
+      if (left - right >= 90) spots.air.push({ index, x: (left + right) / 2, middle: (gate.gapY + next.gapY) / 2 });
+    }
+    const kinds = Object.keys(spots).filter(kind => spots[kind].length);
+    if (!kinds.length) return [];
+    const spot = kinds[Math.floor(luck() * kinds.length)];
+    const { index, x, y, middle } = spots[spot][Math.floor(luck() * spots[spot].length)];
+    if (spot !== 'air') return [Object.freeze({ index, spot, x, y })];
+    const away = CUP_AWAY[0] + (CUP_AWAY[1] - CUP_AWAY[0]) * luck();
+    const down = middle - away < CUP_TOP || middle + away <= FLOOR - 120 && luck() < .5;
+    return [Object.freeze({ index, spot, x, y: middle + (down ? away : -away) })];
   }));
 }
 
@@ -316,23 +333,34 @@ export const BOTS = Object.freeze([
 export const PRACTICE_BOTS = 3;
 
 const BOTS_TRY = .5;            // of the cups, how many a computer's pigeon goes for
-const DIVE = 104;               // (then it flies as if there were no more room than this above the table)
-/** The course as a computer's pigeon sees it: a low ceiling where it wants the kopi. It still has to fly through it. */
-function wayOf(course, index) {
-  const wanted = new Set(course.cups.filter((_, n) => sharedLuck(course.seed, 4100 + n * 100 + index)() < BOTS_TRY).map(cup => cup.index));
-  const dives = [];
+const DIVE = 104;               // (then it flies as if there were no more room than this)
+/** The course as a computer's pigeon sees it: narrower where it wants the kopi. It still has to fly through it. */
+function wayOf(course, index, run) {
+  const wanted = course.cups.filter((_, n) => sharedLuck(course.seed, 4100 + n * 100 + index)() < BOTS_TRY);
+  const block = (x, width, from, to) => ({ kind: 'way', x, width, edge: to < FLOOR ? to : from, amplitude: 0, parts: [{ x: 0, y: from, w: width, h: to - from }] });
+  const lids = new Map(wanted.map(({ index: at, spot, x, y }) => {
+    const gate = course.gateAt(course.seed, at);
+    if (spot === 'low') {
+      const low = gate.bottom.edge - DIVE;
+      return [at, gate.top?.edge >= low ? gate : { ...gate, top: block(gate.bottom.x, gate.bottom.width, CEILING, low) }];
+    }
+    if (spot === 'high') {
+      const high = y - CUP_ABOVE + DIVE;
+      return [at, gate.bottom?.edge <= high ? gate : { ...gate, bottom: block(gate.top.x, gate.top.width, high, FLOOR) }];
+    }
+    return [at, { x, gapY: y, gapSize: DIVE, top: block(-15, 30, CEILING, y - DIVE / 2), bottom: block(-15, 30, y + DIVE / 2, FLOOR), uncle: null, items: [] }];
+  }));
   return { ...course, gateAt: (seed, i) => {
-    const gate = course.gateAt(seed, i);
-    if (!wanted.has(i)) return gate;
-    const { x, width, edge } = gate.bottom;
-    const low = edge - DIVE;
-    return gate.top?.edge >= low ? gate : dives[i] ??= { ...gate, top: { kind: 'dive', x, width, edge: low, amplitude: 0,
-      parts: [{ x: 0, y: CEILING, w: width, h: low - CEILING }] } };
+    // (one in the open air is a gate more, until it's behind)
+    const air = wanted.find(({ spot, index: at, x }) => spot === 'air' && i > at && i <= at + 4 && run.gateIndex <= at + 1 && run.distance + PIGEON_X < x);
+    if (air) return i === air.index + 1 ? lids.get(air.index) : course.gateAt(seed, i - 1);
+    return wanted.some(({ spot, index: at }) => spot !== 'air' && at === i) ? lids.get(i) : course.gateAt(seed, i);
   } };
 }
 
 export function createBot(course, { name, lapse }, index = 0, random = Math.random) {
-  return Object.assign(createRacer(course, name), course.cups ? { way: wayOf(course, index) } : {}, { lapse, random, offset: index * 2, asleep: 0 });
+  const bot = createRacer(course, name);
+  return Object.assign(bot, course.cups ? { way: wayOf(course, index, bot.run) } : {}, { lapse, random, offset: index * 2, asleep: 0 });
 }
 
 /** The same luck on every phone, so everyone in a party sees this pigeon fly the same race. */

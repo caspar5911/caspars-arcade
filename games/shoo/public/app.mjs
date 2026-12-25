@@ -977,7 +977,7 @@ function setPlace() {
   }
   const [name, line] = $('racePlace').children;
   name.textContent = `${place.icon} ${place.name}`;
-  line.textContent = again >= 0 ? againText(rivalry) : race.course.cups ? 'Dive for ☕ to fly faster!' : '';
+  line.textContent = again >= 0 ? againText(rivalry) : race.course.cups ? 'Grab the ☕ to fly faster!' : '';
   rivalry = null; // (this race makes the next one)
   $('racePlace').hidden = false;
 }

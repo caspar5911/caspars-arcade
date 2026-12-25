@@ -45,7 +45,7 @@ function build() {
       make('li', { textContent: 'Tap the round button (or X) to use it.' }),
       make('li', { textContent: 'Pick up another one and the first goes off by itself.' })),
     make('p', { className: 'note', textContent: 'It’s pure luck, and the same luck for everyone.' }),
-    ...TRIAL ? [make('p', { className: 'note', textContent: '☕ Racing solo? Dive for a kopi above a table: you fly faster for 2 seconds.' })] : [],
+    ...TRIAL ? [make('p', { className: 'note', textContent: '☕ Racing solo? Go for the kopi, high or low: you fly faster for 2 seconds.' })] : [],
     make('h3', { textContent: '⚔️ Attack the others' }), list(ATTACKS, 'If it hits you:'),
     make('h3', { textContent: '💪 Help yourself' }), list(HELP, 'Good to know:'));
   const dialog = make('dialog', { id: 'skillsRoom', className: 'room', ariaLabel: 'Power-ups' },

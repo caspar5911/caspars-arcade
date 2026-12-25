@@ -6,23 +6,29 @@ globalThis.location = { search: '?race=1' }; // (as on the test link: before any
 const { BOOST_TICKS, BOTS, createBot, createRacer, FINISH_GATE, flownTo, flying, ONE_RACE, POWER_GATES, raceCourse, raceOver, sharedLuck, shown, startRacer, stepAgain, stepBot, stepRacer } =
   await import('../games/shoo/public/race.mjs');
 const { createChaos, KINDS } = await import('../games/shoo/public/chaos.mjs');
-const { hitRadius, PIGEON_X, TICK } = await import('../games/shoo/public/engine.mjs');
+const { FLOOR, hitRadius, PIGEON_X, TICK } = await import('../games/shoo/public/engine.mjs');
 const solo = { powers: true, kopi: true };
 
-test('the cups: the same for everyone, over a table or trays, away from power-ups and food', () => {
+test('the cups: the same for everyone, high, low and in the open air, never inside anything', () => {
   let all = 0;
+  const spots = { low: 0, high: 0, air: 0 };
   for (let seed = 1; seed <= 200; seed++) {
     const course = raceCourse(seed, 'pure', solo);
     assert.ok(course.cups.length <= 4);
     all += course.cups.length;
-    for (const { index, x, y } of course.cups) {
-      const gate = course.gateAt(seed, index);
-      assert.ok(['table', 'tray'].includes(gate.bottom.kind));
-      assert.ok(x > gate.x + gate.bottom.x && x < gate.x + gate.bottom.x + gate.bottom.width);
-      assert.ok(y + 20 < gate.bottom.edge, 'a pigeon can reach it without touching the table');
-      assert.ok(!POWER_GATES.includes(index + 1) && !gate.items.length);
+    for (const { index, spot, x, y } of course.cups) {
+      spots[spot]++;
+      assert.ok(y >= 135 && y < FLOOR - 40);
+      const gates = [course.gateAt(seed, index), course.gateAt(seed, index + 1)];
+      for (const gate of gates) for (const [object, side] of [[gate.top, 1], [gate.bottom, -1]]) {
+        if (!object || x < gate.x + object.x - 15 || x > gate.x + object.x + object.width + 15) continue;
+        assert.ok((y - object.edge) * side > 23.9, `${spot} at gate ${index + 1} of ${seed}`);
+      }
+      if (spot === 'air') assert.ok(x > gates[0].x + 45 && x < gates[1].x - 45);
+      else assert.ok(!POWER_GATES.includes(index + 1) && !gates[0].items.length);
     }
   }
+  for (const spot in spots) assert.ok(spots[spot] > 150, `${spot}: ${spots[spot]}`);
   assert.ok(all > 700, `${all} in 200 races`);
   const again = raceCourse(7, 'pure', solo).cups;
   for (let seed = 300; seed < 310; seed++) raceCourse(seed, 'pure', solo); // (out of the cache)
