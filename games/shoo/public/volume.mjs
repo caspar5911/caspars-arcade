@@ -16,9 +16,9 @@ export function volumesOf(text) {
   return volumes;
 }
 
-/** Puts the sliders in the place of `row`, the music's switch. `music`: { on(), set(on) }, that switch's setting, which stays
+/** Puts the sliders in the place of the music's switch in `panel`, Settings. `music`: { on(), set(on) }, that switch's setting, which stays
  *  true to the slider; `sound`: { on(), volume(name, gain), play(event, level) }. Returns { paint() }. */
-export function addVolume(row, { read, save, icons, music, sound }) {
+export function addVolume(panel, { read, save, icons, music, sound }) {
   const make = (tag, props, ...children) => {
     const element = Object.assign(document.createElement(tag), props);
     element.append(...children);
@@ -39,6 +39,7 @@ export function addVolume(row, { read, save, icons, music, sound }) {
     value.textContent = text;
   }
 
+  const row = panel.querySelector('[name="music"]').closest('label');
   row.hidden = true;
   row.after(...Object.entries(ROWS).map(([name, [title, icon]]) => {
     const slider = make('input', { type: 'range', min: 0, max: 100, step: 5 });

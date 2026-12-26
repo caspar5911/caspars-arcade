@@ -12,7 +12,6 @@ import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
 import { addSkillPlace } from './skillplace.mjs';
 import { addVolume } from './volume.mjs';
-import { TRIAL } from './trial.mjs';
 import { createIdeas } from './ideas.mjs';
 import { createThemes } from './themes.mjs';
 import { createWardrobe, goalText, POINTS_A_COIN, itemOf, nameOf, HOME_COINS, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
@@ -2573,7 +2572,7 @@ motion.addEventListener('change', () => {
 const hudObserver = new ResizeObserver(measureFlightStatus);
 hudObserver.observe(flightStatus);
 applySettings();
-if (TRIAL) volume = addVolume(settingsPanel.querySelector('[name="music"]').closest('label'), {
+volume = addVolume(settingsPanel, {
   read, save, icons: ICONS, sound: { on: () => !muted, volume: sound.setVolume, play: sound.play },
   music: { on: () => settings.music, set(on) { settings.music = on; save(settingsKey, JSON.stringify(settings)); applySettings(); } },
 });

@@ -23,7 +23,8 @@ const DEMO = {
 
 // (the test link's look needs a real page: here the game runs without it)
 registerHooks({ resolve: (specifier, context, nextResolve) =>
-  nextResolve(specifier === './stall.mjs' ? 'data:text/javascript,export const createStall=()=>null; export const ICONS={};' : specifier, context) });
+  nextResolve(specifier === './stall.mjs' ? 'data:text/javascript,export const createStall=()=>null; export const ICONS={};'
+    : specifier === './volume.mjs' ? 'data:text/javascript,export const addVolume=()=>null;' : specifier, context) });
 
 function mockStorage(t) {
   const data = new Map();
