@@ -1,63 +1,10 @@
 // 🏢 The void deck: a sunny block of flats with laundry out on bamboo poles, letterboxes, chess tables, a cat and a football.
-import { block, box, dice, eye, fade, floorTiles, oval, pile, PROP, round, shape, stander, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { block, box, eye, oval, pile, PROP, round, shape, stander, stroke, TILE, trestle, words } from './scenekit.mjs';
+import { paint } from './paint-voiddeck.mjs';
 
 const WASH = ['#f0616d', '#ffd45e', '#63b5ea', '#7ccb74', '#fff', '#a98be0'];
 function shirt(ctx, x, y, size, color) {
   shape(ctx, [[x - 5 * size, y], [x + 5 * size, y], [x + 11 * size, y + 5 * size], [x + 8 * size, y + 10 * size], [x + 6 * size, y + 8 * size], [x + 6 * size, y + 20 * size], [x - 6 * size, y + 20 * size], [x - 6 * size, y + 8 * size], [x - 8 * size, y + 10 * size], [x - 11 * size, y + 5 * size]], color, false);
-}
-function flats(ctx, x, w, number, band, roll) {
-  box(ctx, x, 60, w, 270, '#f7ead2');
-  for (let floor = 0; floor < 4; floor++) {
-    const y = 72 + floor * 64;
-    box(ctx, x, y + 44, w, 14, band);
-    for (let n = 0; n * 62 + 50 < w; n++) {
-      const at = x + 14 + n * 62;
-      box(ctx, at, y, 44, 40, '#8fb7c6');
-      box(ctx, at + 3, y + 3, 17, 34, '#c9e4ec');
-      box(ctx, at + 24, y + 3, 17, 34, '#c9e4ec');
-      if (roll() < .3) box(ctx, at + 3, y + 3, 17, 34, '#f0c9a0');
-      if (roll() < .34) { // (today's washing)
-        stroke(ctx, [[at + 2, y + 40], [at + 40, y + 48]], '#b98a4a', 3);
-        for (let k = 0; k < 3; k++) shirt(ctx, at + 8 + k * 13, y + 42 + k * 2, .62, WASH[Math.floor(roll() * 6)]);
-      }
-    }
-  }
-  round(ctx, x + w / 2 - 40, 92, 80, 74, 8, band, false);
-  words(ctx, String(number), x + w / 2, 144, 42, '#fff', { weight: 950, most: 72 });
-}
-function deck(ctx, x, w, band) { // (the open ground floor)
-  fade(ctx, x, 330, w, 152, '#b9a98f', '#d9cbb1');
-  box(ctx, x, 326, w, 10, band);
-  for (let at = x + 6; at < x + w - 30; at += 124) { box(ctx, at, 336, 30, 146, '#f3e6cd'); box(ctx, at, 440, 30, 42, band); box(ctx, at + 22, 336, 8, 146, '#00000014'); }
-}
-function letterboxes(ctx, x) {
-  block(ctx, x, 372, 92, 74, '#8d99a4', 3);
-  for (let a = 0; a < 5; a++) for (let b = 0; b < 4; b++) { box(ctx, x + 5 + a * 17, 377 + b * 17, 14, 14, '#c3ccd3'); box(ctx, x + 7 + a * 17, 380 + b * 17, 10, 2, '#5c6872'); }
-}
-function chess(ctx, x) {
-  round(ctx, x - 34, 432, 68, 9, 4, '#e9e2d3', false);
-  box(ctx, x - 8, 441, 16, 34, '#cfc6b4');
-  for (const side of [-1, 1]) { round(ctx, x + side * 52 - 13, 452, 26, 7, 3, '#e9e2d3', false); box(ctx, x + side * 52 - 6, 459, 12, 16, '#cfc6b4'); }
-}
-function tree(ctx, x, roll) {
-  shape(ctx, [[x - 9, 482], [x - 5, 360], [x + 6, 360], [x + 11, 482]], '#96694a', false);
-  for (let n = 0; n < 9; n++) oval(ctx, x + roll(-62, 62), roll(262, 364), roll(28, 46), roll(24, 38), ['#76b35f', '#8cc470', '#68a457'][n % 3]);
-}
-function paint(ctx, width, height, bleed) {
-  const roll = dice(41);
-  fade(ctx, 0, -bleed, width, bleed + 480, '#7cc8ee', '#d5f0fa');
-  for (let n = 0; n < 9; n++) { const x = 60 + n * 214, y = 40 + n * 37 % 80; for (const [a, b, r] of [[-26, 4, 20], [0, -6, 28], [30, 4, 22]]) oval(ctx, x + a, y + b, r * 1.25, r * .8, '#ffffffd0'); }
-  flats(ctx, 40, 500, 41, '#e8795a', roll); deck(ctx, 40, 500, '#e8795a');
-  flats(ctx, 690, 440, 52, '#4f9fb8', roll); deck(ctx, 690, 440, '#4f9fb8');
-  flats(ctx, 1290, 500, 60, '#8a78bd', roll); deck(ctx, 1290, 500, '#8a78bd');
-  letterboxes(ctx, 200); letterboxes(ctx, 848); letterboxes(ctx, 1450);
-  chess(ctx, 380); chess(ctx, 1020); chess(ctx, 1640);
-  tree(ctx, 612, roll); tree(ctx, 1210, roll); tree(ctx, 1862, roll);
-  box(ctx, 0, 480, width, 128, '#8fc76a');
-  for (let n = 0; n < 150; n++) { const x = roll(0, width), y = roll(484, 520); stroke(ctx, [[x, y], [x + 3, y - 7]], '#6da74f', 2); }
-  floorTiles(ctx, width, 524, '#e5d9c3', '#d6c8ae', 64);
-  box(ctx, 0, 520, width, 5, '#b9a98a');
-  wash(ctx, width, height, bleed, { veil: 'rgba(232,244,250,.46)', floor: '#c9a98a', edge: '#7d6148' });
 }
 
 const missile = (ctx, x, y, angle, lingering, size = 9) => { // (a football)

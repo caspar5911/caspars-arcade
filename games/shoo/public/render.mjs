@@ -7,7 +7,6 @@ import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
 import { drawDash, drawKopi } from './kopi.mjs';
 import { drawGust, drawWind } from './wind.mjs';
-import { TRIAL } from './trial.mjs';
 import { windY } from './race.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
 
@@ -1568,7 +1567,7 @@ export function createRenderer(board) {
     birdTime(reduced ? null : time);
     const gateAt = race?.gateAt ?? obstacleAt;
     const chaos = race?.chaos;
-    const rimmed = TRIAL && !!scene && !race; // (Endless in a theme: pale edges for the pigeon and the crumbs)
+    const rimmed = !!scene && !race; // (Endless in a theme: pale edges for the pigeon and the crumbs)
     const stage = race?.stage; // (a stage: see stageart.mjs)
     const dress = stage ?? race?.dress; // (a race somewhere else than the hawker centre: only how things look there)
     const thrown = size => !stage && size ? null : dress; // (what a power-up sends looks the same everywhere)

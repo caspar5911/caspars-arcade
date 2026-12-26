@@ -1,83 +1,9 @@
 // 🌇 The roofs, high up in the blue hour: big clouds, a city full of lights far below, water tanks, antennas and washing in
 // the wind, shuttlecocks from the badminton court next door, a gang of mynahs, and the king of the crows.
-import { block, box, dice, eye, fade, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { block, box, eye, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, words } from './scenekit.mjs';
+import { paint } from './paint-rooftops.mjs';
 
 const GOLD = '#ffcf4a', CORAL = '#ff7a5c', BRICK = '#c8563f', TEAL = '#1f9a94', NIGHT = '#2c2a44', BEAK = '#ffbe2e';
-const SHIRTS = ['#ff8d74', '#fff3da', '#ffd667', '#7fd0c4', '#f7a9c0'];
-
-function cloud(ctx, x, y, size, color, light) {
-  const puffs = [[-78, 6, 46, 26], [-34, -16, 50, 40], [22, -30, 56, 50], [74, -4, 48, 32], [112, 10, 34, 18]];
-  for (const [a, b, rx, ry] of puffs) oval(ctx, x + a * size, y + b * size, rx * size, ry * size, color);
-  round(ctx, x - 122 * size, y + 2 * size, 266 * size, 28 * size, 14 * size, color, false);
-  for (const [a, b, rx, ry] of puffs.slice(1, 4)) oval(ctx, x + (a - 7) * size, y + (b - 7) * size, rx * .72 * size, ry * .66 * size, light);
-}
-/** A tower far away, with some windows lit. */
-function far(ctx, x, w, top, low, color, roll) {
-  box(ctx, x, top, w, low - top, color);
-  for (let y = top + 9; y < low - 8; y += 12) for (let a = x + 6; a < x + w - 8; a += 11) if (roll() < .42) box(ctx, a, y, 5, 6, roll() < .75 ? '#ffe39a' : '#ffc37a');
-}
-/** A water tank on legs. */
-function tank(ctx, x, low, size, color) {
-  for (const a of [-24, 0, 24]) box(ctx, x + a * size - 2, low - 42 * size, 4, 42 * size, '#3f5574');
-  stroke(ctx, [[x - 24 * size, low - 36 * size], [x + 24 * size, low - 4 * size]], '#3f5574', 2.4);
-  stroke(ctx, [[x + 24 * size, low - 36 * size], [x - 24 * size, low - 4 * size]], '#3f5574', 2.4);
-  round(ctx, x - 34 * size, low - 98 * size, 68 * size, 58 * size, 6 * size, color, false);
-  for (const a of [18, 36]) box(ctx, x - 34 * size, low - (98 - a) * size, 68 * size, 3 * size, '#ffffff55');
-  shape(ctx, [[x - 38 * size, low - 96 * size], [x, low - 124 * size], [x + 38 * size, low - 96 * size]], '#54698a', false);
-}
-function aerial(ctx, x, low, tall) {
-  box(ctx, x - 1.5, low - tall, 3, tall, '#3f5574');
-  for (let n = 0; n < 4; n++) box(ctx, x - 20 + n * 4, low - tall + 6 + n * 9, 40 - n * 8, 2.4, '#3f5574');
-}
-function washing(ctx, x, w, low, roll) {
-  for (const a of [x, x + w]) { box(ctx, a - 2.5, low - 74, 5, 74, '#4b5f7d'); box(ctx, a - 12, low - 72, 24, 4, '#4b5f7d'); }
-  stroke(ctx, [[x, low - 70], [x + w / 2, low - 58, x + w, low - 70]], '#e8eefc', 2);
-  const many = Math.floor((w - 16) / 30);
-  for (let n = 0; n < many; n++) {
-    const a = x + 13 + n * 30, t = (a + 11 - x) / w, y = low - 70 + 24 * t * (1 - t), color = SHIRTS[Math.floor(roll(0, 5))];
-    ctx.save(); ctx.translate(a, y); ctx.transform(1, 0, -.22, 1, 0, 0); // (it's windy)
-    if (n % 3 === 1) { box(ctx, 1, 0, 19, 9, color); box(ctx, 1, 9, 8, 21, color); box(ctx, 12, 9, 8, 21, color); }
-    else if (n % 3 === 0) shape(ctx, [[-3, 3], [5, 0], [16, 0], [24, 3], [22, 12], [17, 10], [17, 31], [4, 31], [4, 10], [-1, 12]], color, false);
-    else { box(ctx, 0, 0, 21, 27, color); box(ctx, 0, 20, 21, 3, '#ffffff99'); }
-    ctx.restore();
-  }
-}
-function paint(ctx, width, height, bleed) {
-  const roll = dice(141);
-  fade(ctx, 0, -bleed, width, bleed + 456, '#2f6fb8', '#5a9fdb', '#a8d4ec', '#fdecc0');
-  for (let n = 0; n < 46; n++) oval(ctx, roll(0, width), roll(-bleed, 130), 1.5, 1.5, '#ffffffcc');
-  shape(ctx, [[634, 64], [600, 72, 610, 102], [624, 132, 660, 114], [634, 112, 627, 94], [622, 76, 634, 64]], '#fff8dc', false); // (a thin moon)
-  for (const [x, y, size] of [[190, 232, 1.15], [860, 186, 1.4], [1370, 250, 1.05], [1700, 150, .9], [470, 150, .62], [1130, 118, .6]]) cloud(ctx, x, y, size, '#c5dcf3', '#f6f3ee');
-  // ---- the towers of the city, far away
-  for (let x = 0; x < width; x += 48) far(ctx, x, 45, 348 + roll(-34, 34), 452, '#8fb2d4', roll);
-  for (const [x, w, top] of [[70, 62, 272], [330, 52, 296], [560, 74, 262], [782, 50, 304], [1010, 66, 256], [1236, 56, 290], [1500, 78, 268], [1790, 58, 284]]) {
-    far(ctx, x, w, top, 456, '#6d94bf', roll); box(ctx, x + w / 2 - 1.5, top - 26, 3, 26, '#6d94bf'); oval(ctx, x + w / 2, top - 27, 3.6, 3.6, CORAL);
-  }
-  // ---- the streets, far below
-  fade(ctx, 0, 446, width, 164, '#5f8dae', '#3f6f95');
-  for (let n = 0; n < 96; n++) {
-    const row = n % 4, y = 456 + row * 25, x = Math.floor(n / 4) * 80 + row * 19, w = 44 + row * 7 + roll(-6, 8), h = 11 + row * 3;
-    box(ctx, x, y + h, w, 8 + row * 2, '#39618a'); box(ctx, x, y, w, h, ['#e3a58c', '#8fc0b2', '#d8dcc8', '#a7b9d8', '#e8c98c'][Math.floor(roll(0, 5))]);
-    for (let a = x + 4; a < x + w - 5; a += 9) if (roll() < .6) box(ctx, a, y + h + 2, 4, 4, '#ffe39a');
-  }
-  for (const y of [474, 500, 527]) for (let n = 0; n < 34; n++) { // (little cars)
-    const x = n * 57 + roll(0, 34), color = n % 2 ? '#fff4c4' : '#ff8f78';
-    oval(ctx, x, y, 2.4, 1.8, color); oval(ctx, x + 7, y, 2.4, 1.8, color);
-  }
-  for (let n = 0; n < 7; n++) oval(ctx, 130 + n * 280, 470 + n % 3 * 12, 120, 9, '#e9f3fb55'); // (clouds below you!)
-  // ---- the roofs next door
-  const roofs = [[0, 290, 526, '#7fa1bd'], [330, 250, 546, '#a88fa8'], [622, 330, 518, '#6f9fae'], [990, 270, 540, '#8d9cc4'], [1300, 320, 522, '#a89a98'], [1660, 250, 542, '#7fa1bd']];
-  roofs.forEach(([x, w, top, color], n) => {
-    box(ctx, x, top, w, 90, color); box(ctx, x, top - 7, w, 10, '#dfe6ee');
-    for (let a = x + 16; a < x + w - 24; a += 36) box(ctx, a, top + 20, 19, 25, roll() < .6 ? '#ffe19a' : '#4d6b8c');
-    if (n % 2 === 0) { tank(ctx, x + 58, top - 7, .92, ['#d98f6a', '#6fb7ae', '#e2b85e'][n / 2]); washing(ctx, x + 116, w - 162, top - 7, roll); aerial(ctx, x + w - 22, top - 7, 104); }
-    else {
-      aerial(ctx, x + 34, top - 7, 92); washing(ctx, x + 70, 112, top - 7, roll);
-      round(ctx, x + w - 52, top - 37, 42, 30, 4, '#e6ecf0', false); oval(ctx, x + w - 31, top - 22, 11, 11, '#7f95ae'); oval(ctx, x + w - 31, top - 22, 3, 3, '#e6ecf0');
-    }
-  });
-  wash(ctx, width, height, bleed, { veil: 'rgba(214,232,248,.4)', floor: '#6f87a6', edge: '#33496b' });
-}
 
 /** A shuttlecock, cork first. */
 const missile = (ctx, x, y, angle, lingering, size = 9) => {

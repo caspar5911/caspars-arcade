@@ -1,7 +1,6 @@
 // 🎄 Christmas in the shopping street: lights from tree to tree, a mall wrapped up as a present, a gingerbread house, foam that
 // has to do for snow, and a snowman who finds 32 degrees rather a lot.
 import { block, box, dice, eye, fade, oval, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
-import { TRIAL } from './trial.mjs';
 
 const RED = '#d8434e', GREEN = '#2f8f68', CREAM = '#fff6e4', GOLD = '#ffcf57', PALE = '#ffe9ae', SKIN = '#e6aa7c';
 const BALLS = ['#ff8a80', '#ffd76a', '#8fd0ff', '#fff6e4', '#d9a4f0'];
@@ -102,10 +101,10 @@ function shoppers(ctx, x, low, coat, bag, tall = 1) {
 }
 function paint(ctx, width, height, bleed) {
   const roll = dice(1225);
-  fade(ctx, 0, -bleed, width, bleed + 420, ...TRIAL ? ['#3a5a9e', '#6c9fd6', '#b5d8f0', '#ffdcc0'] : ['#28557a', '#4d86a0', '#a9b9b4', '#f6cfae']);
+  fade(ctx, 0, -bleed, width, bleed + 420, '#3a5a9e', '#6c9fd6', '#b5d8f0', '#ffdcc0');
   for (let n = 0; n < 50; n++) oval(ctx, roll(0, width), roll(-bleed, 130), 1.3, 1.3, '#eaf6ff');
   box(ctx, 0, 400, width, 70, '#7a9fae');
-  for (let x = 0; x < width; x += 80) tower(ctx, x, 74, 250 + roll(-52, 40), (TRIAL ? ['#6f9ccf', '#84add8', '#8fa2d6'] : ['#6f9bad', '#7ea7b2', '#86a3b8'])[x / 80 % 3], roll);
+  for (let x = 0; x < width; x += 80) tower(ctx, x, 74, 250 + roll(-52, 40), ['#6f9ccf', '#84add8', '#8fa2d6'][x / 80 % 3], roll);
   // ---- the malls
   present(ctx, 60, 268, 226);
   box(ctx, 372, 268, 250, 202, '#8fb8a4'); box(ctx, 372, 250, 250, 32, CREAM); windows(ctx, 380, 298, 234, 62, 4, '#6f9c88', '#fff4d0'); windows(ctx, 380, 386, 234, 84, 3, '#6f9c88', '#fff0c2');
@@ -114,7 +113,7 @@ function paint(ctx, width, height, bleed) {
   for (let n = 0; n < 12; n++) { const a = 1022 + n % 6 * 42, y = 268 + (n / 6 | 0) * 58; round(ctx, a, y, 30, 40, [15, 15, 3, 3], '#fff0c2', false); oval(ctx, a + 15, y + 44, 17, 5, '#8fb8a4'); } // (a house of twelve windows, the last ones first)
   windows(ctx, 1018, 392, 246, 78, 4, '#b98272', '#fff0c2');
   box(ctx, 1640, 282, 232, 188, '#b7a3cf'); box(ctx, 1640, 282, 232, 12, CREAM); windows(ctx, 1648, 308, 216, 58, 4, '#9684b4', '#fff4d0'); windows(ctx, 1648, 386, 216, 84, 3, '#9684b4', '#fff0c2');
-  fade(ctx, 0, 468, width, 142, ...TRIAL ? ['#c3cbe8', '#93a3cf'] : ['#b9aeb0', '#8f8a98']);
+  fade(ctx, 0, 468, width, 142, '#c3cbe8', '#93a3cf');
   for (let x = 0; x < width; x += 96) round(ctx, x + 8, 556, 54, 6, 3, '#f3e9da', false);
   box(ctx, 0, 468, width, 9, '#e9ddd0');
   // ---- what stands in the street
@@ -129,7 +128,7 @@ function paint(ctx, width, height, bleed) {
   for (const [x, coat, bag, tall] of [[128, '#e6a0a0', '#f3d58a', 1], [166, '#8fbfd9', '#e88a8e', .72], [252, '#c9b0dc', '#9fd0b4', 1.02], [672, '#9fd0b4', '#e88a8e', 1], [1232, '#f0c080', '#8fbfd9', .74], [1262, '#d79aa8', '#f3d58a', 1.02], [1366, '#8fbfd9', '#f3d58a', .7], [1580, '#e6a0a0', '#c9b0dc', 1]]) shoppers(ctx, x, 540, coat, bag, tall);
   for (let n = 0; n < 150; n++) { const r = roll(1.4, 4.2); oval(ctx, roll(4, width - 4), roll(60, 560), r, r, '#ffffffb0'); } // (foam. Everybody pretends.)
   for (let x = -20; x < width; x += 64) oval(ctx, x + 40, 604, 44, roll(8, 15), '#f6fbff');
-  wash(ctx, width, height, bleed, TRIAL ? { veil: 'rgba(223,236,255,.27)', floor: '#378978', edge: '#1f5a50' } : { veil: 'rgba(238,236,232,.42)', floor: '#7aa79a', edge: '#3f6b62' });
+  wash(ctx, width, height, bleed, { veil: 'rgba(223,236,255,.27)', floor: '#378978', edge: '#1f5a50' });
 }
 
 const props = {

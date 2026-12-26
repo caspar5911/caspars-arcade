@@ -1,7 +1,6 @@
 // 🕛 The last night of the year at the bay: a clock at five to twelve (a dove is pulling the hand along), golden fireworks,
 // hundreds of white spheres with a wish on each, and everybody on the steps in a paper hat. One uncle won't make it to midnight.
 import { block, box, dice, eye, fade, oval, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
-import { TRIAL } from './trial.mjs';
 
 const GOLD = '#f6c445', PALE = '#ffe9ae', CREAM = '#fff8e6', TEAL = '#12908a', DEEP = '#0c5f5f', COCOA = '#4a2c20', LILAC = '#b98bd0';
 const SKINS = ['#e8b48c', '#c98f63', '#a86f4a', '#f2c9a4'], HAIRS = ['#3a2620', '#4c3128', '#2f2222', '#7d6a5e'];
@@ -150,7 +149,7 @@ function otter(ctx, x, y, s, hat) {
 }
 function paint(ctx, width, height, bleed) {
   const roll = dice(3112);
-  fade(ctx, 0, -bleed, width, bleed + 420, ...TRIAL ? ['#2a1840', '#583060', '#b07083', '#fbd9a0'] : ['#2a1711', '#4c2c1c', '#a1713e', '#f8dc9c']);
+  fade(ctx, 0, -bleed, width, bleed + 420, '#2a1840', '#583060', '#b07083', '#fbd9a0');
   for (let n = 0; n < 70; n++) oval(ctx, roll(4, width - 4), roll(-bleed, 230), 1.4, 1.4, '#ffeec0');
   for (let n = 0; n < 11; n++) both(n * 178 + roll(-20, 20), 130, at => { const y = 90 + n * 73 % 210; oval(ctx, at, y, 104, 15, '#ffdf9c1c'); oval(ctx, at + 34, y - 12, 58, 18, '#ffdf9c1c'); }); // (smoke, lit from below)
   both(96, 190, at => willow(ctx, at, 158, 112));
@@ -196,7 +195,7 @@ function paint(ctx, width, height, bleed) {
   for (let n = 0; n < 80; n++) { // (paper confetti)
     ctx.save(); ctx.translate(roll(8, width - 8), roll(40, 400)); ctx.rotate(roll(0, 3)); box(ctx, -4, -1.8, 8, 3.6, ['#fff3cf', '#8fd8cc', '#ffe39a', '#e2cbea'][n % 4]); ctx.restore();
   }
-  wash(ctx, width, height, bleed, TRIAL ? { veil: 'rgba(252,230,222,.36)', floor: '#5c3350', edge: '#2e1730' } : { veil: 'rgba(250,226,186,.40)', floor: '#5b3a29', edge: '#2c1811' });
+  wash(ctx, width, height, bleed, { veil: 'rgba(252,230,222,.36)', floor: '#5c3350', edge: '#2e1730' });
 }
 
 const tooter = stander({ // (she has been practising that toot since November)

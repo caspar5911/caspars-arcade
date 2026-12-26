@@ -7,7 +7,6 @@ import './update.mjs'; // (offers a refresh when a newer release is live)
 import { CRASH_TIME, hasCrash } from './crashes.mjs';
 import './install.mjs'; // (Install as an app)
 import * as sound from './sound.mjs';
-import { TRIAL } from './trial.mjs';
 import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
@@ -336,7 +335,7 @@ let place = null; // (the one that is on)
 function showPlace() {
   place = themes?.now() ?? null;
   renderer.setScene(place?.scene ?? null, place?.dress ?? null);
-  sound.setSong(TRIAL ? place?.id : null);
+  sound.setSong(place?.id);
 }
 showPlace();
 let stall = null; // (the look of the cards; a frozen preview has none)

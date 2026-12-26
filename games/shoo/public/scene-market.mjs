@@ -1,5 +1,6 @@
 // 🐟 The wet market: white tiles and puddles, red lampshades, crates of greens, ice boxes, and fish that fly.
-import { block, box, dice, eye, fade, oval, pile, PROP, round, shape, stander, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { block, box, eye, oval, pile, PROP, round, shape, stander, stroke, TILE, trestle, words } from './scenekit.mjs';
+import { paint } from './paint-market.mjs';
 
 function fish(ctx, color, light, size = 1) { // (12 by 6 around the middle, nose to the right)
   ctx.save();
@@ -10,54 +11,6 @@ function fish(ctx, color, light, size = 1) { // (12 by 6 around the middle, nose
   oval(ctx, 7, -1.6, 1.8, 1.8, '#fff');
   oval(ctx, 7.6, -1.6, .9, .9, PROP);
   ctx.restore();
-}
-
-const STALLS = [
-  ['FISH', '#2f7fb5', (ctx, x, y) => { for (let n = 0; n < 6; n++) { ctx.save(); ctx.translate(x + 26 + n * 38, y - 8 - n % 2 * 9); ctx.strokeStyle = '#6d8796'; ctx.lineWidth = 1.5; fish(ctx, ['#8fb6c9', '#d98f86', '#a9bcc4'][n % 3], '#e8f1f3', 1.35); ctx.restore(); } }],
-  ['VEGETABLES', '#4c9350', (ctx, x, y, roll) => { for (let n = 0; n < 24; n++) oval(ctx, x + 14 + n * 9.6, y - 6 - n % 3 * 7, 10, 9, ['#6cae57', '#8cc46c', '#e8785a', '#f0b84a', '#7b4f96'][Math.floor(roll() * 5)]); }],
-  ['EGGS', '#d98a35', (ctx, x, y) => { for (let row = 0; row < 3; row++) for (let n = 0; n < 15 - row; n++) oval(ctx, x + 16 + row * 7 + n * 15, y - 6 - row * 12, 7, 8.5, n % 4 === row ? '#d9a679' : '#f3d9b8'); }],
-  ['FLOWERS', '#c2588f', (ctx, x, y, roll) => { for (let n = 0; n < 9; n++) { const at = x + 20 + n * 26; shape(ctx, [[at - 9, y - 22], [at + 9, y - 22], [at + 6, y], [at - 6, y]], '#8fa6b2', false); for (let k = 0; k < 5; k++) oval(ctx, at - 11 + k * 5.5, y - 30 - k % 2 * 9, 7, 7, ['#f08cb0', '#ffd45e', '#fff', '#b08ce0', '#f2705e'][Math.floor(roll() * 5)]); } }],
-];
-function stall(ctx, x, which, roll) {
-  const [name, color, goods] = STALLS[which];
-  box(ctx, x + 6, 196, 8, 270, '#8b98a0');
-  box(ctx, x + 246, 196, 8, 270, '#8b98a0');
-  box(ctx, x + 10, 226, 240, 170, '#cfdadd');
-  round(ctx, x + 22, 238, 216, 40, 4, '#fdfaf0', false);
-  words(ctx, name, x + 130, 267, 24, color, { weight: 950, most: 196 });
-  for (let n = 0; n < 10; n++) { // (its awning)
-    shape(ctx, [[x - 8 + n * 27.6, 176], [x + 19.6 + n * 27.6, 176], [x + 19.600 + n * 27.6, 212], [x + 6 + n * 27.6, 226, x - 8 + n * 27.6, 212]], n % 2 ? '#fdfaf0' : color, false);
-  }
-  goods(ctx, x, 392, roll);
-  block(ctx, x, 390, 260, 92, '#dfe8e8', 4);
-  for (let a = 0; a < 10; a++) for (let b = 0; b < 3; b++) box(ctx, x + 6 + a * 25, 397 + b * 27, 23, 25, '#f4f8f6');
-  box(ctx, x + 6, 424, 248, 6, color);
-}
-
-function paint(ctx, width, height, bleed) {
-  const roll = dice(23);
-  box(ctx, 0, -bleed, width, height, '#d8e6e6');
-  box(ctx, 0, -bleed, width, bleed + 92, '#a9bcc2'); // (a high tin roof)
-  for (let x = 0; x < width; x += 30) box(ctx, x, -bleed, 13, bleed + 92, '#b8cace');
-  for (let x = -80; x < width; x += 160) stroke(ctx, [[x, 92], [x + 80, 40], [x + 160, 92]], '#7f949b', 6);
-  box(ctx, 0, 90, width, 9, '#7f949b');
-  for (let x = 0; x < width; x += 32) for (let y = 104; y < 480; y += 24) box(ctx, x + (y / 24 % 2 | 0) * 16, y, 30, 22, '#e9f2f0');
-  box(ctx, 0, 150, width, 10, '#6fa7bd');
-  for (let n = 0; n < 6; n++) stall(ctx, 32 + n * 320, [0, 1, 3, 0, 2, 1][n], roll);
-  for (let n = 0; n < 6; n++) { // (their lamps)
-    const x = 312 + n * 320;
-    box(ctx, x - 1, 99, 3, 88, '#55606a');
-    shape(ctx, [[x - 8, 184], [x + 8, 184], [x + 26, 206], [x - 26, 206]], '#e8574a', false);
-    oval(ctx, x, 209, 11, 5, '#fff2b8');
-  }
-  fade(ctx, 0, 482, width, 126, '#a7bcc4', '#8aa3ae');
-  for (let y = 482, row = 0; y < 608; row++) { box(ctx, 0, y, width, 2, '#95adb7'); y += 18 + row * 8; }
-  for (let n = 0; n < 15; n++) { // (puddles)
-    const x = 40 + n * 128 + roll(0, 40), y = roll(505, 590);
-    oval(ctx, x, y, roll(26, 54), roll(5, 9), '#d6ebf0');
-    oval(ctx, x - 9, y - 1, 12, 2, '#fff');
-  }
-  wash(ctx, width, height, bleed, { floor: '#7d99a6', edge: '#41606e' });
 }
 
 const missile = (ctx, x, y, angle, lingering, size = 9) => {

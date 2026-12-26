@@ -1,7 +1,6 @@
 // 🐉 June on the river: long boats with a dragon's head and eight people who all want breakfast, a drummer who is louder than
 // the traffic on the bridge, rice dumplings in bunches, cooler boxes on the bank, and a rubber duck that takes it seriously.
 import { block, box, dice, eye, fade, oval, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
-import { TRIAL } from './trial.mjs';
 
 const WATER = '#3fbfc0', FOAM = '#d8fbf2', LIME = '#a6d94a', GRASS = '#7cc653', DEEP = '#3f9a5c', SUN = '#ffdf4d', CORAL = '#ff8a7a', VIOLET = '#9a86e8', NAVY = '#24507c', SOFT = '#3f5a68', WOOD = '#c99a6a';
 const SKIN = ['#ffd9b8', '#f3c196', '#dca173', '#b67a50', '#8d5a3c'];
@@ -113,9 +112,9 @@ function bank(ctx, x, w, roll) {
 }
 function finish(ctx, x, y) { // (the last ten metres are the longest)
   for (const a of [x, x + 210]) { round(ctx, a - 17, y - 250, 34, 254, 16, CORAL, false); for (let b = y - 222; b < y - 20; b += 46) box(ctx, a - 17, b, 34, 18, '#fff'); oval(ctx, a, y + 4, 28, 7, FOAM); }
-  round(ctx, x - 22, y - 262, 254, 58, 12, TRIAL ? '#7fa3c9' : NAVY, false);
+  round(ctx, x - 22, y - 262, 254, 58, 12, '#7fa3c9', false);
   for (let row = 0; row < 2; row++) for (let n = 0; n < 22; n++) if ((n + row) % 2) box(ctx, x - 16 + n * 11, y - 257 + row * 9, 11, 9, '#fff');
-  words(ctx, 'FINISH', x + 105, y - 211, 30, TRIAL ? '#fffbe6' : SUN, { most: 210, weight: 950 });
+  words(ctx, 'FINISH', x + 105, y - 211, 30, '#fffbe6', { most: 210, weight: 950 });
 }
 function paint(ctx, width, height, bleed) {
   const roll = dice(505);

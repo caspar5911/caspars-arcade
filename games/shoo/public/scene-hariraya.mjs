@@ -1,7 +1,6 @@
 // 🏡 Hari Raya: everybody visits everybody. A wooden kampong house on stilts with its doors open and all the shoes outside, ketupat and
 // light bulbs from palm to palm, light arches over the lane, a tent full of kueh and cookie jars, and a cat who knows every house.
 import { block, box, dice, fade, oval, PROP, round, shape, stander, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
-import { TRIAL } from './trial.mjs';
 
 const GOLD = '#ffd257', CREAM = '#fff4d4', GREEN = '#2fa87a', DEEP = '#0f6f58', LIME = '#a8d860', LEAF = '#5fb560', ROSE = '#f29ab0', TEAL = '#58c0b4', LILAC = '#b79be0';
 const LOW = 506; // (where everything stands)
@@ -137,7 +136,7 @@ function lightArch(ctx, x, w, words1) {
 }
 function paint(ctx, width, height, bleed) {
   const roll = dice(1444);
-  fade(ctx, 0, -bleed, width, bleed + 440, '#0d5a52', '#1a7a66', '#58a983', ...TRIAL ? ['#a6dcb8', '#f0f3cc'] : ['#d5cf8c', '#ffe3a0']);
+  fade(ctx, 0, -bleed, width, bleed + 440, '#0d5a52', '#1a7a66', '#58a983', '#a6dcb8', '#f0f3cc');
   for (let n = 0; n < 60; n++) oval(ctx, roll(0, width), roll(-bleed, 190), 1.4, 1.4, '#fff8d8');
   for (let n = 0; n < 8; n++) { const x = 120 + n * 240 + roll(-30, 30), y = 206 + n * 41 % 90; oval(ctx, x, y, 90, 8, '#ffe9b066'); oval(ctx, x + 34, y - 7, 48, 8, '#ffe9b066'); }
   for (let n = 0; n < 20; n++) { // (flats: visitors there too)

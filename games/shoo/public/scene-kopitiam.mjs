@@ -1,69 +1,8 @@
 // ☕ The kopitiam: an old coffee shop with green walls, mosaic tiles, marble tables, biscuit tins and wooden fans.
-import { block, box, dice, eye, fade, floorTiles, oval, PROP, round, shape, stroke, TILE, wash, words } from './scenekit.mjs';
+import { block, box, eye, oval, PROP, round, shape, stroke, TILE, words } from './scenekit.mjs';
+import { paint } from './paint-kopitiam.mjs';
 
-const GREEN = '#7fae95', CREAM = '#f7ecd2', WOOD = '#8f5b3a';
-
-function mirror(ctx, x, text) {
-  block(ctx, x, 168, 110, 150, WOOD, 5);
-  fade(ctx, x + 8, 176, 94, 134, '#dbeae6', '#b9d3cf');
-  shape(ctx, [[x + 20, 176], [x + 44, 176], [x + 14, 310], [x + 8, 310], [x + 8, 240]], '#ffffff66', false);
-  words(ctx, text, x + 55, 296, 13, '#a8483a');
-  oval(ctx, x + 40, 274, 8, 6, '#d98a7a');
-  oval(ctx, x + 70, 274, 8, 6, '#d98a7a');
-}
-function calendar(ctx, x, day) {
-  block(ctx, x, 184, 66, 92, '#fffdf4');
-  box(ctx, x + 3, 187, 60, 24, '#c8493c');
-  words(ctx, 'HENG ONG', x + 33, 203, 10, '#fff4d8', { most: 54 });
-  words(ctx, String(day), x + 33, 250, 36, '#c8493c', { weight: 950 });
-}
-function counter(ctx, x) {
-  // the drinks stall: menu, tins on a shelf, the coffee pot with its sock
-  block(ctx, x, 150, 300, 40, '#b7402f', 6);
-  words(ctx, 'KOPI · TEH · TOAST', x + 150, 178, 23, '#ffe9b0', { weight: 950, most: 270 });
-  box(ctx, x + 12, 190, 276, 210, '#d9c79d');
-  for (let shelf = 0; shelf < 2; shelf++) {
-    box(ctx, x + 14, 250 + shelf * 56, 272, 7, WOOD);
-    for (let n = 0; n < 8; n++) {
-      const color = ['#d9644a', '#e9b44c', '#5f9a8b', '#f0ead6'][(n + shelf) % 4];
-      round(ctx, x + 22 + n * 33, 216 + shelf * 56, 25, 34, 3, color, false);
-      box(ctx, x + 22 + n * 33, 226 + shelf * 56, 25, 9, '#ffffffaa');
-    }
-  }
-  block(ctx, x - 6, 372, 312, 112, '#ede3cc', 4);
-  for (let n = 0; n < 9; n++) box(ctx, x + 6 + n * 33, 392, 29, 84, n % 2 ? GREEN : '#f7f1df');
-  shape(ctx, [[x + 60, 372], [x + 66, 336], [x + 104, 336], [x + 110, 372]], '#9fa9ad', false);
-  stroke(ctx, [[x + 108, 346], [x + 134, 334]], '#9fa9ad', 6);
-  shape(ctx, [[x + 178, 338], [x + 214, 338], [x + 208, 372], [x + 196, 372 + 6], [x + 184, 372]], '#c9a27a', false);
-}
-
-function paint(ctx, width, height, bleed) {
-  const roll = dice(11);
-  box(ctx, 0, -bleed, width, height, CREAM);
-  for (let x = 0; x < width; x += 48) box(ctx, x, 40, 24, 74, '#efdfbd'); // (wooden ceiling boards)
-  box(ctx, 0, 34, width, 10, WOOD);
-  box(ctx, 0, 112, width, 8, '#b98a63');
-  box(ctx, 0, 330, width, 154, GREEN);
-  for (let x = 0; x < width; x += 24) for (let y = 334; y < 480; y += 24) box(ctx, x + 1, y + 1, 22, 22, roll() < .12 ? '#a9ccb8' : '#8fbaa3');
-  box(ctx, 0, 326, width, 6, '#c9693f');
-  counter(ctx, 90);
-  mirror(ctx, 470, 'LUCKY');
-  calendar(ctx, 640, 8);
-  mirror(ctx, 760, 'GOOD LUCK');
-  counter(ctx, 960);
-  calendar(ctx, 1330, 18);
-  mirror(ctx, 1450, 'PROSPER');
-  for (const x of [1620, 1740]) { // (the open front: shutters, and the street outside)
-    block(ctx, x, 150, 112, 334, '#8bb4c4');
-    fade(ctx, x + 6, 156, 100, 322, '#cfeaf3', '#fdf3d6');
-    for (let y = 160; y < 214; y += 9) box(ctx, x + 6, y, 100, 5, '#7e9aa2');
-    round(ctx, x + 18, 420, 70, 40, 10, '#e7877a', false);
-    oval(ctx, x + 34, 462, 8, 8, '#55606a');
-    oval(ctx, x + 74, 462, 8, 8, '#55606a');
-  }
-  floorTiles(ctx, width, 482, '#efe2c4', '#c98d72', 34);
-  wash(ctx, width, height, bleed, { floor: '#c98d72', edge: '#7a4a3a' });
-}
+const WOOD = '#8f5b3a';
 
 const props = {
   mount: '#8f6a4c',

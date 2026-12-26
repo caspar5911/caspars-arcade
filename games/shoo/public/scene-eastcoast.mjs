@@ -1,42 +1,6 @@
 // 🌴 East Coast at sunset: ships on the horizon, palms, tents and sandcastles, pinwheels that move, a tide, and coconuts.
-import { block, box, dice, eye, fade, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
-import { TRIAL } from './trial.mjs';
-
-function palm(ctx, x, top, lean, green = '#4c9a72') {
-  const tx = x + lean;
-  shape(ctx, [[x - 9, 500], [x - 4, (top + 500) / 2, tx - 5, top], [tx + 5, top], [x + 8, (top + 500) / 2, x + 11, 500]], '#a4704f', false);
-  for (let n = 0; n < 7; n++) {
-    const a = -Math.PI * (.02 + n * .16), ex = tx + Math.cos(a) * 82, ey = top + Math.sin(a) * 44 + 30;
-    shape(ctx, [[tx, top - 5], [(tx + ex) / 2, top + Math.sin(a) * 66 - 14, ex, ey], [(tx + ex) / 2, top + Math.sin(a) * 48 + 14, tx, top + 8]], n % 2 ? green : '#5fb083', false);
-  }
-  for (const [a, b] of [[-7, 9], [6, 11], [0, 17]]) oval(ctx, tx + a, top + b, 7, 7, '#8a5a3c');
-}
-function ship(ctx, x, y, size, color) {
-  shape(ctx, [[x, y], [x + 120 * size, y], [x + 106 * size, y + 20 * size], [x + 12 * size, y + 20 * size]], color, false);
-  for (let n = 0; n < 6; n++) box(ctx, x + (22 + n * 12) * size, y - (n % 3 + 1) * 8 * size, 11 * size, (n % 3 + 1) * 8 * size, ['#e07a62', '#5e97a8', '#e9b85c'][n % 3]);
-  box(ctx, x + 6 * size, y - 26 * size, 13 * size, 26 * size, '#f4ead8');
-}
-function tent(ctx, x, color) {
-  shape(ctx, [[x - 58, 530], [x, 446], [x + 58, 530]], color, false);
-  shape(ctx, [[x - 17, 530], [x, 480], [x + 17, 530]], '#6e4b5f', false);
-}
-function paint(ctx, width, height, bleed) {
-  const roll = dice(61);
-  fade(ctx, 0, -bleed, width, bleed + 372, '#f6a27e', '#fbc98f', '#fde9bd');
-  for (const x of [430, 1390]) { oval(ctx, x, 330, 74, 74, '#fff0b8'); oval(ctx, x, 330, 56, 56, '#ffdf7a'); }
-  for (let n = 0; n < 13; n++) { const x = roll(0, width), y = roll(30, 260), w = roll(60, 130); oval(ctx, x, y, w, 7, '#ffffff70'); oval(ctx, x + 22, y + 8, w * .6, 5, '#ffffff60'); }
-  fade(ctx, 0, 366, width, 140, '#5fb8bd', '#8fd6cd');
-  for (let n = 0; n < 90; n++) box(ctx, roll(0, width), roll(372, 478), roll(16, 50), 2, '#d8f5ec');
-  ship(ctx, 160, 352, .9, '#5b6f86'); ship(ctx, 760, 356, .62, '#a4574f'); ship(ctx, 1100, 351, 1, '#4d7f86'); ship(ctx, 1690, 357, .6, '#5b6f86');
-  shape(ctx, [[0, 484], ...Array.from({ length: 24 }, (_, n) => [n * 80 + 40, 474 + n % 2 * 18, n * 80 + 80, 484]), [width, 608], [0, 608]], '#fff7e2', false);
-  shape(ctx, [[0, 492], ...Array.from({ length: 24 }, (_, n) => [n * 80 + 40, 483 + n % 2 * 18, n * 80 + 80, 492]), [width, 608], [0, 608]], '#f0d3a0', false);
-  for (let n = 0; n < 160; n++) oval(ctx, roll(0, width), roll(506, 606), 2, 1.3, '#d8b47c');
-  for (const [x, top, lean] of [[90, 262, 34], [640, 236, -28], [930, 282, 24], [1290, 250, 38], [1580, 274, -30]]) palm(ctx, x, top, lean);
-  tent(ctx, 300, '#5e97c8'); tent(ctx, 1190, '#e2745f'); tent(ctx, 1770, '#7bb35f');
-  for (const x of [500, 1480]) { stroke(ctx, [[x, 536], [x + 8, 440]], '#fff', 5); shape(ctx, [[x - 50, 456], [x - 40, 414, x + 10, 408], [x + 62, 418, x + 68, 462]], '#e2745f', false); shape(ctx, [[x - 14, 458], [x - 8, 414, x + 10, 408], [x + 28, 418, x + 32, 460]], '#fff4dc', false); }
-  for (const [x, y] of [[780, 548], [1030, 570], [220, 576], [1660, 560]]) star(ctx, x, y, 13, '#e2745f');
-  wash(ctx, width, height, bleed, { veil: 'rgba(255,240,226,.42)', floor: '#d9ab74', edge: '#9a6b45' });
-}
+import { block, box, eye, oval, pile, PROP, round, shape, stander, stroke, TILE, trestle, words } from './scenekit.mjs';
+import { paint } from './paint-eastcoast.mjs';
 
 function nut(ctx, size = 1) {
   oval(ctx, 0, 0, 10 * size, 9 * size, '#8a5a3c', true);
@@ -107,7 +71,6 @@ const props = {
   aunty: stander({ // (the lifeguard, with a float)
     shirt: '#f4f1ea', pants: '#e2382e', skin: '#d99a68', hair: '#e2382e', handle: '#d99a68', stool: '#fff4dc',
     chest(ctx, cx, y, w, unit) {
-      if (!TRIAL) { box(ctx, cx - 3, y + 8 * unit, 6, 18 * unit, '#e2382e'); box(ctx, cx - 9, y + 14 * unit, 18, 6 * unit, '#e2382e'); return; }
       box(ctx, cx - w / 2 + 2.5, y + 25 * unit, w - 5, 7 * unit, '#e2382e'); // (a stripe, and a whistle)
       stroke(ctx, [[cx - 8, y + 3], [cx, y + 13 * unit], [cx + 8, y + 3]], '#2f6fb5', 2);
       oval(ctx, cx, y + 16 * unit, 4, 3.4 * unit, '#ffc93c');

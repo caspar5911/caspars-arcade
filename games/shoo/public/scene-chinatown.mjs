@@ -1,48 +1,6 @@
 // 🏮 Chinatown at night: shophouses with shutters, strings of lanterns that swing, dumplings through the air, a lion and a dragon.
-import { block, box, dice, eye, fade, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
-
-function lantern(ctx, x, y, size, color = '#e8493c') {
-  box(ctx, x - 1, y - 19 * size, 2, 8 * size, '#ffd87a');
-  oval(ctx, x, y, 14 * size, 11 * size, color);
-  oval(ctx, x, y, 7 * size, 11 * size, '#ff8f6a');
-  box(ctx, x - 6 * size, y - 12 * size, 12 * size, 3 * size, '#ffd87a'); box(ctx, x - 6 * size, y + 9 * size, 12 * size, 3 * size, '#ffd87a');
-  for (const a of [-3, 0, 3]) box(ctx, x + a * size - .6, y + 12 * size, 1.4, 9 * size, '#ffd87a');
-}
-function shophouse(ctx, x, w, wall, trim, name, roll) {
-  shape(ctx, [[x - 8, 150], [x + w / 2, 118, x + w + 8, 150], [x + w + 8, 164], [x - 8, 164]], '#8c4a4a', false);
-  box(ctx, x, 162, w, 320, wall);
-  for (let n = 0; n < 3; n++) { // (windows with shutters, somebody's still up)
-    const at = x + 16 + n * (w - 20) / 3, wide = (w - 20) / 3 - 14;
-    const lit = roll() < .7;
-    round(ctx, at, 186, wide, 88, [wide / 2, wide / 2, 0, 0], trim, false);
-    round(ctx, at + 5, 192, wide - 10, 82, [wide / 2 - 5, wide / 2 - 5, 0, 0], lit ? '#ffdf94' : '#55507c', false);
-    box(ctx, at + wide / 2 - 1.5, 192, 3, 82, trim); box(ctx, at + 5, 232, wide - 10, 3, trim);
-  }
-  box(ctx, x, 286, w, 9, trim);
-  round(ctx, x + 14, 302, w - 28, 36, 4, '#7a2e35', false);
-  words(ctx, name, x + w / 2, 327, 21, '#ffd87a', { most: w - 48, weight: 950 });
-  fade(ctx, x + 14, 346, w - 28, 136, '#ffe1a0', '#f0a964');
-  for (let n = 0; n < 5; n++) box(ctx, x + 14 + n * (w - 34) / 4, 346, 6, 136, trim);
-  for (let n = 0; n < 6; n++) round(ctx, x + 26 + n * (w - 60) / 6, 420 - n % 3 * 9, 24, 62 + n % 3 * 9, 4, ['#c9574a', '#5f9a8b', '#e3b04c'][n % 3], false);
-}
-function paint(ctx, width, height, bleed) {
-  const roll = dice(81);
-  fade(ctx, 0, -bleed, width, bleed + 300, '#34315f', '#6d5190', '#b06a92');
-  for (let n = 0; n < 90; n++) oval(ctx, roll(0, width), roll(-bleed, 150), 1.4, 1.4, '#fff6cf');
-  oval(ctx, 250, 70, 38, 38, '#fff0bd'); oval(ctx, 236, 62, 7, 6, '#ecd79a'); oval(ctx, 262, 82, 5, 4, '#ecd79a');
-  const names = ['BAK KWA', 'TEA HOUSE', 'MEDICINE HALL', 'DUMPLINGS', 'SILK & FANS', 'MOONCAKES', 'NOODLES'];
-  const walls = [['#7fb0a2', '#f0e2c4'], ['#d98a7a', '#f7e4c8'], ['#8a96c9', '#f0e6d2'], ['#e0b866', '#fff0cf'], ['#c98ab0', '#f9e6e8'], ['#86b3cf', '#f0ead8'], ['#a5b87a', '#f4ecd0']];
-  names.forEach((name, n) => shophouse(ctx, 10 + n * 274, 252, ...walls[n], name, roll));
-  for (let n = 0; n < 8; n++) { // (lanterns from house to house)
-    const x = n * 240;
-    stroke(ctx, [[x, 104], [x + 120, 168, x + 240, 104]], '#4b3560', 2);
-    for (let k = 1; k < 6; k++) { const t = k / 6; lantern(ctx, x + 240 * t, 104 + 128 * t * (1 - t) + 18, .82, k % 2 ? '#e8493c' : '#f2933e'); }
-  }
-  fade(ctx, 0, 482, width, 126, '#8b6687', '#6f5377');
-  for (let row = 0, y = 484; y < 608; row++) { for (let x = -30 + row % 2 * 30; x < width; x += 60) round(ctx, x, y, 57, 16 + row * 4, 4, row % 2 ? '#957091' : '#9d7898', false); y += 19 + row * 4; }
-  for (let n = 0; n < 12; n++) oval(ctx, 80 + n * 160, 540 + n % 3 * 18, 58, 9, '#ffd98a55');
-  wash(ctx, width, height, bleed, { veil: 'rgba(238,214,232,.44)', floor: '#7d5470', edge: '#4c2f48' });
-}
+import { block, box, eye, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, words } from './scenekit.mjs';
+import { paint } from './paint-chinatown.mjs';
 
 function dumpling(ctx, color = '#fff4dc') {
   shape(ctx, [[-13, 4], [-12, -8, 0, -9], [12, -8, 13, 4], [0, 10, -13, 4]], color);
