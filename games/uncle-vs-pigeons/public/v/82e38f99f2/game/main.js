@@ -1,4 +1,4 @@
-import { newRound, step, left, mad, danger, ranking, flies, FLY, TICKS, HALL } from './sim.js'; import { pigeonBot, uncleBot, PEOPLE } from './bots.js'; import { makeView } from './view.js'; import { controls } from './controls.js'; import { assist, goalOf, tap } from './assist.js'; import { party } from './net.js'; import { closeCall } from './close.js'; import * as sound from './sound.js';
+import { newRound, step, left, mad, danger, ranking, flies, FLY, TICKS, HALL } from './sim.js'; import { pigeonBot, uncleBot, PEOPLE } from './bots.js'; import { makeView } from './view.js'; import { controls } from './controls.js'; import { assist, goalOf, tap } from './assist.js'; import { party } from './net.js'; import { closeCall } from './close.js'; import { width, height, canFill, filled, fill, unfill } from './frame.js'; import * as sound from './sound.js';
 const $ = id => document.getElementById(id), body = document.body, store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('uvp.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('uvp.' + k, JSON.stringify(v)); } catch { /* private window */ } } };
 const canvas = $('c'), view = await makeView(canvas, p => { $('loading').textContent = `Setting the tables… ${Math.round(p * 90)}%`; }).catch(e => { console.error(e); $('loading').textContent = 'This phone could not start the 3D picture. Try another browser.'; throw e; });
 const pad = controls(canvas, { stick: $('stick'), dodge: $('dodge'), mark: $('mark') }), YOU = { id: 'you', name: 'You', kind: 'plain' }, buzz = n => { try { navigator.vibrate?.(n); } catch { /* not allowed */ } };
@@ -11,10 +11,11 @@ function setup(as) {
 }
 function start(as) { sound.wake(); setup(as); wait = 3; enterPlay(as); }
 function enterPlay(as) {
+  release(); body.dataset.counting = '';
   pad.reset(as); mark = { run: 0, best: 0, meals: 0, dodged: 0, whole: s.tick < 60 }; sound.hall(1); hintAt = 0; second = 0; dark = false; $('party').hidden = true; body.dataset.side = as; body.dataset.screen = 'play'; $('result').hidden = true; $('who').textContent = as === 'uncle' ? 'Uncle' : 'You'; view.mood('evening', 0); $('count').textContent = wait > 0 ? Math.ceil(wait) : ''; sound.play('count');
-  $('hint').textContent = as === 'uncle' ? 'Tap a pigeon!' : 'Push the stick where you want to fly'; try { if (matchMedia('(pointer:coarse)').matches && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch { /* fine without */ }
+  $('hint').textContent = as === 'uncle' ? 'Tap a pigeon!' : 'Push the stick where you want to fly'; filling();
 }
-const pop = (text, p, cls = '') => { const at = view.screen(view.camera.position.clone().set(p.x, p.y, p.z)); const e = document.createElement('i'); e.textContent = text; e.className = cls; e.style.left = Math.max(60, Math.min(innerWidth - 60, at?.x ?? innerWidth / 2)) + 'px'; e.style.top = Math.max(90, Math.min(innerHeight - 60, at?.y ?? innerHeight * .4)) + 'px'; $('pops').append(e); setTimeout(() => e.remove(), 1000); };
+const pop = (text, p, cls = '') => { const at = view.screen(view.camera.position.clone().set(p.x, p.y, p.z)); const e = document.createElement('i'); e.textContent = text; e.className = cls; e.style.left = Math.max(60, Math.min(width() - 60, at?.x ?? width() / 2)) + 'px'; e.style.top = Math.max(90, Math.min(height() - 60, at?.y ?? height() * .4)) + 'px'; $('pops').append(e); setTimeout(() => e.remove(), 1000); };
 const say = (text, ms = 1700) => { $('banner').textContent = text; $('banner').hidden = false; clearTimeout(say.t); say.t = setTimeout(() => { $('banner').hidden = true; }, ms); };
 function happen(e) {
   if (net && e.type === 'windup' && side === 'uncle' && performance.now() - wound < 900) { wound = 0; return; } // already shown when tapped
@@ -46,7 +47,19 @@ function tick() {
   view.snap(s); s.events.forEach(happen);
   if (side !== 'menu') { if (!dark && s.tick >= 45 * TICKS) { dark = true; view.mood('night', 9); } const l = Math.ceil(left(s)); if (side === 'pigeon' && ++wing >= 21 && flies(mine())) { wing = 0; sound.play('flap', mine().vy > .3 ? .8 : .45); } if (l !== second) { second = l; sound.clink(); if (l <= 10 && l > 0) sound.play('tick'); } }
 }
+// Full screen: by itself when a round starts on a phone, unless the player has switched it off.
+const filling = () => { if (matchMedia('(pointer:coarse)').matches && store.get('full', true)) fill(); }, showFull = () => { $('full').className = filled() ? 'on' : ''; $('full').ariaLabel = filled() ? 'Leave full screen' : 'Full screen'; };
+$('full').hidden = !canFill; $('full').onclick = () => { store.set('full', !filled()); if (filled()) unfill(); else fill(); }; for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, showFull);
+// Stopping in the middle. Alone the round waits; in a party it goes on for the others, so there it only asks.
+let held = false;
+function hold() { if (held || body.dataset.screen !== 'play' || ended > 0) return; held = true; pad.reset(side); want = null; if (!net) sound.hall(0);
+  $('pausehead').textContent = net ? 'Leave the party?' : 'Paused'; $('pausenote').textContent = net ? 'The round goes on without you.' : ''; $('stopnow').textContent = net ? 'Leave' : 'Quit to menu'; $('restart').hidden = !!net; $('pause').hidden = false; $('resume').focus({ preventScroll: true }); }
+function release(on) { if (!held) return; held = false; $('pause').hidden = true; $('resume').blur(); if (on && !net) { sound.hall(mad(s) ? 2 : 1); wait = Math.max(wait, 2); $('count').textContent = Math.ceil(wait); sound.play('count'); } } // (two seconds to find the stick again)
+$('stop').onclick = hold; $('resume').onclick = () => release(true); $('restart').onclick = () => { release(); start(side); }; $('stopnow').onclick = () => { release(); if (net) quit(); else menu(); };
+addEventListener('keydown', e => { if (e.code !== 'Escape' || e.repeat || body.dataset.screen !== 'play') return; if (held) release(true); else hold(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && !net) hold(); });
 function finish() {
+  release();
   sound.hall(0);
   const r = ranking(s), me = side === 'uncle' ? 'uncle' : meId, place = r.findIndex(x => x.id === me), won = place === 0; if (!net && side === 'uncle') store.set('sharp', Math.max(0, Math.min(1, store.get('sharp', .15) + (won ? .2 : -.15)))); if (!net && side === 'pigeon') store.set('skill2', Math.max(.1, Math.min(.9, store.get('skill2', .45) + (won ? .12 : -.08))));
   $('headline').textContent = won ? (side === 'uncle' ? 'Lunch is safe!' : 'You ate the most!') : side === 'uncle' ? 'They stole your lunch!' : r[0].id === 'uncle' ? `${r[0].name} wins this one!` : `${r[0].name} ate the most!`;
@@ -64,7 +77,8 @@ function hud(dt) {
 }
 function frame(t) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (t - last) / 1000 || 0); last = t; if (document.hidden) return;
-  if (body.dataset.screen === 'play' && wait > 0) { const n = Math.ceil(wait); wait = net ? (startAt - performance.now()) / 1000 : wait - dt; const m = Math.ceil(wait); if (m !== n) { $('count').textContent = m > 0 ? m : 'GO!'; sound.play(m > 0 ? 'count' : 'go'); if (m <= 0) { setTimeout(() => { $('count').textContent = ''; }, 600); hintAt = 7; } } view.draw(s, 1, dt); hud(0); return; }
+  if (held && !net) { view.draw(s, 1, 0); return; }
+  if (body.dataset.screen === 'play' && wait > 0) { const n = Math.ceil(wait); wait = net ? (startAt - performance.now()) / 1000 : wait - dt; const m = Math.ceil(wait); if (m !== n) { $('count').textContent = m > 0 ? m : 'GO!'; sound.play(m > 0 ? 'count' : 'go'); if (m <= 0) { delete body.dataset.counting; setTimeout(() => { $('count').textContent = ''; }, 600); hintAt = 7; } } view.draw(s, 1, dt); hud(0); return; }
   if (freeze > 0) freeze -= dt; if (freeze <= 0 || net) { acc += dt; let n = 0; while (acc >= 1 / TICKS && n++ < 6) { acc -= 1 / TICKS; if (!s.over) tick(); } if (n > 6) acc = 0; }
   view.draw(s, s.over ? 1 : Math.min(1, acc * TICKS), freeze > 0 ? 0 : dt); if (side === 'menu') { if (s.over) setup('menu'); return; } if (body.dataset.screen === 'play') { hud(dt); if (ended > 0 && (ended -= dt) <= 0) finish(); }
 }
@@ -88,7 +102,7 @@ async function findHome() {
   const r = await fetch('../../arcade-config.json', { cache: 'no-store' }); return r.ok && ok(new URL((await r.json()).server).href.replace(/\/$/, '') + '/ai/arcade/uncle-vs-pigeons');
 }
 function connect(how) {
-  const name = $('name').value.trim(); store.set('name', name); sound.wake(); live?.leave(); note('Connecting…', 0);
+  const name = $('name').value.trim(); store.set('name', name); sound.wake(); if (!how.quiet) filling(); live?.leave(); note('Connecting…', 0);
   const n = live = party({ url: home.replace(/^http/, 'ws') + '/ws', on: {
     in: m => { if (n !== live) return; note(''); store.set('party', { code: m.code, token: m.token, at: Date.now() }); try { history.replaceState(null, '', '#' + m.code); } catch { /* framed */ } if (body.dataset.screen !== 'play') { net = n; lobby(); } },
     room: m => { if (n === live) { store.set('party', { code: m.code, token: n.token, at: Date.now() }); room(m); } },
@@ -104,7 +118,7 @@ function room(m) {
   $('flock').textContent = `${birds} pigeons` + (birds > flyers ? `, ${birds - flyers} by computer` : ''); $('waiting').textContent = m.playing ? 'A round is on. You join the next one.' : lead ? 'Tap a name to choose who is Uncle.' : `Waiting for ${who(m.leader)} to start.`;
 }
 $('friends').onclick = () => entry(); $('back').onclick = () => { live?.leave(); live = null; note(''); menu(); }; $('create').onclick = () => connect({ create: true }); $('entry').onsubmit = e => { e.preventDefault(); const code = $('code').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(code)) connect({ code }); else note('Type the 4 letters of the party code.'); };
-$('leave').onclick = () => quit(); $('go').onclick = () => { sound.wake(); net.start(); };
+$('leave').onclick = () => quit(); $('go').onclick = () => { sound.wake(); filling(); net.start(); };
 $('invite').onclick = async () => { const url = location.href.split('#')[0] + '#' + net.code; try { if (navigator.share) await navigator.share({ title: 'Uncle vs Pigeons', text: `Join my party, code ${net.code}`, url }); else { await navigator.clipboard.writeText(url); note('Link copied. Send it to your friends.'); } } catch (e) { if (e?.name !== 'AbortError') note(`Tell your friends the code ${net.code}`, 8000); } };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) live?.back(); });
 view.mood('night', 0); setup('menu'); requestAnimationFrame(frame);

@@ -1,7 +1,7 @@
 // Draws the state of sim.js with the models from art/. Knows nothing about rules.
 import * as T from 'three';
 import { makePlace, makeFood, makeNest, makeStool } from '../art/place/place.js'; import { makePigeon, makeSlipper, makeFeathers } from '../art/pigeon/pigeon.js'; import { makeUncle } from '../art/uncle/uncle.js'; import { makeFx } from '../art/fx/fx.js';
-import { HALL, FLY, FOOD, THROW, ahead, flies } from './sim.js'; import { aimAt } from './aim.js'; import { goalOf } from './assist.js';
+import { HALL, FLY, FOOD, THROW, ahead, flies } from './sim.js'; import { aimAt } from './aim.js'; import { goalOf } from './assist.js'; import { width, height } from './frame.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), lerp = T.MathUtils.lerp, KINDS = Object.keys(FOOD), RELEASE = .54; // when the slipper leaves the hand in art/uncle
 
 export async function makeView(canvas, progress = () => {}) {
@@ -28,8 +28,8 @@ export async function makeView(canvas, progress = () => {}) {
   function begin(state, id, as) { me = id; side = as; jump = true; from = new Map(); fx.clear(); lying.forEach(l => { l.o.visible = false; l.t = 0; }); bounce.fill(0); grown.fill(1); for (const [k, b] of birds) { b.pinch = 0; const on = state.pigeons.some(p => p.id + p.kind === k); b.on = on; if (on) { const p = state.pigeons.find(p => p.id + p.kind === k), own = p.id === id; b.tag.textContent = own ? 'You' : p.name; b.tag.className = own ? 'own' : ''; } if (on && !b.object.parent) scene.add(b.object); if (!on) b.object.removeFromParent(); b.tag.hidden = true; } uncle.play('idle'); snap(state); snap(state); }
   let now = [], nowShots = new Map(), fromShots = new Map();
   const snap = s => { from = new Map(now); now = s.pigeons.map(p => [p.id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vy: p.vy, bank: p.bank, roll: p.roll, side: p.side }]); fromShots = nowShots; nowShots = new Map(s.shots.map(o => [o.id, { x: o.x, y: o.y, z: o.z }])); };
-  const size = () => { const w = innerWidth, h = innerHeight; const want = Math.min(devicePixelRatio, [1.75, 1.35, 1][level]); if (want !== dpr) renderer.setPixelRatio(dpr = want); renderer.setSize(w, h, false); camera.aspect = w / h; };
-  addEventListener('resize', size); size();
+  const size = () => { const w = width(), h = height(); const want = Math.min(devicePixelRatio, [1.75, 1.35, 1][level]); if (want !== dpr) renderer.setPixelRatio(dpr = want); renderer.setSize(w, h, false); camera.aspect = w / h; };
+  addEventListener('fit', size); size();
   const on = {
     windup: e => { uncle.play('throw'); clock = 0; speed = RELEASE / ((e.stool ? THROW.stoolWindup : THROW.windup) / 60); }, throw: () => { bare = .32; }, score: (e, s) => { const n = nestAt(e), q = HALL.nests[n]; bounce[n] = 1; fx.home({ x: q.x, y: q.y + .05, z: q.z + .12 }, e.points); if (!busy(s)) uncle.play('rage'); }, mad: (e, s) => { if (!busy(s)) uncle.play('rage'); if (side === 'uncle') shake = .5; },
     grab: (e, s) => { const t = HALL.tables[e.table], b = birdOf(s, e.id); fx.grab({ x: t.x, y: t.y + .14, z: t.z }, e.food); if (b) b.pinch = 1; },
@@ -70,7 +70,7 @@ export async function makeView(canvas, progress = () => {}) {
     // too slow for this phone: fewer pixels first, then the cheaper floor
     if (side !== 'menu' && dt > 0) { slow = slow * .985 + (dt > .0215 ? .015 : 0); if (slow > .55 && level < 2 && time > 6) { level++; slow = 0; size(); fx.quality(level); place.quality(level > 1 ? 'low' : 'high'); } }
   }
-  function screen(v) { const p = v.clone().project(camera); return p.z < 1 && Math.abs(p.x) < 1.02 && Math.abs(p.y) < 1.02 ? { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight } : null; }
-  const pick = (x, y, s) => aimAt(camera, innerWidth, innerHeight, x, y, s);
+  function screen(v) { const p = v.clone().project(camera); return p.z < 1 && Math.abs(p.x) < 1.02 && Math.abs(p.y) < 1.02 ? { x: (p.x + 1) / 2 * width(), y: (1 - p.y) / 2 * height() } : null; }
+  const pick = (x, y, s) => aimAt(camera, width(), height(), x, y, s);
   return { cast, begin, snap, draw, screen, pick, mood: place.mood, event: (e, s) => on[e.type]?.(e, s), scene, camera, renderer, level: () => level };
 }

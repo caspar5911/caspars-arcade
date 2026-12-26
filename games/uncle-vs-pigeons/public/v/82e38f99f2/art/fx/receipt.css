@@ -7,7 +7,7 @@
   /* Keep the illustration close to its caption on taller screens. */
   grid-template-rows:minmax(0,280px) auto auto auto;
 }
-#result #headline {grid-area:winner;font-size:clamp(27px,4.2vw,40px)}
+#result #headline {grid-area:winner;font-size:clamp(27px,4.2cqw,40px)}
 #result #ranking {grid-area:board}
 #result .row {grid-area:actions;margin-top:2px}
 #result #fps {grid-area:rate}
@@ -52,28 +52,28 @@
 #receipt li:after {content:"";order:1;flex:1;border-bottom:2px dotted #a27b5166}
 #receipt li b {order:2;font-size:1.13em;color:#193a39;white-space:nowrap}
 
-@media (orientation:landscape) and (max-height:449px) {
+@container (orientation:landscape) and (max-height:449px) {
   /* A flexible first track absorbs the spanning board's minimum height. */
   #result {gap:11px 20px;grid-template-rows:minmax(0,1fr) auto auto auto}
-  #result #headline {font-size:clamp(25px,4.1vw,32px)}
+  #result #headline {font-size:clamp(25px,4.1cqw,32px)}
   #result #receipt {font-size:15px;padding-block:12px 13px}
   #result .row {margin-top:0}
 }
-@media (orientation:landscape) and (max-height:365px) {
+@container (orientation:landscape) and (max-height:365px) {
   #result {gap:8px 16px}
   #result #ranking li {padding-block:1px}
   #result #ranking:has(li:nth-child(7)) li {padding-block:1px}
   #result #ranking b {font-size:20px}
   #result #receipt {font-size:14px}
 }
-@media (orientation:portrait) {
+@container (orientation:portrait) {
   #result {
     grid-template-areas:"winner" "board" "slip" "actions" "rate";
     grid-template-columns:minmax(0,365px);
     grid-template-rows:minmax(0,270px) auto auto auto auto;
-    padding-top:var(--top);gap:clamp(13px,2dvh,19px);
+    padding-top:var(--top);gap:clamp(13px,2cqh,19px);
   }
-  #result #headline {font-size:clamp(27px,8vw,34px)}
+  #result #headline {font-size:clamp(27px,8cqw,34px)}
   #result #headline:before {width:65%}
   #result #receipt {width:92%}
   #result .row {flex-wrap:nowrap;gap:8px;width:100%}
@@ -82,14 +82,14 @@
   #result #ranking li {padding-block:4px}
   #result #ranking:has(li:nth-child(6)) li {padding-block:2px}
 }
-@media (orientation:portrait) and (max-height:720px) {
+@container (orientation:portrait) and (max-height:720px) {
   #result {gap:12px}
   #result #receipt {font-size:15px;padding-block:13px}
   #result #ranking:has(li:nth-child(7)) b {font-size:21px}
 }
 
 #pops .streak {
-  white-space:nowrap;font-size:clamp(49px,8vw,61px);color:#ffe047;
+  white-space:nowrap;font-size:clamp(49px,8cqw,61px);color:#ffe047;
   -webkit-text-stroke:4px #6b240b;paint-order:stroke fill;
   text-shadow:0 -2px #fff8b1,0 4px #ef6816,0 7px #701d15,0 9px 5px #0b0c27ac;
   /* The normal world pop may be just 60px from an edge. Centre this longer line. */
