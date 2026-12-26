@@ -2,7 +2,7 @@ import { autopilot, createRun, distanceAt, FLOOR, heistPoints, hitRadius, MAX_RE
 import { SLIPPER_COUNTS } from './engine.mjs';
 import { createRenderer, drawRivalPreview, slipperThreat } from './render.mjs';
 import { createDemo } from './tutorial.mjs';
-import { createStall } from './stall.mjs';
+import { createStall, ICONS } from './stall.mjs';
 import './update.mjs'; // (offers a refresh when a newer release is live)
 import { CRASH_TIME, hasCrash } from './crashes.mjs';
 import './install.mjs'; // (Install as an app)
@@ -11,6 +11,8 @@ import * as lb from './leaderboard.mjs';
 import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
 import { addSkillPlace } from './skillplace.mjs';
+import { addVolume } from './volume.mjs';
+import { TRIAL } from './trial.mjs';
 import { createIdeas } from './ideas.mjs';
 import { createThemes } from './themes.mjs';
 import { createWardrobe, goalText, POINTS_A_COIN, itemOf, nameOf, HOME_COINS, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
@@ -243,6 +245,7 @@ let best = storedBest();
 let savedBest = best;
 let bestAtStart = best;
 let muted = read('shoo-muted') === 'true';
+let volume = null; // (its sliders in Settings)
 let shownScore = -1;
 let shownBest = -1;
 let shownCombo = -1;
@@ -471,6 +474,7 @@ function rememberBest() {
 function syncSound() {
   sound.setMuted(muted);
   soundButton.setAttribute('aria-pressed', String(!muted));
+  volume?.paint();
 }
 
 function updateHUD() {
@@ -2569,6 +2573,10 @@ motion.addEventListener('change', () => {
 const hudObserver = new ResizeObserver(measureFlightStatus);
 hudObserver.observe(flightStatus);
 applySettings();
+if (TRIAL) volume = addVolume(settingsPanel.querySelector('[name="music"]').closest('label'), {
+  read, save, icons: ICONS, sound: { on: () => !muted, volume: sound.setVolume, play: sound.play },
+  music: { on: () => settings.music, set(on) { settings.music = on; save(settingsKey, JSON.stringify(settings)); applySettings(); } },
+});
 if (raceOffered) addSkillPlace(settingsPanel.querySelector('.rows') ?? settingsPanel, { read, save, tick: () => sound.play('crumb'), pigeonAt: () => renderer.screenX(PIGEON_X) });
 
 function stageCrash(cause) {

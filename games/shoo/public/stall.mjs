@@ -5,7 +5,7 @@ import { goalText, nameOf } from './wardrobe.mjs';
 import { drawItem, progressText } from './mypigeon.mjs';
 
 const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
-const ICONS = {
+export const ICONS = {
   pigeon: svg('<path fill="#fff6e1" d="M8 20c-4-1-5-5-3-8s6-3 7-1c1-4 7-4 8 0 2-2 6-1 7 2s0 6-3 7z"/><path fill="#ab312c" d="M8 20h16v6H8z"/>'),
   board: svg('<path d="M9 8H4c0 6 2 8 6 8M23 8h5c0 6-2 8-6 8"/><path fill="#f8bb56" d="M9 5h14c0 9-1 14-7 14S9 14 9 5z"/><path fill="#ab312c" d="M14 19h4v4h4v4H10v-4h4z"/>'),
   power: svg('<path fill="#f8bb56" d="M18 3 6 18h8l-2 11 13-16h-8z"/>'),

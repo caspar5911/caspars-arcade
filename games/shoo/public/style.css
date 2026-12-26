@@ -930,6 +930,12 @@ h1 {
 .stall #settings label.switch { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 4px 2px; border-bottom: 1.5px dashed #26313d33; }
 .stall #settings label.switch[hidden] { display: none; }
 .stall #settings label.switch:last-child { border-bottom: 0; }
+.stall #settings label.volume { display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 6px 2px; border-bottom: 1.5px dashed #26313d33; }
+.volume > span:not(.icon) { flex: 1; min-width: 0; }
+.volume span span { display: flex; justify-content: space-between; gap: 8px; }
+.volume :is(b, output) { font-weight: 800; }
+.volume input { display: block; width: 100%; height: 34px; margin: 0; accent-color: #3f9a6f; cursor: pointer; }
+.volume:has(:disabled) { opacity: .45; }
 .switch > span:not(.icon) { flex: 1; }
 .switch :is(b, small) { display: block; }
 .switch b { font-weight: 800; }

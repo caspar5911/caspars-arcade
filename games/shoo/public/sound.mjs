@@ -1,9 +1,12 @@
 import { STEPS, compose } from './band.mjs';
 import { SONGS } from './songs.mjs';
+import { TRIAL } from './trial.mjs';
 
 let audio;
 let mix;
 let output;
+let effects;
+const volume = { music: 1, effects: 1 }; // (the sliders in Settings; 1 is the usual)
 // Bound polyphony and leave headroom even when all voices peak together.
 const voices = Array(12).fill(null);
 const ends = new Float64Array(voices.length);
@@ -40,13 +43,15 @@ export function unlock() {
       mix.attack.value = .002;
       mix.release.value = .09;
       output = audio.createGain();
-      mix.connect(output);
+      effects = audio.createGain();
+      effects.gain.value = volume.effects;
+      mix.connect(effects).connect(output);
       output.connect(audio.destination);
       const soften = audio.createBiquadFilter();
       soften.type = 'lowpass';
       soften.frequency.value = 2600;
       musicBus = audio.createGain();
-      musicBus.gain.value = MUSIC_LEVEL[mood];
+      musicBus.gain.value = MUSIC_LEVEL[mood] * volume.music;
       duckBus = audio.createGain();
       soften.connect(musicBus).connect(duckBus).connect(output);
       softenedMusic = soften;
@@ -115,7 +120,7 @@ function swish(duration, from, to, volume, q = .8, delay = 0) {
 }
 
 export function play(event, level = 1) {
-  if (muted || audio?.state !== 'running') return;
+  if (muted || !volume.effects || audio?.state !== 'running') return;
   switch (event) {
     case 'flap': {
       const pitch = .96 + Math.random() * .08;
@@ -274,7 +279,7 @@ const MELODY = [
 ];
 const ROOTS = [48, 45, 41, 43, 48, 45, 41, 48, 48, 45, 41, 43, 48, 45, 43, 48];
 const CHORDS = { 48: [60, 64, 67], 45: [57, 60, 64], 41: [57, 60, 65], 43: [55, 59, 62] };
-const MUSIC_LEVEL = { calm: .22, play: .30, rush: .32 };
+const MUSIC_LEVEL = TRIAL ? { calm: .42, play: .55, rush: .58 } : { calm: .22, play: .30, rush: .32 }; // (🧪 louder: it was too soft on a phone)
 const HOME = Object.freeze({ eighth: .3, melody: MELODY, roots: ROOTS, chords: ROOTS.map(root => CHORDS[root]) });
 const LEAD_LEVEL = { sine: .2, pluck: .26, bell: .185, triangle: .225, square: .09 };
 let song = HOME;
@@ -478,5 +483,12 @@ export function setSong(id = null) {
 export function setMood(next) {
   if (next === mood) return;
   mood = next;
-  if (musicBus) musicBus.gain.setTargetAtTime(MUSIC_LEVEL[mood], audio.currentTime, .35);
+  if (musicBus) musicBus.gain.setTargetAtTime(MUSIC_LEVEL[mood] * volume.music, audio.currentTime, .35);
+}
+
+/** `name`: 'music' or 'effects' (every other sound); `gain`: 1 is the usual loudness. */
+export function setVolume(name, gain) {
+  volume[name] = gain;
+  if (name === 'music') musicBus?.gain.setTargetAtTime(MUSIC_LEVEL[mood] * gain, audio.currentTime, .03);
+  else effects?.gain.setTargetAtTime(gain, audio.currentTime, .01);
 }
