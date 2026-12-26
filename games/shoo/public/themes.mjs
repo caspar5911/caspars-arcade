@@ -5,7 +5,6 @@ import { SCENES } from './scenes.mjs';
 import { PLACES } from './places.mjs';
 import { EVENTS, eventOfDay } from './events.mjs';
 import { dressOf } from './stageart.mjs';
-import { TRIAL } from './trial.mjs';
 
 const KEY = 'shoo-theme';
 const HOME = 'hawker';
@@ -45,7 +44,7 @@ export function fetchEvent({ id, name, icon, load }) {
 
 /** `day()`: today in Singapore; `onChange()`: another place was chosen, or the chosen one has arrived. The screen is made
  *  when first opened. */
-export function createThemes({ read, save, day, onChange, play, events = TRIAL }) {
+export function createThemes({ read, save, day, onChange, play, events = true }) {
   let chosen = read(KEY);
   if (chosen !== TODAY && !themeOf(chosen) && !(events && eventOf(chosen))) chosen = HOME;
   let page = null;
