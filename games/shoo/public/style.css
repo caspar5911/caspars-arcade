@@ -952,7 +952,8 @@ h1 {
 .stall #overlay:not([data-result]) #rooms:has(#showIdeas) .action { grid-column: span 2; flex-direction: column; justify-content: center; gap: 1px; padding: 4px 2px; font-size: .8rem; text-align: center; }
 .stall #overlay:not([data-result]) #rooms:has(#showIdeas) :is(#showPigeon, #showBoard) { grid-column: span 3; }
 .stall #overlay:not([data-result]) #rooms:has(#showBoard[hidden]) #showPigeon { grid-column: 1 / -1; }
-.stall [data-result] :is(#showIdeas, #showTheme) { display: none; }
+.stall [data-result] :is(#showIdeas, #showTheme:not([data-after])) { display: none; }
+.stall [data-result] #rooms:has(#showTheme[data-after]) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); column-gap: 6px; }
 .stall #overlay:not([data-result]) #rooms:has(#showTheme):not(:has(#showBoard[hidden])) :is(#showPigeon, #showBoard) { grid-column: span 2; }
 .stall #overlay:not([data-result]) #rooms:has(#showTheme):has(#showBoard[hidden]) :is(#showPigeon, #showTheme) { grid-column: span 3; }
 .stall #overlay:not([data-result]) #rooms:has(#showTheme) #showBoard { font-size: .74rem; letter-spacing: -.02em; }

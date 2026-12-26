@@ -2,6 +2,7 @@
 // instead of links, and Settings and How to play on screens of their own. Only the look: nothing here flies or scores.
 import { drawLook } from './render.mjs';
 import { goalText, nameOf } from './wardrobe.mjs';
+import { TRIAL } from './trial.mjs';
 import { drawItem, progressText } from './mypigeon.mjs';
 
 const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -74,6 +75,7 @@ export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas, 
     ...onThemes ? [tile(make('button', { id: 'showTheme', type: 'button', onclick: onThemes }), 'theme', 'Theme')] : [], tile($('showBoard'), 'board', 'Leaderboard'),
     tile(showHow, 'how', 'How to play'),
     ...onIdeas ? [tile(make('button', { id: 'showIdeas', type: 'button', onclick: onIdeas }), 'ideas', 'Ideas')] : [], tile(showSettings, 'settings', 'Settings'));
+  if (onThemes && TRIAL) $('showTheme').dataset.after = 'true'; // (on the card after a flight too)
   $('showBoard').ariaLabel = 'Leaderboard';
   showHow.dataset.news = String(newHere);
 
@@ -179,12 +181,36 @@ export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas, 
 
   $('more').addEventListener('toggle', () => { if ($('more').open) $('more').scrollIntoView({ block: 'nearest' }); });
 
+  /** Where in the picture the pigeon stands and how big: smaller with a friend, and as much as a big bird needs to have
+   *  everything in it (a trail may run out of the picture). */
+  function fit(look, how) {
+    const [x, y, size] = (look.buddy ?? 'default') === 'default' ? [112, 142, 3.5] : [134, 156, 2.7];
+    if (!TRIAL) return [x, y, size];
+    const { width, height } = portrait;
+    const ctx = make('canvas', { width, height }).getContext('2d', { willReadFrequently: true });
+    const [middle, floor, small] = [width * .6, height * .7, 1.5];
+    drawLook(ctx, { ...look, trail: 'default' }, middle, floor, small, null, how);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    let left = width, right = 0, top = height, bottom = 0;
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 20) continue;
+      const at = i >> 2;
+      left = Math.min(left, at % width);
+      right = Math.max(right, at % width + 1);
+      top = Math.min(top, Math.floor(at / width));
+      bottom = Math.max(bottom, Math.floor(at / width) + 1);
+    }
+    const fits = Math.min(size, (width - 4) / (right - left) * small, (height - 4) / (bottom - top) * small);
+    const within = (wish, from, to, room) => Math.min(room - 2 - to * fits / small, Math.max(2 - from * fits / small, wish));
+    return [within(x, left - middle, right - middle, width), within(y, top - floor, bottom - floor, height), fits];
+  }
+
   function paint() {
     const look = wardrobe.look();
     for (const [canvas, how] of [[portrait, mood], [badge, '']]) {
       const ctx = canvas.getContext('2d');
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawLook(ctx, look, ...(look.buddy ?? 'default') === 'default' ? [112, 142, 3.5] : [134, 156, 2.7], null, how); // (room for a friend)
+      drawLook(ctx, look, ...fit(look, how), null, how);
     }
   }
   paint();
