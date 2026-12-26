@@ -12,6 +12,8 @@ import { createStandings } from './standings.mjs';
 import { createSkillGuide } from './skillguide.mjs';
 import { addSkillPlace } from './skillplace.mjs';
 import { createIdeas } from './ideas.mjs';
+import { createThemes } from './themes.mjs';
+import { TRIAL } from './trial.mjs';
 import { createWardrobe, goalText, POINTS_A_COIN, itemOf, nameOf, HOME_COINS, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -106,7 +108,7 @@ const SLOW_MOTION_SCALE = .35;
 const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10}%`);
 const RUSH_LABELS = ['', 'LUNCH RUSH IN 1', 'LUNCH RUSH IN 2', 'LUNCH RUSH IN 3'];
 const renderer = createRenderer(board);
-renderer.setJourney({ placeAt, stopOfGate, whereabouts }); // (Endless travels)
+if (!TRIAL) renderer.setJourney({ placeAt, stopOfGate, whereabouts }); // (Endless travels)
 
 const MILESTONE_STEP = 500;
 const MILESTONES = ['Steady lah!', 'Power!', 'Wah, not bad!', 'Siao liao!', 'Pigeon king!'];
@@ -120,6 +122,8 @@ const QUIPS = {
   slipper: ['KENA! Caught by a flying slipper.', 'Aunty never misses twice.', 'Special delivery from the footwear department.'],
   floor: ['Found the crumbs the hard way.', 'Five-second rule, can?', 'The floor ate first.'],
 };
+// (in a place of your own a lamp may be a coconut and a table a beach umbrella)
+const QUIPS_ELSEWHERE = { high: ['Bonk! Right on the beak.', 'Look up, birdie!', 'Wah, never see meh?'], low: ['Who put that there?', 'A bit too low, lah.', 'Up, up… too late.'] };
 const TIPS = [
   'Swoop just above the first plate to steal the wing.',
   'Food makes you heavier but worth more. Skim a tray return stand to fly lighter.',
@@ -325,6 +329,13 @@ const myPigeon = rooms ? createMyPigeon($, {
 }) : null;
 let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
 const ideas = rooms ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
+// 🎨 The place Endless is flown in, chosen on the start card. (Behind ?race=1: without it Endless still travels.)
+const themes = rooms && TRIAL ? createThemes({ read, save, day: lb.singaporeDay, onChange: () => { showPlace(); draw(); scheduleFrame(); }, play: event => sound.play(event) }) : null;
+function showPlace() {
+  const { scene = null, dress = null } = themes?.now() ?? {};
+  renderer.setScene(scene, dress);
+}
+showPlace();
 let stall = null; // (the look of the cards; a frozen preview has none)
 const onCard = parts => stall ? parts.filter(part => !part.closest('dialog')) : parts;
 const look = () => wardrobe ? wardrobe.look() : progress.selected;
@@ -539,7 +550,7 @@ function updateFlightNote() {
     stage ? stageNote() :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
     playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP :
-    playing && !race ? signAt(run, run.distance) : '';
+    playing && !race && !TRIAL ? signAt(run, run.distance) : '';
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);
@@ -684,7 +695,7 @@ function showResults() {
   title.hidden = true;
   status.hidden = true;
   friendNote.hidden = true;
-  const quips = QUIPS[run.cause];
+  const quips = themes?.now().dress && ['broom', 'table', ...HIGH_CAUSES].includes(run.cause) ? QUIPS_ELSEWHERE[HIGH_CAUSES.has(run.cause) ? 'high' : 'low'] : QUIPS[run.cause];
   quip.textContent = quips[Math.floor(Math.random() * quips.length)];
   let tip = '';
   if (run.cause !== 'slipper' && flights > OPENING_TIP_FLIGHTS && tipsSeen < TIPS.length) {
@@ -731,6 +742,7 @@ function takeInput(requestedMode = mode) {
   if (!(starting ? launch(run) : tap(run))) return; // (engine 8: the starting tap only launches; no flap)
   paused = false;
   if (starting) {
+    showPlace(); // (past midnight: today's place is another one)
     mode = requestedMode;
     currentTicket = tickets[mode].shift() ?? null;
     dailyDay = currentTicket?.day;
@@ -999,7 +1011,7 @@ function duelNow() {
 function leaveRace() {
   settleRace();
   $('racePlace').hidden = true;
-  if (race.dress) renderer.setScene(null);
+  showPlace();
   if (race.coins) score.previousSibling.data = 'Score ';
   if (race.party && !race.over) lobby.party.quit(race.party);
   race = null;
@@ -1041,9 +1053,11 @@ function goHome(tab = race ? 'race' : stage ? 'stages' : 'endless') {
   standingsScreen?.close();
   skillGuide?.close();
   ideas?.close();
+  themes?.close();
   myPigeon?.close();
   stall?.close();
   if (stage) leaveStage();
+  showPlace(); // (another day, another place of the day)
   if (race) leaveRace();
   else Object.assign(run, createRun(debugSeed ? Number(seed) : Math.floor(Math.random() * 2 ** 32)));
   rememberBest();
@@ -1546,7 +1560,7 @@ function leaveStage() {
   stageMap.hideResult();
   $('stageIntro').hidden = $('stageHelp').hidden = raceTrack.hidden = true;
   for (const name of ['staging', 'stage-eats', 'stage-won']) document.documentElement.classList.toggle(name, false);
-  renderer.setScene(null);
+  showPlace();
   renderer.clear();
   hudBoard = undefined;
 }
@@ -2598,7 +2612,7 @@ if ('serviceWorker' in navigator && /^\d+$/.test(document.querySelector('meta[na
 
 if (wardrobe) {
   stall = createStall($, {
-    wardrobe, onSettings: showName, newHere: flights < 3, onIdeas: ideas?.open,
+    wardrobe, onSettings: showName, newHere: flights < 3, onIdeas: ideas?.open, onThemes: themes?.open,
     sound: { on: () => !muted, toggle: toggleSound, play: sound.play },
   });
 }

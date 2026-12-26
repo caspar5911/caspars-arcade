@@ -13,6 +13,7 @@ const ICONS = {
   solo: svg('<path fill="#fff6e1" d="M7 5v23"/><path fill="#fffdf6" d="M7 5h19l-4 6 4 6H7z"/><path fill="#26313d" stroke="none" d="M8 6h5v5H8zM18 6h5l-3 5h-2zM13 11h5v5h-5z"/>'),
   friends: svg('<circle cx="11" cy="10" r="5" fill="#fffdf6"/><circle cx="22" cy="12" r="4" fill="#fffdf6"/><path fill="#ab312c" d="M2 27c0-7 4-10 9-10s9 3 9 10z"/><path fill="#216349" d="M20 27h10c0-6-3-9-8-9l-3 1"/>'),
   how: svg('<path fill="#d7ede1" d="M3 7h26v18H3z"/><path fill="#216349" d="m13 11 8 5-8 5z"/>'),
+  theme: svg('<path fill="#d7ede1" d="M3 6h26v20H3z"/><circle cx="22" cy="12" r="2.6" fill="#f8bb56"/><path fill="#216349" d="m3 24 8-10 6 7 4-4 8 8v1H3z"/>'),
   ideas: svg('<path fill="#f8bb56" d="M12 22c0-3-5-5-5-11a9 9 0 0 1 18 0c0 6-5 8-5 11z"/><path d="M12.500 26h7M14 29.500h4M13 12l3 3 3-3M16 15v6"/>'),
   settings: svg('<path d="M5 9h22M5 16h22M5 23h22"/><circle cx="12" cy="9" r="3.4" fill="#f8bb56"/><circle cx="21" cy="16" r="3.4" fill="#ab312c"/><circle cx="10" cy="23" r="3.4" fill="#216349"/>'),
   sound: svg('<path fill="#f8bb56" d="M4 12h6l8-7v22l-8-7H4z"/><path d="M22 11c3 3 3 7 0 10M25 7c5 5 5 13 0 18"/>'),
@@ -32,8 +33,9 @@ const ROWS = {
 };
 
 /** `wardrobe`: what the pigeon wears and works towards; `sound`: { on(), toggle(), play(event) }; `onSettings()`: the
- *  Settings screen opens; `newHere`: hasn't flown much yet; `onIdeas()`: opens the Ideas screen, if there is one. */
-export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas }) {
+ *  Settings screen opens; `newHere`: hasn't flown much yet; `onIdeas()` and `onThemes()`: open those
+ *  screens, if there are any. */
+export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas, onThemes }) {
   const root = document.documentElement;
   const make = (tag, props = {}, ...children) => {
     const element = Object.assign(document.createElement(tag), props);
@@ -68,7 +70,8 @@ export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas }
   };
   const showHow = make('button', { id: 'showHow', type: 'button' });
   const showSettings = make('button', { id: 'showSettings', type: 'button' });
-  $('rooms').append(tile($('showPigeon'), 'pigeon', wardrobe.shop ? 'Bird shop' : 'My pigeon'), tile($('showBoard'), 'board', 'Leaderboard'),
+  $('rooms').append(tile($('showPigeon'), 'pigeon', wardrobe.shop ? 'Bird shop' : 'My pigeon'),
+    ...onThemes ? [tile(make('button', { id: 'showTheme', type: 'button', onclick: onThemes }), 'theme', 'Theme')] : [], tile($('showBoard'), 'board', 'Leaderboard'),
     tile(showHow, 'how', 'How to play'),
     ...onIdeas ? [tile(make('button', { id: 'showIdeas', type: 'button', onclick: onIdeas }), 'ideas', 'Ideas')] : [], tile(showSettings, 'settings', 'Settings'));
   $('showBoard').ariaLabel = 'Leaderboard';

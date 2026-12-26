@@ -134,7 +134,7 @@ function pillar(ctx, x) {
   box(ctx, x - 11, 459, 22, 25, '#9da99e');
 }
 
-function paintBackdrop(ctx, width, height, bleed) {
+export function paintBackdrop(ctx, width, height, bleed) {
   box(ctx, 0, -bleed, width, height, '#f9dda6');
   box(ctx, 0, 35, width, 26, '#e7ad78');
   box(ctx, 0, 61, width, 15, '#f2bd81');
@@ -1329,6 +1329,7 @@ export function createRenderer(board) {
   let backdropPattern;
   let left, top, scale, ratio, bleed;
   let scene = null; // (a stage's place, or nothing for the hawker centre)
+  let clothes = null;
   let journey = null; // (the places Endless travels through: see journey.mjs)
   let warmed;
   const pages = []; // (their backdrops: the one you're in and the next, painted ahead)
@@ -1407,7 +1408,9 @@ export function createRenderer(board) {
     if (journey) preparePages(tileHeight);
   }
 
-  function setScene(next = null) {
+  /** `worn`: what the obstacles look like there, in Endless (a race and a stage bring their own). */
+  function setScene(next = null, worn = null) {
+    clothes = worn;
     if (scene === next) return;
     scene = next;
     if (ratio) resize();
@@ -1697,7 +1700,7 @@ export function createRenderer(board) {
       if (i < run.gateIndex - 1 && x + 220 < viewLeft) continue; // (long gone past the left edge)
       ctx.strokeStyle = PROP_INK;
       ctx.lineWidth = 3;
-      const worn = trip ? trip.placeAt(run.seed, trip.stopOfGate(i)).dress : dress;
+      const worn = trip ? trip.placeAt(run.seed, trip.stopOfGate(i)).dress : race ? dress : clothes;
       for (let side = 0; side < 2; side++) {
         const prop = side === 0 ? gate.top : gate.bottom;
         if (!prop) continue;
@@ -1709,7 +1712,7 @@ export function createRenderer(board) {
           const lampLit = gate.pattern === 'lamp staircase' ? worldX >= gate.x : undefined;
           hanging(ctx, object, reduced ? 0 : time, lampLit);
         } else {
-          if (trip && object.kind === 'tray' || !worn?.prop(ctx, object, reduced ? 0 : time)) standing(ctx, object, reduced ? 0 : time);
+          if (!race && object.kind === 'tray' || !worn?.prop(ctx, object, reduced ? 0 : time)) standing(ctx, object, reduced ? 0 : time);
           if (object.kind === 'tray' && run.weight >= 1 && !returnedTrays.has(i)) {
             const lip = object.parts[0];
             ctx.globalAlpha = reduced ? .25 : .25 + .09 * Math.cos(time * 2 * Math.PI / 1.2);
