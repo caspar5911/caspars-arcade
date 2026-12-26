@@ -15,6 +15,9 @@ export function controls(canvas, { stick, dodge, mark }) {
   addEventListener('keydown', e => { if (e.repeat) return; keys.add(e.code); if (e.code === 'Space') { c.dodge = true; if (document.body.dataset.screen === 'play') e.preventDefault(); } c.used = true; }); addEventListener('keyup', e => keys.delete(e.code));
   const stop = () => { keys.clear(); rest(); mark.hidden = true; }; addEventListener('blur', stop); document.addEventListener('contextmenu', e => e.preventDefault());
   c.reset = side => { c.side = side; stop(); c.dodge = c.used = false; };
-  c.read = () => { const k = (a, b) => +(keys.has(a) || keys.has(b)); const kx = k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA'), ky = k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS'), o = { x: kx || c.x, y: ky || c.y, dodge: c.dodge }; c.dodge = false; return o; };
+  const k = (a, b) => +(keys.has(a) || keys.has(b));
+  /** Where the player pushes now, without using up the dodge. */
+  c.way = () => ({ x: k('ArrowRight', 'KeyD') - k('ArrowLeft', 'KeyA') || c.x, y: k('ArrowUp', 'KeyW') - k('ArrowDown', 'KeyS') || c.y });
+  c.read = () => { const o = { ...c.way(), dodge: c.dodge }; c.dodge = false; return o; };
   return c;
 }

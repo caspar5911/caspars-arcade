@@ -2,14 +2,14 @@
 <meta name="claude:search" content="Uncle vs Pigeons, a 3D arcade game in a Singapore hawker centre. Play as Uncle and throw slippers at pigeons, or play as a pigeon, steal food and carry it to a nest while dodging. Rounds last 90 seconds against computer players. Glossy cartoon look with evening and night light.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#0e1a3a">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Uncle vs Pigeons">
-<link rel="stylesheet" href="v/f2b550a8cf/art/ui/ui.css">
-<script type="importmap">{"imports":{"three":"./v/f2b550a8cf/vendor/three/three.module.js","three/addons/":"./v/f2b550a8cf/vendor/three/addons/"}}</script></head>
+<link rel="stylesheet" href="v/4a662e5eef/art/ui/ui.css">
+<script type="importmap">{"imports":{"three":"./v/4a662e5eef/vendor/three/three.module.js","three/addons/":"./v/4a662e5eef/vendor/three/addons/"}}</script></head>
 <body data-screen="load"><canvas id="c"></canvas><div id="tags"></div><div id="pops"></div>
 <div id="hud"><div id="mine"><small id="who">You</small><b id="score">0</b></div><div id="clock">1:30</div><ol id="board"></ol>
 <div id="banner" hidden></div><div id="warn" hidden><svg viewBox="0 0 60 60"><path d="M30 6l22 40H8z"/></svg><span>Dodge!</span></div><div id="mark" hidden></div><div id="way" hidden><svg viewBox="0 0 40 40"><path d="M12 6l16 14-16 14"/></svg><span></span></div>
 <div id="stick"><i></i></div><button id="dodge" aria-label="Dodge"><svg viewBox="0 0 96 96"><circle id="ready" cx="48" cy="48" r="43"/><path d="M28 28l20 20-20 20M52 28l20 20-20 20"/></svg></button><div id="hint"></div><div id="tilt"><i></i>Turn your phone</div></div>
 <main id="menu"><h1>Uncle vs Pigeons</h1><p id="loading">Setting the tables…</p>
-<div id="choose" hidden><button data-side="uncle"><b>Be Uncle</b><span>Tap a pigeon to throw your slipper</span></button><button data-side="pigeon"><b>Be a pigeon</b><span>Steal food and bring it to a nest</span></button><button id="friends" hidden><b>Play with friends</b><span>Up to 8, each on their own phone</span></button></div></main>
+<div id="choose" hidden><button data-side="uncle"><b>Be Uncle</b><span>Tap a pigeon to throw your slipper</span></button><button data-side="pigeon"><b>Be a pigeon</b><span>Steal up to 3 foods, then fly to a nest</span></button><button id="friends" hidden><b>Play with friends</b><span>Up to 8, each on their own phone</span></button></div></main>
 <main id="party" hidden>
 <form id="entry"><h2>Play with friends</h2><label>Your name<input id="name" maxlength="14" autocomplete="nickname" placeholder="Your name"></label>
 <div class="row"><button type="button" id="create">Start a party</button><div id="joining"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code" aria-label="Party code"><button id="join">Join</button></div></div><button type="button" id="back" class="quiet">Back</button></form>
@@ -21,4 +21,4 @@
 <div id="note" role="status" hidden></div>
 <main id="pause" hidden><section role="dialog" aria-labelledby="pausehead"><h2 id="pausehead"></h2><p id="pausenote"></p><div class="row"><button id="resume">Keep playing</button><button id="restart" class="quiet">Start again</button><button id="stopnow" class="quiet"></button></div></section></main>
 <button id="sound" aria-label="Sound"></button><button id="stop" aria-label="Pause or quit"></button><button id="full" aria-label="Full screen" hidden></button>
-<script type="module" src="v/f2b550a8cf/game/main.js"></script></body></html>
+<script type="module" src="v/4a662e5eef/game/main.js"></script></body></html>
