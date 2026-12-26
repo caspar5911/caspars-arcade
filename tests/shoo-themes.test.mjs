@@ -1,22 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autopilot, createRun, obstacleAt, step, tap } from '../games/shoo/public/engine.mjs';
-import { THEMES, createThemes, themeOfDay } from '../games/shoo/public/themes.mjs';
+import { THEMES, createThemes, idOfDay } from '../games/shoo/public/themes.mjs';
 import { createRenderer } from '../games/shoo/public/render.mjs';
 
-const themes = (saved, day = '2026-12-26') => createThemes({ read: () => saved, save() {}, day: () => day, onChange() {}, play() {} });
+const themes = (saved, day = '2026-12-26') => createThemes({ read: () => saved, save() {}, day: () => day, onChange() {}, play() {}, events: false });
 
 test('Endless is flown in the hawker centre until another place is chosen, and whatever was kept is safe', () => {
   assert.equal(THEMES.length, 11);
   for (const saved of [null, '', 'hawker', 'nowhere', '{"a":1}']) assert.equal(themes(saved).now().id, 'hawker');
   for (const { id } of THEMES) assert.equal(themes(id).now().id, id);
-  assert.equal(themes('today').now(), themeOfDay('2026-12-26'));
+  assert.equal(themes('today').now().id, idOfDay('2026-12-26', false));
 });
 
 test('Today’s place is another one every day, all of them in turn', () => {
-  const days = Array.from({ length: 44 }, (_, i) => themeOfDay(new Date(Date.UTC(2026, 11, 26 + i)).toISOString().slice(0, 10)));
+  const days = Array.from({ length: 44 }, (_, i) => idOfDay(new Date(Date.UTC(2026, 11, 26 + i)).toISOString().slice(0, 10), false));
   for (let i = 0; i < 33; i++) assert.equal(new Set(days.slice(i, i + 11)).size, 11);
-  assert.equal(themeOfDay('nonsense').id, 'hawker');
+  assert.equal(idOfDay('nonsense'), 'hawker');
 });
 
 test('In a chosen place only the obstacles are dressed: trays stay as they are, and a race wears its own', t => {

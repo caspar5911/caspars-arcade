@@ -327,10 +327,14 @@ const myPigeon = rooms ? createMyPigeon($, {
 let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
 const ideas = rooms ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
 // 🎨 The place Endless is flown in, chosen on the start card; the whole flight stays there.
-const themes = rooms ? createThemes({ read, save, day: lb.singaporeDay, onChange: () => { showPlace(); draw(); scheduleFrame(); }, play: event => sound.play(event) }) : null;
+const themes = rooms ? createThemes({ read, save, day: lb.singaporeDay, onChange: () => {
+  if (race || stage || run.phase === 'playing') return; // (never under a flight: the next one starts there)
+  showPlace(); draw(); scheduleFrame();
+}, play: event => sound.play(event) }) : null;
+let place = null; // (the one that is on)
 function showPlace() {
-  const { scene = null, dress = null } = themes?.now() ?? {};
-  renderer.setScene(scene, dress);
+  place = themes?.now() ?? null;
+  renderer.setScene(place?.scene ?? null, place?.dress ?? null);
 }
 showPlace();
 let stall = null; // (the look of the cards; a frozen preview has none)
@@ -691,7 +695,7 @@ function showResults() {
   title.hidden = true;
   status.hidden = true;
   friendNote.hidden = true;
-  const quips = themes?.now().dress && ['broom', 'table', ...HIGH_CAUSES].includes(run.cause) ? QUIPS_ELSEWHERE[HIGH_CAUSES.has(run.cause) ? 'high' : 'low'] : QUIPS[run.cause];
+  const quips = place?.dress && ['broom', 'table', ...HIGH_CAUSES].includes(run.cause) ? QUIPS_ELSEWHERE[HIGH_CAUSES.has(run.cause) ? 'high' : 'low'] : QUIPS[run.cause];
   quip.textContent = quips[Math.floor(Math.random() * quips.length)];
   let tip = '';
   if (run.cause !== 'slipper' && flights > OPENING_TIP_FLIGHTS && tipsSeen < TIPS.length) {

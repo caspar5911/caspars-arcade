@@ -960,15 +960,17 @@ h1 {
 @media (max-width: 350px) { .stall #overlay:not([data-result]) #rooms:has(#showTheme) #showBoard { font-size: .68rem; letter-spacing: -.03em; } }
 /* 🎨 the place Endless is flown in */
 #themeRoom .inside { overflow-y: auto; }
+#themeRoom h3 { margin: 8px 0 8px; font-size: 1rem; font-weight: 900; }
+#themeRoom .note { margin: 0 0 8px; }
 #themeRoom p { margin: 2px 0 10px; font-size: .9rem; font-weight: 650; text-align: center; }
-#themeList { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 2px 8px; }
-#themeList button { overflow: hidden; padding: 0; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; color: var(--ink); font: 800 .84rem/1.15 system-ui, sans-serif; cursor: pointer; }
-#themeList button:first-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
-#themeList canvas { display: block; width: 100%; aspect-ratio: 312 / 200; border-bottom: 2px solid var(--ink); }
-#themeList button:first-child canvas { border: 0; border-right: 2px solid var(--ink); }
-#themeList span { display: block; padding: 7px 4px 8px; }
-#themeList small { display: block; margin-top: 3px; font-size: .76rem; font-weight: 650; }
-#themeList [aria-pressed="true"] { background: var(--gold, #f8bb56); box-shadow: 0 0 0 3px #216349; }
+#themeRoom .themes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 2px 8px; }
+#themeRoom .themes button { overflow: hidden; padding: 0; border: 2px solid var(--ink); border-radius: 14px; background: #fffdf6; color: var(--ink); font: 800 .84rem/1.15 system-ui, sans-serif; cursor: pointer; }
+#themeRoom .themes button:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+#themeRoom .themes canvas { display: block; width: 100%; aspect-ratio: 312 / 200; border-bottom: 2px solid var(--ink); }
+#themeRoom .themes button:only-child canvas { border: 0; border-right: 2px solid var(--ink); }
+#themeRoom .themes span { display: block; padding: 7px 4px 8px; }
+#themeRoom .themes small { display: block; margin-top: 3px; font-size: .76rem; font-weight: 650; }
+#themeRoom .themes [aria-pressed="true"] { background: var(--gold, #f8bb56); box-shadow: 0 0 0 3px #216349; }
 #ideaForm { text-align: left; }
 #ideaIntro { margin: 2px 0 10px; font-weight: 750; text-align: center; }
 #ideasRoom .modes button { padding-inline: 2px; white-space: nowrap; }
