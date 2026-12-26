@@ -1,3 +1,5 @@
+import { park } from './park.js';
+import { canopy } from './canopy.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { batch } from './geometry.js';
@@ -7,6 +9,36 @@ const models=new Map();
 async function model(kind) {
   if(!models.has(kind))models.set(kind,new GLTFLoader().loadAsync(new URL(kind+'.glb',import.meta.url).href).then(r=>r.scene.children[0].geometry));
   return models.get(kind);
+}
+// Shared immutable geometry keeps both constructors synchronous and cloneable.
+const [nestGeometry,stoolGeometry,grain,scuffs]=await Promise.all([
+  model('nest'),model('stool'),texture('enamel-n'),texture('enamel-r')
+]);
+const nestFinish=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,
+  normalMap:grain,normalScale:new T.Vector2(.28,.28),roughnessMap:scuffs});
+nestFinish.onBeforeCompile=s=>{
+  s.fragmentShader=s.fragmentShader.replace('#include <metalnessmap_fragment>',`
+    #include <metalnessmap_fragment>
+    float straw=1.-smoothstep(.03,.19,diffuseColor.b);
+    float fibre=texture2D(roughnessMap,vRoughnessMapUv*.33).g;
+    diffuseColor.rgb*=1.+straw*(fibre-.37)*2.4;
+    float spoon=smoothstep(.07,.21,diffuseColor.b-diffuseColor.r);
+    metalnessFactor=.62*spoon;
+    roughnessFactor=mix(.69,.21,spoon);
+
+  `);
+};
+const stoolFinish=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.79,clearcoat:.36,clearcoatRoughness:.19,
+  normalMap:grain,roughnessMap:scuffs,normalScale:new T.Vector2(.14,.14)});
+export function makeNest(){
+  const object=new T.Mesh(nestGeometry,nestFinish);
+  object.name='Woven nest';object.receiveShadow=true;
+  return {object};
+}
+export function makeStool(){
+  const stool=new T.Mesh(stoolGeometry,stoolFinish);
+  stool.name='Red plastic stool';stool.castShadow=stool.receiveShadow=true;
+  return stool;
 }
 // Soft local occlusion travels with a dish when the lead changes table placement.
 function plateContact(){
@@ -31,8 +63,19 @@ export async function makeFood(kind){
       #include <opaque_fragment>
     `);
   };
-  if(kind!=='drumstick')mesh.add(plateContact());
-  mesh.name=kind; mesh.receiveShadow=true;mesh.castShadow=kind!=='rice';
+  mesh.name=kind; mesh.receiveShadow=true;mesh.castShadow=false;
+  const shadow=plateContact();
+  if(kind==='drumstick'){
+    // The raw GLB still pivots at the end of the bone. The public object,
+    // like the two plates, is centred on the table at local y=0.
+    const dish=new T.Group();dish.name=kind;
+    mesh.rotation.z=-1.31;mesh.position.x=-.139;
+    const bounds=new T.Box3().setFromObject(mesh,true);
+    mesh.position.y=.0005-bounds.min.y;
+    shadow.scale.set(.76,1,.47);shadow.position.x=.047;
+    dish.add(mesh,shadow);return dish;
+  }
+  mesh.add(shadow);
   return mesh;
 }
 const white=0xfff5e3, silver=0xbdb8b8, brass=0xefab58, dark=0x30262a, jade=0x115652;
@@ -81,12 +124,19 @@ export async function makePlace({renderer,scene,quality='high'}){
     s.fragmentShader='varying vec3 paintPos;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
       float light=0.0;
       for(int i=0;i<3;i++){
-        vec3 d=paintPos-vec3(i==0?-1.68:(i==1?-.32:3.56),2.91,-1.18);
+        vec3 d=paintPos-vec3(i==0?-1.84:(i==1?.45:3.45),3.44,-2.41);
         light+=1./(.44+dot(d,d));
       }
       outgoingLight+=vec3(1.,.45,.17)*light*(.08+diffuseColor.r*.26);
+      if(paintPos.y>3.13){
+        vec2 d=vec2(mod(paintPos.x-.45,6.)-3.,mod(paintPos.z-.69+1.53,3.06)-1.53);
+        float bulbs=.5+.5*cos(d.x*14.66);
+        float warmth=exp(-abs(d.y)*4.)*(.019+.008*bulbs);
+        outgoingLight+=vec3(.86,.48,.22)*warmth;
+        outgoingLight*=.67+.33*smoothstep(0.,.23,abs(mod(paintPos.x-.45+1.5,3.)-1.5));
+      }
       #include <opaque_fragment>
-    `);
+    `); 
   };
   const wet=std(.62,.035,{map,normalMap,roughnessMap,normalScale:new T.Vector2(.48,.48)});
   wet.envMapIntensity=.42;
@@ -120,14 +170,18 @@ export async function makePlace({renderer,scene,quality='high'}){
   };
   const {lathe,box,pipe,put,finish}=batch(object);
   const contacts=[],fans=[],signs=[],puffs=[];
-  // A tapered inner core casts the column shadow with only 12 triangles per seat.
+  // The shadow pass uses only a narrow steel core and an inset disc per pedestal.
   const shadowCore=std(.77,.1);
   const camera={position:[0,1.42,6.4],target:[0,1.05,-2],fov:36.5};
   const spots={uncle:[-1.07,0,3.68],tables:[
     {position:[.22,.78,1.85],food:'rice'},
-    {position:[.99,.78,4.04],food:'satay'},
-    {position:[2.19,.78,.98],food:'drumstick'}
-  ],nest:[-3.71,3.36,-.97]};
+    {position:[.99,.78,4.04],food:'rice'},
+    {position:[2.19,.78,.98],food:'drumstick'},
+    {position:[-3.56,.78,-.21],food:'satay'},
+    {position:[-2.31,.78,-2.8],food:'drumstick'},
+    {position:[3.72,.78,-2.73],food:'satay'}
+  ],nests:[[-3.1,2.55,-5.78],[4.9,2.55,-5.78]]};
+  spots.nest=spots.nests[0];
   const halo=canvas(128,128,(g,w,h)=>{
     const f=g.createRadialGradient(64,64,0,64,64,64);
     for(const [r,a] of [[0,1],[.12,.6],[.42,.19],[1,0]])f.addColorStop(r,'rgba(255,255,255,'+a+')');
@@ -138,12 +192,14 @@ export async function makePlace({renderer,scene,quality='high'}){
     put(glow,col,new T.PlaneGeometry(w,h),x,y,z);
   }
   function pedestal(x,z,seat=false,close=true){
-    const y=seat?.46:.78,r=seat?.185:.642,t=seat?.066:.059,s=seat?.055:.104,n=close?(seat?26:56):(seat?14:32);
+    const y=seat?.46:.78,r=seat?.185:.642,t=seat?.066:.059,s=seat?.055:.104,n=close?(seat?18:44):(seat?12:26);
     contacts.push([x,z,seat?.31:.69]);
-    pipe(shadowCore,dark,[x,.006,z],[x,y-t*.5,z],s*.94,6);
-    lathe(steel,silver,x,0,z,[[s*1.51,0],[s*1.51,.026],[s*1.46,.033],[s,.034],[s,.04],[s,y-t-.052],[s*1.23,y-t-.027],[s*1.47,y-t]],close?20:11,
+    pipe(shadowCore,dark,[x,.006,z],[x,y-t*.5,z],s*.94,5);
+    // A flat shadow caster inside each seat avoids rendering the whole rim twice.
+    put(shadowCore,dark,new T.CircleGeometry(r-.012,seat?9:16).rotateX(Math.PI/2),x,y-t*.55,z);
+    lathe(steel,silver,x,0,z,[[s*1.51,0],[s*1.51,.026],[s*1.42,.033],[s,.034],[s,y-t-.052],[s*1.47,y-t]],close?13:9,
       (u,v)=>v<.023?.46:v>y-t-.06?.35:.92);
-    lathe(wet,seat?0xde0012:0x007e8b,x,y,z,[[0,-t],[r-.012,-t],[r,-t+.01],[r,-.01],[r-.004,-.003],[r-.011,0],[r-.023,0],[0,0]],n,
+    lathe(wet,seat?0xde0012:0x007e8b,x,y,z,[[0,-t],[r-.012,-t],[r,-t+.01],[r,-.01],[r-.004,-.003],[r-.011,0],[0,0]],n,
       (u,v)=>v<y-t+.01?.32:v<y-.008?.78:1.15,true);
   }
   function dining(x,z,angles,close){
@@ -155,28 +211,32 @@ export async function makePlace({renderer,scene,quality='high'}){
   dining(2.19,.98,[.67,2.04,3.94,5.58],true);
   for(let [x,z] of [[-3.56,-.21],[-2.31,-2.8],[1.61,-3.93],[3.72,-2.73],[5.55,-3.53],[-.78,-4.51]])dining(x,z,[.2,2.65,4.7],false);
   finish();
-  for(let m of object.children)if(m.material===wet)m.castShadow=true;
-  for(let x of [-3.71,5.11])for(let z of [-.97,5.6])contacts.push([x,z,.56]);
-  const floor=new T.Mesh(new T.PlaneGeometry(21.6,21.6).rotateX(-Math.PI/2),await floorMaterial(contacts,{dry,detail}));
+
+  for(let x of [-5.46,-4.61])for(let dx of [-.49,.49])contacts.push([x+dx,-7.16,.41]);
+  for(let x of [-6.04,6.98])for(let z of [-2.41,3.63])contacts.push([x,z,.56]);
+  const tiles=new T.PlaneGeometry(14.4,12.6).rotateX(-Math.PI/2).translate(.45,0,-.9);
+  const pos=tiles.attributes.position;
+  for(let i=0;i<pos.count;i++)tiles.attributes.uv.setXY(i,pos.getX(i)/21.6+.5,.5-pos.getZ(i)/21.6);
+  const floor=new T.Mesh(tiles,await floorMaterial(contacts,{dry,detail}));
   floor.receiveShadow=true;object.add(floor);
   function caddy(x,y,z){
     lathe(steel,silver,x,y,z,[[.048,0],[.051,.111],[.054,.118],[.045,.119],[.044,.1],[0,.091]],12);
-    for(let i=0;i<9;i++){
+    for(let i=0;i<7;i++){
       const u=Math.sin(i*2.4),v=Math.cos(i*2.4);
       pipe(paint,i%3?0xba2211:brass,[x+.02*u,y+.086,z+.02*v],[x+.055*u,y+.231+.019*Math.sin(i*13),z+.045*v],.005,5);
     }
     for(let i of [-1,1])lathe(ceramic,i===1?0xea360c:0x682915,x+i*.092,y,z,[[.031,0],[.033,.104],[.028,.116],[.013,.123],[.008,.155],[0,.156]],10);
   }
-  for(let [x,z] of [[-2.03,-2.85],[1.79,-3.86],[3.6,-2.56],[-3.4,-.4]])caddy(x,.78,z);
+  for(let [x,z] of [[1.79,-3.86],[5.71,-3.53],[-.96,-4.51]])caddy(x,.78,z);
   function plates(x,z,count){
     let p=[[.1,0]];
     for(let i=0;i<count;i++)p.push([.116,i*.022+.018],[.12,i*.022+.022],[.106,i*.022+.023]);
     p.push([0,count*.022]);
-    lathe(ceramic,white,x,.922,z,p,12,(u,v)=>.68+.32*Math.min(1,(v-.92)*8));
+    lathe(ceramic,white,x,.922,z,p,7,(u,v)=>.68+.32*Math.min(1,(v-.92)*8));
   }
   function pot(x,z,h,r,urn=false){
     const y=.92;
-    lathe(steel,silver,x,y,z,[[r*.95,0],[r,.02],[r,h-.035],[r*1.03,h-.02],[r*1.06,h],[r*.96,h+.012],[r*.55,h+.038],[0,h+.041]],18);
+    lathe(steel,silver,x,y,z,[[r*.95,0],[r,.02],[r,h-.035],[r*1.03,h-.02],[r*1.06,h],[r*.96,h+.012],[r*.55,h+.038],[0,h+.041]],14);
     lathe(paint,dark,x,y+h+.037,z,[[.014,0],[.027,.019],[.027,.038],[0,.041]],10);
     if(urn){
       box(paint,dark,x,y+.1,z+r+.027,.045,.153,.064,.007);
@@ -187,8 +247,8 @@ export async function makePlace({renderer,scene,quality='high'}){
     }
     for(let i of [-1,1])box(paint,dark,x+i*(r+.036),y+h-.088,z,.083,.033,.046);
   }
-  const menu=[['SATAY','#930012','#fff995','#fff7c7',0xff2c18],['CHICKEN RICE','#ffa701','#ffffad','#a30a04',0xffb725],['KOPI','#005759','#5affff','#fff8cd',0x12f4ef]];
-  const back=new T.MeshBasicMaterial({map:kitchen,color:0xc3aba0});
+  const menu=[['SATAY','#8b1825','#fff995','#fff7c7',0xff2c18],['CHICKEN RICE','#edac37','#ffffad','#a30a04',0xffb725],['KOPI','#155959','#5affff','#fff8cd',0x12f4ef]];
+  const back=new T.MeshBasicMaterial({map:kitchen,color:0xafa196});
   for(let i=0;i<3;i++){
     const x=-1.7+i*3.45,z=-6.46;
     const [label,base,neon,ink,colour]=menu[i];
@@ -196,7 +256,7 @@ export async function makePlace({renderer,scene,quality='high'}){
     signs.push(sm);
     box(steel,silver,x,2.19,z,3.44,.666,.29,.027);
     plane(object,sm,x,2.19,z+.147,3.35,.59);
-    for(let u of [-1.28,-.61,0,.61,1.28])shine(x+u,2.17,z+.16,1.48,1.14,new T.Color(colour).multiplyScalar(.069));
+    for(let u of [-1.28,-.61,0,.61,1.28])shine(x+u,2.17,z+.16,1.48,1.14,new T.Color(colour).multiplyScalar(.042));
     box(steel,0xa79889,x,.425,z-.21,3.4,.85,.73,0,0,(u,v)=>v<.2?.47:1);
     box(steel,silver,x,.882,z-.185,3.435,.078,.851,.012);
     box(steel,silver,x,.11,z+.174,3.4,.034,.038);
@@ -219,7 +279,7 @@ export async function makePlace({renderer,scene,quality='high'}){
       box(steel,0xf8d59c,x+1.638*s,1.41,z+.145,.023,1,.026);
       box(steel,silver,x+s*.89,1.84,z,.75,.072,.23,.016);
       box(lamp,white,x+s*.89,1.801,z+.013,.64,.058,.2,.026);
-      shine(x+s*.89,1.79,z+.22,1.74,.65);
+      shine(x+s*.89,1.79,z+.22,1.34,.46,0xd4832c);
       shine(x+s*.89,1.47,z+.2,1.38,1.47,0xab712d);
     }
     const cx=x+(i===1?0:1.23),w=i===1?1.4:.72,top=i===1?1.71:1.57;
@@ -248,7 +308,7 @@ export async function makePlace({renderer,scene,quality='high'}){
         let u=x-.8+j*.114;
         pipe(paint,brass,[u,1.17,z+.156],[u+.094,1.31,z-.41],.009,5);
         for(let q=0;q<4;q++){
-          const meat=new T.IcosahedronGeometry(.054,1).scale(.97,.79,1.16).rotateY(j*1.2+q);
+          const meat=new T.IcosahedronGeometry(.054,0).scale(.97,.79,1.16).rotateY(j*1.2+q);
           put(ceramic,[0x963302,0xeb6615,0xb94109][(j+q)%3],meat,u+.016*q,1.182+q*.026,z+.121-q*.101);
         }
       }
@@ -260,7 +320,7 @@ export async function makePlace({renderer,scene,quality='high'}){
         const u=x+.331*j;
         pipe(steel,brass,[u,1.631,z-.094],[u,1.532,z-.094],.007);
         put(steel,brass,new T.TorusGeometry(.034,.006,5,10),u,1.563,z-.094);
-        const chicken=add(object,hen,new T.MeshStandardMaterial({vertexColors:true,roughness:.29,emissive:0x8e3900}),u,1.224,z-.094);
+        const chicken=add(object,hen,new T.MeshStandardMaterial({vertexColors:true,roughness:.29,emissive:0x733000}),u,1.224,z-.094);
         chicken.rotation.y=.46*j;
       }
       box(steel,silver,x,1.006,z-.112,1.146,.164,.42,.018);
@@ -278,56 +338,13 @@ export async function makePlace({renderer,scene,quality='high'}){
     }
   }
   finish();
-  const foliage=new T.MeshBasicMaterial({map:leaves,alphaTest:.48,side:T.DoubleSide,toneMapped:false,color:0xbfc6b6});
-  for(let [x,y,z,w,h,a] of [[-6.37,.89,-3.24,3.95,2.66,.86],[-5.55,.27,-6.51,4.57,1.29,0],[8.31,.5,-6.6,3.22,1.57,0],[-5.43,.83,.52,3.63,2.43,1.46],[7.95,.54,-3.98,4.93,1.53,-1.53]]){
-    plane(object,foliage,x,y,z,w,h).rotation.y=a;
+  for(const [x,y,z] of spots.nests){
+    box(paint,0x67503b,x,y-.028,z-.443,.453,.045,.627,.009);
+    for(let side of [-1,1])pipe(steel,0x75624f,[x+.182*side,y-.045,z-.197],[x+.182*side,2.452,-6.337],.017,6);
   }
-  // Painted structural steel, ribbed soffit, and the park rail.
-  for(let x of [-3.71,5.11]){
-    for(let z of [-.97,5.6]){
-      box(shadowCore,dark,x,1.83,z,.30,3.64,.30);
-      for(let [y,h,c] of [[.436,.872,0xffbf22],[2.066,2.39,jade],[3.52,.52,white]])
-        box(paint,c,x,y,z,.325,h,.325,.012);
-      box(steel,0x746659,x,.068,z,.388,.135,.388,.012);
-    }
-  }
-  for(let x=-8;x<=9;x+=2){
-    box(paint,jade,x,3.61,1.96,.132,.214,9.2);
-    box(paint,0x4d6961,x,3.503,1.96,.183,.027,9.2);
-  }
-  for(let z of [-2.47,-.97,2.61,5.6]){
-    box(paint,jade,0,3.559,z,18,.203,.13);
-    box(paint,0x4d6961,0,3.464,z,18,.031,.193);
-  }
-  for(let x=-9;x<=9;x+=.19){
-    box(paint,0x825e46,x,3.747,1.91,.197,.071,9.15);
-    box(paint,0x463629,x,3.712,1.91,.028,.03,9.15);
-  }
-  box(paint,jade,0,3.473,-1.89,15,.185,.17,0,-.21);
-  box(paint,0x946f4b,0,3.377,-1.89,15,.025,.18,0,-.21);
-  for(let j=-23;j<31;j++){
-    let x=.315*j;if(x>-3.42&&x<6.94)continue;
-    pipe(paint,jade,[x,0,-6.28],[x,.851,-6.28],.016,6);
-  }
-  for(let y of [.31,.85])for(let [a,b] of [[-9,-3.42],[6.94,10]])pipe(paint,jade,[a,y,-6.28],[b,y,-6.28],.027);
-  function pendant(x,y,z,park=false){
-    pipe(steel,dark,[x,park?0:3.67,z],[x,y+.073,z],park?.026:.014);
-    lathe(steel,0x564336,x,y,z,[[.219,0],[.217,.032],[.181,.111],[.12,.16],[.051,.17],[.044,.236],[0,.24]],24);
-    lathe(lamp,white,x,y,z,[[0,-.047],[.091,-.042],[.113,-.014],[.207,0],[.216,.014]],24);
-    shine(x,y-.013,z+.22,.96,.49);
-  }
-  pendant(-.32,2.965,-1.08);pendant(-4.653,2.86,-4.42,true);pendant(7.4,2.69,-5.42,true);
-  for(let x of [-1.68,3.563]){
-    const y=2.881,z=-1.205;
-    pipe(steel,white,[x,y,z],[x,3.65,z],.023);
-    lathe(ceramic,white,x,y,z,[[.083,-.084],[.143,-.037],[.156,0],[.147,.047],[.09,.066],[.077,.154],[0,.163]],18);
-    lathe(lamp,white,x,y,z,[[0,-.107],[.084,-.086],[.11,-.061]],18);
-    shine(x,y-.089,z+.146,.68,.341);
-    const fan=new T.Group();fan.position.set(x,y+.022,z);object.add(fan);fans.push(fan);
-    const blades=batch(fan);
-    for(let a of [0,2.094,4.189])blades.box(ceramic,white,.406*Math.cos(a),0,-.406*Math.sin(a),.66,.033,.149,.016,a);
-    blades.finish();
-  }
+  const parts={lathe,box,put,pipe};
+  await canopy({object,parts,fans,paint,ceramic,lamp,shine,dry});
+  await park({parts,paint,steel,lamp,leaves,shine,dry});
   finish();
   for(let m of object.children)if(m.material===shadowCore)m.castShadow=true;
   let seed=18;
@@ -340,9 +357,12 @@ export async function makePlace({renderer,scene,quality='high'}){
       g.fillStyle=f;g.fillRect(x-r,y-r,r*2,r*2);
     }
   });
+  const vapour=new T.InstancedMesh(new T.PlaneGeometry(.72,.86),
+    new T.MeshBasicMaterial({map:steam,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),9);
+  const drift=new T.Matrix4(),fade=new T.Color();
+  vapour.frustumCulled=false;object.add(vapour);
   for(let [x,y] of [[-2,1.17],[1.65,1.03],[5.63,1.261]])for(let j=0;j<3;j++){
-    const mesh=plane(object,new T.MeshBasicMaterial({map:steam,transparent:true,depthWrite:false,blending:T.AdditiveBlending}),x,y,-6.219,.72,.86);
-    puffs.push({mesh,x,y,start:j/3+rand()*.16});
+    puffs.push({id:puffs.length,x,y,start:j/3+rand()*.16});
   }
   const sunwash=new T.MeshBasicMaterial({map:halo,color:0xffae4a,transparent:true,opacity:0,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending});
   const shaft=plane(object,sunwash,4.02,2.39,-.67,5.9,4.7);
@@ -371,7 +391,7 @@ export async function makePlace({renderer,scene,quality='high'}){
   const rim=new T.DirectionalLight(0xffba74,2.32);rim.position.set(3.7,4,-6);
   object.add(key,fill,rim);
   for(let x of [-1.7,1.75,5.2]){
-    const light=new T.PointLight(0xff9b24,1.91,3.74,1.65);light.position.set(x,1.765,-6.074);object.add(light);
+    const light=new T.PointLight(0xffae58,1.47,3.74,1.65);light.position.set(x,1.765,-6.074);object.add(light);
   }
   const mix=(a,b)=>T.MathUtils.lerp(a,b,dry.value);
   const tint=(col,a,b)=>col.set(a).lerp(new T.Color(b),dry.value);
@@ -385,10 +405,10 @@ export async function makePlace({renderer,scene,quality='high'}){
     glow.opacity=mix(.89,.34);drops.material.opacity=.15*(1-dry.value);
     drops.visible=dry.value<.994;
     wet.roughness=mix(.63,1.07);wet.normalScale.setScalar(mix(.48,.2));
-    for(let s of signs)s.color.setScalar(mix(1.1,.78));
+    for(let s of signs)s.color.setScalar(mix(.85,.69));
   }
   lighting();
-  return {object,camera,spots,
+  return {object,camera,spots,round:true,
     mood(name,seconds=1.4){
       from=dry.value;to=name==='evening'?1:0;elapsed=0;duration=seconds;
       if(seconds<=0){dry.value=to;lighting();}
@@ -399,13 +419,14 @@ export async function makePlace({renderer,scene,quality='high'}){
       if(elapsed<duration){
         elapsed+=dt;dry.value=T.MathUtils.lerp(from,to,T.MathUtils.smoothstep(elapsed,0,duration));lighting();
       }
-      for(let f of fans)f.rotation.y=time*4.25;
+      for(let f of fans)f.rotation.y=time*1.29+f.position.x;
       fall.value=(time*4.4)%7.64;
-      for(let {mesh,x,y,start} of puffs){
+      for(let {id,x,y,start} of puffs){
         const v=(time*.48+start)%1;
-        mesh.position.y=y+.14+v*.453;mesh.position.x=x+.098*Math.sin(5*v+start*9);
-        mesh.material.opacity=Math.sin(Math.PI*v)*.71;
-        mesh.scale.x=.62+.53*v;
+        drift.makeScale(.62+.53*v,1,1).setPosition(x+.098*Math.sin(5*v+start*9),y+.14+v*.453,-6.219);
+        vapour.setMatrixAt(id,drift);
+        vapour.setColorAt(id,fade.setScalar(Math.sin(Math.PI*v)*.38));
       }
+      vapour.instanceMatrix.needsUpdate=vapour.instanceColor.needsUpdate=true;
     }};
 }

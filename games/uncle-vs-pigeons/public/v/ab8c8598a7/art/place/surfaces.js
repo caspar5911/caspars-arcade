@@ -126,7 +126,7 @@ export async function floorMaterial(contacts,uniforms) {
         shine=shine*.56+.22*texture2D(stallMirror,uv+vec2(.003,.065)).rgb+.22*texture2D(stallMirror,uv-vec2(.003,.065)).rgb;
       }
       float wetness=mix(.55,.035+.88*grit.r+.38*grit.b,detail)*(1.-dry);
-      outgoingLight+=shine*(.22+4.3*shine*shine)*vec3(1.,.76,.37)*wetness*smoothstep(0.,.16,uv.y);
+      outgoingLight+=shine*(.21+3.1*shine*shine)*vec3(1.,.76,.37)*wetness*smoothstep(0.,.16,uv.y);
       // Late sun reaches under the roof in two broad strips, broken by leaves.
       if(dry>.001){
         vec2 ground=tilePosition.xz;
@@ -149,19 +149,20 @@ export async function floorMaterial(contacts,uniforms) {
 
 export async function horizon(dry){
   const [map,day]=await Promise.all([texture('night',true),texture('evening',true)]);
-  map.wrapS=day.wrapS=T.MirroredRepeatWrapping;
+  map.wrapS=day.wrapS=T.ClampToEdgeWrapping;
+  map.wrapT=day.wrapT=T.ClampToEdgeWrapping;
   const mat=new T.MeshBasicMaterial({map,toneMapped:false});
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{dry,day:{value:day}});
     s.fragmentShader='uniform float dry;uniform sampler2D day;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-    diffuseColor *= mix(texture2D(map,vMapUv,1.17)*vec4(.5,.61,.76,1.),texture2D(day,vMapUv,.94),dry);
+    diffuseColor *= mix(texture2D(map,vMapUv,.9)*vec4(.43,.56,.72,1.),texture2D(day,vMapUv,.88),dry);
     `);
   };
-  const geo=new T.PlaneGeometry(108,15,100,1),p=geo.attributes.position;
+  const geo=new T.PlaneGeometry(72,17.6,64,1),p=geo.attributes.position;
   for(let i=0;i<p.count;i++){
     const a=p.getX(i)/35;
-    geo.attributes.uv.setX(i,p.getX(i)/48+.5);
-    p.setXYZ(i,28*Math.sin(a),p.getY(i)+4.78,6.4-28*Math.cos(a));
+    geo.attributes.uv.setX(i,p.getX(i)/65+.5);
+    p.setXYZ(i,28*Math.sin(a),p.getY(i)+4.67,6.4-28*Math.cos(a));
   }
   return new T.Mesh(geo,mat);
 }

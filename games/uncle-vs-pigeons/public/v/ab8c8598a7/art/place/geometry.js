@@ -31,6 +31,16 @@ export function batch(parent) {
       const p=g.attributes.position,r=2*Math.max(...profile.map(v=>v[0]));
       for(let i=0;i<p.count;i++)g.attributes.uv.setXY(i,p.getX(i)/r+.5,p.getZ(i)/r+.5);
     }
+    // Collapse the redundant halves of quads that end at a pole.
+    if(profile.some(([r])=>r===0)){
+      const indices=g.index.array,tri=[];
+      for(let i=0;i<indices.length;i+=3){
+        let poles=0;
+        for(let j=i;j<i+3;j++)poles+=Number(profile[indices[j]%profile.length][0]===0);
+        if(poles<2)tri.push(indices[i],indices[i+1],indices[i+2]);
+      }
+      g.setIndex(tri);
+    }
     put(m,c,g,x,y,z,shade);
   }
   function finish(shadow=false){

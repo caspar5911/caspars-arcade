@@ -1,6 +1,6 @@
 // Draws the state of sim.js with the models from art/. Knows nothing about rules.
 import * as T from 'three';
-import { makePlace, makeFood } from '../art/place/place.js'; import { makePigeon, makeSlipper, makeFeathers } from '../art/pigeon/pigeon.js'; import { makeUncle } from '../art/uncle/uncle.js';
+import { makePlace, makeFood, makeNest, makeStool } from '../art/place/place.js'; import { makePigeon, makeSlipper, makeFeathers } from '../art/pigeon/pigeon.js'; import { makeUncle } from '../art/uncle/uncle.js';
 import { HALL, FLY, FOOD, THROW, ahead, flies } from './sim.js'; import { aimAt } from './aim.js'; import { goalOf } from './assist.js';
 const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), lerp = T.MathUtils.lerp, KINDS = Object.keys(FOOD), RELEASE = .54; // when the slipper leaves the hand in art/uncle
 
@@ -14,13 +14,9 @@ export async function makeView(canvas, progress = () => {}) {
   uncle.object.position.set(HALL.uncle.x, 0, HALL.uncle.z); uncle.object.rotation.y = Math.PI;
   const things = foods.map((f, i) => { const o = f.object ?? f, t = HALL.tables[i]; o.position.set(t.x, t.y, t.z); scene.add(o); return o; });
   const slip = await makeSlipper(), pool = Array.from({ length: 10 }, () => { const o = slip.clone(); o.visible = false; scene.add(o); return o; }), inHand = slip.clone(); uncle.hand.add(inHand); inHand.rotation.set(-Math.PI / 2, 0, 0);
-  const red = new T.MeshStandardMaterial({ color: '#d11218', roughness: .4 }), steel = new T.MeshStandardMaterial({ color: '#aeb4bb', roughness: .35, metalness: .6 });
-  const stool = new T.Group(); [[.19, .19, .07, .22, red], [.055, .055, .4, 0, steel], [.1, .12, .035, -.21, steel]].forEach(([a, b, h, y, m]) => { const o = new T.Mesh(new T.CylinderGeometry(a, b, h, 24), m); o.position.y = y; o.castShadow = true; stool.add(o); }); const stools = [stool, stool.clone()]; stools.forEach(o => { o.visible = false; scene.add(o); });
-  // The place is drawn for the view from behind Uncle. Pigeons also look the other way: carry the sky picture and the garden round.
-  if (!place.round) { const sky = place.object.children.find(o => o.geometry?.parameters?.width === 108); if (sky) { const g = new T.PlaneGeometry(1, 15, 60, 1), at = g.attributes.position; for (let i = 0; i < at.count; i++) { const k = at.getX(i) + .5, a = 1.54 + k * (Math.PI * 2 - 3.08); at.setXYZ(i, 28 * Math.sin(a), at.getY(i) + 4.78, 6.4 - 28 * Math.cos(a)); g.attributes.uv.setX(i, 1.625 + k * 1.75); } place.object.add(new T.Mesh(g, sky.material)); }
-    const lawn = new T.Mesh(new T.RingGeometry(10, 34, 40).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#2c4a22', roughness: 1 })); lawn.position.y = -.03; place.object.add(lawn); }
+  const stools = [makeStool(), makeStool()]; stools.forEach(o => { o.visible = false; scene.add(o); });
   // nests with a soft light, so carriers see where home is
-  const twig = new T.MeshStandardMaterial({ color: '#7a4c26', roughness: 1 }), nests = HALL.nests.map(n => { const g = new T.Group(); for (let i = 0; i < 16; i++) { const r = new T.Mesh(new T.TorusGeometry(.3 + (i % 4) * .022, .018, 5, 14, 4.4), twig); r.rotation.set(Math.PI / 2 + Math.sin(i * 7) * .16, Math.cos(i * 5) * .16, i * 2.4); r.position.y = (i % 5) * .028; g.add(r); } const halo = new T.Mesh(new T.TorusGeometry(.62, .022, 8, 40), new T.MeshBasicMaterial({ color: '#ffd13b', transparent: true, opacity: .9 })); halo.position.y = .15; g.add(halo); g.position.set(n.x, n.y - .2, n.z + .12); g.userData.halo = halo; scene.add(g); return g; });
+  const nests = HALL.nests.map(n => { const g = new T.Group(); g.add(makeNest().object); const halo = new T.Mesh(new T.TorusGeometry(.62, .022, 8, 40), new T.MeshBasicMaterial({ color: '#ffd13b', transparent: true, opacity: .9 })); halo.position.y = .15; g.add(halo); g.position.set(n.x, n.y - .2, n.z + .12); g.userData.halo = halo; scene.add(g); return g; });
   const shade = new T.Mesh(new T.CircleGeometry(.17, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .4, depthWrite: false })); shade.position.y = .02; scene.add(shade);
   const target = new T.Mesh(new T.TorusGeometry(.42, .016, 8, 36).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffd13b', transparent: true, opacity: .85 })); target.visible = false; scene.add(target);
 
@@ -61,7 +57,7 @@ export async function makeView(canvas, progress = () => {}) {
     else if (side === 'uncle') { e = V(-.28, 2.2, portrait ? 7 : 6); l = V(.55, 1.42, -2.2); fov = portrait ? 74 : 47; }
     else { const w = Math.sin(time * .13); e = V(w * 1.5, 1.75, 6.5); l = V(.5, 1.3, -2); fov = portrait ? 70 : 42; }
     if (side === 'pigeon') { eye.copy(e); look.copy(l); } else { eye.lerp(e, k); look.lerp(l, k); } jump = false; shake = Math.max(0, shake - dt * 1.9); const q = shake * shake * .14; camera.position.set(eye.x + Math.sin(time * 71) * q, eye.y + Math.sin(time * 83 + 1) * q, eye.z); camera.lookAt(look); if (Math.abs(camera.fov - fov) > .01 || camera.userData.a !== camera.aspect) { camera.fov = fov; camera.userData.a = camera.aspect; camera.updateProjectionMatrix(); }
-    for (const p of s.pigeons) { const b = birds.get(p.id + p.kind); if (!b) continue; const at = side !== 'menu' && p.state !== 'down' && screen(tmp.copy(b.object.position).setY(b.object.position.y + .55)); b.tag.hidden = !at; if (at) b.tag.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-100%)`; }
+    for (const p of s.pigeons) { const b = birds.get(p.id + p.kind); if (!b) continue; const at = side !== 'menu' && p.state !== 'down' && screen(tmp.copy(b.object.position).setY(b.object.position.y + .55)); b.tag.hidden = !at; if (at) { b.tag.style.setProperty('--tag-x', at.x + 'px'); b.tag.style.setProperty('--tag-y', at.y + 'px'); } }
     renderer.render(scene, camera);
     // too slow for this phone: fewer pixels first, then the cheaper floor
     if (side !== 'menu' && dt > 0) { slow = slow * .985 + (dt > .0215 ? .015 : 0); if (slow > .55 && level < 2 && time > 6) { level++; slow = 0; size(); place.quality(level > 1 ? 'low' : 'high'); } }
