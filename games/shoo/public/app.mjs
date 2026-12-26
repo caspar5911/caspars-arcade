@@ -13,7 +13,6 @@ import { createSkillGuide } from './skillguide.mjs';
 import { addSkillPlace } from './skillplace.mjs';
 import { createIdeas } from './ideas.mjs';
 import { createThemes } from './themes.mjs';
-import { TRIAL } from './trial.mjs';
 import { createWardrobe, goalText, POINTS_A_COIN, itemOf, nameOf, HOME_COINS, RACE_COINS, titleOf, WIN_COINS } from './wardrobe.mjs';
 import { createMyPigeon, progressText } from './mypigeon.mjs';
 import { dailyGhost, rememberGhost, validateReplay } from './ghost.mjs';
@@ -25,7 +24,6 @@ import { BAG, coasts, createFlight, isBoss, progressOf, READY, sights, stageCour
 import { createProgress as createStageProgress } from './stageprogress.mjs';
 import { createStageMap } from './stagemap.mjs';
 import { dressOf, stagePainter } from './stageart.mjs';
-import { placeAt, signAt, stopOfGate, whereabouts } from './journey.mjs';
 import { againText, chaseText, endText, LAST_GATES, lastGates, nearest, shortName } from './duel.mjs';
 import { SCENES } from './scenes.mjs';
 import { PLACES } from './places.mjs';
@@ -108,7 +106,6 @@ const SLOW_MOTION_SCALE = .35;
 const BELLY_OFFSETS = Array.from({ length: 11 }, (_, half) => `${100 - half * 10}%`);
 const RUSH_LABELS = ['', 'LUNCH RUSH IN 1', 'LUNCH RUSH IN 2', 'LUNCH RUSH IN 3'];
 const renderer = createRenderer(board);
-if (!TRIAL) renderer.setJourney({ placeAt, stopOfGate, whereabouts }); // (Endless travels)
 
 const MILESTONE_STEP = 500;
 const MILESTONES = ['Steady lah!', 'Power!', 'Wah, not bad!', 'Siao liao!', 'Pigeon king!'];
@@ -329,8 +326,8 @@ const myPigeon = rooms ? createMyPigeon($, {
 }) : null;
 let lastStage = 0; // (flown since the page was opened: a note about a problem can say which)
 const ideas = rooms ? createIdeas({ send: lb.idea, read, save, stage: () => lastStage, look: () => wardrobe.look(), play: event => sound.play(event) }) : null;
-// 🎨 The place Endless is flown in, chosen on the start card. (Behind ?race=1: without it Endless still travels.)
-const themes = rooms && TRIAL ? createThemes({ read, save, day: lb.singaporeDay, onChange: () => { showPlace(); draw(); scheduleFrame(); }, play: event => sound.play(event) }) : null;
+// 🎨 The place Endless is flown in, chosen on the start card; the whole flight stays there.
+const themes = rooms ? createThemes({ read, save, day: lb.singaporeDay, onChange: () => { showPlace(); draw(); scheduleFrame(); }, play: event => sound.play(event) }) : null;
 function showPlace() {
   const { scene = null, dress = null } = themes?.now() ?? {};
   renderer.setScene(scene, dress);
@@ -549,8 +546,7 @@ function updateFlightNote() {
     paused ? (resumeTimer ? `Get ready… ${Math.max(1, Math.ceil((resumeAt - performance.now()) / 1000))}` : 'Tap to continue') :
     stage ? stageNote() :
     playing && run.time < fullBellyUntil ? FULL_BELLY_TIP :
-    playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP :
-    playing && !race && !TRIAL ? signAt(run, run.distance) : '';
+    playing && flights <= OPENING_TIP_FLIGHTS && run.time >= 1 && run.time < 2.5 ? OPENING_TIP : '';
   setHUDText(flightNote, message);
   if (flightNote.hidden !== !message) flightNote.hidden = !message;
   if (flightNote.dataset.paused !== String(paused)) flightNote.dataset.paused = String(paused);

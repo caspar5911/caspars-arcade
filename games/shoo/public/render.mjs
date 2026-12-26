@@ -31,8 +31,6 @@ const STALLS = [
   ['Ah Huat Prawn Mee', 'PRAWN NOODLES', '#9a641e'],
 ];
 const TILE_WIDTH = TILE_BAY * STALLS.length;
-const PAGE_DENSITY = 1.5; // (a little softer than the hawker centre's own: three big pictures at once is a lot for a phone)
-const STROKES_A_FRAME = 120; // (of a backdrop painted ahead: the longest takes a second or two)
 export const WORLD_LEFT = .2; // (keep in step with --play-edge in style.css)
 const fonts = [];
 for (const size of [11, 14, 16, 18, 23, 34, 44]) {
@@ -1281,24 +1279,6 @@ export function drawSkill(canvas, kind) {
   }
 }
 
-/** What `paint` does to a canvas, as a list of small steps to do later. (What it asks back, it asks the canvas itself.) */
-function strokesOf(context, paint) {
-  const strokes = [];
-  paint(new Proxy(context, {
-    get(target, name) {
-      const value = target[name];
-      if (typeof value !== 'function') return value;
-      if (/^(create|measure|get|is)/.test(name)) return value.bind(target);
-      return (...args) => { strokes.push(to => to[name](...args)); };
-    },
-    set(target, name, value) {
-      strokes.push(to => { to[name] = value; });
-      return true;
-    },
-  }));
-  return strokes;
-}
-
 export function createRenderer(board) {
   const returnedTrays = new Set();
   const ctx = board.getContext('2d', { alpha: false });
@@ -1329,10 +1309,7 @@ export function createRenderer(board) {
   let backdropPattern;
   let left, top, scale, ratio, bleed;
   let scene = null; // (a stage's place, or nothing for the hawker centre)
-  let clothes = null;
-  let journey = null; // (the places Endless travels through: see journey.mjs)
-  let warmed;
-  const pages = []; // (their backdrops: the one you're in and the next, painted ahead)
+  let clothes = null; // (how the obstacles look there, in Endless)
 
   function setReducedMotion(value) {
     if (value && !reduced) {
@@ -1341,50 +1318,6 @@ export function createRenderer(board) {
       shakeAt = -Infinity;
     }
     reduced = value;
-  }
-
-  /** Where one place after another is flown through: { whereabouts, placeAt, stopOfGate } of journey.mjs. */
-  function setJourney(next) {
-    journey = next;
-  }
-
-  /** The backdrop of a place on the journey. Painting one takes a phone longer than a frame, so the next is done ahead, a
-   *  few strokes at a time; `keep` is the place its canvas may not be taken from. Whatever is needed now is finished now. */
-  function page(place, keep, now) {
-    if (!place.paint) return backdropPattern;
-    const tileHeight = HEIGHT + 2 * bleed;
-    let sheet = pages.find(known => known.place === place);
-    if (!sheet) {
-      sheet = pages.find(known => !known.place) ?? pages.find(known => known.place !== keep);
-      Object.assign(sheet, { place, done: 0, pattern: null, strokes: strokesOf(sheet.context, context => place.paint(context, TILE_WIDTH, tileHeight, bleed)) });
-      if (!now) return null;
-    }
-    const { canvas, context, strokes } = sheet;
-    if (strokes) {
-      const until = now ? strokes.length : Math.min(strokes.length, sheet.done + STROKES_A_FRAME);
-      while (sheet.done < until) strokes[sheet.done++](context);
-      if (sheet.done < strokes.length) return null;
-      sheet.strokes = null;
-      sheet.pattern = ctx.createPattern(canvas, 'repeat-x');
-      sheet.pattern.setTransform(new DOMMatrix([TILE_WIDTH / canvas.width, 0, 0, tileHeight / canvas.height, 0, -bleed]));
-    }
-    return sheet.pattern;
-  }
-
-  /** Two empty ones for this size of screen, made before the flight: making one takes as long as painting it. */
-  function preparePages(tileHeight) {
-    const density = Math.min(PAGE_DENSITY, tile.width / TILE_WIDTH);
-    const width = Math.round(TILE_WIDTH * density);
-    const height = Math.round(tileHeight * density);
-    for (let i = 0; i < 2; i++) {
-      const canvas = pages[i]?.canvas ?? document.createElement('canvas');
-      if (pages[i] && canvas.width === width && canvas.height === height) continue;
-      canvas.width = width;
-      canvas.height = height;
-      const context = pages[i]?.context ?? canvas.getContext('2d', { alpha: false });
-      context.setTransform(width / TILE_WIDTH, 0, 0, height / tileHeight, 0, bleed * height / tileHeight);
-      pages[i] = { canvas, context, place: null };
-    }
   }
 
   function resize() {
@@ -1405,7 +1338,6 @@ export function createRenderer(board) {
     (scene?.paint ?? paintBackdrop)(backdrop, TILE_WIDTH, tileHeight, bleed);
     backdropPattern = ctx.createPattern(tile, 'repeat-x');
     backdropPattern.setTransform(new DOMMatrix([TILE_WIDTH / tile.width, 0, 0, tileHeight / tile.height, 0, -bleed]));
-    if (journey) preparePages(tileHeight);
   }
 
   /** `worn`: what the obstacles look like there, in Endless (a race and a stage bring their own). */
@@ -1604,6 +1536,7 @@ export function createRenderer(board) {
     const stage = race?.stage; // (a stage: see stageart.mjs)
     const dress = stage ?? race?.dress; // (a race somewhere else than the hawker centre: only how things look there)
     const thrown = size => !stage && size ? null : dress; // (what a power-up sends looks the same everywhere)
+    const worn = race ? dress : clothes;
     captionCount = 0;
     updateSlipperWarning(run);
     rememberTrayReturns(run);
@@ -1611,28 +1544,8 @@ export function createRenderer(board) {
     const viewLeft = -left / scale;
     const scroll = distance * .29 % TILE_WIDTH;
     ctx.setTransform(deviceScale, 0, 0, deviceScale, (left - scroll * scale) * ratio, top * ratio);
-    const trip = race ? null : journey; // (only Endless travels)
-    const { stop, blend } = trip ? trip.whereabouts(run, distance) : { stop: 0, blend: 1 };
-    const place = trip?.placeAt(run.seed, stop);
-    const fillBackdrop = pattern => {
-      ctx.fillStyle = pattern;
-      ctx.fillRect(viewLeft + scroll - 1, -bleed, board.width / deviceScale + 2, HEIGHT + 2 * bleed);
-    };
-    if (blend < 1) {
-      const before = trip.placeAt(run.seed, stop - 1);
-      fillBackdrop(page(before, place, true));
-      ctx.globalAlpha = blend;
-      fillBackdrop(page(place, before, true));
-      ctx.globalAlpha = 1;
-    } else {
-      const ahead = trip && page(trip.placeAt(run.seed, stop + 1), place, false);
-      if (ahead && ahead !== warmed) { // (one dot of it, painted over at once: so it's ready for the screen before it's needed)
-        warmed = ahead;
-        ctx.fillStyle = ahead;
-        ctx.fillRect(viewLeft + scroll, 0, 1, 1);
-      }
-      fillBackdrop(trip ? page(place, null, true) : backdropPattern);
-    }
+    ctx.fillStyle = backdropPattern;
+    ctx.fillRect(viewLeft + scroll - 1, -bleed, board.width / deviceScale + 2, HEIGHT + 2 * bleed);
     ctx.setTransform(deviceScale, 0, 0, deviceScale, left * ratio, top * ratio);
     ctx.save();
     ctx.beginPath();
@@ -1700,7 +1613,6 @@ export function createRenderer(board) {
       if (i < run.gateIndex - 1 && x + 220 < viewLeft) continue; // (long gone past the left edge)
       ctx.strokeStyle = PROP_INK;
       ctx.lineWidth = 3;
-      const worn = trip ? trip.placeAt(run.seed, trip.stopOfGate(i)).dress : race ? dress : clothes;
       for (let side = 0; side < 2; side++) {
         const prop = side === 0 ? gate.top : gate.bottom;
         if (!prop) continue;
@@ -2114,5 +2026,5 @@ export function createRenderer(board) {
     ctx.restore();
   }
 
-  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setJourney, setReducedMotion, setScene, updateSlipperWarning, whizz, screenX: x => left + x * scale, screenY: y => top + y * scale };
+  return { clear, draw, emit, hasActiveEffects, rememberTrayReturns, resize, setReducedMotion, setScene, updateSlipperWarning, whizz, screenX: x => left + x * scale, screenY: y => top + y * scale };
 }
