@@ -2,7 +2,6 @@
 // instead of links, and Settings and How to play on screens of their own. Only the look: nothing here flies or scores.
 import { drawLook } from './render.mjs';
 import { goalText, nameOf } from './wardrobe.mjs';
-import { TRIAL } from './trial.mjs';
 import { drawItem, progressText } from './mypigeon.mjs';
 
 const svg = body => `<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="#26313d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
@@ -75,7 +74,6 @@ export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas, 
     ...onThemes ? [tile(make('button', { id: 'showTheme', type: 'button', onclick: onThemes }), 'theme', 'Theme')] : [], tile($('showBoard'), 'board', 'Leaderboard'),
     tile(showHow, 'how', 'How to play'),
     ...onIdeas ? [tile(make('button', { id: 'showIdeas', type: 'button', onclick: onIdeas }), 'ideas', 'Ideas')] : [], tile(showSettings, 'settings', 'Settings'));
-  if (onThemes && TRIAL) $('showTheme').dataset.after = 'true'; // (on the card after a flight too)
   $('showBoard').ariaLabel = 'Leaderboard';
   showHow.dataset.news = String(newHere);
 
@@ -185,7 +183,6 @@ export function createStall($, { wardrobe, sound, onSettings, newHere, onIdeas, 
    *  everything in it (a trail may run out of the picture). */
   function fit(look, how) {
     const [x, y, size] = (look.buddy ?? 'default') === 'default' ? [112, 142, 3.5] : [134, 156, 2.7];
-    if (!TRIAL) return [x, y, size];
     const { width, height } = portrait;
     const ctx = make('canvas', { width, height }).getContext('2d', { willReadFrequently: true });
     const [middle, floor, small] = [width * .6, height * .7, 1.5];
