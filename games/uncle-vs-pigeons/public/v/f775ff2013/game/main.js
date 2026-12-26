@@ -1,4 +1,4 @@
-import { newRound, step, left, mad, danger, ranking, flies, FLY, TICKS, HALL } from './sim.js'; import { pigeonBot, uncleBot, PEOPLE } from './bots.js'; import { makeView } from './view.js'; import { controls } from './controls.js'; import { assist, goalOf, tap } from './assist.js'; import { party } from './net.js'; import * as sound from './sound.js';
+import { newRound, step, left, mad, danger, ranking, flies, FLY, TICKS, HALL } from './sim.js'; import { pigeonBot, uncleBot, PEOPLE } from './bots.js'; import { makeView } from './view.js'; import { controls } from './controls.js'; import { assist, goalOf, tap } from './assist.js'; import { party } from './net.js'; import { closeCall } from './close.js'; import * as sound from './sound.js';
 const $ = id => document.getElementById(id), body = document.body, store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('uvp.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('uvp.' + k, JSON.stringify(v)); } catch { /* private window */ } } };
 const canvas = $('c'), view = await makeView(canvas, p => { $('loading').textContent = `Setting the tables… ${Math.round(p * 90)}%`; }).catch(e => { console.error(e); $('loading').textContent = 'This phone could not start the 3D picture. Try another browser.'; throw e; });
 const pad = controls(canvas, { stick: $('stick'), dodge: $('dodge'), mark: $('mark') }), YOU = { id: 'you', name: 'You', kind: 'plain' }, buzz = n => { try { navigator.vibrate?.(n); } catch { /* not allowed */ } };
@@ -11,7 +11,7 @@ function setup(as) {
 }
 function start(as) { sound.wake(); setup(as); wait = 3; enterPlay(as); }
 function enterPlay(as) {
-  pad.reset(as); hintAt = 0; second = 0; dark = false; $('party').hidden = true; body.dataset.side = as; body.dataset.screen = 'play'; $('result').hidden = true; $('who').textContent = as === 'uncle' ? 'Uncle' : 'You'; view.mood('evening', 0); $('count').textContent = wait > 0 ? Math.ceil(wait) : ''; sound.play('count');
+  pad.reset(as); mark = { run: 0, best: 0, meals: 0, dodged: 0, whole: s.tick < 60 }; sound.hall(1); hintAt = 0; second = 0; dark = false; $('party').hidden = true; body.dataset.side = as; body.dataset.screen = 'play'; $('result').hidden = true; $('who').textContent = as === 'uncle' ? 'Uncle' : 'You'; view.mood('evening', 0); $('count').textContent = wait > 0 ? Math.ceil(wait) : ''; sound.play('count');
   $('hint').textContent = as === 'uncle' ? 'Tap a pigeon!' : 'Push the stick where you want to fly'; try { if (matchMedia('(pointer:coarse)').matches && !document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape').catch(() => {})).catch(() => {}); } catch { /* fine without */ }
 }
 const pop = (text, p, cls = '') => { const at = view.screen(view.camera.position.clone().set(p.x, p.y, p.z)); const e = document.createElement('i'); e.textContent = text; e.className = cls; e.style.left = Math.max(60, Math.min(innerWidth - 60, at?.x ?? innerWidth / 2)) + 'px'; e.style.top = Math.max(90, Math.min(innerHeight - 60, at?.y ?? innerHeight * .4)) + 'px'; $('pops').append(e); setTimeout(() => e.remove(), 1000); };
@@ -19,13 +19,21 @@ const say = (text, ms = 1700) => { $('banner').textContent = text; $('banner').h
 function happen(e) {
   if (net && e.type === 'windup' && side === 'uncle' && performance.now() - wound < 900) { wound = 0; return; } // already shown when tapped
   view.event(e, s); if (side === 'menu') return; const own = e.id === meId && side !== 'uncle', vol = own || side === 'uncle' ? 1 : .35;
-  if (e.type === 'hit') { sound.play('hit', side === 'uncle' || own ? 1 : .5); pop(own ? 'OUCH!' : 'SHOO!', e, 'big'); if (side === 'uncle') { setTimeout(() => pop('+' + e.points, e), 180); freeze = .06; buzz(25); } else if (own) { freeze = .1; buzz([40, 30, 60]); if (e.food) { say('You dropped the food!'); $('hint').textContent = ''; hintAt = 0; } } }
-  else if (e.type === 'score') { sound.play('score', vol * (own ? 1 : .5)); pop('+' + e.points, e, side === 'uncle' ? 'bad' : own ? 'big' : ''); if (own) buzz(20); }
+  if (e.type === 'hit') { sound.play('hit', side === 'uncle' || own ? 1 : .5); pop(own ? 'OUCH!' : 'SHOO!', e, own || side === 'uncle' ? 'big' : ''); if (side === 'uncle') { setTimeout(() => pop('+' + e.points, e), 180); freeze = .06; buzz(25); more(e); } else if (own) { mark.run = 0; freeze = .1; buzz([40, 30, 60]); if (e.food) { say('You dropped the food!'); $('hint').textContent = ''; hintAt = 0; } } }
+  else if (e.type === 'score') { if (own) { mark.meals++; more(e); } sound.play('score', vol * (own ? 1 : .5), own ? mark.run - 1 : 0); pop('+' + e.points, { x: e.x, y: e.y - .85, z: e.z }, side === 'uncle' ? 'bad' : own ? 'big' : ''); if (own) buzz(20); }
   else if (e.type === 'grab') { sound.play('grab', vol * (side === 'uncle' ? .5 : 1)); if (own) { buzz(12); if (!happen.told) { happen.told = 1; $('hint').textContent = 'Got it! Now fly to a glowing nest'; hintAt = 4; } } }
-  else if (e.type === 'nearly') { sound.play('nearly', own ? 1 : .3); if (own) { pop('Phew!', mine(), 'big'); buzz(15); } }
-  else if (e.type === 'mad') { say('Uncle goes mad! Double points!', 2600); sound.play('mad'); }
-  else if (e.type === 'throw') sound.play(e.stool ? 'stool' : 'throw', side === 'uncle' ? 1 : .7); else if (e.type === 'windup') sound.play('windup', .7); else if (e.type === 'dodge' && own) sound.play('dodge'); else if (e.type === 'back' && own) sound.play('back'); else if (e.type === 'land') sound.play('land', .5);
+  else if (e.type === 'nearly') { sound.play('nearly', own ? 1 : .3); if (own) { mark.dodged++; pop('Phew!', mine(), 'big'); buzz(15); } }
+  else if (e.type === 'mad') { say('Uncle goes mad! Double points!', 2600); sound.play('mad'); sound.hall(2); }
+  else if (e.type === 'throw') sound.play(e.stool ? 'stool' : 'throw', side === 'uncle' ? 1 : .7); else if (e.type === 'windup') sound.play('windup', .7); else if (e.type === 'dodge' && own) sound.play('dodge'); else if (e.type === 'back' && own) sound.play('back'); else if (e.type === 'land') { sound.play('land', .5); if (side === 'uncle' && !e.stool) mark.run = 0; }
   else if (e.type === 'end') { sound.play('end'); ended = 1.3; say('Time’s up!'); }
+}
+// What this player did this round, only to tell them: nothing here counts. `whole`: seen from the start (not after coming back to a party).
+let mark = { run: 0, best: 0, meals: 0, dodged: 0, whole: true }, wing = 0; const LOUD = [3, 5, 8, 12, 16, 20];
+function more(at) { mark.best = Math.max(mark.best, ++mark.run); if (mark.run > 1) sound.play('run', .8, mark.run - 2); if (LOUD.includes(mark.run)) { const n = mark.run; setTimeout(() => pop(`${n} in a row!`, { x: at.x, y: at.y + .35, z: at.z }, 'streak'), 320); } }
+function receipt(r, me) {
+  $('nearly').textContent = closeCall(r, me); const run = mark.best > 1 ? `${mark.best} in a row` : '';
+  const lines = me === 'uncle' ? [['Slippers thrown', s.uncle.thrown], ['Pigeons hit', s.uncle.hits], ['Best run', run]] : [['Meals stolen', mark.meals], ['Best run', run], ['Slippers dodged', mark.dodged]];
+  $('receipt').lastElementChild.replaceChildren(...lines.filter(([name, n]) => n !== '' && (mark.whole || /thrown|hit/.test(name))).map(([name, n]) => { const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'); a.textContent = name; b.textContent = n; li.append(a, b); return li; }));
 }
 let hintAt = 7, ring = { until: 0 };
 function tick() {
@@ -36,12 +44,13 @@ function tick() {
     step(s, i);
   }
   view.snap(s); s.events.forEach(happen);
-  if (side !== 'menu') { if (!dark && s.tick >= 45 * TICKS) { dark = true; view.mood('night', 9); } const l = Math.ceil(left(s)); if (l !== second) { second = l; if (l <= 10 && l > 0) sound.play('tick'); } }
+  if (side !== 'menu') { if (!dark && s.tick >= 45 * TICKS) { dark = true; view.mood('night', 9); } const l = Math.ceil(left(s)); if (side === 'pigeon' && ++wing >= 21 && flies(mine())) { wing = 0; sound.play('flap', mine().vy > .3 ? .8 : .45); } if (l !== second) { second = l; sound.clink(); if (l <= 10 && l > 0) sound.play('tick'); } }
 }
 function finish() {
+  sound.hall(0);
   const r = ranking(s), me = side === 'uncle' ? 'uncle' : meId, place = r.findIndex(x => x.id === me), won = place === 0; if (!net && side === 'uncle') store.set('sharp', Math.max(0, Math.min(1, store.get('sharp', .15) + (won ? .2 : -.15)))); if (!net && side === 'pigeon') store.set('skill2', Math.max(.1, Math.min(.9, store.get('skill2', .45) + (won ? .12 : -.08))));
   $('headline').textContent = won ? (side === 'uncle' ? 'Lunch is safe!' : 'You ate the most!') : side === 'uncle' ? 'They stole your lunch!' : r[0].id === 'uncle' ? `${r[0].name} wins this one!` : `${r[0].name} ate the most!`;
-  $('result').dataset.winner = r[0].id === 'uncle' ? 'uncle' : 'pigeon'; $('ranking').replaceChildren(...r.map(x => { const li = document.createElement('li'); if (x.id === me) li.className = 'me'; const a = document.createElement('span'), b = document.createElement('b'); a.textContent = x.name; b.textContent = x.score; li.append(a, b); return li; })); $('swap').textContent = side === 'uncle' ? 'Swap: be a pigeon' : 'Swap: be Uncle'; $('swap').dataset.to = side === 'uncle' ? 'pigeon' : 'uncle'; $('again').dataset.to = side; $('again').hidden = !!net; if (net) $('swap').textContent = 'Back to the party'; $('home').textContent = net ? 'Leave' : 'Menu'; $('fps').textContent = `Test version · ${Math.round(frames / (spent || 1))} pictures a second`; $('result').hidden = false; $('menu').hidden = true; body.dataset.screen = 'result';
+  receipt(r, me); $('result').dataset.winner = r[0].id === 'uncle' ? 'uncle' : 'pigeon'; $('ranking').replaceChildren(...r.map(x => { const li = document.createElement('li'); if (x.id === me) li.className = 'me'; const a = document.createElement('span'), b = document.createElement('b'); a.textContent = x.name; b.textContent = x.score; li.append(a, b); return li; })); $('swap').textContent = side === 'uncle' ? 'Swap: be a pigeon' : 'Swap: be Uncle'; $('swap').dataset.to = side === 'uncle' ? 'pigeon' : 'uncle'; $('again').dataset.to = side; $('again').hidden = !!net; if (net) $('swap').textContent = 'Back to the party'; $('home').textContent = net ? 'Leave' : 'Menu'; $('fps').textContent = `Test version · ${Math.round(frames / (spent || 1))} pictures a second`; $('result').hidden = false; $('menu').hidden = true; body.dataset.screen = 'result';
 }
 function hud(dt) {
   if (dt > 0) { frames++; spent += dt; }
@@ -67,9 +76,9 @@ pad.onthrow = p => { if (side === 'uncle' && wait <= 0 && !s.over) {
 // ---- playing with friends ----
 const WHY = { gone: 'That party has ended or the code is wrong.', packed: 'That party is full (8 people).', full: 'Too many parties right now. Please try again soon.', slow: 'Too many tries. Please wait a minute.', old: 'The game was updated. Please reload the page.', away: 'Can’t reach the game server. Please try again.', elsewhere: 'You opened this party somewhere else.' };
 const note = (text, ms = 4500) => { $('note').textContent = text; $('note').hidden = !text; clearTimeout(note.t); if (ms) note.t = setTimeout(() => { $('note').hidden = true; }, ms); };
-function menu() { net = null; $('result').hidden = $('party').hidden = true; $('menu').hidden = false; body.dataset.screen = 'menu'; view.mood('night', 0); setup('menu'); }
+function menu() { net = null; sound.hall(0); $('result').hidden = $('party').hidden = true; $('menu').hidden = false; body.dataset.screen = 'menu'; view.mood('night', 0); setup('menu'); }
 function entry(code = '') { $('menu').hidden = $('result').hidden = $('room').hidden = true; $('party').hidden = $('entry').hidden = false; body.dataset.screen = 'party'; $('name').value ||= store.get('name', ''); if (code) $('code').value = code; }
-function lobby() { $('menu').hidden = $('result').hidden = $('entry').hidden = true; $('party').hidden = $('room').hidden = false; body.dataset.screen = 'party'; if (side !== 'menu') { view.mood('night', 0); const keep = net; setup('menu'); net = keep; } if (net?.room) room(net.room); }
+function lobby() { $('menu').hidden = $('result').hidden = $('entry').hidden = true; sound.hall(0); $('party').hidden = $('room').hidden = false; body.dataset.screen = 'party'; if (side !== 'menu') { view.mood('night', 0); const keep = net; setup('menu'); net = keep; } if (net?.room) room(net.room); }
 function quit(say) { net?.leave(); live = null; store.set('party', null); try { history.replaceState(null, '', location.pathname + location.search); } catch { /* framed */ } menu(); if (say) { entry(); note(say, 7000); } }
 let live = null, home = '';
 // The party server: beside the page, or the arcade's server (its address comes with the site).
