@@ -1,0 +1,78 @@
+<!doctype html>
+<!--
+For whoever draws the looks: only the style sheet has to change. Keep these ids and classes, the scripts use them.
+Sizes: body is a size container and is turned a quarter on an upright phone, so use cqw, cqh and @container, never vw, vh or
+orientation queries. Safe edges of the phone: var(- -st), var(- -sr), var(- -sb), var(- -sl) (top, right, bottom, left as the player sees them).
+
+body[data-screen]  load | choose | play          body[data-panel]  '' | bag | skills | pause (only over play)
+body[data-cls]     warrior | mage (while playing)
+
+#load      #loadtext, #retry (only after a mistake)
+#choose    #slots: .slot (one saved hamster; .on = picked; data-cls, data-fur; .pic for a picture), .remove (.sure = asks again), #newone
+           #make: .card x2 (data-cls; .on = picked; .pic for a picture), .fur x5 (data-fur; .on), #name, #dice    #play  #fullscreen1
+#hud       everything over the picture; lets fingers through except on buttons
+  #me        #lv #myname #hp (> i is the filling, its width by transform scaleX; #hptext) #exp (> i)
+  #friends   .friend x4 (data-cls; .down = squashed) with b (name) and .bar > i
+  #king      #kingname, .bar > i, .angry when he is angry
+  #clovers   i x3 under the king's bar: the lives the party shares; .gone = lost      #tags  .tag names over other hamsters (data-cls)
+  #tools     #bagbtn #skillbtn (.dot = red dot) #pausebtn       #goal   one line; #call = button "Call friends"
+  #feed      li x4: .r0 to .r3 for the rarity of an item, .mat for materials, .note for the rest
+  #banner    .level .golden .king .legend .plain
+  #better    card, .r0 to .r3; #bettername #betterold #betternew
+  #edge      red glow; .on when health is low, .deep when very low       #down  #downhead #downtext #rescue (> i)
+  #stick     its middle is where the thumb landed; > i is the knob; .on while held
+  #attack    .down while held
+  .skill     #skill1 to 3; data-skill = spin leap cry fireball frost meteor; .down pressed, .wait cooling, .locked, .no = wobble, .fresh = just ready
+             .sweep has var(- -left) 1..0 for the cooldown, .secs the seconds, .lock the level, .name the name
+.panel     #bagpanel #skillpanel #pausepanel > .sheet
+  bag        #worn .gear.r0-3 (.plus button)   #items .item.r0-3 (.on = picked, .up = better, data-slot) .none = empty place
+             #detail   #mats .mat (data-mat)   #recipes .recipe.r0-3 (.can = can be made, .up = better than worn) .cost (.short = not enough)
+  skills     #points   #skilllist .row (.locked) .dots > i (.on) .next .add
+-->
+<html lang="en"><head><meta charset="utf-8"><title>Wobble Garden</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#7fbf5a">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Wobble Garden">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="v/c2dd16534c/art/ui/ui.css">
+<script type="importmap">{"imports":{"three":"./v/c2dd16534c/vendor/three/three.module.js","three/addons/":"./v/c2dd16534c/vendor/three/addons/"}}</script></head>
+<body data-screen="load" data-panel=""><canvas id="c"></canvas>
+
+<main id="load"><h1>Wobble Garden</h1><p id="loadtext" role="status">Waking the hamsters…</p><button id="retry" hidden>Try again</button></main>
+
+<main id="choose">
+  <section id="slots" hidden><h2>Who goes out today?</h2><div id="slotlist"></div><button id="newone" class="quiet" data-do="new">New hamster</button></section>
+  <section id="make" hidden>
+    <div id="cards">
+      <button class="card" data-cls="warrior" data-do="cls:warrior"><span class="pic"></span><b>Warrior</b><small>Jumps into the crowd and sweeps it away.</small></button>
+      <button class="card" data-cls="mage" data-do="cls:mage"><span class="pic"></span><b>Mage</b><small>Throws stars and fire from far away.</small></button>
+    </div>
+    <div id="who"><div id="furs"></div><div id="naming"><input id="name" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Name"><button id="dice" class="quiet" data-do="dice">Other name</button></div></div>
+  </section>
+  <div id="go"><button id="back" class="quiet" data-do="back" hidden>Back</button><button id="play" data-do="play">Play</button><button id="fullscreen1" class="quiet full" data-do="full" hidden>Full screen</button></div>
+</main>
+
+<div id="tags"></div>
+<div id="hud">
+  <div id="edge"></div>
+  <div id="me"><b id="lv">1</b><span id="myname"></span><div id="hp" class="bar"><i></i><span id="hptext"></span></div><div id="exp" class="bar"><i></i></div></div>
+  <ul id="friends"></ul>
+  <div id="king" hidden><b id="kingname"></b><div class="bar"><i></i></div><div id="clovers" aria-label="Lucky clovers"></div></div>
+  <div id="tools"><button id="bagbtn" data-do="bag" aria-label="Bag"><svg viewBox="0 0 24 24"><path d="M8 8V6a4 4 0 0 1 8 0v2M5 8h14l1 12H4zM9 13h6"/></svg></button><button id="skillbtn" data-do="skills" aria-label="Skills"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.100l-5.600 3.100 1.200-6.300L3 9.600l6.300-.8z"/></svg></button><button id="pausebtn" data-do="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button></div>
+  <div id="goal"><span id="goaltext"></span><button id="call" data-do="friends" hidden>Call friends</button></div>
+  <ul id="feed"></ul>
+  <div id="banner" role="status" hidden></div>
+  <button id="better" data-do="better" hidden><b>Better! Tap to wear</b><span id="bettername"></span><span class="change"><span id="betterold"></span> → <strong id="betternew"></strong></span></button>
+  <div id="down" hidden><b id="downhead"></b><span id="downtext"></span><div id="rescue" class="bar"><i></i></div></div>
+  <div id="stick"><i></i></div>
+  <button id="attack" aria-label="Attack"><svg viewBox="0 0 24 24"><path d="M20 4l-1 5-9 8-3-3 8-9zM5 13l6 6M8 16l-4 4"/></svg></button>
+  <button id="skill1" class="skill"></button><button id="skill2" class="skill"></button><button id="skill3" class="skill"></button>
+  <div id="turnhint">Turn your phone sideways</div>
+</div>
+
+<div id="panels">
+  <section id="bagpanel" class="panel" role="dialog" aria-label="Bag"><div class="sheet"><header><h2>Bag</h2><div id="mats"></div><button class="close" data-do="close" aria-label="Close">×</button></header>
+    <div class="cols"><div id="worn"></div><div id="carried"><div id="items"></div><div id="detail"></div></div><div id="recipes"></div></div></div></section>
+  <section id="skillpanel" class="panel" role="dialog" aria-label="Skills"><div class="sheet"><header><h2>Skills</h2><p id="points"></p><button class="close" data-do="close" aria-label="Close">×</button></header><div id="skilllist"></div></div></section>
+  <section id="pausepanel" class="panel" role="dialog" aria-label="Pause"><div class="sheet"><h2>Paused</h2><button id="resume" data-do="close">Keep playing</button><button id="mute" class="quiet" data-do="mute">Sound: on</button><button id="shake" class="quiet" data-do="shake">Shaking: on</button><button id="fullscreen2" class="quiet full" data-do="full" hidden>Full screen</button><button id="leave" class="quiet" data-do="leave">Other hamster</button></div></section>
+</div>
+<script type="module" src="v/c2dd16534c/game/main.js"></script></body></html>
