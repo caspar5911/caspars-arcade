@@ -87,3 +87,13 @@ test('A chosen event is the hawker centre until it has arrived, and is kept', as
   assert.equal((await fetchEvent(late)).id, 'late', 'asked again it may be there');
   assert.equal(changed, 0);
 });
+
+test('The six places painted again: all of it on the canvas, and not too much', async () => {
+  for (const id of ['kopitiam', 'market', 'voiddeck', 'eastcoast', 'chinatown', 'rooftops']) {
+    const { paint } = await import(`../games/shoo/public/paint-${id}.mjs`);
+    const { calls, context } = pretend();
+    paint(context, 1920, 680, 20);
+    assert.equal(calls.depth, 0, id);
+    assert.ok(calls.all > 1000 && calls.all < 14000, `${id}: ${calls.all}`);
+  }
+});

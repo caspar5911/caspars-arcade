@@ -1,3 +1,6 @@
+import { STEPS, compose } from './band.mjs';
+import { SONGS } from './songs.mjs';
+
 let audio;
 let mix;
 let output;
@@ -262,7 +265,7 @@ export function play(event, level = 1) {
 
 // Background music: a soft music-box loop, quieter than the effects and on its own bus,
 // so it never takes a sound-effect voice. 16 bars at 100 bpm (about 38 s) before it repeats.
-const EIGHTH = .3;
+// This is the tune of the hawker centre, the race and the stages; the themes of Endless have their own (songs.mjs).
 const MELODY = [
   76, 0, 79, 0, 84, 0, 79, 0, 81, 0, 79, 76, 0, 0, 72, 0, 77, 0, 81, 0, 84, 0, 81, 0, 79, 0, 0, 74, 79, 0, 0, 0,
   76, 0, 79, 0, 84, 0, 86, 0, 84, 0, 81, 0, 79, 0, 76, 0, 77, 0, 76, 0, 74, 0, 79, 0, 72, 0, 0, 0, 0, 0, 0, 0,
@@ -272,7 +275,10 @@ const MELODY = [
 const ROOTS = [48, 45, 41, 43, 48, 45, 41, 48, 48, 45, 41, 43, 48, 45, 43, 48];
 const CHORDS = { 48: [60, 64, 67], 45: [57, 60, 64], 41: [57, 60, 65], 43: [55, 59, 62] };
 const MUSIC_LEVEL = { calm: .22, play: .30, rush: .32 };
-const BAR_STEPS = 8;
+const HOME = Object.freeze({ eighth: .3, melody: MELODY, roots: ROOTS, chords: ROOTS.map(root => CHORDS[root]) });
+const LEAD_LEVEL = { sine: .2, pluck: .26, bell: .185, triangle: .225, square: .09 };
+let song = HOME;
+let songId = null;
 let musicBus;
 let softenedMusic;
 let duckBus;
@@ -305,18 +311,20 @@ function musicNote(frequency, at, length, volume, type = 'sine') {
   startMusicSource(voice, at, at + length + .02);
 }
 
-function shaker(at) {
+const shaker = at => hiss(at, 'highpass', 5000, .05, .024);
+
+function hiss(at, type, frequency, length, volume) {
   const source = audio.createBufferSource();
   const filter = audio.createBiquadFilter();
   const envelope = audio.createGain();
   source.buffer = noise;
-  filter.type = 'highpass';
-  filter.frequency.value = 5000;
+  filter.type = type;
+  filter.frequency.value = frequency;
   envelope.gain.setValueAtTime(.0001, at);
-  envelope.gain.linearRampToValueAtTime(.024, at + .004);
-  envelope.gain.exponentialRampToValueAtTime(.0001, at + .05);
+  envelope.gain.linearRampToValueAtTime(volume, at + .004);
+  envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
   source.connect(filter).connect(envelope).connect(musicBus);
-  startMusicSource(source, at, at + .06);
+  startMusicSource(source, at, at + length + .01);
 }
 
 function scheduleMusic() {
@@ -325,27 +333,85 @@ function scheduleMusic() {
     return;
   }
   const now = audio.currentTime;
-  if (barAnchor + musicStep * EIGHTH < now) {
-    musicStep = Math.ceil((now - barAnchor) / EIGHTH);
+  const { eighth } = song;
+  if (barAnchor + musicStep * eighth < now) {
+    musicStep = Math.ceil((now - barAnchor) / eighth);
   }
-  let nextNote = barAnchor + musicStep * EIGHTH;
+  let nextNote = barAnchor + musicStep * eighth;
   while (nextNote < now + .2) {
-    const bar = (musicStep >> 3) % ROOTS.length;
-    const beat = musicStep & 7;
-    const root = ROOTS[bar];
-    const melody = MELODY[bar * 8 + beat];
-    if (melody) {
-      musicNote(hz(melody), nextNote, .75, .2);
-      musicNote(hz(melody) * 4, nextNote, .12, .02); // the music-box "ting"
-    }
-    if (beat === 0 || beat === 4) musicNote(hz(root), nextNote, .5, .2, 'triangle');
-    if (mood !== 'calm' && (beat === 2 || beat === 6)) {
-      for (const note of CHORDS[root]) musicNote(hz(note), nextNote, .2, .04, 'triangle');
-    }
-    if (mood === 'rush' && beat & 1) shaker(nextNote);
+    (song === HOME ? playHome : playSong)(nextNote);
     musicStep++;
-    nextNote = barAnchor + musicStep * EIGHTH;
+    nextNote = barAnchor + musicStep * eighth;
   }
+}
+
+function playHome(at) {
+  const bar = (musicStep >> 3) % ROOTS.length;
+  const beat = musicStep & 7;
+  const root = ROOTS[bar];
+  const melody = MELODY[bar * 8 + beat];
+  if (melody) {
+    musicNote(hz(melody), at, .75, .2);
+    musicNote(hz(melody) * 4, at, .12, .02); // the music-box "ting"
+  }
+  if (beat === 0 || beat === 4) musicNote(hz(root), at, .5, .2, 'triangle');
+  if (mood !== 'calm' && (beat === 2 || beat === 6)) {
+    for (const note of CHORDS[root]) musicNote(hz(note), at, .2, .04, 'triangle');
+  }
+  if (mood === 'rush' && beat & 1) shaker(at);
+}
+
+/** One eighth note of a theme's tune: its melody and bass; in flight the chords and drums too; more drums in the rush. */
+function playSong(on) {
+  const { band, eighth } = song;
+  const bar = (musicStep >> 3) % song.roots.length;
+  const beat = musicStep & 7;
+  const at = on + (beat & 1 ? band.late * eighth : 0);
+  const note = song.melody[bar * STEPS + beat];
+  if (note) leadNote(hz(note), at, song.rings[bar * STEPS + beat] * eighth);
+  if (band.bass.includes(beat)) musicNote(hz(song.roots[bar]), at, .5, .2, 'triangle');
+  if (mood === 'calm') return;
+  const chord = song.chords[bar];
+  if (band.chords?.includes(beat)) for (const tone of chord) musicNote(hz(tone), at, .2, .04, 'triangle');
+  const turn = band.arp ? band.arp.indexOf(beat) : -1;
+  if (turn >= 0) musicNote(hz(chord[turn]), at, .5, .06, 'triangle');
+  for (const drum in band.drums) if (band.drums[drum].includes(beat)) DRUMS[drum](at);
+  if (mood === 'rush') for (const drum in band.rush) if (band.rush[drum].includes(beat)) DRUMS[drum](at);
+}
+
+function leadNote(frequency, at, rings) {
+  const level = LEAD_LEVEL[song.lead];
+  if (song.lead === 'pluck') {
+    musicNote(frequency, at, .42, level, 'triangle');
+    musicNote(frequency * 2, at, .1, .04);
+  } else if (song.lead === 'bell') {
+    musicNote(frequency, at, 1, level);
+    musicNote(frequency * 3, at, .25, .018);
+  } else if (song.lead === 'sine') {
+    musicNote(frequency, at, .85, level);
+    musicNote(frequency * 2, at, .22, .03);
+  } else musicNote(frequency, at, Math.max(.22, Math.min(rings * .95, song.lead === 'square' ? .5 : .8)), level, song.lead);
+}
+
+const DRUMS = {
+  kick: at => drop(at, 130, 50, .1, .2),
+  tap: at => drop(at, 340, 215, .07, .085),
+  rim: at => drop(at, 930, 760, .03, .035),
+  brush: at => hiss(at, 'highpass', 3200, .09, .02),
+  snare: at => hiss(at, 'bandpass', 1900, .07, .05),
+  tick: at => hiss(at, 'highpass', 6500, .035, .018),
+};
+
+function drop(at, from, to, length, volume) {
+  const voice = audio.createOscillator();
+  const envelope = audio.createGain();
+  voice.frequency.setValueAtTime(from, at);
+  voice.frequency.exponentialRampToValueAtTime(to, at + length);
+  envelope.gain.setValueAtTime(.0001, at);
+  envelope.gain.linearRampToValueAtTime(volume, at + .004);
+  envelope.gain.exponentialRampToValueAtTime(.0001, at + length);
+  voice.connect(envelope).connect(softenedMusic);
+  startMusicSource(voice, at, at + length + .01);
 }
 
 function canPlayMusic() {
@@ -366,7 +432,7 @@ function syncMusic() {
   if (musicTimer !== undefined) return;
   const start = audio.currentTime + .05;
   barAnchor ??= start;
-  musicStep = Math.max(0, Math.ceil((start - barAnchor) / (BAR_STEPS * EIGHTH))) * BAR_STEPS;
+  musicStep = Math.max(0, Math.ceil((start - barAnchor) / (STEPS * song.eighth))) * STEPS;
   scheduleMusic();
   musicTimer = setInterval(scheduleMusic, 50);
 }
@@ -382,6 +448,30 @@ function duckMusic() {
 export function setMusic(on) {
   musicOn = on;
   syncMusic();
+}
+
+/** The tune of a theme (its id), or the one of the hawker centre. The old one fades out and the new one begins at its beginning;
+ *  asking for the one that is playing changes nothing, so another flight doesn't start it again. */
+export function setSong(id = null) {
+  const next = id && Object.hasOwn(SONGS, id) ? id : null;
+  if (next === songId) return;
+  songId = next;
+  song = next ? compose(SONGS[next]) : HOME;
+  barAnchor = undefined;
+  if (musicTimer === undefined) return;
+  clearInterval(musicTimer);
+  musicTimer = undefined;
+  const now = audio.currentTime;
+  for (const source of musicSources) {
+    try { source.stop(now + .2); } catch { /* (as above) */ }
+  }
+  duckBus.gain.cancelScheduledValues(now);
+  duckBus.gain.setTargetAtTime(0, now, .05);
+  duckBus.gain.setTargetAtTime(1, now + .22, .03);
+  barAnchor = now + .28;
+  musicStep = 0;
+  scheduleMusic();
+  musicTimer = setInterval(scheduleMusic, 50);
 }
 
 /** calm (title, results), play or rush; cheap to call every frame. */

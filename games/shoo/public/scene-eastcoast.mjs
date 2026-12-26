@@ -1,5 +1,6 @@
 // 🌴 East Coast at sunset: ships on the horizon, palms, tents and sandcastles, pinwheels that move, a tide, and coconuts.
 import { block, box, dice, eye, fade, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { TRIAL } from './trial.mjs';
 
 function palm(ctx, x, top, lean, green = '#4c9a72') {
   const tx = x + lean;
@@ -105,7 +106,12 @@ const props = {
   },
   aunty: stander({ // (the lifeguard, with a float)
     shirt: '#f4f1ea', pants: '#e2382e', skin: '#d99a68', hair: '#e2382e', handle: '#d99a68', stool: '#fff4dc',
-    chest(ctx, cx, y, w, unit) { box(ctx, cx - 3, y + 8 * unit, 6, 18 * unit, '#e2382e'); box(ctx, cx - 9, y + 14 * unit, 18, 6 * unit, '#e2382e'); },
+    chest(ctx, cx, y, w, unit) {
+      if (!TRIAL) { box(ctx, cx - 3, y + 8 * unit, 6, 18 * unit, '#e2382e'); box(ctx, cx - 9, y + 14 * unit, 18, 6 * unit, '#e2382e'); return; }
+      box(ctx, cx - w / 2 + 2.5, y + 25 * unit, w - 5, 7 * unit, '#e2382e'); // (a stripe, and a whistle)
+      stroke(ctx, [[cx - 8, y + 3], [cx, y + 13 * unit], [cx + 8, y + 3]], '#2f6fb5', 2);
+      oval(ctx, cx, y + 16 * unit, 4, 3.4 * unit, '#ffc93c');
+    },
     tool(ctx, { x, y, w, h }) { block(ctx, x, y, w, h, '#ff8a3c', 7); box(ctx, x + w * .3, y + 2.5, w * .18, h - 5, '#fff'); box(ctx, x + w * .65, y + 2.5, w * .14, h - 5, '#fff'); },
   }),
   /** A tentacle out of the sea, or a kite's long tail. */

@@ -1,6 +1,7 @@
 // 🎊 The big street parade in February: a peacock as tall as a block of flats, a ship made of dragon fruit, a tin robot with a key
 // in its back, people on stilts, puppets with very big heads, flags, confetti, and the whole island on the grandstand.
 import { block, box, dice, eye, fade, oval, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { TRIAL } from './trial.mjs';
 
 const PINK = '#e8359a', ROSE = '#ff86c6', TEAL = '#18b8bd', AQUA = '#7fe6e0', SUN = '#ffd93f', PALE = '#fff3b0', PLUM = '#7b2f8f', SOFT = '#5b3560', LIME = '#a8dc5a';
 const SKIN = ['#ffd9b8', '#f3c196', '#dca173', '#b67a50', '#8d5a3c'];
@@ -199,11 +200,11 @@ function paint(ctx, width, height, bleed) {
   twice(1874, at => twirler(ctx, at, 580, 1.25, { shirt: SUN, pants: TEAL, kind: 'long', skin: 0, belt: PINK }, '#c79bf5', '#fff', 1));
   person(ctx, 408, 584, .82, { shirt: PINK, kind: 'long', skin: 4, left: [-22, -60], right: [22, -60], belt: SUN, wow: true }); person(ctx, 690, 588, .7, { shirt: LIME, kind: 'short', skin: 1, left: [-20, -62], right: [20, -30], wow: true });
   for (let n = 0; n < 150; n++) { // (somebody has to sweep this up tomorrow)
-    const x = roll(8, width - 8), y = n < 118 ? roll(-bleed, 250) : roll(576, 598), c = ['#fff', AQUA, '#ffc1e2', '#fff3b0', '#d9b8ff'][n % 5];
+    const x = roll(8, width - 8), y = n < 118 ? roll(-bleed, 250) : roll(576, 598), c = ['#fff', AQUA, '#ffc1e2', TRIAL ? '#c9b6ff' : '#fff3b0', '#d9b8ff'][n % 5];
     if ([452, 1006, 1690].some(a => Math.abs(x - a) < 96) && Math.abs(y - 145) < 75) continue; // (not on a balloon's nose)
     ctx.save(); ctx.translate(x, y); ctx.rotate(roll(0, 3)); box(ctx, -5.500, -2.500, 11, 5, c); ctx.restore();
   }
-  for (let n = 0; n < 16; n++) { const x = 40 + n * 119, y = roll(60, 150), c = ['#fff', AQUA, SUN, '#ffc1e2'][n % 4]; if (![452, 1006, 1690].some(a => Math.abs(x - a) < 112)) stroke(ctx, [[x, y], [x + 16, y + 10, x, y + 20], [x - 14, y + 30, x + 2, y + 40], [x + 16, y + 48, x + 4, y + 58]], c, 4); }
+  for (let n = 0; n < 16; n++) { const x = 40 + n * 119, y = roll(60, 150), c = ['#fff', AQUA, TRIAL ? '#d9c8ff' : SUN, '#ffc1e2'][n % 4]; if (![452, 1006, 1690].some(a => Math.abs(x - a) < 112)) stroke(ctx, [[x, y], [x + 16, y + 10, x, y + 20], [x - 14, y + 30, x + 2, y + 40], [x + 16, y + 48, x + 4, y + 58]], c, 4); }
   wash(ctx, width, height, bleed, { veil: 'rgba(255,214,240,.38)', floor: '#7b2f8f', edge: '#4a1a5c' });
 }
 

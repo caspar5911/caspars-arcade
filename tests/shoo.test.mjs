@@ -1339,7 +1339,7 @@ test('Shoo HUD tracks Today rivals, the daily gate record, and the current chase
       ] };
     };
   `);
-  const soundStub = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
+  const soundStub = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{}; export const setSong=()=>{};';
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (context.parentURL?.endsWith('/app.mjs?calm-hud')) {
@@ -1517,12 +1517,25 @@ test('music cancels queued sources and resumes on the original bar grid', async 
   assert.equal(timers.size, 1);
   advance(7.1);
   assert.ok(Math.abs(scheduled.at(-1).at - 7.25) < 1e-10);
+  // (another theme, another tune: from its beginning, and only once)
+  const before = scheduled.length;
+  sound.setSong('christmas');
+  assert.equal(timers.size, 1);
+  advance(7.2);
+  assert.ok(scheduled.length > before && scheduled.slice(before).every(source => Math.abs(source.at - 7.38) < 1e-10));
+  const started = scheduled.length;
+  sound.setSong('christmas');
+  assert.equal(scheduled.length, started);
+  sound.setSong();
+  assert.equal(timers.size, 1);
+  advance(7.35);
+  assert.ok(scheduled.length > started && Math.abs(scheduled.at(-1).at - 7.48) < 1e-10);
   browser.dispatchEvent(new Event('pagehide'));
   allStopped();
 });
 
 test('Daily shows best and ghost celebrations on the result card, validates once, and reports its own rank', async t => {
-  const soundURL = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
+  const soundURL = 'data:text/javascript,export const cues=[]; export const play=cue=>cues.push(cue); export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{}; export const setSong=()=>{};';
   const engineURL = new URL('../games/shoo/public/engine.mjs', import.meta.url);
   const countedEngine = 'data:text/javascript,' + encodeURIComponent(`
     export * from '${engineURL}';
@@ -1674,7 +1687,7 @@ test('Daily shows best and ghost celebrations on the result card, validates once
 });
 
 test('once you have a name, a new best of the day saves itself; a lower score does not, and nobody is asked twice', async t => {
-  const quiet = 'data:text/javascript,export const play=()=>{}; export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{};';
+  const quiet = 'data:text/javascript,export const play=()=>{}; export const unlock=()=>{}; export const setMuted=()=>{}; export const setMusic=()=>{}; export const setMood=()=>{}; export const setSong=()=>{};';
   const hooks = registerHooks({
     resolve(specifier, context, nextResolve) {
       if (context.parentURL?.includes('/app.mjs?autosave=')) {

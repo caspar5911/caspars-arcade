@@ -7,6 +7,7 @@ import { CRASH_TIME, drawCrash, hasCrash } from './crashes.mjs';
 import { drawFace } from './faces.mjs';
 import { drawDash, drawKopi } from './kopi.mjs';
 import { drawGust, drawWind } from './wind.mjs';
+import { TRIAL } from './trial.mjs';
 import { windY } from './race.mjs';
 import { COLOURS, drawBehind, drawHat, drawNeck, drawPattern, drawTrail, drawWingPattern, keepsTrail, neckOf } from './looks.mjs';
 
@@ -179,7 +180,39 @@ const plumage = {
 };
 const grey = ['#afadbd', '#9594a7', '#85879d'];
 
-function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0, shield = false, size = 1, rice = false) {
+/** A thin pale edge outside the dark one, so that every bird stands out from every backdrop, a night sky too: one line round
+ *  the body, the head and the wing, hidden inside by the bird itself. Only looks; what gets hit stays the same. */
+function rim(ctx, cosmetic, wing, cheek) {
+  const bird = birdOf(cosmetic);
+  const [bw, bh] = bird?.body ?? [21, 16], [hw, hh] = bird?.head ?? [12, 11];
+  const { lineWidth, strokeStyle } = ctx;
+  const around = (x, y, rx, ry, turn = 0) => {
+    ctx.moveTo(x + rx * Math.cos(turn), y + rx * Math.sin(turn));
+    ctx.ellipse(x, y, rx, ry, turn, 0, Math.PI * 2);
+  };
+  ctx.beginPath();
+  around(-4, 1, bw, bh);
+  around(12, -13, hw, hh);
+  if (cheek > 0) around(15, -6, 7 + cheek * .85, 5 + cheek * .5);
+  if (!bird) {
+    around(8, -5, 13, 15);
+    ctx.moveTo(-9, 7);
+    ctx.lineTo(-32, 2);
+    ctx.lineTo(-26, 14);
+    ctx.lineTo(-10, 12);
+    ctx.moveTo(22, -14);
+    ctx.lineTo(32, -10);
+    ctx.lineTo(22, -7);
+  }
+  if (!bird?.wing) around(-6 - 6 * Math.cos(wing), 3 - 6 * Math.sin(wing), bird ? 13 : 14, bird ? 7.6 : 8, wing);
+  ctx.lineWidth = lineWidth + 2 * 1.5 / PIGEON_DRAW;
+  ctx.strokeStyle = 'rgba(255,248,233,.92)';
+  ctx.stroke();
+  ctx.lineWidth = lineWidth;
+  ctx.strokeStyle = strokeStyle;
+}
+
+function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp = 0, fear = false, smug = false, grin = false, puff = 0, shield = false, size = 1, rice = false, rimmed = false) {
   const colours = plumage[cosmetic?.colour] ?? grey;
   const bodyColour = colours[0], headColour = colours[1], wingColour = colours[2];
   ctx.save();
@@ -194,6 +227,7 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
+  if (rimmed) rim(ctx, cosmetic, wing, (radius - RADIUS) / .6);
   drawBehind(ctx, cosmetic?.neck, wing * .25);
   if (rice) {
     ctx.save();
@@ -443,9 +477,10 @@ function standing(ctx, object, time) {
 }
 
 /** `purse`: in a race where food is worth coins, the points towards the next one. */
-function drawItem(ctx, x, y, type, time, run, purse) {
+function drawItem(ctx, x, y, type, time, run, purse, rimmed) {
   if (type === 'crumb') {
-    oval(ctx, x, y, 4.7, 3.8, '#9d5029');
+    if (rimmed) oval(ctx, x, y, 5.8, 4.9, '#fff9df');
+    oval(ctx, x, y, 4.7, 3.8, rimmed ? '#703719' : '#9d5029');
     oval(ctx, x - .7, y - .9, 3.3, 2.6, '#ffbf44');
     oval(ctx, x - 1.3, y - 1.7, 1.2, .8, '#fff0ad');
   } else if (type === 'fries') {
@@ -1533,6 +1568,7 @@ export function createRenderer(board) {
     birdTime(reduced ? null : time);
     const gateAt = race?.gateAt ?? obstacleAt;
     const chaos = race?.chaos;
+    const rimmed = TRIAL && !!scene; // (pale edges for the pigeon and the crumbs, wherever it isn't the hawker centre)
     const stage = race?.stage; // (a stage: see stageart.mjs)
     const dress = stage ?? race?.dress; // (a race somewhere else than the hawker centre: only how things look there)
     const thrown = size => !stage && size ? null : dress; // (what a power-up sends looks the same everywhere)
@@ -1654,7 +1690,7 @@ export function createRenderer(board) {
         if (FOOD_POINTS[item.type]) {
           snatchColumn(ctx, snatchGlow, itemX, item.y, hitRadius(run), reduced ? 0 : time, 1);
         }
-        drawItem(ctx, itemX, item.y, item.type, reduced ? 0 : time, run, race?.purse);
+        drawItem(ctx, itemX, item.y, item.type, reduced ? 0 : time, run, race?.purse, rimmed);
       }
     }
 
@@ -1950,7 +1986,7 @@ export function createRenderer(board) {
         }
         for (const { y: at, born } of mynah.puffs) featherPuff(ctx, x, at, propTime - born, reduced);
       } else pigeon(ctx, x, y, tilt, wing, squash, radius, outfit, look, chomp, afraid, grin || !!run.wanted && !afraid, grin,
-        puff, run.shield, drawn, chaos?.rice);
+        puff, run.shield, drawn, chaos?.rice, rimmed);
       ctx.globalAlpha = 1;
     }
     if (!fakes) mynah = null;
