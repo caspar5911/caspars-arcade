@@ -1,6 +1,7 @@
 // 🎆 National Day: the bay at night, everybody's there with a little light, a birthday cake on the floating platform, fireworks
 // over the towers, a band with drums and trumpets, a fountain that can't stop splashing, and the leader of two hundred pigeons.
 import { block, box, dice, eye, fade, oval, pile, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { TRIAL } from './trial.mjs';
 
 const RED = '#ee3b46', WHITE = '#fffaf0', GOLD = '#ffc93f', NAVY = '#1d2f6f', BLUE = '#4f86e0', PALE = '#ffe9a8', SKIN = '#e0a273';
 
@@ -96,7 +97,7 @@ function paint(ctx, width, height, bleed) {
   fade(ctx, 0, -bleed, width, bleed + 410, '#0c1a57', '#17307f', '#2a55ab', '#5c8fd6');
   for (let n = 0; n < 80; n++) oval(ctx, roll(0, width), roll(-bleed, 220), 1.4, 1.4, '#dfeaff');
   for (const [x, a] of [[640, -120], [700, 60], [1130, -70], [1200, 110]]) shape(ctx, [[x - 6, 440], [x + a - 34, -bleed], [x + a + 34, -bleed], [x + 6, 440]], '#ffffff16', false); // (searchlights)
-  for (const [x, y, r, color, tip, willow] of [[170, 170, 88, '#ff5964', '#ffd45e'], [410, 96, 58, '#ffffff', '#ff8088'], [600, 214, 50, '#ffd45e', '#ffffff'], [905, 138, 108, '#ffd45e', '#fff4cf', .45],
+  for (const [x, y, r, color, tip, willow] of [[170, 170, 88, '#ff5964', '#ffd45e'], [410, 96, 58, '#ffffff', '#ff8088'], [600, 214, 50, '#ffd45e', '#ffffff'], [905, TRIAL ? 100 : 138, TRIAL ? 98 : 108, '#ffd45e', '#fff4cf', .45],
     [1150, 214, 52, '#ff5964', '#ffffff'], [1330, 104, 74, '#ffffff', '#8fc0ff'], [1610, 92, 62, '#ff5964', '#ffd45e'], [1800, 196, 78, '#ffd45e', '#ff8088', .3]]) burst(ctx, x, y, r, color, tip, willow);
   // ---- the city on the other side
   for (let x = 0; x < width; x += 52) tower(ctx, x, 49, 338 + roll(-26, 30), 412, '#4a70bf', roll);

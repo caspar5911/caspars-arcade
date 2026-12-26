@@ -227,7 +227,7 @@ function pigeon(ctx, x, y, tilt, wing, squash, radius, cosmetic, look = 0, chomp
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.lineJoin = 'round';
-  if (rimmed) rim(ctx, cosmetic, wing, (radius - RADIUS) / .6);
+  if (rimmed && ctx.globalAlpha === 1) rim(ctx, cosmetic, wing, (radius - RADIUS) / .6);
   drawBehind(ctx, cosmetic?.neck, wing * .25);
   if (rice) {
     ctx.save();
@@ -1568,7 +1568,7 @@ export function createRenderer(board) {
     birdTime(reduced ? null : time);
     const gateAt = race?.gateAt ?? obstacleAt;
     const chaos = race?.chaos;
-    const rimmed = TRIAL && !!scene; // (pale edges for the pigeon and the crumbs, wherever it isn't the hawker centre)
+    const rimmed = TRIAL && !!scene && !race; // (Endless in a theme: pale edges for the pigeon and the crumbs)
     const stage = race?.stage; // (a stage: see stageart.mjs)
     const dress = stage ?? race?.dress; // (a race somewhere else than the hawker centre: only how things look there)
     const thrown = size => !stage && size ? null : dress; // (what a power-up sends looks the same everywhere)
@@ -1935,7 +1935,7 @@ export function createRenderer(board) {
         ctx.save();
         ctx.globalAlpha *= to.alpha ?? 1;
         pigeon(ctx, to.x ?? x, to.y ?? y, to.tilt ?? tilt, to.tilt === undefined ? wing : 0, to.tilt === undefined ? squash : 0, hitRadius(run),
-          to.colour ? { ...cosmetic, colour: to.colour, bird: to.colour === 'gold' ? 'default' : cosmetic.bird } : cosmetic, 0, 0, false, false, false, 0, false, size * (to.size ?? 1));
+          to.colour ? { ...cosmetic, colour: to.colour, bird: to.colour === 'gold' ? 'default' : cosmetic.bird } : cosmetic, 0, 0, false, false, false, 0, false, size * (to.size ?? 1), false, rimmed);
         ctx.restore();
       };
       const labelY = run.cause === 'floor' ? 526 : Math.max(103, Math.min(535, run.y - 60));

@@ -1,6 +1,7 @@
 // 🎤 Getai: an open-air concert between the blocks in August. A striped tent, far too much neon, a band, dancers with feathers,
 // aunties and uncles who know every word, and a front row that is always left empty.
 import { block, box, dice, fade, oval, PROP, round, shape, stander, star, stroke, TILE, trestle, wash, words } from './scenekit.mjs';
+import { TRIAL } from './trial.mjs';
 
 const PINK = '#ff4fa8', ROSE = '#ff9fd0', CYAN = '#3fd8ee', ICE = '#b8f4fb', YELLOW = '#ffe14d', CREAM = '#fff6d8', PLUM = '#4b1f7d', NIGHT = '#2c1259', VIOLET = '#8a4fd0';
 const SKINS = ['#f4c49e', '#d99a68', '#a9714c', '#f8d6b4', '#8c5d40'];
@@ -14,7 +15,7 @@ function flat(ctx, x, w, top, low, color, roll) { // (a block of flats; half of 
   box(ctx, x, top, w, low - top, color); box(ctx, x + w * .4, top - 14, w * .2, 14, color);
   for (let y = top + 14; y < low - 10; y += 23) {
     box(ctx, x, y + 14, w, 3, '#ffffff22');
-    for (let a = x + 9; a < x + w - 12; a += 19) if (roll() < .62) box(ctx, a, y, 10, 11, roll() < .7 ? '#ffe39a' : ICE);
+    for (let a = x + 9; a < x + w - 12; a += 19) if (roll() < .62) box(ctx, a, y, 10, 11, roll() < .7 ? TRIAL ? '#d9b08f' : '#ffe39a' : TRIAL ? '#a79fd6' : ICE);
   }
 }
 function truss(ctx, x, top, low) {
