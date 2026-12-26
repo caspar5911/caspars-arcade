@@ -105,7 +105,7 @@ export function step(s, inputs = {}) {
 /** The slipper that will pass closest to this pigeon soon: { t: seconds, d: metres, side } or null. */
 export function danger(s, p) {
   let worst = null; const a = ahead(p);
-  for (const o of s.shots) for (let t = .05; t < .75; t += .05) { const dx = o.x + o.vx * t - p.x - a.x * p.speed * t, dy = o.y + o.vy * t - THROW.gravity * t * t / 2 - p.y - p.vy * t, dz = o.z + o.vz * t - p.z - a.z * p.speed * t, d = len(dx, dy, dz); if (d < (o.stool ? 1 : .6) && (!worst || t < worst.t)) worst = { t, d, side: Math.sign((o.x - p.x) * -a.z + (o.z - p.z) * a.x) || 1 }; }
+  for (const o of s.shots) for (let t = .05; t < .75; t += .05) { const dx = o.x + o.vx * t - p.x - a.x * p.speed * t, dy = o.y + o.vy * t - THROW.gravity * t * t / 2 - p.y - p.vy * t, dz = o.z + o.vz * t - p.z - a.z * p.speed * t, d = len(dx, dy, dz); if (d < (o.stool ? 1 : .6) && (!worst || t < worst.t)) worst = { t, d, side: Math.sign((o.x - p.x) * -a.z + (o.z - p.z) * a.x) || 1, from: o.x - p.x }; }
   return worst;
 }
 export const ranking = s => [{ id: 'uncle', name: s.uncle.name ?? 'Uncle', score: s.uncle.score }, ...s.pigeons.map(p => ({ id: p.id, name: p.name, score: p.score }))].sort((a, b) => b.score - a.score);

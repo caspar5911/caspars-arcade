@@ -1,5 +1,5 @@
 // What travels between the server and the phones. Shared, so both sides always agree.
-export const VERSION = 1, SNAP = 3; // a snapshot every 3 ticks
+export const VERSION = 2, SNAP = 3; // a snapshot every 3 ticks
 const FOODS = [null, 'satay', 'drumstick', 'rice'], r = v => Math.round(v * 1e4) / 1e4;
 export const pack = (s, ack) => ({ t: 's', k: s.tick, a: ack,
   p: s.pigeons.map(p => [r(p.x), r(p.y), r(p.z), r(Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw))), r(p.vy), r(p.speed), r(p.bank), FOODS.indexOf(p.food), p.state === 'down' ? 1 : 0, p.t, p.roll, p.side, p.cool, p.guard, p.score]),
