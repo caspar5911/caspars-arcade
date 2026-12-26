@@ -1,0 +1,15 @@
+// Every sound is made here, no files. Starts only after a tap, as phones demand.
+let ctx, out, on = true, noise;
+export function wake() { try { ctx ??= new AudioContext(); if (!out) { out = ctx.createGain(); out.gain.value = on ? .5 : 0; const c = ctx.createDynamicsCompressor(); out.connect(c); c.connect(ctx.destination); noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } ctx.resume(); } catch { /* silent */ } }
+export function toggle() { on = !on; if (out) out.gain.value = on ? .5 : 0; return on; }
+const tone = (f, to, len, vol = .3, type = 'sine', at = 0) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at; o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.exponentialRampToValueAtTime(.001, t + len); o.connect(g).connect(out); o.start(t); o.stop(t + len + .02); };
+const hiss = (f, to, len, vol = .3, q = 1, at = 0) => { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime + at; s.buffer = noise; b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f, t); b.frequency.exponentialRampToValueAtTime(to, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + len * .3); g.gain.exponentialRampToValueAtTime(.001, t + len); s.connect(b).connect(g).connect(out); s.start(t, Math.random() * .5); s.stop(t + len + .02); };
+const S = {
+  windup: v => tone(150, 260, .2, .12 * v, 'sawtooth'), throw: v => hiss(500, 2200, .22, .5 * v, 1.4), stool: v => { hiss(200, 800, .4, .6 * v); tone(200, 90, .3, .2 * v, 'sawtooth'); },
+  hit: v => { hiss(1800, 300, .11, 1.1 * v, .6); tone(190, 60, .16, .6 * v, 'triangle'); [0, .09, .19].forEach((t, i) => tone(900 - i * 90, 520 - i * 60, .09, .16 * v, 'square', .07 + t)); },
+  land: v => { hiss(900, 250, .08, .35 * v, .8); tone(120, 60, .07, .2 * v); }, dodge: v => hiss(700, 3000, .28, .4 * v, 2), nearly: v => { hiss(2600, 700, .3, .5 * v, 3); tone(700, 1100, .12, .15 * v, 'sine', .1); },
+  grab: v => { tone(420, 760, .1, .3 * v, 'triangle'); hiss(3000, 1500, .06, .2 * v); }, score: v => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, .16, .22 * v, 'triangle', i * .065)),
+  back: v => { tone(330, 420, .1, .14 * v); tone(380, 300, .14, .14 * v, 'sine', .11); }, count: v => tone(440, 440, .13, .3 * v, 'square'), go: v => tone(880, 880, .3, .3 * v, 'square'),
+  mad: v => { [0, .22, .44].forEach(t => tone(330, 620, .2, .22 * v, 'sawtooth', t)); hiss(200, 900, .8, .4 * v); }, tick: v => tone(1200, 1000, .04, .14 * v, 'square'), end: v => [784, 659, 523, 784].forEach((f, i) => tone(f, f, .24, .24 * v, 'triangle', i * .14)), flap: v => hiss(260, 140, .1, .22 * v, .8),
+};
+export const play = (name, vol = 1) => { if (ctx && out && on && vol > .03 && ctx.state === 'running') S[name]?.(vol); };

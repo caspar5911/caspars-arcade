@@ -1,0 +1,71 @@
+// Draws the state of sim.js with the models from art/. Knows nothing about rules.
+import * as T from 'three';
+import { makePlace, makeFood } from '../art/place/place.js'; import { makePigeon, makeSlipper, makeFeathers } from '../art/pigeon/pigeon.js'; import { makeUncle } from '../art/uncle/uncle.js';
+import { HALL, FLY, FOOD, THROW, ahead, flies } from './sim.js'; import { aimAt } from './aim.js'; import { goalOf } from './assist.js';
+const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), lerp = T.MathUtils.lerp, KINDS = Object.keys(FOOD), RELEASE = .54; // when the slipper leaves the hand in art/uncle
+
+export async function makeView(canvas, progress = () => {}) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); window.renderer = renderer;
+  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(50, 2, .05, 90); scene.background = new T.Color('#0f1e52');
+  let done = 0; const part = p => p.then(v => { progress(++done / 4); return v; });
+  const [place, uncle, foods, feathers] = await Promise.all([part(makePlace({ renderer, scene })), part(makeUncle()), part(Promise.all(HALL.tables.map(t => makeFood(t.kind)))), part(makeFeathers())]);
+  if (!place.object.parent) scene.add(place.object); scene.add(uncle.object, feathers.object);
+  uncle.object.position.set(HALL.uncle.x, 0, HALL.uncle.z); uncle.object.rotation.y = Math.PI;
+  const things = foods.map((f, i) => { const o = f.object ?? f, t = HALL.tables[i]; o.position.set(t.x, t.y, t.z); scene.add(o); return o; });
+  const slip = await makeSlipper(), pool = Array.from({ length: 10 }, () => { const o = slip.clone(); o.visible = false; scene.add(o); return o; }), inHand = slip.clone(); uncle.hand.add(inHand); inHand.rotation.set(-Math.PI / 2, 0, 0);
+  const red = new T.MeshStandardMaterial({ color: '#d11218', roughness: .4 }), steel = new T.MeshStandardMaterial({ color: '#aeb4bb', roughness: .35, metalness: .6 });
+  const stool = new T.Group(); [[.19, .19, .07, .22, red], [.055, .055, .4, 0, steel], [.1, .12, .035, -.21, steel]].forEach(([a, b, h, y, m]) => { const o = new T.Mesh(new T.CylinderGeometry(a, b, h, 24), m); o.position.y = y; o.castShadow = true; stool.add(o); }); const stools = [stool, stool.clone()]; stools.forEach(o => { o.visible = false; scene.add(o); });
+  // The place is drawn for the view from behind Uncle. Pigeons also look the other way: carry the sky picture and the garden round.
+  if (!place.round) { const sky = place.object.children.find(o => o.geometry?.parameters?.width === 108); if (sky) { const g = new T.PlaneGeometry(1, 15, 60, 1), at = g.attributes.position; for (let i = 0; i < at.count; i++) { const k = at.getX(i) + .5, a = 1.54 + k * (Math.PI * 2 - 3.08); at.setXYZ(i, 28 * Math.sin(a), at.getY(i) + 4.78, 6.4 - 28 * Math.cos(a)); g.attributes.uv.setX(i, 1.625 + k * 1.75); } place.object.add(new T.Mesh(g, sky.material)); }
+    const lawn = new T.Mesh(new T.RingGeometry(10, 34, 40).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: '#2c4a22', roughness: 1 })); lawn.position.y = -.03; place.object.add(lawn); }
+  // nests with a soft light, so carriers see where home is
+  const twig = new T.MeshStandardMaterial({ color: '#7a4c26', roughness: 1 }), nests = HALL.nests.map(n => { const g = new T.Group(); for (let i = 0; i < 16; i++) { const r = new T.Mesh(new T.TorusGeometry(.3 + (i % 4) * .022, .018, 5, 14, 4.4), twig); r.rotation.set(Math.PI / 2 + Math.sin(i * 7) * .16, Math.cos(i * 5) * .16, i * 2.4); r.position.y = (i % 5) * .028; g.add(r); } const halo = new T.Mesh(new T.TorusGeometry(.62, .022, 8, 40), new T.MeshBasicMaterial({ color: '#ffd13b', transparent: true, opacity: .9 })); halo.position.y = .15; g.add(halo); g.position.set(n.x, n.y - .2, n.z + .12); g.userData.halo = halo; scene.add(g); return g; });
+  const shade = new T.Mesh(new T.CircleGeometry(.17, 20).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .4, depthWrite: false })); shade.position.y = .02; scene.add(shade);
+  const target = new T.Mesh(new T.TorusGeometry(.42, .016, 8, 36).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: '#ffd13b', transparent: true, opacity: .85 })); target.visible = false; scene.add(target);
+
+  const birds = new Map(), tagBox = document.getElementById('tags'); let me = null, side = 'menu', time = 0, shake = 0, bare = 0, speed = 1, clock = 9, from = new Map(), jump = true, slow = 0, dpr = 0, level = 0; const eye = V(), look = V(), tmp = V();
+  async function cast(list) { for (const p of list) if (!birds.has(p.id + p.kind)) { const b = await makePigeon(p.kind); b.carry = {}; for (const k of KINDS) { const f = await makeFood(k); const o = f.object ?? f; o.scale.multiplyScalar(.72); o.position.y = -.1; o.visible = false; b.feet.add(o); b.carry[k] = o; } const tag = document.createElement('b'); tag.hidden = true; tag.textContent = p.name; tagBox.append(tag); b.tag = tag; birds.set(p.id + p.kind, b); } }
+  function begin(state, id, as) { me = id; side = as; jump = true; from = new Map(); for (const [k, b] of birds) { const on = state.pigeons.some(p => p.id + p.kind === k); b.on = on; if (on) b.tag.textContent = state.pigeons.find(p => p.id + p.kind === k).name; if (on && !b.object.parent) scene.add(b.object); if (!on) b.object.removeFromParent(); b.tag.hidden = true; } uncle.play('idle'); snap(state); snap(state); }
+  let now = [], nowShots = new Map(), fromShots = new Map();
+  const snap = s => { from = new Map(now); now = s.pigeons.map(p => [p.id, { x: p.x, y: p.y, z: p.z, yaw: p.yaw, vy: p.vy, bank: p.bank, roll: p.roll, side: p.side }]); fromShots = nowShots; nowShots = new Map(s.shots.map(o => [o.id, { x: o.x, y: o.y, z: o.z }])); };
+  const size = () => { const w = innerWidth, h = innerHeight; const want = Math.min(devicePixelRatio, [1.75, 1.35, 1][level]); if (want !== dpr) renderer.setPixelRatio(dpr = want); renderer.setSize(w, h, false); camera.aspect = w / h; };
+  addEventListener('resize', size); size();
+  const on = {
+    windup: e => { uncle.play('throw'); clock = 0; speed = RELEASE / ((e.stool ? THROW.stoolWindup : THROW.windup) / 60); }, throw: () => { bare = .32; }, score: (e, s) => { if (!busy(s)) uncle.play('rage'); }, mad: (e, s) => { if (!busy(s)) uncle.play('rage'); shake = .5; },
+    hit: e => { feathers.burst(V(e.x, e.y, e.z), V(e.vx, 1, e.vz)); shake = Math.max(shake, e.id === me ? .8 : side === 'uncle' ? .35 : .12); laugh = .35; },
+  }, busy = s => s.uncle.wind || clock < .95; let laugh = 0;
+  function draw(s, mix, dt, input) {
+    time += dt; const portrait = camera.aspect < 1; let goal = null;
+    for (const p of s.pigeons) { const b = birds.get(p.id + p.kind), n = now.find(([id]) => id === p.id)?.[1], f = from.get(p.id) ?? n; if (!b || !n) continue; const o = b.object;
+      o.position.set(lerp(f.x, n.x, mix), lerp(f.y, n.y, mix), lerp(f.z, n.z, mix)); const yaw = f.yaw + Math.atan2(Math.sin(n.yaw - f.yaw), Math.cos(n.yaw - f.yaw)) * mix;
+      const down = p.state === 'down', roll = p.roll > 0 ? (1 - (p.roll - mix) / FLY.dodge) * Math.PI * 2 * p.side : 0, floor = down && p.y <= HALL.min.y + .01;
+      o.rotation.set(down ? (floor ? .2 : time * 9) : T.MathUtils.clamp(-p.vy * .2, -.5, .62), yaw, down ? 0 : p.bank * .62 + roll, 'YXZ'); o.position.y -= .2; o.scale.setScalar(side === 'uncle' ? 1.3 : 1); b.play(down ? 'hit' : p.food ? 'carry' : p.vy < -1.1 ? 'dive' : 'fly'); b.update(dt);
+      for (const k of KINDS) b.carry[k].visible = p.food === k; o.visible = !(p.guard > 0 && !down && s.tick > 90 && Math.floor(time * 11) % 3 === 0 && p.id !== me);
+      if (p.id === me) { shade.visible = !down; shade.position.x = o.position.x; shade.position.z = o.position.z; const t = !p.food && goalOf(s, p); target.visible = side === 'pigeon' && !down && (!!p.food || !!t); if (p.food) target.visible = false; else if (t) target.position.set(t.x, t.y - .12, t.z); target.scale.setScalar(1 + Math.sin(time * 6) * .06); }
+      if (side === 'uncle' && !down && (!goal || p.food)) goal = o.position;
+      if (p.id === me) goal ??= o.position; }
+    if (side !== 'pigeon') { shade.visible = target.visible = false; }
+    nests.forEach(n => { const mine = side === 'pigeon' && s.pigeons.find(p => p.id === me)?.food; n.userData.halo.visible = side === 'pigeon'; n.userData.halo.material.opacity = mine ? .95 : .25; n.userData.halo.scale.setScalar(mine ? 1 + Math.sin(time * 7) * .12 : 1); });
+    s.foods.forEach((f, i) => { const o = things[i]; o.visible = !f.back; });
+    // slippers leave from the real palm and join their true path within a few frames
+    let a = 0, c = 0; for (const o of pool) o.visible = false; for (const o of stools) o.visible = false; uncle.hand.getWorldPosition(tmp);
+    for (const q of s.shots) { const m = q.stool ? stools[c++ % stools.length] : pool[a++ % pool.length], n = nowShots.get(q.id) ?? q, f = fromShots.get(q.id) ?? n; m.visible = true; m.position.set(lerp(f.x, n.x, mix), lerp(f.y, n.y, mix), lerp(f.z, n.z, mix)); const k = Math.max(0, 1 - (q.age + mix) / 8); if (k) m.position.lerp(tmp, k * .6); const r = (q.age + mix) / 60; m.rotation.set(r * 13, r * 7, r * 3); }
+    { const d = dt * (clock < RELEASE ? speed : 1); uncle.update(d); clock += d; } bare = Math.max(0, bare - dt); inHand.visible = bare <= 0; if (laugh > 0 && (laugh -= dt) <= 0 && !busy(s)) uncle.play('happy');
+    const facing = goal && !s.over ? T.MathUtils.clamp(Math.atan2(goal.x - HALL.uncle.x, goal.z - HALL.uncle.z) - Math.PI, -7, 7) : 0, turn = Math.atan2(Math.sin(facing), Math.cos(facing)); uncle.object.rotation.y = Math.PI + lerp(uncle.object.rotation.y - Math.PI, T.MathUtils.clamp(turn, -.75, .75), Math.min(1, dt * 5)); if (goal) uncle.lookAt(goal);
+    feathers.update(dt); place.update(dt, camera);
+    // cameras
+    const mePigeon = s.pigeons.find(p => p.id === me), k = jump ? 1 : 1 - Math.exp(-dt * 9); let e, l, fov;
+    if (side === 'pigeon' && mePigeon) { const o = birds.get(me + mePigeon.kind).object.position, f = ahead(mePigeon), back = mePigeon.state === 'down' ? 2.4 : 1.95, lift = mePigeon.state === 'down' ? 1 : .6; e = V(o.x - f.x * back, o.y + .2 + lift - mePigeon.vy * .1, o.z - f.z * back); e.x = T.MathUtils.clamp(e.x, HALL.min.x - .4, HALL.max.x + .4); e.z = T.MathUtils.clamp(e.z, -5.95, 6); e.y = T.MathUtils.clamp(e.y, .55, 3.12); l = V(o.x + f.x * 1.7, o.y + .06 + mePigeon.vy * .16, o.z + f.z * 1.7); fov = portrait ? 84 : 68; }
+    else if (side === 'uncle') { e = V(-.28, 2.2, portrait ? 7 : 6); l = V(.55, 1.42, -2.2); fov = portrait ? 74 : 47; }
+    else { const w = Math.sin(time * .13); e = V(w * 1.5, 1.75, 6.5); l = V(.5, 1.3, -2); fov = portrait ? 70 : 42; }
+    eye.lerp(e, side === 'pigeon' ? (jump ? 1 : 1 - Math.exp(-dt * 11)) : k); look.lerp(l, k); jump = false; shake = Math.max(0, shake - dt * 1.9); const q = shake * shake * .14; camera.position.set(eye.x + Math.sin(time * 71) * q, eye.y + Math.sin(time * 83 + 1) * q, eye.z); camera.lookAt(look); if (Math.abs(camera.fov - fov) > .01 || camera.userData.a !== camera.aspect) { camera.fov = fov; camera.userData.a = camera.aspect; camera.updateProjectionMatrix(); }
+    for (const p of s.pigeons) { const b = birds.get(p.id + p.kind); if (!b) continue; const at = side !== 'menu' && p.id !== me && p.state !== 'down' && screen(tmp.copy(b.object.position).setY(b.object.position.y + .55)); b.tag.hidden = !at; if (at) b.tag.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-100%)`; }
+    renderer.render(scene, camera);
+    // too slow for this phone: fewer pixels first, then the cheaper floor
+    if (side !== 'menu' && dt > 0) { slow = slow * .985 + (dt > .0215 ? .015 : 0); if (slow > .55 && level < 2 && time > 6) { level++; slow = 0; size(); place.quality(level > 1 ? 'low' : 'high'); } }
+  }
+  function screen(v) { const p = v.clone().project(camera); return p.z < 1 && Math.abs(p.x) < 1.02 && Math.abs(p.y) < 1.02 ? { x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight } : null; }
+  const pick = (x, y, s) => aimAt(camera, innerWidth, innerHeight, x, y, s);
+  return { cast, begin, snap, draw, screen, pick, mood: place.mood, event: (e, s) => on[e.type]?.(e, s), scene, camera, renderer, level: () => level };
+}
